@@ -55,6 +55,9 @@ import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.transaction.Propagation;
+import com.liferay.portal.kernel.transaction.TransactionConfig;
+import com.liferay.portal.kernel.transaction.TransactionInvokerUtil;
 import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.JavaConstants;
@@ -372,15 +375,6 @@ public class FragmentEntryLinkLocalServiceTest {
 	}
 
 	@Test
-	public void testDeleteFragmentEntryLinkByExternalReferenceCode()
-		throws Exception {
-
-		_assertDeleteFragmentEntryLinkByExternalReferenceCode(_fragmentEntry);
-		_assertDeleteFragmentEntryLinkByExternalReferenceCode(
-			_globalFragmentEntry);
-	}
-
-	@Test
 	public void testDeleteFragmentEntryLinkGlobal() throws Exception {
 		FragmentEntryLink fragmentEntryLink =
 			_addFragmentEntryLinkFromGlobalToLayout();
@@ -426,12 +420,18 @@ public class FragmentEntryLinkLocalServiceTest {
 	}
 
 	@Test
+	@TestInfo("LPD-114647")
 	public void testGetAllFragmentEntryLinksByFragmentEntry() throws Exception {
 		FragmentEntryLink fragmentEntryLink1 = _addFragmentEntryLinkToLayout();
 		FragmentEntryLink fragmentEntryLink2 =
 			_addFragmentEntryLinkToLayoutPageTemplateEntry();
 		FragmentEntryLink fragmentEntryLink3 =
 			_addFragmentEntryLinkFromGlobalToLayout();
+
+		Group group = GroupTestUtil.addGroup();
+
+		FragmentEntryLink fragmentEntryLink4 = _addFragmentEntryLinkToLayout(
+			group);
 
 		List<FragmentEntryLink> fragmentEntryLinks =
 			_fragmentEntryLinkLocalService.
@@ -453,9 +453,23 @@ public class FragmentEntryLinkLocalServiceTest {
 			globalFragmentEntryLinks.contains(fragmentEntryLink2));
 		Assert.assertTrue(
 			globalFragmentEntryLinks.contains(fragmentEntryLink3));
+
+		_assertFragmentEntryLinks(
+			_fragmentEntryLinkLocalService.
+				getAllFragmentEntryLinksByFragmentEntry(
+					_group.getGroupId(), _fragmentEntry, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, null),
+			fragmentEntryLink1, fragmentEntryLink2);
+		_assertFragmentEntryLinks(
+			_fragmentEntryLinkLocalService.
+				getAllFragmentEntryLinksByFragmentEntry(
+					group.getGroupId(), _fragmentEntry, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, null),
+			fragmentEntryLink4);
 	}
 
 	@Test
+	@TestInfo("LPD-114647")
 	public void testGetAllFragmentEntryLinksCountByFragmentEntry()
 		throws Exception {
 
@@ -465,10 +479,25 @@ public class FragmentEntryLinkLocalServiceTest {
 
 		_testGetAllFragmentEntryLinksCountByFragmentEntry();
 		_testGetAllFragmentEntryLinksCountByFragmentEntryWithMultipleCompanies();
+
+		Group group = GroupTestUtil.addGroup();
+
+		_addFragmentEntryLinkToLayout(group);
+
+		Assert.assertEquals(
+			2,
+			_fragmentEntryLinkLocalService.
+				getAllFragmentEntryLinksCountByFragmentEntry(
+					_group.getGroupId(), _fragmentEntry));
+		Assert.assertEquals(
+			1,
+			_fragmentEntryLinkLocalService.
+				getAllFragmentEntryLinksCountByFragmentEntry(
+					group.getGroupId(), _fragmentEntry));
 	}
 
 	@Test
-	@TestInfo("LPD-104425")
+	@TestInfo({"LPD-104425", "LPD-114647"})
 	public void testGetAllLayoutFragmentEntryLinksByFragmentEntry()
 		throws Exception {
 
@@ -477,8 +506,11 @@ public class FragmentEntryLinkLocalServiceTest {
 			_addFragmentEntryLinkToLayoutPageTemplateEntry();
 		FragmentEntryLink fragmentEntryLink3 =
 			_addFragmentEntryLinkFromGlobalToLayout();
+
+		Group group = GroupTestUtil.addGroup();
+
 		FragmentEntryLink fragmentEntryLink4 = _addFragmentEntryLinkToLayout(
-			GroupTestUtil.addGroup());
+			group);
 
 		List<FragmentEntryLink> fragmentEntryLinks =
 			_fragmentEntryLinkLocalService.
@@ -503,17 +535,33 @@ public class FragmentEntryLinkLocalServiceTest {
 			globalFragmentEntryLinks.contains(fragmentEntryLink3));
 		Assert.assertFalse(
 			globalFragmentEntryLinks.contains(fragmentEntryLink4));
+
+		_assertFragmentEntryLinks(
+			_fragmentEntryLinkLocalService.
+				getAllLayoutFragmentEntryLinksByFragmentEntry(
+					_group.getGroupId(), _fragmentEntry, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, null),
+			fragmentEntryLink1);
+		_assertFragmentEntryLinks(
+			_fragmentEntryLinkLocalService.
+				getAllLayoutFragmentEntryLinksByFragmentEntry(
+					group.getGroupId(), _fragmentEntry, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, null),
+			fragmentEntryLink4);
 	}
 
 	@Test
-	@TestInfo("LPD-104425")
+	@TestInfo({"LPD-104425", "LPD-114647"})
 	public void testGetAllLayoutFragmentEntryLinksCountByFragmentEntry()
 		throws Exception {
 
 		_addFragmentEntryLinkToLayout();
 		_addFragmentEntryLinkToLayoutPageTemplateEntry();
 		_addFragmentEntryLinkFromGlobalToLayout();
-		_addFragmentEntryLinkToLayout(GroupTestUtil.addGroup());
+
+		Group group = GroupTestUtil.addGroup();
+
+		_addFragmentEntryLinkToLayout(group);
 
 		Assert.assertEquals(
 			2,
@@ -525,10 +573,20 @@ public class FragmentEntryLinkLocalServiceTest {
 			_fragmentEntryLinkLocalService.
 				getAllLayoutFragmentEntryLinksCountByFragmentEntry(
 					_globalFragmentEntry));
+		Assert.assertEquals(
+			1,
+			_fragmentEntryLinkLocalService.
+				getAllLayoutFragmentEntryLinksCountByFragmentEntry(
+					_group.getGroupId(), _fragmentEntry));
+		Assert.assertEquals(
+			1,
+			_fragmentEntryLinkLocalService.
+				getAllLayoutFragmentEntryLinksCountByFragmentEntry(
+					group.getGroupId(), _fragmentEntry));
 	}
 
 	@Test
-	@TestInfo("LPD-104425")
+	@TestInfo({"LPD-104425", "LPD-114647"})
 	public void testGetAllLayoutPageTemplateFragmentEntryLinksByFragmentEntry()
 		throws Exception {
 
@@ -537,9 +595,11 @@ public class FragmentEntryLinkLocalServiceTest {
 			_addFragmentEntryLinkToLayoutPageTemplateEntry();
 		FragmentEntryLink fragmentEntryLink3 =
 			_addFragmentEntryLinkFromGlobalToLayout();
+
+		Group group = GroupTestUtil.addGroup();
+
 		FragmentEntryLink fragmentEntryLink4 =
-			_addFragmentEntryLinkToLayoutPageTemplateEntry(
-				GroupTestUtil.addGroup());
+			_addFragmentEntryLinkToLayoutPageTemplateEntry(group);
 
 		List<FragmentEntryLink> fragmentEntryLinks =
 			_fragmentEntryLinkLocalService.
@@ -566,18 +626,35 @@ public class FragmentEntryLinkLocalServiceTest {
 			globalFragmentEntryLinks.contains(fragmentEntryLink3));
 		Assert.assertFalse(
 			globalFragmentEntryLinks.contains(fragmentEntryLink4));
+
+		_assertFragmentEntryLinks(
+			_fragmentEntryLinkLocalService.
+				getAllLayoutPageTemplateFragmentEntryLinksByFragmentEntry(
+					_group.getGroupId(), _fragmentEntry,
+					LayoutPageTemplateEntryTypeConstants.BASIC,
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS, null),
+			fragmentEntryLink2);
+		_assertFragmentEntryLinks(
+			_fragmentEntryLinkLocalService.
+				getAllLayoutPageTemplateFragmentEntryLinksByFragmentEntry(
+					group.getGroupId(), _fragmentEntry,
+					LayoutPageTemplateEntryTypeConstants.BASIC,
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS, null),
+			fragmentEntryLink4);
 	}
 
 	@Test
-	@TestInfo("LPD-104425")
+	@TestInfo({"LPD-104425", "LPD-114647"})
 	public void testGetAllLayoutPageTemplateFragmentEntryLinksCountByFragmentEntry()
 		throws Exception {
 
 		_addFragmentEntryLinkToLayout();
 		_addFragmentEntryLinkToLayoutPageTemplateEntry();
 		_addFragmentEntryLinkFromGlobalToLayout();
-		_addFragmentEntryLinkToLayoutPageTemplateEntry(
-			GroupTestUtil.addGroup());
+
+		Group group = GroupTestUtil.addGroup();
+
+		_addFragmentEntryLinkToLayoutPageTemplateEntry(group);
 
 		Assert.assertEquals(
 			2,
@@ -590,6 +667,18 @@ public class FragmentEntryLinkLocalServiceTest {
 			_fragmentEntryLinkLocalService.
 				getAllLayoutPageTemplateFragmentEntryLinksCountByFragmentEntry(
 					_globalFragmentEntry,
+					LayoutPageTemplateEntryTypeConstants.BASIC));
+		Assert.assertEquals(
+			1,
+			_fragmentEntryLinkLocalService.
+				getAllLayoutPageTemplateFragmentEntryLinksCountByFragmentEntry(
+					_group.getGroupId(), _fragmentEntry,
+					LayoutPageTemplateEntryTypeConstants.BASIC));
+		Assert.assertEquals(
+			1,
+			_fragmentEntryLinkLocalService.
+				getAllLayoutPageTemplateFragmentEntryLinksCountByFragmentEntry(
+					group.getGroupId(), _fragmentEntry,
 					LayoutPageTemplateEntryTypeConstants.BASIC));
 	}
 
@@ -945,54 +1034,8 @@ public class FragmentEntryLinkLocalServiceTest {
 	@Test
 	@TestInfo("LPS-128652")
 	public void testUpdateLatestChanges() throws Exception {
-		FragmentEntry fragmentEntry = _addFragmentEntry(
-			_group.getGroupId(), _fragmentCollection.getFragmentCollectionId(),
-			RandomTestUtil.randomString(),
-			_read("fragment-freemarker-with-configuration.html"),
-			_read("configuration-tabs.json"), FragmentConstants.TYPE_COMPONENT,
-			_serviceContext);
-
-		FragmentEntryLink fragmentEntryLink1 = _addFragmentEntryLink(
-			fragmentEntry, null, _defaultSegmentsExperienceId,
-			_layout.getPlid(),
-			JSONUtil.put(
-				FragmentEntryProcessorConstants.
-					KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR,
-				JSONUtil.put(
-					"title4",
-					JSONUtil.put(
-						"defaultValue", "title4"
-					).put(
-						"en_US", RandomTestUtil.randomString()
-					))
-			).put(
-				FragmentEntryProcessorConstants.
-					KEY_FREEMARKER_FRAGMENT_ENTRY_PROCESSOR,
-				JSONUtil.put("numberOfTabs", "4")
-			).toString(),
-			0, null);
-
-		FragmentEntryLink fragmentEntryLink2 = _addFragmentEntryLink(
-			fragmentEntry, null, _defaultSegmentsExperienceId,
-			_layout.getPlid(), StringPool.BLANK, 0, null);
-
-		_fragmentEntryLinkLocalService.updateLatestChanges(
-			fragmentEntryLink1.getFragmentEntryLinkId());
-
-		fragmentEntryLink2 =
-			_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
-				fragmentEntryLink2.getFragmentEntryLinkId());
-
-		JSONObject configurationValuesJSONObject =
-			_jsonFactory.createJSONObject(
-				fragmentEntryLink2.getEditableValues());
-
-		JSONObject editableJSONObject =
-			configurationValuesJSONObject.getJSONObject(
-				FragmentEntryProcessorConstants.
-					KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR);
-
-		Assert.assertNull(editableJSONObject.getJSONObject("title4"));
+		_testUpdateLatestChanges();
+		_testUpdateLatestChangesWithRollback();
 	}
 
 	@Test
@@ -1200,22 +1243,18 @@ public class FragmentEntryLinkLocalServiceTest {
 				fragmentEntryLink.getFragmentEntryLinkId()));
 	}
 
-	private void _assertDeleteFragmentEntryLinkByExternalReferenceCode(
-			FragmentEntry fragmentEntry)
-		throws Exception {
+	private void _assertFragmentEntryLinks(
+		List<FragmentEntryLink> actualFragmentEntryLinks,
+		FragmentEntryLink... expectedFragmentEntryLinks) {
 
-		FragmentEntryLink fragmentEntryLink = _addFragmentEntryLink(
-			fragmentEntry, null, _defaultSegmentsExperienceId,
-			_layout.getPlid(), _read("editable-values-light-modified.json"), 0,
-			null);
+		Assert.assertEquals(
+			actualFragmentEntryLinks.toString(),
+			expectedFragmentEntryLinks.length, actualFragmentEntryLinks.size());
 
-		_fragmentEntryLinkLocalService.deleteFragmentEntryLink(
-			fragmentEntryLink.getExternalReferenceCode(),
-			fragmentEntryLink.getGroupId());
-
-		Assert.assertNull(
-			_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
-				fragmentEntryLink.getFragmentEntryLinkId()));
+		for (FragmentEntryLink fragmentEntryLink : expectedFragmentEntryLinks) {
+			Assert.assertTrue(
+				actualFragmentEntryLinks.contains(fragmentEntryLink));
+		}
 	}
 
 	private void _assertFragmentEntryLinksDeleted(FragmentEntry fragmentEntry)
@@ -1393,6 +1432,103 @@ public class FragmentEntryLinkLocalServiceTest {
 			groupFragmentEntryUsageCounts2.size());
 	}
 
+	private void _testUpdateLatestChanges() throws Exception {
+		FragmentEntry fragmentEntry = _addFragmentEntry(
+			_group.getGroupId(), _fragmentCollection.getFragmentCollectionId(),
+			RandomTestUtil.randomString(),
+			_read("fragment-freemarker-with-configuration.html"),
+			_read("configuration-tabs.json"), FragmentConstants.TYPE_COMPONENT,
+			_serviceContext);
+
+		FragmentEntryLink fragmentEntryLink1 = _addFragmentEntryLink(
+			fragmentEntry, null, _defaultSegmentsExperienceId,
+			_layout.getPlid(),
+			JSONUtil.put(
+				FragmentEntryProcessorConstants.
+					KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR,
+				JSONUtil.put(
+					"title4",
+					JSONUtil.put(
+						"defaultValue", "title4"
+					).put(
+						"en_US", RandomTestUtil.randomString()
+					))
+			).put(
+				FragmentEntryProcessorConstants.
+					KEY_FREEMARKER_FRAGMENT_ENTRY_PROCESSOR,
+				JSONUtil.put("numberOfTabs", "4")
+			).toString(),
+			0, null);
+
+		FragmentEntryLink fragmentEntryLink2 = _addFragmentEntryLink(
+			fragmentEntry, null, _defaultSegmentsExperienceId,
+			_layout.getPlid(), StringPool.BLANK, 0, null);
+
+		_fragmentEntryLinkLocalService.updateLatestChanges(
+			fragmentEntryLink1.getFragmentEntryLinkId());
+
+		fragmentEntryLink2 =
+			_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
+				fragmentEntryLink2.getFragmentEntryLinkId());
+
+		JSONObject configurationValuesJSONObject =
+			_jsonFactory.createJSONObject(
+				fragmentEntryLink2.getEditableValues());
+
+		JSONObject editableJSONObject =
+			configurationValuesJSONObject.getJSONObject(
+				FragmentEntryProcessorConstants.
+					KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR);
+
+		Assert.assertNull(editableJSONObject.getJSONObject("title4"));
+	}
+
+	private void _testUpdateLatestChangesWithRollback() throws Exception {
+		FragmentEntry fragmentEntry = _addFragmentEntry(
+			_group.getGroupId(), _fragmentCollection.getFragmentCollectionId(),
+			RandomTestUtil.randomString(), "<div>test</div>",
+			_read("configuration-light.json"), FragmentConstants.TYPE_COMPONENT,
+			_serviceContext);
+
+		FragmentEntryLink fragmentEntryLink = _addFragmentEntryLink(
+			fragmentEntry, null, _defaultSegmentsExperienceId,
+			_layout.getPlid(), StringPool.BLANK, 0, null);
+
+		_updateFragmentEntry(
+			fragmentEntry, fragmentEntry.getCss(), StringUtil.randomString(),
+			fragmentEntry.getJs(), _read("configuration-dark.json"));
+
+		long fragmentEntryLinkId = fragmentEntryLink.getFragmentEntryLinkId();
+
+		_fragmentEntryLinkLocalService.getFragmentEntryLink(
+			fragmentEntryLinkId);
+
+		try {
+			TransactionInvokerUtil.invoke(
+				_transactionConfig,
+				() -> {
+					_fragmentEntryLinkLocalService.updateLatestChanges(
+						fragmentEntryLinkId);
+
+					throw new PortalException("Roll back");
+				});
+
+			Assert.fail();
+		}
+		catch (Throwable throwable) {
+			Assert.assertEquals("Roll back", throwable.getMessage());
+		}
+
+		fragmentEntryLink = _fragmentEntryLinkLocalService.getFragmentEntryLink(
+			fragmentEntryLinkId);
+
+		Assert.assertEquals(
+			_objectMapper.readTree(fragmentEntryLink.getConfiguration()),
+			_objectMapper.readTree(
+				String.valueOf(
+					fragmentEntryLink.getConfigurationJSONObject())));
+	}
+
 	private void _updateFragmentEntry(
 			FragmentEntry fragmentEntry, String css, String html, String js,
 			String configuration)
@@ -1405,6 +1541,10 @@ public class FragmentEntryLinkLocalServiceTest {
 			fragmentEntry.getPreviewFileEntryId(), false,
 			fragmentEntry.getTypeOptions(), WorkflowConstants.STATUS_APPROVED);
 	}
+
+	private static final TransactionConfig _transactionConfig =
+		TransactionConfig.Factory.create(
+			Propagation.REQUIRES_NEW, new Class<?>[] {Exception.class});
 
 	@Inject
 	private CompanyLocalService _companyLocalService;

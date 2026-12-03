@@ -61,23 +61,18 @@ public class PushNotificationsPanelApp extends BasePanelApp {
 				).buildString(),
 				_language.get(themeDisplay.getLocale(), "devices")),
 			new PanelAppNavigationItem(
-				_language.get(LocaleUtil.ENGLISH, "test"),
+				_language.get(LocaleUtil.ENGLISH, "test[noun]"),
 				PortletURLBuilder.create(
 					getPortletURL(httpServletRequest)
 				).setTabs1(
 					"test"
 				).buildString(),
-				_language.get(themeDisplay.getLocale(), "test")));
+				_language.get(themeDisplay.getLocale(), "test[noun]")));
 	}
 
 	@Override
 	public Portlet getPortlet() {
 		return _portlet;
-	}
-
-	@Override
-	public String getPortletId() {
-		return PushNotificationsPortletKeys.PUSH_NOTIFICATIONS;
 	}
 
 	@Reference

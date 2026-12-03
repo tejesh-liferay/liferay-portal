@@ -119,10 +119,12 @@ public class WhitespaceCheck extends BaseFileCheck {
 				return line;
 			}
 
-			if (!ToolsUtil.isInsideQuotes(line, x)) {
-				line = StringUtil.replaceFirst(
-					line, incorrectSyntax, correctSyntax, x);
+			if (ToolsUtil.isInsideQuotes(line, x)) {
+				continue;
 			}
+
+			line = StringUtil.replaceFirst(
+				line, incorrectSyntax, correctSyntax, x);
 		}
 	}
 
@@ -294,14 +296,17 @@ public class WhitespaceCheck extends BaseFileCheck {
 				}
 			}
 
-			if (x > 0) {
-				char previousChar = linePart.charAt(x - 1);
-
-				if (previousChar == CharPool.SPACE) {
-					linePart =
-						linePart.substring(0, x - 1) + linePart.substring(x);
-				}
+			if (x <= 0) {
+				continue;
 			}
+
+			char previousChar = linePart.charAt(x - 1);
+
+			if (previousChar != CharPool.SPACE) {
+				continue;
+			}
+
+			linePart = linePart.substring(0, x - 1) + linePart.substring(x);
 		}
 
 		line = StringUtil.replace(line, originalLinePart, linePart);
@@ -319,7 +324,7 @@ public class WhitespaceCheck extends BaseFileCheck {
 	protected boolean isAllowTrailingEmptyLines(
 		String fileName, String absolutePath) {
 
-		return isAttributeValue(_ALLOW_TRAILING_EMPTY_LINES, absolutePath);
+		return isAttributeValue(_ALLOW_TRAILING_EMPTY_LINES_KEY, absolutePath);
 	}
 
 	protected boolean isAllowTrailingSpaces(String line) {
@@ -406,7 +411,7 @@ public class WhitespaceCheck extends BaseFileCheck {
 	private static final String _ALLOW_TRAILING_DOUBLE_SPACE_KEY =
 		"allowTrailingDoubleSpace";
 
-	private static final String _ALLOW_TRAILING_EMPTY_LINES =
+	private static final String _ALLOW_TRAILING_EMPTY_LINES_KEY =
 		"allowTrailingEmptyLines";
 
 	private static final Pattern _closingTagPattern = Pattern.compile(

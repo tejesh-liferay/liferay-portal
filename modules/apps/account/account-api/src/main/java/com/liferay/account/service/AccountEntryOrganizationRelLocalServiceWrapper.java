@@ -155,22 +155,6 @@ public class AccountEntryOrganizationRelLocalServiceWrapper
 			deleteAccountEntryOrganizationRels(accountEntryId, organizationIds);
 	}
 
-	@Override
-	public void deleteAccountEntryOrganizationRelsByAccountEntryId(
-		long accountEntryId) {
-
-		_accountEntryOrganizationRelLocalService.
-			deleteAccountEntryOrganizationRelsByAccountEntryId(accountEntryId);
-	}
-
-	@Override
-	public void deleteAccountEntryOrganizationRelsByOrganizationId(
-		long organizationId) {
-
-		_accountEntryOrganizationRelLocalService.
-			deleteAccountEntryOrganizationRelsByOrganizationId(organizationId);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -321,16 +305,6 @@ public class AccountEntryOrganizationRelLocalServiceWrapper
 			getAccountEntryOrganizationRel(accountEntryOrganizationRelId);
 	}
 
-	@Override
-	public com.liferay.account.model.AccountEntryOrganizationRel
-			getAccountEntryOrganizationRel(
-				long accountEntryId, long organizationId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _accountEntryOrganizationRelLocalService.
-			getAccountEntryOrganizationRel(accountEntryId, organizationId);
-	}
-
 	/**
 	 * Returns a range of all the account entry organization rels.
 	 *
@@ -360,29 +334,10 @@ public class AccountEntryOrganizationRelLocalServiceWrapper
 
 	@Override
 	public java.util.List<com.liferay.account.model.AccountEntryOrganizationRel>
-		getAccountEntryOrganizationRels(
-			long accountEntryId, int start, int end) {
-
-		return _accountEntryOrganizationRelLocalService.
-			getAccountEntryOrganizationRels(accountEntryId, start, end);
-	}
-
-	@Override
-	public java.util.List<com.liferay.account.model.AccountEntryOrganizationRel>
 		getAccountEntryOrganizationRelsByOrganizationId(long organizationId) {
 
 		return _accountEntryOrganizationRelLocalService.
 			getAccountEntryOrganizationRelsByOrganizationId(organizationId);
-	}
-
-	@Override
-	public java.util.List<com.liferay.account.model.AccountEntryOrganizationRel>
-		getAccountEntryOrganizationRelsByOrganizationId(
-			long organizationId, int start, int end) {
-
-		return _accountEntryOrganizationRelLocalService.
-			getAccountEntryOrganizationRelsByOrganizationId(
-				organizationId, start, end);
 	}
 
 	/**
@@ -521,4 +476,4 @@ public class AccountEntryOrganizationRelLocalServiceWrapper
 		_accountEntryOrganizationRelLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1725304416
+// LIFERAY-SERVICE-BUILDER-HASH:1127517641

@@ -38,4 +38,16 @@ public interface SearchResultsPortletInstanceConfiguration {
 	)
 	public long displayStyleGroupId();
 
+	@Meta.AD(
+		deflt = "true", description = "limit-result-count-accuracy-help",
+		name = "limit-result-count-accuracy", required = false
+	)
+	public boolean limitResultCountAccuracy();
+
+	@Meta.AD(
+		deflt = "1000", description = "maximum-search-depth-help", min = "1",
+		name = "maximum-search-depth", required = false
+	)
+	public int maximumSearchDepth();
+
 }

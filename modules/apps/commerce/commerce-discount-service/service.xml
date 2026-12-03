@@ -68,7 +68,7 @@
 			<finder-column comparator="&lt;" name="expirationDate" />
 			<finder-column name="status" />
 		</finder>
-		<finder name="C_C_A" return-type="CommerceDiscount" unique="true">
+		<finder name="C_C_A" return-type="Collection">
 			<finder-column name="companyId" />
 			<finder-column case-sensitive="false" name="couponCode" />
 			<finder-column name="active" />
@@ -312,10 +312,6 @@
 			<finder-column name="commerceAccountId" />
 			<finder-column name="commerceDiscountId" />
 		</finder>
-		<finder name="COI_CDI" return-type="Collection">
-			<finder-column name="commerceOrderId" />
-			<finder-column name="commerceDiscountId" />
-		</finder>
 		<finder name="CAI_COI_CDI" return-type="Collection">
 			<finder-column name="commerceAccountId" />
 			<finder-column name="commerceOrderId" />
@@ -331,6 +327,7 @@
 		<exception>CommerceDiscountLimitationType</exception>
 		<exception>CommerceDiscountMaxPriceValue</exception>
 		<exception>CommerceDiscountMinPriceValue</exception>
+		<exception>CommerceDiscountRelUnitOfMeasureKey</exception>
 		<exception>CommerceDiscountRuleType</exception>
 		<exception>CommerceDiscountRuleTypeSettings</exception>
 		<exception>CommerceDiscountTarget</exception>

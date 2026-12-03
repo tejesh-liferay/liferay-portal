@@ -91,8 +91,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
-import java.io.IOException;
-
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -199,6 +197,11 @@ public class LayoutImpl extends LayoutBaseImpl {
 	@Override
 	public Layout fetchDraftLayout() {
 		return LayoutLocalServiceUtil.fetchDraftLayout(getPlid());
+	}
+
+	@Override
+	public List<Layout> fetchDraftLayouts() {
+		return LayoutLocalServiceUtil.fetchDraftLayouts(getPlid());
 	}
 
 	/**
@@ -315,12 +318,14 @@ public class LayoutImpl extends LayoutBaseImpl {
 				LayoutFriendlyURLLocalServiceUtil.getLayoutFriendlyURLs(
 					getPlid())) {
 
-			if (LanguageUtil.isAvailableLocale(
+			if (!LanguageUtil.isAvailableLocale(
 					layoutFriendlyURL.getGroupId(),
 					layoutFriendlyURL.getLanguageId())) {
 
-				availableLanguageIds.add(layoutFriendlyURL.getLanguageId());
+				continue;
 			}
+
+			availableLanguageIds.add(layoutFriendlyURL.getLanguageId());
 		}
 
 		return availableLanguageIds.toArray(new String[0]);
@@ -385,12 +390,14 @@ public class LayoutImpl extends LayoutBaseImpl {
 		while (iterator.hasNext()) {
 			Layout layout = iterator.next();
 
-			if (layout.isHidden() || !layout.isPublished() ||
-				!LayoutPermissionUtil.contains(
+			if (!layout.isHidden() && layout.isPublished() &&
+				LayoutPermissionUtil.contains(
 					permissionChecker, layout, ActionKeys.VIEW)) {
 
-				iterator.remove();
+				continue;
 			}
+
+			iterator.remove();
 		}
 
 		return layouts;
@@ -497,12 +504,15 @@ public class LayoutImpl extends LayoutBaseImpl {
 		for (PortletPreferences portletPreferences : portletPreferencesList) {
 			String portletId = portletPreferences.getPortletId();
 
+			if (!layoutPortletIds.contains(portletId)) {
+				continue;
+			}
+
 			Portlet portlet = PortletLocalServiceUtil.getPortletById(
 				getCompanyId(), portletId);
 
 			if ((portlet == null) || !portlet.isReady() ||
-				portlet.isUndeployedPortlet() || !portlet.isActive() ||
-				!layoutPortletIds.contains(portletId)) {
+				portlet.isUndeployedPortlet() || !portlet.isActive()) {
 
 				continue;
 			}
@@ -1419,7 +1429,9 @@ public class LayoutImpl extends LayoutBaseImpl {
 	 */
 	@Override
 	public boolean isSupportsEmbeddedPortlets() {
-		if (isTypeEmbedded() || isTypePanel() || isTypePortlet()) {
+		if (isTypeEmbedded() || isTypePanel() || isTypePortlet() ||
+			isTypeUtility()) {
+
 			return true;
 		}
 
@@ -1601,10 +1613,12 @@ public class LayoutImpl extends LayoutBaseImpl {
 
 		return LayoutPageTemplateEntryLayoutProviderUtil.
 			getLayoutPageTemplateEntryLayout(
-				getGroupId(), getMasterLayoutPageTemplateEntryERC(), getPlid());
+				getCompanyId(), getMasterLayoutPageTemplateEntryERC(),
+				getGroupId(), getMasterLayoutPageTemplateEntryScopeERC(),
+				getPlid());
 	}
 
-	private ColorScheme _getColorScheme() throws PortalException {
+	private ColorScheme _getColorScheme() {
 		if (isInheritLookAndFeel()) {
 			LayoutSet layoutSet = getLayoutSet();
 
@@ -1693,8 +1707,7 @@ public class LayoutImpl extends LayoutBaseImpl {
 	}
 
 	private LayoutTypePortlet _getLayoutTypePortletClone(
-			HttpServletRequest httpServletRequest)
-		throws IOException {
+		HttpServletRequest httpServletRequest) {
 
 		LayoutTypePortlet layoutTypePortlet = null;
 
@@ -1761,7 +1774,7 @@ public class LayoutImpl extends LayoutBaseImpl {
 		return portletPreferences;
 	}
 
-	private Theme _getTheme() throws PortalException {
+	private Theme _getTheme() {
 		if (isInheritLookAndFeel()) {
 			LayoutSet layoutSet = getLayoutSet();
 
@@ -1796,15 +1809,8 @@ public class LayoutImpl extends LayoutBaseImpl {
 				layoutTypePortlet = themeDisplay.getLayoutTypePortlet();
 			}
 			else {
-				try {
-					layoutTypePortlet = _getLayoutTypePortletClone(
-						httpServletRequest);
-				}
-				catch (IOException ioException) {
-					_log.error("Unable to clone layout settings", ioException);
-
-					layoutTypePortlet = (LayoutTypePortlet)getLayoutType();
-				}
+				layoutTypePortlet = _getLayoutTypePortletClone(
+					httpServletRequest);
 			}
 
 			if (layoutTypePortlet.hasStateMax()) {

@@ -26,6 +26,7 @@ import com.liferay.portal.kernel.util.WebKeys;
 
 import jakarta.portlet.PortletURL;
 
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.ArrayList;
@@ -50,6 +51,12 @@ public class PublicationsPanelApp extends BasePanelApp {
 	@Override
 	public String getIcon() {
 		return "publications";
+	}
+
+	@Override
+	public String getIconURL() {
+		return _servletContext.getContextPath() +
+			"/images/publications/app_icon.svg";
 	}
 
 	@Override
@@ -84,8 +91,8 @@ public class PublicationsPanelApp extends BasePanelApp {
 
 		panelAppNavigationItems.add(
 			_getPanelAppNavigationItem(
-				httpServletRequest, "history", "/change_tracking/view_history",
-				themeDisplay));
+				httpServletRequest, "history[record]",
+				"/change_tracking/view_history", themeDisplay));
 
 		return panelAppNavigationItems;
 	}
@@ -93,11 +100,6 @@ public class PublicationsPanelApp extends BasePanelApp {
 	@Override
 	public Portlet getPortlet() {
 		return _portlet;
-	}
-
-	@Override
-	public String getPortletId() {
-		return CTPortletKeys.PUBLICATIONS;
 	}
 
 	@Override
@@ -163,5 +165,10 @@ public class PublicationsPanelApp extends BasePanelApp {
 		target = "(jakarta.portlet.name=" + CTPortletKeys.PUBLICATIONS + ")"
 	)
 	private Portlet _portlet;
+
+	@Reference(
+		target = "(osgi.web.symbolicname=com.liferay.change.tracking.web)"
+	)
+	private ServletContext _servletContext;
 
 }

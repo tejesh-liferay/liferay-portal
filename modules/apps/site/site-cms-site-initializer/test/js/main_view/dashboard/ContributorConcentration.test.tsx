@@ -44,9 +44,17 @@ function mockContributors(contributors: object[], totalCount: number) {
 	});
 }
 
-function renderContributorConcentration(space: object = {value: 'all'}) {
+function getGroupIds(space: {siteId?: number}) {
+	return space.siteId ? [space.siteId] : [];
+}
+
+function renderContributorConcentration(
+	space: {siteId?: number; value: string} = {value: 'all'}
+) {
 	return render(
-		<GovernanceContext.Provider value={{space} as any}>
+		<GovernanceContext.Provider
+			value={{groupIds: getGroupIds(space), space} as any}
+		>
 			<ContributorConcentration additionalProps={ADDITIONAL_PROPS} />
 		</GovernanceContext.Provider>
 	);
@@ -77,7 +85,7 @@ describe('ContributorConcentration', () => {
 		jest.clearAllMocks();
 	});
 
-	it('groups deleted users and the remaining contributors ordered by value', async () => {
+	it('orders contributors by value and shows the others bar last', async () => {
 		mockContributors(CONTRIBUTORS, 150);
 
 		renderContributorConcentration();
@@ -85,11 +93,11 @@ describe('ContributorConcentration', () => {
 		expect(await getBarLabels()).toEqual([
 			'deleted-users: 38',
 			'Daniel Reyes: 34',
-			'others: 25',
 			'Leo Brandt: 23',
 			'Ana Torres: 18',
 			'Iris Chen: 7',
 			'Nora Whitfield: 5',
+			'others: 25',
 		]);
 	});
 
@@ -119,7 +127,7 @@ describe('ContributorConcentration', () => {
 
 		expect(GovernanceService.getContributors).toHaveBeenCalledWith(
 			'contentProgressFilter',
-			123
+			[123]
 		);
 	});
 
@@ -160,8 +168,14 @@ describe('ContributorConcentration', () => {
 
 		renderContributorConcentration();
 
-		expect(await screen.findByText('there-is-no-data')).toBeInTheDocument();
-		expect(screen.queryByRole('img')).not.toBeInTheDocument();
+		expect(
+			await screen.findByText('nothing-to-compare-yet')
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(
+				'there-is-no-contributor-activity-to-measure-concentration-against'
+			)
+		).toBeInTheDocument();
 		expect(
 			screen.getByRole('button', {name: 'show-percentages'})
 		).toBeDisabled();

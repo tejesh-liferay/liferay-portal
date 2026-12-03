@@ -27,13 +27,13 @@ import org.osgi.service.component.annotations.Reference;
 public class JournalPanelApp extends BasePanelApp {
 
 	@Override
-	public Portlet getPortlet() {
-		return _portlet;
+	public String getIcon() {
+		return "edit-layout";
 	}
 
 	@Override
-	public String getPortletId() {
-		return JournalPortletKeys.JOURNAL;
+	public Portlet getPortlet() {
+		return _portlet;
 	}
 
 	@Reference(

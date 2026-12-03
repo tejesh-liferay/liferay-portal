@@ -12,6 +12,7 @@ import com.liferay.petra.function.UnsafeBiConsumer;
 import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.portal.kernel.exception.NoSuchModelException;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.service.GroupLocalService;
@@ -561,15 +562,52 @@ public abstract class BaseOrderNoteResourceImpl
 			"createStrategy", "INSERT");
 
 		if (StringUtil.equalsIgnoreCase(createStrategy, "INSERT")) {
-			if (parameters.containsKey("externalReferenceCode")) {
+			Serializable externalReferenceCode = parameters.get(
+				"externalReferenceCode");
+
+			if (externalReferenceCode != null) {
 				orderNoteUnsafeFunction =
 					orderNote -> postOrderByExternalReferenceCodeOrderNote(
-						(String)parameters.get("externalReferenceCode"),
-						orderNote);
+						(String)externalReferenceCode, orderNote);
 			}
 			else {
 				throw new NotSupportedException(
 					"One of the following parameters must be specified: [externalReferenceCode]");
+			}
+		}
+
+		if (StringUtil.equalsIgnoreCase(createStrategy, "UPSERT")) {
+			String updateStrategy = (String)parameters.getOrDefault(
+				"updateStrategy", "UPDATE");
+
+			if (StringUtil.equalsIgnoreCase(updateStrategy, "PARTIAL_UPDATE")) {
+				Serializable externalReferenceCode = parameters.get(
+					"externalReferenceCode");
+
+				orderNoteUnsafeFunction = orderNote -> {
+					OrderNote getOrderNote = null;
+					OrderNote persistedOrderNote = null;
+
+					try {
+						getOrderNote = getOrderNoteByExternalReferenceCode(
+							orderNote.getExternalReferenceCode());
+
+						patchOrderNote(getOrderNote.getId(), orderNote);
+					}
+					catch (NoSuchModelException noSuchModelException) {
+						if (externalReferenceCode != null) {
+							persistedOrderNote =
+								postOrderByExternalReferenceCodeOrderNote(
+									(String)externalReferenceCode, orderNote);
+						}
+						else {
+							throw new NotSupportedException(
+								"One of the following parameters must be specified: [externalReferenceCode]");
+						}
+					}
+
+					return persistedOrderNote;
+				};
 			}
 		}
 
@@ -644,7 +682,7 @@ public abstract class BaseOrderNoteResourceImpl
 	}
 
 	public Set<String> getAvailableCreateStrategies() {
-		return SetUtil.fromArray("INSERT");
+		return SetUtil.fromArray("INSERT", "UPSERT");
 	}
 
 	public Set<String> getAvailableUpdateStrategies() {
@@ -1316,4 +1354,4 @@ public abstract class BaseOrderNoteResourceImpl
 		LogFactoryUtil.getLog(BaseOrderNoteResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:-1159893840
+// LIFERAY-REST-BUILDER-HASH:-1072156732

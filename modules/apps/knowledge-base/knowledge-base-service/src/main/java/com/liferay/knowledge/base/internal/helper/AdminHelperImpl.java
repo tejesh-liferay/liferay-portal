@@ -19,6 +19,7 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -54,12 +55,14 @@ public class AdminHelperImpl implements AdminHelper {
 				previousVersion = curKBArticle.getVersion();
 			}
 
-			if ((curKBArticle.getVersion() > targetVersion) &&
-				((curKBArticle.getVersion() < nextVersion) ||
-				 (nextVersion == 0))) {
+			if ((curKBArticle.getVersion() <= targetVersion) ||
+				((curKBArticle.getVersion() >= nextVersion) &&
+				 (nextVersion != 0))) {
 
-				nextVersion = curKBArticle.getVersion();
+				continue;
 			}
+
+			nextVersion = curKBArticle.getVersion();
 		}
 
 		List<DiffVersion> diffVersions = new ArrayList<>();
@@ -78,12 +81,13 @@ public class AdminHelperImpl implements AdminHelper {
 	@Override
 	public String getKBArticleDiff(
 			long resourcePrimKey, int sourceVersion, int targetVersion,
-			String param)
+			Function<KBArticle, String> kbArticleAttributeGetterFunction)
 		throws Exception {
 
 		return KBArticleDiffUtil.getKBArticleDiff(
 			version -> _kbArticleService.getKBArticle(resourcePrimKey, version),
-			sourceVersion, targetVersion, param, _diffHtml);
+			sourceVersion, targetVersion, kbArticleAttributeGetterFunction,
+			_diffHtml);
 	}
 
 	@Override

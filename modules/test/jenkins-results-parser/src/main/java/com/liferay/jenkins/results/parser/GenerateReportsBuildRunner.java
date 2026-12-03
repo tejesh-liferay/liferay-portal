@@ -8,6 +8,7 @@ package com.liferay.jenkins.results.parser;
 import com.liferay.jenkins.results.parser.aws.CloudTrailEventsUtil;
 import com.liferay.jenkins.results.parser.metrics.BuildHistoryProcessor;
 import com.liferay.jenkins.results.parser.metrics.BuildHistoryReport;
+import com.liferay.jenkins.results.parser.metrics.CIMonitoringReport;
 import com.liferay.jenkins.results.parser.metrics.SpotInterruptionReport;
 import com.liferay.jenkins.results.parser.testray.TestrayCloudBucket;
 import com.liferay.jenkins.results.parser.testray.TestrayCloudObject;
@@ -92,7 +93,8 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 	public enum Report {
 
 		AWS_BUILD_COMPARISON("AWS Build Comparison"),
-		BUILD_HISTORY("Build History"), CI_SYSTEM_HISTORY("CI System History"),
+		BUILD_HISTORY("Build History"), CI_MONITORING("CI Monitoring"),
+		CI_SYSTEM_HISTORY("CI System History"),
 		CI_SYSTEM_STATUS("CI System Status"),
 		FLAKY_TEST_7_0_x("Flaky Test 7.0.x"),
 		FLAKY_TEST_7_1_x("Flaky Test 7.1.x"),
@@ -103,6 +105,19 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 		RELEASE_HISTORY("Release History"),
 		SPOT_INTERRUPTION("Spot Interruption"),
 		UPSTREAM_HISTORY("Upstream History"), UTILIZATION("Utilization");
+
+		public File getDataFile() {
+			String dataFileName = _reportDataFileNames.get(_string);
+
+			if (dataFileName == null) {
+				return null;
+			}
+
+			return new File(
+				JenkinsResultsParserUtil.combine(
+					_REPORT_RSYNC_DESTINATION_DIR_PATH, getDirName(), "/js/",
+					dataFileName));
+		}
 
 		public String getDirName() {
 			return _reportDirNames.get(_string);
@@ -234,9 +249,11 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 			File nodeDataFile = new File(
 				_TMP_BASE_DIR_PATH + "/nodes/" + dateString, "node.json");
 
-			if (nodeDataArchiveFile.exists()) {
-				FileUtils.copyFile(nodeDataArchiveFile, nodeDataFile);
+			if (!nodeDataArchiveFile.exists()) {
+				continue;
 			}
+
+			FileUtils.copyFile(nodeDataArchiveFile, nodeDataFile);
 		}
 	}
 
@@ -336,11 +353,13 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 				_getTestrayBucketBuildReportJSONFilePaths(
 					currentMonthString, jenkinsMasterName, jobName));
 
-			if (startMonthString != null) {
-				keys.addAll(
-					_getTestrayBucketBuildReportJSONFilePaths(
-						startMonthString, jenkinsMasterName, jobName));
+			if (startMonthString == null) {
+				continue;
 			}
+
+			keys.addAll(
+				_getTestrayBucketBuildReportJSONFilePaths(
+					startMonthString, jenkinsMasterName, jobName));
 		}
 
 		try {
@@ -407,6 +426,31 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 		_updateReport(filePath);
 
 		_archiveReport(filePath);
+	}
+
+	private void _generateCIMonitoringReport(String reportName)
+		throws IOException {
+
+		System.out.println(
+			JenkinsResultsParserUtil.combine(
+				"Generating the ", reportName, " report"));
+
+		String workspaceURL = _getBuildProperty("monitoring.amp.workspace.url");
+
+		if (JenkinsResultsParserUtil.isNullOrEmpty(workspaceURL)) {
+			throw new RuntimeException(
+				"Please set \"monitoring.amp.workspace.url\"");
+		}
+
+		String filePath = _getReportFilePath(reportName);
+
+		CIMonitoringReport ciMonitoringReport =
+			CIMonitoringReport.newCIMonitoringReport(
+				"test-1-0", new File(filePath), workspaceURL);
+
+		ciMonitoringReport.write();
+
+		_updateReport(filePath);
 	}
 
 	private void _generateCISystemHistoryReport(String reportName)
@@ -553,7 +597,9 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 		boolean reportFilesSynced = false;
 
 		for (String reportName : reportNames) {
-			if (!reportName.startsWith("Flaky Test") && !reportFilesSynced) {
+			if (!reportName.equals(Report.CI_MONITORING.toString()) &&
+				!reportName.startsWith("Flaky Test") && !reportFilesSynced) {
+
 				try {
 					CloudBucketUtil.syncGCPFiles(
 						_ARCHIVE_BASE_DIR_PATH + "/data",
@@ -578,6 +624,10 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 
 				if (reportName.equals(Report.BUILD_HISTORY.toString())) {
 					_generateBuildHistoryReport(reportName);
+				}
+
+				if (reportName.equals(Report.CI_MONITORING.toString())) {
+					_generateCIMonitoringReport(reportName);
 				}
 
 				if (reportName.equals(Report.CI_SYSTEM_HISTORY.toString())) {
@@ -612,19 +662,14 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 					_generateUtilizationReport(reportName);
 				}
 			}
-			catch (IOException ioException) {
+			catch (Exception exception) {
 				System.out.println(
 					"Unable to write " + reportName + " to " +
 						_getReportFilePath(reportName));
 
-				BuildData buildData = getBuildData();
+				exception.printStackTrace();
 
-				NotificationUtil.sendSlackNotification(
-					buildData.getBuildURL() + " <@U04GTH03Q>",
-					"ci-notifications",
-					"Unable to generate " + reportName + " report");
-
-				continue;
+				throw new RuntimeException(exception);
 			}
 
 			sb.append("<a href=\"");
@@ -906,32 +951,36 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 
 				matcher = _linkElementPattern.matcher(line);
 
-				if (matcher.find()) {
-					String hrefValue = matcher.group("hrefValue");
-
-					if (hrefValue.startsWith("http://") ||
-						hrefValue.startsWith("https://")) {
-
-						continue;
-					}
-
-					File cssFile = new File(reportDir, hrefValue);
-
-					if (!cssFile.exists()) {
-						continue;
-					}
-
-					String styleElementContent =
-						"<style>" + JenkinsResultsParserUtil.read(cssFile) +
-							"</style>";
-
-					newReportFileContent = newReportFileContent.replace(
-						line, styleElementContent);
-
-					if (deleteFrontendFiles) {
-						cssFile.delete();
-					}
+				if (!matcher.find()) {
+					continue;
 				}
+
+				String hrefValue = matcher.group("hrefValue");
+
+				if (hrefValue.startsWith("http://") ||
+					hrefValue.startsWith("https://")) {
+
+					continue;
+				}
+
+				File cssFile = new File(reportDir, hrefValue);
+
+				if (!cssFile.exists()) {
+					continue;
+				}
+
+				String styleElementContent =
+					"<style>" + JenkinsResultsParserUtil.read(cssFile) +
+						"</style>";
+
+				newReportFileContent = newReportFileContent.replace(
+					line, styleElementContent);
+
+				if (!deleteFrontendFiles) {
+					continue;
+				}
+
+				cssFile.delete();
 			}
 
 			if (!reportFileContent.equals(newReportFileContent)) {
@@ -1147,6 +1196,25 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 		DateTimeFormatter.ofPattern("yyyyMMdd");
 	private static final Pattern _linkElementPattern = Pattern.compile(
 		_LINK_ELEMENT_REGEX);
+	private static final Map<String, String> _reportDataFileNames =
+		new HashMap<String, String>() {
+			{
+				put(Report.BUILD_HISTORY.toString(), "table-data.js");
+				put(Report.CI_MONITORING.toString(), "report-data.js");
+				put(Report.CI_SYSTEM_HISTORY.toString(), "all-durations.js");
+				put(Report.CI_SYSTEM_STATUS.toString(), "jenkins-data.js");
+				put(Report.FLAKY_TEST_7_0_x.toString(), "flaky-test-data.js");
+				put(Report.FLAKY_TEST_7_1_x.toString(), "flaky-test-data.js");
+				put(Report.FLAKY_TEST_7_2_x.toString(), "flaky-test-data.js");
+				put(Report.FLAKY_TEST_7_3_x.toString(), "flaky-test-data.js");
+				put(Report.FLAKY_TEST_MASTER.toString(), "flaky-test-data.js");
+				put(Report.PULL_REQUEST_HISTORY.toString(), "table-data.js");
+				put(Report.RELEASE_HISTORY.toString(), "table-data.js");
+				put(Report.SPOT_INTERRUPTION.toString(), "table-data.js");
+				put(Report.UPSTREAM_HISTORY.toString(), "table-data.js");
+				put(Report.UTILIZATION.toString(), "table-data.js");
+			}
+		};
 	private static final Map<String, String> _reportDirNames =
 		new HashMap<String, String>() {
 			{
@@ -1154,6 +1222,7 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 					Report.AWS_BUILD_COMPARISON.toString(),
 					"aws-build-comparison-report");
 				put(Report.BUILD_HISTORY.toString(), "build-history-report");
+				put(Report.CI_MONITORING.toString(), "ci-monitoring-report");
 				put(Report.CI_SYSTEM_HISTORY.toString(), "ci-system-history");
 				put(Report.CI_SYSTEM_STATUS.toString(), "ci-system-status");
 				put(
@@ -1186,10 +1255,10 @@ public class GenerateReportsBuildRunner extends BaseBuildRunner<BuildData> {
 		_SCRIPT_ELEMENT_REGEX);
 	private static final List<String> _validReportNames = Arrays.asList(
 		Report.AWS_BUILD_COMPARISON.toString(), Report.BUILD_HISTORY.toString(),
-		Report.CI_SYSTEM_HISTORY.toString(), Report.CI_SYSTEM_STATUS.toString(),
-		Report.FLAKY_TEST_7_0_x.toString(), Report.FLAKY_TEST_7_1_x.toString(),
-		Report.FLAKY_TEST_7_2_x.toString(), Report.FLAKY_TEST_7_3_x.toString(),
-		Report.FLAKY_TEST_MASTER.toString(),
+		Report.CI_MONITORING.toString(), Report.CI_SYSTEM_HISTORY.toString(),
+		Report.CI_SYSTEM_STATUS.toString(), Report.FLAKY_TEST_7_0_x.toString(),
+		Report.FLAKY_TEST_7_1_x.toString(), Report.FLAKY_TEST_7_2_x.toString(),
+		Report.FLAKY_TEST_7_3_x.toString(), Report.FLAKY_TEST_MASTER.toString(),
 		Report.PULL_REQUEST_HISTORY.toString(),
 		Report.RELEASE_HISTORY.toString(), Report.SPOT_INTERRUPTION.toString(),
 		Report.UPSTREAM_HISTORY.toString(), Report.UTILIZATION.toString());

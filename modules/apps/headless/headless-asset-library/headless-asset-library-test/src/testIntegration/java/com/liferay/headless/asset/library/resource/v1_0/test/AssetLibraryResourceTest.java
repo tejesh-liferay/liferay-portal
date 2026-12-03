@@ -31,7 +31,9 @@ import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
+import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.TestInfo;
+import com.liferay.portal.kernel.test.randomizerbumpers.SiteFriendlyURLKeywordRandomizerBumper;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -47,7 +49,8 @@ import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.odata.entity.EntityField;
-import com.liferay.portal.test.rule.FeatureFlag;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
 
 import java.util.ArrayList;
@@ -169,10 +172,17 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 		}
 	}
 
-	@FeatureFlag("LPD-11388")
 	@Override
 	@Test
-	@TestInfo({"LPD-99972", "LPD-102154"})
+	public void testGetAssetLibrary() throws Exception {
+		super.testGetAssetLibrary();
+
+		_testGetAssetLibraryWithoutUpdatePermission();
+	}
+
+	@Override
+	@Test
+	@TestInfo({"LPD-99972", "LPD-102154", "LPD-112197"})
 	public void testPatchAssetLibrary() throws Exception {
 		super.testPatchAssetLibrary();
 
@@ -188,10 +198,9 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 		_testPatchAssetLibraryWithoutUpdatePermission();
 	}
 
-	@FeatureFlag("LPD-11388")
 	@Override
 	@Test
-	@TestInfo("LPD-92654")
+	@TestInfo({"LPD-92654", "LPD-108842"})
 	public void testPostAssetLibrary() throws Exception {
 		super.testPostAssetLibrary();
 
@@ -248,9 +257,9 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 		}
 	}
 
-	@FeatureFlag("LPD-11388")
 	@Override
 	@Test
+	@TestInfo("LPD-112197")
 	public void testPutAssetLibrary() throws Exception {
 		super.testPutAssetLibrary();
 
@@ -427,12 +436,9 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 			Group group = _groupLocalService.getGroupByExternalReferenceCode(
 				assetLibraryExternalReferenceCode, testCompany.getCompanyId());
 
-			DepotEntry depotEntry = _depotEntryLocalService.getGroupDepotEntry(
-				group.getGroupId());
-
 			Assert.assertNotNull(
-				_depotEntryPinLocalService.getDepotEntryPin(
-					user.getUserId(), depotEntry.getDepotEntryId()));
+				_depotEntryPinLocalService.fetchGroupDepotEntryPin(
+					group.getGroupId(), user.getUserId()));
 
 			return assetLibraryResource.getAssetLibrary(
 				assetLibraryExternalReferenceCode);
@@ -536,7 +542,7 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 			expectedGoogleMapsAPIKey, settings.getGoogleMapsAPIKey());
 		Assert.assertEquals(expectedLogoColor, settings.getLogoColor());
 		Assert.assertEquals(
-			expectedMapProviderKey, settings.getMapProviderKeyAsString());
+			expectedMapProviderKey, settings.getMapProviderKey());
 
 		MimeTypeLimit[] mimeTypeLimits = settings.getMimeTypeLimits();
 
@@ -545,10 +551,11 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 				Arrays.toString(mimeTypeLimits), 0, mimeTypeLimits.length);
 		}
 		else {
+			Assert.assertEquals(expectedMimeTypeLimits[0], mimeTypeLimits[0]);
+
 			Assert.assertEquals(
 				Arrays.toString(mimeTypeLimits), expectedMimeTypeLimits.length,
 				mimeTypeLimits.length);
-			Assert.assertEquals(expectedMimeTypeLimits[0], mimeTypeLimits[0]);
 		}
 
 		Assert.assertEquals(
@@ -566,13 +573,52 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 			(Locale locale) -> _language.getLanguageId(locale), String.class);
 	}
 
+	private AssetLibraryResource _getUserAssetLibraryResource(
+			AssetLibrary assetLibrary)
+		throws Exception {
+
+		DepotEntry depotEntry = _depotEntryLocalService.getDepotEntry(
+			assetLibrary.getId());
+		String password = RandomTestUtil.randomString();
+
+		_user = UserTestUtil.addUser(
+			TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
+			password, RandomTestUtil.randomString() + "@liferay.com",
+			RandomTestUtil.randomString(), LocaleUtil.getDefault(),
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			new long[] {depotEntry.getGroupId()},
+			ServiceContextTestUtil.getServiceContext());
+
+		_user.setEmailAddressVerified(true);
+
+		_user = _userLocalService.updateUser(_user);
+
+		Role userRole = _roleLocalService.getRole(
+			TestPropsValues.getCompanyId(), RoleConstants.USER);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			depotEntry.getCompanyId(), DepotEntry.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(depotEntry.getPrimaryKeyObj()), userRole.getRoleId(),
+			new String[] {ActionKeys.VIEW});
+
+		return AssetLibraryResource.builder(
+		).authentication(
+			_user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+	}
+
 	private AssetLibrary _postAssetLibraryWithSettings(
 			boolean autoTaggingEnabled, String[] availableLanguageIds,
 			String defaultLanguageId, String googleMapsAPIKey, String logoColor,
-			Settings.MapProviderKey mapProviderKey,
-			MimeTypeLimit[] mimeTypeLimits, boolean sharingEnabled,
-			boolean trashEnabled, int trashEntriesMaxAge,
-			boolean useCustomLanguages)
+			String mapProviderKey, MimeTypeLimit[] mimeTypeLimits,
+			boolean sharingEnabled, boolean trashEnabled,
+			int trashEntriesMaxAge, boolean useCustomLanguages)
 		throws Exception {
 
 		AssetLibrary assetLibrary = randomAssetLibrary();
@@ -623,6 +669,28 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 
 	private String _randomFriendlyURL() {
 		return StringUtil.toLowerCase("/" + RandomTestUtil.randomString());
+	}
+
+	private void _testGetAssetLibraryWithoutUpdatePermission()
+		throws Exception {
+
+		String googleMapsAPIKey = RandomTestUtil.randomString();
+
+		AssetLibrary assetLibrary = _postAssetLibraryWithSettings(
+			true, _getAvailableLanguageIds(LocaleUtil.US),
+			_language.getLanguageId(LocaleUtil.US), googleMapsAPIKey,
+			RandomTestUtil.randomString(), "GoogleMaps", new MimeTypeLimit[0],
+			true, true, RandomTestUtil.randomInt(), true);
+
+		AssetLibraryResource userAssetLibraryResource =
+			_getUserAssetLibraryResource(assetLibrary);
+
+		assetLibrary = userAssetLibraryResource.getAssetLibrary(
+			assetLibrary.getExternalReferenceCode());
+
+		Settings settings = assetLibrary.getSettings();
+
+		Assert.assertNull(settings.getGoogleMapsAPIKey());
 	}
 
 	private void _testPatchAssetLibraryExternalReferenceCodeAndFriendlyURL()
@@ -766,7 +834,7 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 				LocaleUtil.US, LocaleUtil.SPAIN, LocaleUtil.GERMANY),
 			_language.getLanguageId(LocaleUtil.US),
 			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			Settings.MapProviderKey.GOOGLE_MAPS,
+			"GoogleMaps",
 			new MimeTypeLimit[] {
 				new MimeTypeLimit() {
 					{
@@ -831,9 +899,8 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 
 		AssetLibrary assetLibrary = _postAssetLibraryWithSettings(
 			true, availableLanguageIds, defaultLanguageId, googleMapsAPIKey,
-			logoColor, Settings.MapProviderKey.GOOGLE_MAPS, mimeTypeLimits,
-			sharingEnabled, trashEnabled, trashEntriesMaxAge,
-			useCustomLanguages);
+			logoColor, "GoogleMaps", mimeTypeLimits, sharingEnabled,
+			trashEnabled, trashEntriesMaxAge, useCustomLanguages);
 
 		boolean autoTaggingEnabled = false;
 
@@ -857,7 +924,7 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 		settings = new Settings();
 
 		settings.setGoogleMapsAPIKey(StringPool.BLANK);
-		settings.setMapProviderKey(Settings.MapProviderKey.OPEN_STREET_MAP);
+		settings.setMapProviderKey("OpenStreetMap");
 		settings.setMimeTypeLimits(new MimeTypeLimit[0]);
 
 		assetLibrary.setSettings(settings);
@@ -870,6 +937,49 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 			defaultLanguageId, StringPool.BLANK, logoColor, "OpenStreetMap",
 			new MimeTypeLimit[0], sharingEnabled, trashEnabled,
 			trashEntriesMaxAge, useCustomLanguages);
+
+		settings = new Settings();
+
+		settings.setMapProviderKey(StringPool.BLANK);
+
+		assetLibrary.setSettings(settings);
+
+		assetLibrary = assetLibraryResource.patchAssetLibrary(
+			assetLibrary.getExternalReferenceCode(), assetLibrary);
+
+		_assertSettings(
+			assetLibrary, autoTaggingEnabled, availableLanguageIds,
+			defaultLanguageId, StringPool.BLANK, logoColor, null,
+			new MimeTypeLimit[0], sharingEnabled, trashEnabled,
+			trashEntriesMaxAge, useCustomLanguages);
+
+		Group group = _groupLocalService.getGroupByExternalReferenceCode(
+			assetLibrary.getExternalReferenceCode(),
+			testCompany.getCompanyId());
+
+		Assert.assertNull(group.getTypeSettingsProperty("MAP_PROVIDER_KEY"));
+
+		settings = new Settings();
+
+		settings.setMapProviderKey(RandomTestUtil.randomString());
+
+		assetLibrary.setSettings(settings);
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.vulcan.internal.jaxrs.exception.mapper." +
+					"WebApplicationExceptionMapper",
+				LoggerTestUtil.ERROR)) {
+
+			assetLibraryResource.patchAssetLibrary(
+				assetLibrary.getExternalReferenceCode(), assetLibrary);
+
+			Assert.fail();
+		}
+		catch (Problem.ProblemException problemException) {
+			Problem problem = problemException.getProblem();
+
+			Assert.assertEquals("BAD_REQUEST", problem.getStatus());
+		}
 	}
 
 	private void _testPatchAssetLibraryWithoutUpdatePermission()
@@ -879,21 +989,8 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 			true, _getAvailableLanguageIds(LocaleUtil.US),
 			_language.getLanguageId(LocaleUtil.US),
 			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			Settings.MapProviderKey.GOOGLE_MAPS, new MimeTypeLimit[0], true,
-			true, RandomTestUtil.randomInt(), true);
-
-		DepotEntry depotEntry = _depotEntryLocalService.getDepotEntry(
-			assetLibrary.getId());
-
-		String password = RandomTestUtil.randomString();
-
-		_user = UserTestUtil.addUser(
-			TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
-			password, RandomTestUtil.randomString() + "@liferay.com",
-			RandomTestUtil.randomString(), LocaleUtil.getDefault(),
-			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			new long[] {depotEntry.getGroupId()},
-			ServiceContextTestUtil.getServiceContext());
+			"GoogleMaps", new MimeTypeLimit[0], true, true,
+			RandomTestUtil.randomInt(), true);
 
 		Settings settings = new Settings();
 
@@ -912,15 +1009,7 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 		patchAssetLibrary.setSettings(settings);
 
 		AssetLibraryResource userAssetLibraryResource =
-			AssetLibraryResource.builder(
-			).authentication(
-				_user.getEmailAddress(), password
-			).endpoint(
-				testCompany.getVirtualHostname(),
-				PortalUtil.getPortalServerPort(false), "http"
-			).locale(
-				LocaleUtil.getDefault()
-			).build();
+			_getUserAssetLibraryResource(assetLibrary);
 
 		try {
 			userAssetLibraryResource.patchAssetLibrary(
@@ -961,8 +1050,8 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 
 		AssetLibrary assetLibrary = _postAssetLibraryWithSettings(
 			autoTaggingEnabled, availableLanguageIds, defaultLanguageId,
-			googleMapsAPIKey, logoColor, Settings.MapProviderKey.GOOGLE_MAPS,
-			mimeTypeLimits, sharingEnabled, trashEnabled, trashEntriesMaxAge,
+			googleMapsAPIKey, logoColor, "GoogleMaps", mimeTypeLimits,
+			sharingEnabled, trashEnabled, trashEntriesMaxAge,
 			useCustomLanguages);
 
 		_assertSettings(
@@ -975,11 +1064,29 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 	}
 
 	private void _testPostAssetLibraryFriendlyURL() throws Exception {
-		AssetLibrary assetLibrary = _addAssetLibrary();
+		AssetLibrary randomAssetLibrary = randomAssetLibrary();
+
+		randomAssetLibrary.setType(AssetLibrary.Type.ASSET_LIBRARY);
+
+		AssetLibrary assetLibrary = testPostAssetLibrary_addAssetLibrary(
+			randomAssetLibrary);
 
 		Assert.assertEquals(
 			"/asset-library-" + assetLibrary.getId(),
 			assetLibrary.getFriendlyURL());
+
+		randomAssetLibrary = randomAssetLibrary();
+
+		randomAssetLibrary.setName(
+			StringUtil.toLowerCase(
+				RandomTestUtil.randomString(
+					SiteFriendlyURLKeywordRandomizerBumper.INSTANCE)));
+		randomAssetLibrary.setType(AssetLibrary.Type.SPACE);
+
+		assetLibrary = testPostAssetLibrary_addAssetLibrary(randomAssetLibrary);
+
+		Assert.assertEquals(
+			"/" + randomAssetLibrary.getName(), assetLibrary.getFriendlyURL());
 	}
 
 	private void _testPostAssetLibraryWithDuplicateExternalReferenceCode()
@@ -1050,6 +1157,25 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 				TestPropsValues.getCompanyId(), PropsKeys.TRASH_ENTRIES_MAX_AGE,
 				PropsValues.TRASH_ENTRIES_MAX_AGE),
 			(int)settings.getTrashEntriesMaxAge());
+
+		Group group = _groupLocalService.getGroupByExternalReferenceCode(
+			postedAssetLibrary.getExternalReferenceCode(),
+			testCompany.getCompanyId());
+
+		Assert.assertNull(group.getTypeSettingsProperty("trashEntriesMaxAge"));
+
+		AssetLibrary patchAssetLibrary = new AssetLibrary();
+
+		patchAssetLibrary.setName(RandomTestUtil.randomString());
+
+		assetLibraryResource.patchAssetLibrary(
+			postedAssetLibrary.getExternalReferenceCode(), patchAssetLibrary);
+
+		group = _groupLocalService.getGroupByExternalReferenceCode(
+			postedAssetLibrary.getExternalReferenceCode(),
+			testCompany.getCompanyId());
+
+		Assert.assertNull(group.getTypeSettingsProperty("trashEntriesMaxAge"));
 	}
 
 	private void _testPostAssetLibraryWithNoSettings() throws Exception {
@@ -1069,9 +1195,8 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 			_getAvailableLanguageIds(
 				LocaleUtil.US, LocaleUtil.SPAIN, LocaleUtil.GERMANY),
 			null, _language.getLanguageId(LocaleUtil.US),
-			RandomTestUtil.randomString(),
-			Settings.MapProviderKey.OPEN_STREET_MAP, mimeTypeLimits, true, true,
-			RandomTestUtil.randomInt(), true);
+			RandomTestUtil.randomString(), "OpenStreetMap", mimeTypeLimits,
+			true, true, RandomTestUtil.randomInt(), true);
 
 		String defaultLanguageId = _language.getLanguageId(LocaleUtil.SPAIN);
 
@@ -1096,7 +1221,7 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 
 		settings.setGoogleMapsAPIKey(googleMapsAPIKey);
 
-		settings.setMapProviderKey(Settings.MapProviderKey.GOOGLE_MAPS);
+		settings.setMapProviderKey("GoogleMaps");
 
 		boolean trashEnabled = true;
 
@@ -1122,6 +1247,23 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 			useCustomLanguages);
 
 		_assertGroupDepotEntryType(assetLibrary);
+
+		assetLibrary.setName_i18n(
+			Collections.singletonMap(
+				defaultLanguageId, RandomTestUtil.randomString()));
+
+		settings.setMapProviderKey(StringPool.BLANK);
+
+		assetLibrary.setSettings(settings);
+
+		assetLibrary = assetLibraryResource.putAssetLibrary(
+			assetLibrary.getExternalReferenceCode(), assetLibrary);
+
+		_assertSettings(
+			assetLibrary, autoTaggingEnabled, availableLanguageIds,
+			defaultLanguageId, googleMapsAPIKey, "outline-0", null,
+			new MimeTypeLimit[0], true, trashEnabled, trashEntriesMaxAge,
+			useCustomLanguages);
 	}
 
 	@Inject
@@ -1144,5 +1286,8 @@ public class AssetLibraryResourceTest extends BaseAssetLibraryResourceTestCase {
 
 	@DeleteAfterTestRun
 	private User _user;
+
+	@Inject
+	private UserLocalService _userLocalService;
 
 }

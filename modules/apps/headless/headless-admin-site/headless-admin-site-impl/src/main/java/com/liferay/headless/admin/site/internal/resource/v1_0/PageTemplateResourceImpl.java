@@ -6,6 +6,9 @@
 package com.liferay.headless.admin.site.internal.resource.v1_0;
 
 import com.liferay.client.extension.type.manager.CETManager;
+import com.liferay.depot.constants.DepotConstants;
+import com.liferay.depot.model.DepotEntry;
+import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.exportimport.constants.ExportImportConstants;
 import com.liferay.exportimport.vulcan.batch.engine.ExportImportVulcanBatchEngineTaskItemDelegate;
 import com.liferay.fragment.processor.FragmentEntryProcessorRegistry;
@@ -35,7 +38,6 @@ import com.liferay.layout.page.template.admin.constants.LayoutPageTemplateAdminP
 import com.liferay.layout.page.template.constants.LayoutPageTemplateCollectionTypeConstants;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateConstants;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateEntryTypeConstants;
-import com.liferay.layout.page.template.exception.LayoutPageTemplateEntryLayoutPageTemplateCollectionIdException;
 import com.liferay.layout.page.template.model.LayoutPageTemplateCollection;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
 import com.liferay.layout.page.template.service.LayoutPageTemplateCollectionService;
@@ -132,8 +134,26 @@ public class PageTemplateResourceImpl
 				getApplicableModelFunction() {
 
 				return layoutPageTemplateEntry ->
-					layoutPageTemplateEntry.getType() ==
-						LayoutPageTemplateEntryTypeConstants.BASIC;
+					(layoutPageTemplateEntry.getType() ==
+						LayoutPageTemplateEntryTypeConstants.BASIC) ||
+					(layoutPageTemplateEntry.getType() ==
+						LayoutPageTemplateEntryTypeConstants.WIDGET_PAGE);
+			}
+
+			@Override
+			public Function<LayoutPageTemplateEntry, String>
+				getJSONTypeInfoPropertyValueFunction() {
+
+				return layoutPageTemplateEntry -> {
+					if (layoutPageTemplateEntry.getType() ==
+							LayoutPageTemplateEntryTypeConstants.WIDGET_PAGE) {
+
+						return PageTemplate.Type.WIDGET_PAGE_TEMPLATE.
+							getValue();
+					}
+
+					return PageTemplate.Type.CONTENT_PAGE_TEMPLATE.getValue();
+				};
 			}
 
 			@Override
@@ -170,6 +190,22 @@ public class PageTemplateResourceImpl
 			@Override
 			public String getSectionKey() {
 				return ExportImportConstants.SECTION_KEY_DESIGN;
+			}
+
+			@Override
+			public boolean isScopeSupported(long companyId, long groupId) {
+				DepotEntry depotEntry =
+					_depotEntryLocalService.fetchGroupDepotEntry(groupId);
+
+				if ((depotEntry != null) &&
+					(depotEntry.getType() ==
+						DepotConstants.TYPE_DESIGN_LIBRARY)) {
+
+					return true;
+				}
+
+				return ExportImportDescriptor.super.isScopeSupported(
+					companyId, groupId);
 			}
 
 			@Override
@@ -541,7 +577,7 @@ public class PageTemplateResourceImpl
 					groupId, LayoutAdminPortletKeys.GROUP_PAGES,
 					contentPageTemplate.getThumbnailURLReference(),
 					contextUser.getUserId()),
-				false, 0,
+				false,
 				_getLayoutPlid(contentPageTemplate, groupId, serviceContext), 0,
 				PageSpecificationUtil.getPublishedStatus(
 					contentPageTemplate.getPageSpecifications()),
@@ -581,7 +617,8 @@ public class PageTemplateResourceImpl
 					PARENT_LAYOUT_PAGE_TEMPLATE_COLLECTION_ID_DEFAULT) ^
 			  (groupId != contextCompany.getGroupId()))) {
 
-			throw new LayoutPageTemplateEntryLayoutPageTemplateCollectionIdException();
+			throw new IllegalArgumentException(
+				"The page template set does not belong to this site");
 		}
 
 		ServiceContext serviceContext = _getServiceContext(
@@ -620,7 +657,7 @@ public class PageTemplateResourceImpl
 
 			ServiceContextUtil.setLayoutSetPrototypeLayoutERC(
 				serviceContext.getScopeGroupId(), widgetPageSpecification,
-				serviceContext,
+				false, serviceContext,
 				widgetPageSpecification.
 					getSiteTemplatePageSpecificationExternalReferenceCode());
 		}
@@ -649,15 +686,22 @@ public class PageTemplateResourceImpl
 		layoutPageTemplateEntry.setLayoutPageTemplateCollectionId(
 			layoutPageTemplateCollectionId);
 
-		layoutPageTemplateEntry.setPreviewFileEntryId(
-			FileEntryUtil.getPreviewFileEntryId(
-				groupId, LayoutAdminPortletKeys.GROUP_PAGES,
-				widgetPageTemplate.getThumbnailURLReference(),
-				contextUser.getUserId()));
-
 		layoutPageTemplateEntry =
 			_layoutPageTemplateEntryLocalService.updateLayoutPageTemplateEntry(
 				layoutPageTemplateEntry);
+
+		long previewFileEntryId = FileEntryUtil.getPreviewFileEntryId(
+			groupId, LayoutAdminPortletKeys.GROUP_PAGES,
+			widgetPageTemplate.getThumbnailURLReference(),
+			contextUser.getUserId());
+
+		if (previewFileEntryId > 0) {
+			layoutPageTemplateEntry =
+				_layoutPageTemplateEntryLocalService.
+					updateLayoutPageTemplateEntry(
+						layoutPageTemplateEntry.getLayoutPageTemplateEntryId(),
+						previewFileEntryId);
+		}
 
 		Layout layout = _layoutLocalService.getLayout(
 			layoutPageTemplateEntry.getPlid());
@@ -975,6 +1019,9 @@ public class PageTemplateResourceImpl
 
 	@Reference
 	private CETManager _cetManager;
+
+	@Reference
+	private DepotEntryLocalService _depotEntryLocalService;
 
 	@Reference
 	private DTOConverterRegistry _dtoConverterRegistry;

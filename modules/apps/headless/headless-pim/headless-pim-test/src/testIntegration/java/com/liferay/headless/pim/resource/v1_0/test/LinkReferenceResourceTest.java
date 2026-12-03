@@ -7,23 +7,40 @@ package com.liferay.headless.pim.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.depot.model.DepotEntry;
+import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.headless.pim.client.dto.v1_0.LinkReference;
 import com.liferay.headless.pim.client.dto.v1_0.Status;
 import com.liferay.headless.pim.client.pagination.Page;
 import com.liferay.headless.pim.client.pagination.Pagination;
+import com.liferay.object.constants.ObjectEntryFolderConstants;
+import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
+import com.liferay.object.service.ObjectDefinitionLocalService;
+import com.liferay.object.service.ObjectEntryLocalService;
+import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
+import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.util.ContentTypes;
+import com.liferay.portal.kernel.util.FileUtil;
+import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.MapUtil;
+import com.liferay.portal.kernel.util.TempFileEntryUtil;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
-import com.liferay.site.pim.site.initializer.constants.PIMObjectEntryFolderConstants;
+import com.liferay.site.pim.site.initializer.constants.PIMObjectDefinitionConstants;
 import com.liferay.site.pim.site.initializer.engine.PIMLinkEngine;
 import com.liferay.site.pim.site.initializer.link.PIMLinkType;
-import com.liferay.site.pim.site.initializer.test.util.PIMBaseSKUTestUtil;
+import com.liferay.site.pim.site.initializer.test.util.PIMBasicProductTestUtil;
 import com.liferay.site.pim.site.initializer.test.util.PIMTestUtil;
 import com.liferay.site.pim.site.initializer.test.util.link.TestPIMLinkType;
+
+import java.io.Serializable;
 
 import java.util.Arrays;
 import java.util.List;
@@ -31,6 +48,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.ClassRule;
@@ -57,6 +75,11 @@ public class LinkReferenceResourceTest
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
 			PermissionCheckerMethodTestRule.INSTANCE);
+
+	@AfterClass
+	public static void tearDownClass() throws Exception {
+		PIMTestUtil.deleteBasicProductObjectDefinitionTree();
+	}
 
 	@Before
 	@Override
@@ -88,7 +111,7 @@ public class LinkReferenceResourceTest
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
 		ObjectEntry sourceObjectEntry =
-			PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
 				depotEntry.getGroupId());
 
 		Page<LinkReference> page = _getLinkReferencesPage(
@@ -97,14 +120,15 @@ public class LinkReferenceResourceTest
 		Assert.assertEquals(0, page.getTotalCount());
 
 		ObjectEntry targetObjectEntry1 =
-			PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-				depotEntry.getGroupId(), "sku-alpha", null, "Product",
-				PIMObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_PRODUCTS);
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId(), null,
+				ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_PRODUCTS,
+				"sku-alpha", "Product");
 		ObjectEntry targetObjectEntry2 =
-			PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-				depotEntry.getGroupId(), RandomTestUtil.randomString(), null,
-				"Beta Product",
-				PIMObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_PRODUCTS);
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId(), null,
+				ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_PRODUCTS,
+				RandomTestUtil.randomString(), "Beta Product");
 
 		_pimLinkEngine.addPIMLinks(
 			sourceObjectEntry,
@@ -112,12 +136,10 @@ public class LinkReferenceResourceTest
 
 		page = _getLinkReferencesPage(sourceObjectEntry, Pagination.of(1, 20));
 
-		Assert.assertEquals(2, page.getTotalCount());
+		Assert.assertEquals(3, page.getTotalCount());
 
 		List<LinkReference> linkReferences =
 			(List<LinkReference>)page.getItems();
-
-		Assert.assertNull(_getLinkReference(linkReferences, sourceObjectEntry));
 
 		_assertLinkReference(linkReferences, targetObjectEntry1);
 		_assertLinkReference(linkReferences, targetObjectEntry2);
@@ -148,6 +170,35 @@ public class LinkReferenceResourceTest
 			RandomTestUtil.randomString());
 
 		Assert.assertEquals(0, page.getTotalCount());
+
+		_pimLinkEngine.setPrimaryPIMLink(targetObjectEntry1, _TYPE);
+
+		page = _getLinkReferencesPage(sourceObjectEntry, Pagination.of(1, 20));
+
+		linkReferences = (List<LinkReference>)page.getItems();
+
+		Assert.assertEquals(
+			Arrays.asList(
+				sourceObjectEntry.getExternalReferenceCode(),
+				targetObjectEntry2.getExternalReferenceCode(),
+				targetObjectEntry1.getExternalReferenceCode()),
+			TransformUtil.transform(
+				linkReferences, LinkReference::getExternalReferenceCode));
+
+		_assertLinkReference(linkReferences, sourceObjectEntry);
+		_assertLinkReference(linkReferences, targetObjectEntry2);
+
+		LinkReference linkReference = _getLinkReference(
+			linkReferences, targetObjectEntry1);
+
+		Map<String, Map<String, String>> actions = linkReference.getActions();
+
+		Assert.assertNull(actions.get("setPrimary"));
+
+		Assert.assertTrue(linkReference.getPrimary());
+
+		_testGetScopeScopeKeyLinksPageWithImages();
+		_testGetScopeScopeKeyLinksPageWithTrashedObjectEntry();
 	}
 
 	@Override
@@ -156,30 +207,98 @@ public class LinkReferenceResourceTest
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
 		ObjectEntry sourceObjectEntry =
-			PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
 				depotEntry.getGroupId());
 
 		_pimLinkEngine.addPIMLinks(
 			sourceObjectEntry,
 			Arrays.asList(
-				PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
+				PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
 					depotEntry.getGroupId()),
-				PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
+				PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
 					depotEntry.getGroupId()),
-				PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
+				PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
 					depotEntry.getGroupId())),
 			_TYPE);
 
 		Page<LinkReference> page = _getLinkReferencesPage(
 			sourceObjectEntry, Pagination.of(1, 2));
 
-		Assert.assertEquals(3, page.getTotalCount());
+		Assert.assertEquals(4, page.getTotalCount());
 
 		List<LinkReference> linkReferences =
 			(List<LinkReference>)page.getItems();
 
 		Assert.assertEquals(
 			linkReferences.toString(), 2, linkReferences.size());
+	}
+
+	private ObjectEntry _addImageObjectEntry(
+			boolean addFileEntry, ObjectEntry pimProductObjectEntry)
+		throws Exception {
+
+		Map<String, Serializable> values =
+			HashMapBuilder.<String, Serializable>put(
+				"r_images_l_pimBasicProductId",
+				pimProductObjectEntry.getObjectEntryId()
+			).put(
+				"title", RandomTestUtil.randomString()
+			).build();
+
+		if (addFileEntry) {
+			FileEntry fileEntry = TempFileEntryUtil.addTempFileEntry(
+				pimProductObjectEntry.getGroupId(), TestPropsValues.getUserId(),
+				RandomTestUtil.randomString(),
+				TempFileEntryUtil.getTempFileName(
+					RandomTestUtil.randomString() + ".png"),
+				FileUtil.createTempFile(RandomTestUtil.randomBytes()),
+				ContentTypes.IMAGE_PNG);
+
+			values.put("image", fileEntry.getFileEntryId());
+		}
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.
+				getObjectDefinitionByExternalReferenceCode(
+					PIMObjectDefinitionConstants.
+						EXTERNAL_REFERENCE_CODE_BASIC_PRODUCT_IMAGE,
+					pimProductObjectEntry.getCompanyId());
+
+		return _objectEntryLocalService.addObjectEntry(
+			pimProductObjectEntry.getGroupId(), TestPropsValues.getUserId(),
+			objectDefinition.getObjectDefinitionId(),
+			ObjectEntryFolderConstants.PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
+			null, values,
+			ServiceContextTestUtil.getServiceContext(
+				pimProductObjectEntry.getGroupId()));
+	}
+
+	private void _assertImageURL(
+			ObjectEntry imageObjectEntry, ObjectEntry pimProductObjectEntry)
+		throws Exception {
+
+		Page<LinkReference> linkReferencesPage = _getLinkReferencesPage(
+			pimProductObjectEntry, Pagination.of(1, 20));
+
+		LinkReference linkReference = _getLinkReference(
+			(List<LinkReference>)linkReferencesPage.getItems(),
+			pimProductObjectEntry);
+
+		if (imageObjectEntry == null) {
+			Assert.assertNull(linkReference.getImageURL());
+
+			return;
+		}
+
+		imageObjectEntry = _objectEntryLocalService.getObjectEntry(
+			imageObjectEntry.getObjectEntryId());
+
+		FileEntry fileEntry = _dlAppLocalService.getFileEntry(
+			MapUtil.getLong(imageObjectEntry.getValues(), "image"));
+
+		String imageURL = linkReference.getImageURL();
+
+		Assert.assertTrue(imageURL.contains(fileEntry.getUuid()));
 	}
 
 	private void _assertLinkReference(
@@ -197,6 +316,35 @@ public class LinkReferenceResourceTest
 		Assert.assertTrue(href, href.contains("/links?className="));
 
 		Assert.assertEquals("DELETE", deleteAction.get("method"));
+
+		Map<String, String> getAction = actions.get("get");
+
+		href = getAction.get("href");
+
+		Assert.assertTrue(href, href.contains("/links?className="));
+
+		Assert.assertEquals("GET", getAction.get("method"));
+
+		Map<String, String> setPrimaryAction = actions.get("setPrimary");
+
+		href = setPrimaryAction.get("href");
+
+		Assert.assertTrue(href, href.contains("/links/primary?className="));
+
+		Assert.assertEquals("PUT", setPrimaryAction.get("method"));
+
+		Assert.assertFalse(linkReference.getPrimary());
+
+		Map<String, String> updateAction = actions.get("update");
+
+		href = updateAction.get("href");
+
+		Assert.assertTrue(
+			href.endsWith(
+				"/by-external-reference-code/" +
+					objectEntry.getExternalReferenceCode()));
+
+		Assert.assertEquals("PATCH", updateAction.get("method"));
 
 		Status status = linkReference.getStatus();
 
@@ -235,7 +383,88 @@ public class LinkReferenceResourceTest
 			objectEntry.getExternalReferenceCode(), search, pagination);
 	}
 
+	private void _testGetScopeScopeKeyLinksPageWithImages() throws Exception {
+		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
+
+		ObjectEntry sourceObjectEntry =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
+		ObjectEntry targetObjectEntry =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
+
+		_pimLinkEngine.addPIMLinks(
+			sourceObjectEntry, Arrays.asList(targetObjectEntry), _TYPE);
+
+		_assertImageURL(null, targetObjectEntry);
+
+		_addImageObjectEntry(false, targetObjectEntry);
+
+		ObjectEntry imageObjectEntry1 = _addImageObjectEntry(
+			true, targetObjectEntry);
+		ObjectEntry imageObjectEntry2 = _addImageObjectEntry(
+			true, targetObjectEntry);
+
+		_assertImageURL(imageObjectEntry1, targetObjectEntry);
+
+		_assertImageURL(null, sourceObjectEntry);
+
+		_objectEntryLocalService.deleteObjectEntry(imageObjectEntry1);
+
+		_assertImageURL(imageObjectEntry2, targetObjectEntry);
+
+		_objectEntryLocalService.deleteObjectEntry(imageObjectEntry2);
+
+		_assertImageURL(null, targetObjectEntry);
+	}
+
+	private void _testGetScopeScopeKeyLinksPageWithTrashedObjectEntry()
+		throws Exception {
+
+		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
+
+		ObjectEntry sourceObjectEntry =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
+		ObjectEntry targetObjectEntry =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
+
+		_pimLinkEngine.addPIMLinks(
+			sourceObjectEntry, Arrays.asList(targetObjectEntry), _TYPE);
+
+		_objectEntryLocalService.moveObjectEntryToTrash(
+			TestPropsValues.getUserId(), targetObjectEntry,
+			ServiceContextTestUtil.getServiceContext(depotEntry.getGroupId()));
+
+		Page<LinkReference> page = _getLinkReferencesPage(
+			sourceObjectEntry, Pagination.of(1, 20));
+
+		LinkReference linkReference = _getLinkReference(
+			(List<LinkReference>)page.getItems(), targetObjectEntry);
+
+		Map<String, Map<String, String>> actions = linkReference.getActions();
+
+		Assert.assertNotNull(actions.get("get"));
+		Assert.assertNull(actions.get("update"));
+
+		Status status = linkReference.getStatus();
+
+		Assert.assertEquals(
+			Integer.valueOf(WorkflowConstants.STATUS_IN_TRASH),
+			status.getCode());
+	}
+
 	private static final String _TYPE = "variant";
+
+	@Inject
+	private DLAppLocalService _dlAppLocalService;
+
+	@Inject
+	private ObjectDefinitionLocalService _objectDefinitionLocalService;
+
+	@Inject
+	private ObjectEntryLocalService _objectEntryLocalService;
 
 	@Inject
 	private PIMLinkEngine _pimLinkEngine;

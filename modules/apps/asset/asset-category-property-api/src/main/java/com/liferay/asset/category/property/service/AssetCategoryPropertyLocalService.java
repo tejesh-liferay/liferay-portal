@@ -222,10 +222,6 @@ public interface AssetCategoryPropertyLocalService
 			String externalReferenceCode, long companyId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public AssetCategoryProperty fetchCategoryProperty(
-		long categoryId, String key);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ActionableDynamicQuery getActionableDynamicQuery();
 
 	/**
@@ -270,19 +266,7 @@ public interface AssetCategoryPropertyLocalService
 		throws PortalException;
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<AssetCategoryProperty> getCategoryProperties();
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public List<AssetCategoryProperty> getCategoryProperties(long entryId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public AssetCategoryProperty getCategoryProperty(long categoryPropertyId)
-		throws PortalException;
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public AssetCategoryProperty getCategoryProperty(
-			long categoryId, String key)
-		throws PortalException;
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public List<AssetCategoryProperty> getCategoryPropertyValues(
@@ -324,10 +308,6 @@ public interface AssetCategoryPropertyLocalService
 			long userId, long categoryPropertyId, String key, String value)
 		throws PortalException;
 
-	public AssetCategoryProperty updateCategoryProperty(
-			long categoryPropertyId, String key, String value)
-		throws PortalException;
-
 	@Override
 	@Transactional(enabled = false)
 	public CTPersistence<AssetCategoryProperty> getCTPersistence();
@@ -344,4 +324,4 @@ public interface AssetCategoryPropertyLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1002172570
+// LIFERAY-SERVICE-BUILDER-HASH:-1292737024

@@ -9,6 +9,8 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.batch.engine.BatchEngineImportTaskExecutor;
 import com.liferay.batch.engine.BatchEngineTaskExecuteStatus;
 import com.liferay.batch.engine.BatchEngineTaskItemDelegate;
+import com.liferay.batch.engine.BatchEngineTaskItemDelegateRegistry;
+import com.liferay.batch.engine.BatchEngineTaskItemDelegateRegistry.BatchEngineTaskItemDelegateSafeCloseable;
 import com.liferay.batch.engine.model.BatchEngineImportTask;
 import com.liferay.batch.engine.service.BatchEngineImportTaskLocalService;
 import com.liferay.batch.engine.unit.BatchEngineUnitConfiguration;
@@ -40,7 +42,7 @@ import com.liferay.portal.kernel.util.ClassUtil;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
-import com.liferay.portal.kernel.zip.ZipWriterFactory;
+import com.liferay.portal.kernel.zip.ZipWriter;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.tools.DBUpgrader;
@@ -225,13 +227,14 @@ public class BatchEngineBundleTrackerTest {
 	}
 
 	private void _completeBatchEngineImportTask(
-		BatchEngineImportTask batchEngineImportTask) {
+		BatchEngineImportTask batchEngineImportTask,
+		BatchEngineTaskItemDelegate<?> batchEngineTaskItemDelegate) {
 
 		batchEngineImportTask.setExecuteStatus(
 			BatchEngineTaskExecuteStatus.COMPLETED.toString());
 
 		_batchEngineImportTaskLocalService.updateBatchEngineImportTask(
-			batchEngineImportTask);
+			batchEngineImportTask, batchEngineTaskItemDelegate);
 	}
 
 	private String _getDataFileName(
@@ -306,7 +309,22 @@ public class BatchEngineBundleTrackerTest {
 							processedDataFileNames.add(dataFileName);
 						}
 
-						_completeBatchEngineImportTask(batchEngineImportTask);
+						try (BatchEngineTaskItemDelegateSafeCloseable
+								batchEngineTaskItemDelegateSafeCloseable =
+									_batchEngineTaskItemDelegateRegistry.
+										getBatchEngineTaskItemDelegateWithSafeCloseable(
+											batchEngineImportTask.
+												getCompanyId(),
+											batchEngineImportTask.
+												getClassName(),
+											batchEngineImportTask.
+												getTaskItemDelegateName())) {
+
+							_completeBatchEngineImportTask(
+								batchEngineImportTask,
+								batchEngineTaskItemDelegateSafeCloseable.
+									getBatchEngineTaskItemDelegate());
+						}
 					}
 
 					@Override
@@ -327,7 +345,8 @@ public class BatchEngineBundleTrackerTest {
 							processedDataFileNames.add(dataFileName);
 						}
 
-						_completeBatchEngineImportTask(batchEngineImportTask);
+						_completeBatchEngineImportTask(
+							batchEngineImportTask, batchEngineTaskItemDelegate);
 					}
 
 				},
@@ -398,7 +417,7 @@ public class BatchEngineBundleTrackerTest {
 			StringPool.SLASH);
 
 		return ZipFileTestUtil.toInputStream(
-			basePath, _bundle, _zipWriterFactory.getZipWriter());
+			basePath, _bundle, new ZipWriter());
 	}
 
 	private static StopWatch _originalStopWatch;
@@ -409,6 +428,10 @@ public class BatchEngineBundleTrackerTest {
 	@Inject
 	private BatchEngineImportTaskLocalService
 		_batchEngineImportTaskLocalService;
+
+	@Inject
+	private BatchEngineTaskItemDelegateRegistry
+		_batchEngineTaskItemDelegateRegistry;
 
 	@Inject
 	private BatchEngineUnitReader _batchEngineUnitReader;
@@ -430,9 +453,6 @@ public class BatchEngineBundleTrackerTest {
 
 	@Inject
 	private UserLocalService _userLocalService;
-
-	@Inject
-	private ZipWriterFactory _zipWriterFactory;
 
 	private class BundleBatchEngineUnitWrapper
 		implements BundleBatchEngineUnit {

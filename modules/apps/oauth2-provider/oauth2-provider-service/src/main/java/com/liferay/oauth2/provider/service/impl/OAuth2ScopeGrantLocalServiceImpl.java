@@ -10,6 +10,7 @@ import com.liferay.oauth2.provider.model.OAuth2Authorization;
 import com.liferay.oauth2.provider.model.OAuth2ScopeGrant;
 import com.liferay.oauth2.provider.scope.liferay.LiferayOAuth2Scope;
 import com.liferay.oauth2.provider.service.base.OAuth2ScopeGrantLocalServiceBaseImpl;
+import com.liferay.oauth2.provider.util.OAuth2TokenContentUtil;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.util.OrderByComparator;
@@ -36,15 +37,6 @@ import org.osgi.service.component.annotations.Component;
 )
 public class OAuth2ScopeGrantLocalServiceImpl
 	extends OAuth2ScopeGrantLocalServiceBaseImpl {
-
-	@Override
-	public OAuth2ScopeGrant createOAuth2ScopeGrant(
-			long companyId, long oAuth2ApplicationScopeAliasesId,
-			String applicationName, String bundleSymbolicName, String scope)
-		throws DuplicateOAuth2ScopeGrantException {
-
-		throw new UnsupportedOperationException();
-	}
 
 	@Override
 	public OAuth2ScopeGrant createOAuth2ScopeGrant(
@@ -81,31 +73,6 @@ public class OAuth2ScopeGrantLocalServiceImpl
 	}
 
 	@Override
-	public Collection<LiferayOAuth2Scope> getFilteredLiferayOAuth2Scopes(
-		long oAuth2ApplicationScopeAliasesId,
-		Collection<LiferayOAuth2Scope> liferayOAuth2Scopes) {
-
-		Collection<LiferayOAuth2Scope> filteredLiferayOAuth2Scopes =
-			new ArrayList<>(liferayOAuth2Scopes.size());
-
-		List<OAuth2ScopeGrant> oAuth2ScopeGrants =
-			oAuth2ScopeGrantPersistence.findByOAuth2ApplicationScopeAliasesId(
-				oAuth2ApplicationScopeAliasesId);
-
-		for (LiferayOAuth2Scope liferayOAuth2Scope : liferayOAuth2Scopes) {
-			for (OAuth2ScopeGrant oAuth2ScopeGrant : oAuth2ScopeGrants) {
-				if (_isMatch(oAuth2ScopeGrant, liferayOAuth2Scope)) {
-					filteredLiferayOAuth2Scopes.add(liferayOAuth2Scope);
-
-					break;
-				}
-			}
-		}
-
-		return filteredLiferayOAuth2Scopes;
-	}
-
-	@Override
 	public Collection<OAuth2ScopeGrant> getOAuth2ScopeGrants(
 		long oAuth2ApplicationScopeAliasesId, int start, int end,
 		OrderByComparator<OAuth2ScopeGrant> orderByComparator) {
@@ -121,6 +88,9 @@ public class OAuth2ScopeGrantLocalServiceImpl
 		String accessTokenContent) {
 
 		List<OAuth2ScopeGrant> oAuth2ScopeGrants = new ArrayList<>();
+
+		accessTokenContent = OAuth2TokenContentUtil.getTokenContent(
+			accessTokenContent);
 
 		for (OAuth2Authorization oAuth2Authorization :
 				oAuth2AuthorizationPersistence.findByC_ATCH(
@@ -142,15 +112,17 @@ public class OAuth2ScopeGrantLocalServiceImpl
 						getOAuth2AuthorizationOAuth2ScopeGrants(
 							oAuth2Authorization.getPrimaryKey())) {
 
-				if (Objects.equals(
+				if (!Objects.equals(
 						applicationName,
-						oAuth2ScopeGrant.getApplicationName()) &&
-					Objects.equals(
+						oAuth2ScopeGrant.getApplicationName()) ||
+					!Objects.equals(
 						bundleSymbolicName,
 						oAuth2ScopeGrant.getBundleSymbolicName())) {
 
-					oAuth2ScopeGrants.add(oAuth2ScopeGrant);
+					continue;
 				}
+
+				oAuth2ScopeGrants.add(oAuth2ScopeGrant);
 			}
 		}
 

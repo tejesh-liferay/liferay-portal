@@ -86,43 +86,43 @@ portletDisplay.setURLBackTitle("wiki");
 						<c:when test='<%= Objects.equals(wikiConfigurationDisplayContext.getNavigation(), "page-added-email") %>'>
 							<div class="c-px-4 panel-group-flush">
 								<liferay-frontend:email-notification-settings
-									emailBodyLocalizedValuesMap="<%= wikiGroupServiceOverriddenConfiguration.emailPageAddedBody() %>"
+									emailBodyLocalizedValuesMap="<%= wikiGroupServiceConfiguration.emailPageAddedBody() %>"
 									emailDefinitionTerms="<%= definitionTerms %>"
-									emailEnabled="<%= wikiGroupServiceOverriddenConfiguration.emailPageAddedEnabled() %>"
+									emailEnabled="<%= wikiGroupServiceConfiguration.emailPageAddedEnabled() %>"
 									emailParam="emailPageAdded"
-									emailSubjectLocalizedValuesMap="<%= wikiGroupServiceOverriddenConfiguration.emailPageAddedSubject() %>"
+									emailSubjectLocalizedValuesMap="<%= wikiGroupServiceConfiguration.emailPageAddedSubject() %>"
 								/>
 							</div>
 						</c:when>
 						<c:when test='<%= Objects.equals(wikiConfigurationDisplayContext.getNavigation(), "page-updated-email") %>'>
 							<div class="c-px-4 panel-group-flush">
 								<liferay-frontend:email-notification-settings
-									emailBodyLocalizedValuesMap="<%= wikiGroupServiceOverriddenConfiguration.emailPageUpdatedBody() %>"
+									emailBodyLocalizedValuesMap="<%= wikiGroupServiceConfiguration.emailPageUpdatedBody() %>"
 									emailDefinitionTerms="<%= definitionTerms %>"
-									emailEnabled="<%= wikiGroupServiceOverriddenConfiguration.emailPageUpdatedEnabled() %>"
+									emailEnabled="<%= wikiGroupServiceConfiguration.emailPageUpdatedEnabled() %>"
 									emailParam="emailPageUpdated"
-									emailSubjectLocalizedValuesMap="<%= wikiGroupServiceOverriddenConfiguration.emailPageUpdatedSubject() %>"
+									emailSubjectLocalizedValuesMap="<%= wikiGroupServiceConfiguration.emailPageUpdatedSubject() %>"
 								/>
 							</div>
 						</c:when>
 						<c:when test='<%= Objects.equals(wikiConfigurationDisplayContext.getNavigation(), "rss") && PortalUtil.isRSSFeedsEnabled() %>'>
 							<div class="c-px-4 panel-group-flush">
 								<liferay-rss:rss-settings
-									delta="<%= GetterUtil.getInteger(wikiGroupServiceOverriddenConfiguration.rssDelta()) %>"
-									displayStyle="<%= wikiGroupServiceOverriddenConfiguration.rssDisplayStyle() %>"
-									enabled="<%= wikiGroupServiceOverriddenConfiguration.enableRss() %>"
-									feedType="<%= wikiGroupServiceOverriddenConfiguration.rssFeedType() %>"
+									delta="<%= GetterUtil.getInteger(wikiGroupServiceConfiguration.rssDelta()) %>"
+									displayStyle="<%= wikiGroupServiceConfiguration.rssDisplayStyle() %>"
+									enabled="<%= wikiGroupServiceConfiguration.enableRss() %>"
+									feedType="<%= wikiGroupServiceConfiguration.rssFeedType() %>"
 								/>
 							</div>
 						</c:when>
 						<c:otherwise>
 							<div class="c-px-4">
 								<liferay-frontend:fieldset>
-									<aui:input cssClass="lfr-input-text-container" label="name" name="preferences--emailFromName--" value="<%= wikiGroupServiceOverriddenConfiguration.emailFromName() %>">
+									<aui:input cssClass="lfr-input-text-container" label="name" name="preferences--emailFromName--" value="<%= wikiGroupServiceConfiguration.emailFromName() %>">
 										<aui:validator errorMessage="please-enter-a-valid-name" name="required" />
 									</aui:input>
 
-									<aui:input cssClass="lfr-input-text-container" label="address" name="preferences--emailFromAddress--" value="<%= wikiGroupServiceOverriddenConfiguration.emailFromAddress() %>">
+									<aui:input cssClass="lfr-input-text-container" label="address" name="preferences--emailFromAddress--" value="<%= wikiGroupServiceConfiguration.emailFromAddress() %>">
 										<aui:validator errorMessage="please-enter-a-valid-email-address" name="required" />
 										<aui:validator name="email" />
 									</aui:input>

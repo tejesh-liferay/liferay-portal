@@ -6,18 +6,23 @@
 package com.liferay.exportimport.rest.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.depot.constants.DepotConstants;
+import com.liferay.depot.model.DepotEntry;
+import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.exportimport.kernel.configuration.ExportImportConfigurationSettingsMapFactoryUtil;
 import com.liferay.exportimport.kernel.configuration.constants.ExportImportConfigurationConstants;
 import com.liferay.exportimport.kernel.lar.PortletDataHandlerKeys;
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.exportimport.kernel.service.ExportImportConfigurationLocalServiceUtil;
 import com.liferay.exportimport.kernel.service.ExportImportLocalServiceUtil;
+import com.liferay.exportimport.rest.client.dto.v1_0.AssetLibrary;
 import com.liferay.exportimport.rest.client.dto.v1_0.ImportPreview;
-import com.liferay.exportimport.rest.client.dto.v1_0.PreviewPortletDataHandler;
-import com.liferay.exportimport.rest.client.dto.v1_0.PreviewPortletDataHandlerSection;
-import com.liferay.exportimport.rest.client.dto.v1_0.PreviewSite;
+import com.liferay.exportimport.rest.client.dto.v1_0.PortletDataHandler;
+import com.liferay.exportimport.rest.client.dto.v1_0.PortletDataHandlerControl;
+import com.liferay.exportimport.rest.client.dto.v1_0.Site;
 import com.liferay.exportimport.rest.client.http.HttpInvoker;
 import com.liferay.exportimport.rest.client.resource.v1_0.ImportPreviewResource;
+import com.liferay.layout.admin.constants.LayoutAdminPortletKeys;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectDefinitionSettingConstants;
@@ -34,11 +39,13 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.model.LayoutSetPrototype;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -49,6 +56,7 @@ import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.kernel.zip.ZipReader;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.FeatureFlag;
@@ -61,7 +69,6 @@ import com.liferay.staging.StagingGroupHelper;
 import java.io.File;
 import java.io.Serializable;
 
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
@@ -125,7 +132,7 @@ public class ImportPreviewResourceTest
 		assertHttpResponseStatusCode(
 			403,
 			_importPreviewResource.postAssetLibraryImportPreviewHttpResponse(
-				externalReferenceCode, 0L, null, null,
+				externalReferenceCode, null, null,
 				HashMapBuilder.put(
 					"file",
 					_exportLayoutAsFile(testDepotEntryGroup.getGroupId())
@@ -134,7 +141,7 @@ public class ImportPreviewResourceTest
 		_testPostImportPreviewWithInvalidFile(
 			file ->
 				importPreviewResource.postAssetLibraryImportPreviewHttpResponse(
-					externalReferenceCode, 0L, null, null,
+					externalReferenceCode, null, null,
 					HashMapBuilder.put(
 						"file", file
 					).build()));
@@ -146,19 +153,21 @@ public class ImportPreviewResourceTest
 		try {
 			String portletId = objectDefinition.getPortletId();
 
-			long plid = _addLayoutWithPortlet(testDepotEntryGroup, portletId);
+			Layout layout = _addLayoutWithPortlet(
+				testDepotEntryGroup, portletId);
 
 			_testPostImportPreviewWithObjectEntries(
 				testDepotEntryGroup.getGroupId(), objectDefinition,
 				file -> importPreviewResource.postAssetLibraryImportPreview(
-					externalReferenceCode, 0L, null, null,
+					externalReferenceCode, null, null,
 					HashMapBuilder.put(
 						"file", file
 					).build()));
 			_testPostPortletImportPreviewWithObjectEntries(
-				testDepotEntryGroup.getGroupId(), objectDefinition, plid,
+				testDepotEntryGroup.getGroupId(), objectDefinition,
+				layout.getPlid(),
 				file -> importPreviewResource.postAssetLibraryImportPreview(
-					externalReferenceCode, plid, portletId, null,
+					externalReferenceCode, portletId, null,
 					HashMapBuilder.put(
 						"file", file
 					).build()));
@@ -170,9 +179,7 @@ public class ImportPreviewResourceTest
 	}
 
 	@FeatureFlags(
-		featureFlags = {
-			@FeatureFlag(value = "LPD-57655"), @FeatureFlag("LPD-85946")
-		}
+		featureFlags = {@FeatureFlag("LPD-57655"), @FeatureFlag("LPD-85946")}
 	)
 	@Override
 	@Test
@@ -183,14 +190,14 @@ public class ImportPreviewResourceTest
 		assertHttpResponseStatusCode(
 			403,
 			_importPreviewResource.postImportPreviewHttpResponse(
-				0L, null, null,
+				null, null,
 				HashMapBuilder.put(
 					"file", _exportLayoutAsFile(group.getGroupId())
 				).build()));
 
 		_testPostImportPreviewWithInvalidFile(
 			file -> importPreviewResource.postImportPreviewHttpResponse(
-				0L, null, null,
+				null, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()));
@@ -202,19 +209,19 @@ public class ImportPreviewResourceTest
 		try {
 			String portletId = objectDefinition.getPortletId();
 
-			long plid = _addLayoutWithPortlet(testGroup, portletId);
+			Layout layout = _addLayoutWithPortlet(testGroup, portletId);
 
 			_testPostImportPreviewWithObjectEntries(
 				group.getGroupId(), objectDefinition,
 				file -> importPreviewResource.postImportPreview(
-					0L, null, null,
+					null, null,
 					HashMapBuilder.put(
 						"file", file
 					).build()));
 			_testPostPortletImportPreviewWithObjectEntries(
-				group.getGroupId(), objectDefinition, plid,
+				group.getGroupId(), objectDefinition, layout.getPlid(),
 				file -> importPreviewResource.postImportPreview(
-					plid, portletId, null,
+					portletId, null,
 					HashMapBuilder.put(
 						"file", file
 					).build()));
@@ -224,6 +231,7 @@ public class ImportPreviewResourceTest
 				objectDefinition);
 		}
 
+		_testPostImportPreviewWithAssetLibraries();
 		_testPostImportPreviewWithoutSites();
 		_testPostImportPreviewWithSiteMissingFromInstance();
 		_testPostImportPreviewWithSites();
@@ -237,14 +245,14 @@ public class ImportPreviewResourceTest
 		assertHttpResponseStatusCode(
 			403,
 			_importPreviewResource.postSiteImportPreviewHttpResponse(
-				externalReferenceCode, 0L, null, null,
+				externalReferenceCode, null, null, null,
 				HashMapBuilder.put(
 					"file", _exportLayoutAsFile(testGroup.getGroupId())
 				).build()));
 
 		_testPostImportPreviewWithInvalidFile(
 			file -> importPreviewResource.postSiteImportPreviewHttpResponse(
-				externalReferenceCode, 0L, null, null,
+				externalReferenceCode, null, null, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()));
@@ -255,19 +263,27 @@ public class ImportPreviewResourceTest
 		try {
 			String portletId = objectDefinition.getPortletId();
 
-			long plid = _addLayoutWithPortlet(testGroup, portletId);
+			Layout layout = _addLayoutWithPortlet(testGroup, portletId);
 
 			_testPostImportPreviewWithObjectEntries(
 				testGroup.getGroupId(), objectDefinition,
 				file -> importPreviewResource.postSiteImportPreview(
-					externalReferenceCode, 0L, null, null,
+					externalReferenceCode, null, null, null,
 					HashMapBuilder.put(
 						"file", file
 					).build()));
 			_testPostPortletImportPreviewWithObjectEntries(
-				testGroup.getGroupId(), objectDefinition, plid,
+				testGroup.getGroupId(), objectDefinition, layout.getPlid(),
 				file -> importPreviewResource.postSiteImportPreview(
-					externalReferenceCode, plid, portletId, null,
+					externalReferenceCode, portletId,
+					layout.getExternalReferenceCode(), null,
+					HashMapBuilder.put(
+						"file", file
+					).build()));
+			_testPostPortletImportPreviewWithObjectEntries(
+				testGroup.getGroupId(), objectDefinition, layout.getPlid(),
+				file -> importPreviewResource.postSiteImportPreview(
+					externalReferenceCode, portletId, null, null,
 					HashMapBuilder.put(
 						"file", file
 					).build()));
@@ -276,16 +292,19 @@ public class ImportPreviewResourceTest
 			_objectDefinitionLocalService.deleteObjectDefinition(
 				objectDefinition);
 		}
+
+		_testPostSiteImportPreviewWithLayoutSet();
+		_testPostSiteImportPreviewWithLayoutSetPrototypeGroup();
 	}
 
-	private long _addLayoutWithPortlet(Group group, String portletId)
+	private Layout _addLayoutWithPortlet(Group group, String portletId)
 		throws Exception {
 
 		Layout layout = LayoutTestUtil.addTypePortletLayout(group);
 
 		LayoutTestUtil.addPortletToLayout(layout, portletId);
 
-		return layout.getPlid();
+		return layout;
 	}
 
 	private void _addObjectEntry(
@@ -306,10 +325,17 @@ public class ImportPreviewResourceTest
 	private File _exportLayoutAsFile(long groupId, Group... groups)
 		throws Exception {
 
+		return _exportLayoutAsFile(groupId, null, groups);
+	}
+
+	private File _exportLayoutAsFile(
+			long groupId, long[] layoutIds, Group... groups)
+		throws Exception {
+
 		Map<String, Serializable> parameterMap =
 			ExportImportConfigurationSettingsMapFactoryUtil.
 				buildExportLayoutSettingsMap(
-					TestPropsValues.getUser(), groupId, false, null,
+					TestPropsValues.getUser(), groupId, false, layoutIds,
 					_getExportLayoutParameterMap(groups));
 
 		ExportImportConfiguration exportImportConfiguration =
@@ -357,29 +383,34 @@ public class ImportPreviewResourceTest
 	private long _getAdditionCount(
 		ImportPreview importPreview, String portletId) {
 
-		PreviewPortletDataHandlerSection[] previewPortletDataHandlerSections =
-			importPreview.getPreviewPortletDataHandlerSections();
+		PortletDataHandler portletDataHandler = _getPortletDataHandler(
+			importPreview, portletId);
 
-		if (previewPortletDataHandlerSections == null) {
+		if (portletDataHandler == null) {
 			return 0L;
 		}
 
-		String handlerName = "PORTLET_DATA_" + portletId;
+		return portletDataHandler.getAdditionCount();
+	}
 
-		for (PreviewPortletDataHandlerSection previewPortletDataHandlerSection :
-				previewPortletDataHandlerSections) {
+	private AssetLibrary _getAssetLibrary(
+		ImportPreview importPreview, String externalReferenceCode) {
 
-			for (PreviewPortletDataHandler previewPortletDataHandler :
-					previewPortletDataHandlerSection.
-						getPreviewPortletDataHandlers()) {
+		AssetLibrary[] assetLibraries = importPreview.getAssetLibraries();
 
-				if (handlerName.equals(previewPortletDataHandler.getName())) {
-					return previewPortletDataHandler.getAdditionCount();
-				}
+		if (assetLibraries == null) {
+			return null;
+		}
+
+		for (AssetLibrary assetLibrary : assetLibraries) {
+			if (externalReferenceCode.equals(
+					assetLibrary.getExternalReferenceCode())) {
+
+				return assetLibrary;
 			}
 		}
 
-		return 0;
+		return null;
 	}
 
 	private Map<String, String[]> _getExportLayoutParameterMap(
@@ -411,20 +442,35 @@ public class ImportPreviewResourceTest
 		return parameterMap;
 	}
 
-	private PreviewSite _getPreviewSite(
+	private PortletDataHandler _getPortletDataHandler(
+		ImportPreview importPreview, String portletId) {
+
+		for (PortletDataHandler portletDataHandler :
+				importPreview.getPortletDataHandlers()) {
+
+			if (Objects.equals(
+					"PORTLET_DATA_" + portletId,
+					portletDataHandler.getName())) {
+
+				return portletDataHandler;
+			}
+		}
+
+		return null;
+	}
+
+	private Site _getSite(
 		ImportPreview importPreview, String externalReferenceCode) {
 
-		PreviewSite[] previewSites = importPreview.getPreviewSites();
+		Site[] sites = importPreview.getSites();
 
-		if (previewSites == null) {
+		if (sites == null) {
 			return null;
 		}
 
-		for (PreviewSite previewSite : previewSites) {
-			if (externalReferenceCode.equals(
-					previewSite.getExternalReferenceCode())) {
-
-				return previewSite;
+		for (Site site : sites) {
+			if (externalReferenceCode.equals(site.getExternalReferenceCode())) {
+				return site;
 			}
 		}
 
@@ -433,7 +479,7 @@ public class ImportPreviewResourceTest
 
 	private ImportPreview _postImportPreview(File file) throws Exception {
 		return importPreviewResource.postImportPreview(
-			0L, null, null,
+			null, null,
 			HashMapBuilder.put(
 				"file", file
 			).build());
@@ -466,6 +512,62 @@ public class ImportPreviewResourceTest
 		return objectDefinition;
 	}
 
+	private void _testPostImportPreviewWithAssetLibraries() throws Exception {
+		DepotEntry depotEntry = _depotEntryLocalService.addDepotEntry(
+			HashMapBuilder.put(
+				LocaleUtil.getDefault(), RandomTestUtil.randomString()
+			).build(),
+			HashMapBuilder.put(
+				LocaleUtil.getDefault(), RandomTestUtil.randomString()
+			).build(),
+			DepotConstants.TYPE_SPACE,
+			ServiceContextTestUtil.getServiceContext());
+
+		_depotGroup = depotEntry.getGroup();
+
+		Group companyGroup = _stagingGroupHelper.fetchCompanyGroup(
+			testCompany.getCompanyId());
+		Group group = GroupTestUtil.addGroup();
+
+		File file = _exportLayoutAsFile(
+			companyGroup.getGroupId(), _depotGroup, group);
+
+		ImportPreview importPreview = _postImportPreview(file);
+
+		AssetLibrary assetLibrary = _getAssetLibrary(
+			importPreview, _depotGroup.getExternalReferenceCode());
+
+		Assert.assertEquals(
+			_depotGroup.getDescriptiveName(),
+			assetLibrary.getDescriptiveName());
+		Assert.assertTrue(assetLibrary.getExistsInInstance());
+		Assert.assertEquals(AssetLibrary.Type.SPACE, assetLibrary.getType());
+
+		Assert.assertNull(
+			_getAssetLibrary(importPreview, group.getExternalReferenceCode()));
+		Assert.assertNull(
+			_getSite(importPreview, _depotGroup.getExternalReferenceCode()));
+		Assert.assertNotNull(
+			_getSite(importPreview, group.getExternalReferenceCode()));
+
+		String externalReferenceCode = _depotGroup.getExternalReferenceCode();
+
+		_depotGroup.setExternalReferenceCode(RandomTestUtil.randomString());
+
+		_depotGroup = _groupLocalService.updateGroup(_depotGroup);
+
+		group.setExternalReferenceCode(externalReferenceCode);
+
+		group = _groupLocalService.updateGroup(group);
+
+		assetLibrary = _getAssetLibrary(
+			_postImportPreview(file), externalReferenceCode);
+
+		Assert.assertFalse(assetLibrary.getExistsInInstance());
+
+		_groupLocalService.deleteGroup(group);
+	}
+
 	private void _testPostImportPreviewWithInvalidFile(
 			UnsafeFunction<File, HttpInvoker.HttpResponse, Exception>
 				unsafeFunction)
@@ -480,8 +582,7 @@ public class ImportPreviewResourceTest
 					"WebApplicationExceptionMapper",
 				LoggerTestUtil.WARN);
 			LogCapture logCapture2 = LoggerTestUtil.configureLog4JLogger(
-				"com.liferay.portal.zip.internal.reader.BaseZipReader",
-				LoggerTestUtil.WARN)) {
+				ZipReader.class.getName(), LoggerTestUtil.WARN)) {
 
 			assertHttpResponseStatusCode(400, unsafeFunction.apply(file));
 		}
@@ -492,13 +593,17 @@ public class ImportPreviewResourceTest
 			UnsafeFunction<File, ImportPreview, Exception> unsafeFunction)
 		throws Exception {
 
-		ImportPreview importPreview = unsafeFunction.apply(
-			_exportLayoutAsFile(groupId));
+		File file = _exportLayoutAsFile(groupId);
 
-		long additionCount = _getAdditionCount(
-			importPreview, objectDefinition.getPortletId());
+		ImportPreview importPreview = unsafeFunction.apply(file);
 
-		Assert.assertTrue(additionCount > 0);
+		Assert.assertEquals(file.getName(), importPreview.getFileName());
+		Assert.assertEquals(
+			Long.valueOf(file.length()), importPreview.getFileSize());
+		Assert.assertNotNull(importPreview.getId());
+		Assert.assertTrue(
+			_getAdditionCount(importPreview, objectDefinition.getPortletId()) >
+				0);
 	}
 
 	private void _testPostImportPreviewWithSiteMissingFromInstance()
@@ -513,10 +618,10 @@ public class ImportPreviewResourceTest
 
 		_groupLocalService.deleteGroup(group);
 
-		PreviewSite previewSite = _getPreviewSite(
+		Site site = _getSite(
 			_postImportPreview(file), group.getExternalReferenceCode());
 
-		Assert.assertFalse(previewSite.getExistsInInstance());
+		Assert.assertFalse(site.getExistsInInstance());
 	}
 
 	private void _testPostImportPreviewWithSites() throws Exception {
@@ -530,21 +635,19 @@ public class ImportPreviewResourceTest
 		ImportPreview importPreview = _postImportPreview(
 			_exportLayoutAsFile(companyGroup.getGroupId(), group, childGroup));
 
-		PreviewSite previewSite = _getPreviewSite(
-			importPreview, group.getExternalReferenceCode());
+		Site site = _getSite(importPreview, group.getExternalReferenceCode());
 
+		Assert.assertEquals(Integer.valueOf(1), site.getChildSitesCount());
 		Assert.assertEquals(
-			Integer.valueOf(1), previewSite.getChildSitesCount());
-		Assert.assertEquals(
-			group.getDescriptiveName(), previewSite.getDescriptiveName());
-		Assert.assertTrue(previewSite.getExistsInInstance());
+			group.getDescriptiveName(), site.getDescriptiveName());
+		Assert.assertTrue(site.getExistsInInstance());
 
-		PreviewSite childPreviewSite = _getPreviewSite(
+		Site childSite = _getSite(
 			importPreview, childGroup.getExternalReferenceCode());
 
 		Assert.assertEquals(
-			previewSite.getPath() + " / " + childGroup.getDescriptiveName(),
-			childPreviewSite.getPath());
+			site.getPath() + " / " + childGroup.getDescriptiveName(),
+			childSite.getPath());
 	}
 
 	private void _testPostImportPreviewWithoutSites() throws Exception {
@@ -554,9 +657,8 @@ public class ImportPreviewResourceTest
 		ImportPreview importPreview = _postImportPreview(
 			_exportLayoutAsFile(companyGroup.getGroupId()));
 
-		Assert.assertTrue(
-			Arrays.toString(importPreview.getPreviewSites()),
-			ArrayUtil.isEmpty(importPreview.getPreviewSites()));
+		Assert.assertTrue(ArrayUtil.isEmpty(importPreview.getAssetLibraries()));
+		Assert.assertTrue(ArrayUtil.isEmpty(importPreview.getSites()));
 	}
 
 	private void _testPostPortletImportPreviewWithObjectEntries(
@@ -574,10 +676,72 @@ public class ImportPreviewResourceTest
 		Assert.assertTrue(additionCount > 0);
 	}
 
+	private void _testPostSiteImportPreviewWithLayoutSet() throws Exception {
+		Layout layout = LayoutTestUtil.addTypeContentLayout(testGroup);
+
+		ImportPreview importPreview =
+			importPreviewResource.postSiteImportPreview(
+				testGroup.getExternalReferenceCode(), null, null, null,
+				HashMapBuilder.put(
+					"file",
+					_exportLayoutAsFile(
+						testGroup.getGroupId(),
+						new long[] {layout.getLayoutId()})
+				).build());
+
+		long additionCount = _getAdditionCount(
+			importPreview, LayoutAdminPortletKeys.LAYOUT_SET_LAYOUTS);
+
+		Assert.assertTrue(additionCount > 0);
+
+		PortletDataHandler portletDataHandler = _getPortletDataHandler(
+			importPreview, LayoutAdminPortletKeys.LAYOUT_SET_LAYOUTS);
+
+		PortletDataHandlerControl[] portletDataHandlerControls =
+			portletDataHandler.getPortletDataHandlerControls();
+
+		Assert.assertEquals(
+			"_layout_set_pages", portletDataHandlerControls[0].getName());
+		Assert.assertEquals(
+			PortletDataHandlerControl.Type.TREE_SELECTION,
+			portletDataHandlerControls[0].getType());
+	}
+
+	private void _testPostSiteImportPreviewWithLayoutSetPrototypeGroup()
+		throws Exception {
+
+		_layoutSetPrototype = LayoutTestUtil.addLayoutSetPrototype(
+			RandomTestUtil.randomString());
+
+		Group group = _layoutSetPrototype.getGroup();
+
+		ObjectDefinition objectDefinition = _publishObjectDefinitionWithEntries(
+			group.getGroupId(), ObjectDefinitionConstants.SCOPE_SITE);
+
+		_testPostImportPreviewWithObjectEntries(
+			group.getGroupId(), objectDefinition,
+			file -> importPreviewResource.postSiteImportPreview(
+				group.getExternalReferenceCode(), null, null, null,
+				HashMapBuilder.put(
+					"file", file
+				).build()));
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+	}
+
+	@Inject
+	private DepotEntryLocalService _depotEntryLocalService;
+
+	@DeleteAfterTestRun
+	private Group _depotGroup;
+
 	@Inject
 	private GroupLocalService _groupLocalService;
 
 	private ImportPreviewResource _importPreviewResource;
+
+	@DeleteAfterTestRun
+	private LayoutSetPrototype _layoutSetPrototype;
 
 	@Inject
 	private ObjectDefinitionLocalService _objectDefinitionLocalService;

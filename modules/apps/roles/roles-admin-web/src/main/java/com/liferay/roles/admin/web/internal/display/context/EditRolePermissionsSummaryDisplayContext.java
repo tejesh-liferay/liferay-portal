@@ -37,7 +37,7 @@ import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.model.impl.ResourceImpl;
 import com.liferay.portal.security.permission.converter.PermissionConverter;
-import com.liferay.roles.admin.web.internal.group.type.contributor.util.GroupTypeContributorUtil;
+import com.liferay.roles.admin.web.internal.util.GroupTypeUtil;
 import com.liferay.taglib.search.ResultRow;
 
 import jakarta.portlet.PortletURL;
@@ -187,9 +187,11 @@ public class EditRolePermissionsSummaryDisplayContext {
 				_roleDisplayContext.getActionLabel(
 					resource.getName(), actionId));
 
-			if (!_permissionDisplays.contains(permissionDisplay)) {
-				_permissionDisplays.add(permissionDisplay);
+			if (_permissionDisplays.contains(permissionDisplay)) {
+				continue;
 			}
+
+			_permissionDisplays.add(permissionDisplay);
 		}
 
 		return _permissionDisplays;
@@ -264,7 +266,7 @@ public class EditRolePermissionsSummaryDisplayContext {
 			if (_roleDisplayContext.isAllowGroupScope()) {
 				groups = GroupLocalServiceUtil.search(
 					_themeDisplay.getCompanyId(),
-					GroupTypeContributorUtil.getClassNameIds(), null, null,
+					GroupTypeUtil.getClassNameIds(), null, null,
 					LinkedHashMapBuilder.<String, Object>put(
 						"rolePermissions",
 						new RolePermissions(
@@ -404,10 +406,12 @@ public class EditRolePermissionsSummaryDisplayContext {
 							group.getDescriptiveName(
 								_themeDisplay.getLocale())));
 
-					if (j < (groups.size() - 1)) {
-						sb.append(StringPool.COMMA);
-						sb.append(StringPool.SPACE);
+					if (j >= (groups.size() - 1)) {
+						continue;
 					}
+
+					sb.append(StringPool.COMMA);
+					sb.append(StringPool.SPACE);
 				}
 
 				row.addText(sb.toString());

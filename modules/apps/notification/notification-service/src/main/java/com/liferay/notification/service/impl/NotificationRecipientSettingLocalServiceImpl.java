@@ -7,6 +7,7 @@ package com.liferay.notification.service.impl;
 
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.exportimport.report.constants.ExportImportReportEntryConstants;
+import com.liferay.exportimport.report.model.ExportImportReportEntry;
 import com.liferay.exportimport.report.service.ExportImportReportEntryLocalService;
 import com.liferay.notification.constants.NotificationRecipientConstants;
 import com.liferay.notification.constants.NotificationRecipientSettingConstants;
@@ -142,23 +143,6 @@ public class NotificationRecipientSettingLocalServiceImpl
 			missingUserScreenNames, notificationTemplate, user);
 
 		return notificationRecipientSettings;
-	}
-
-	@Override
-	public List<NotificationRecipientSetting>
-		createNotificationRecipientSettings(
-			long notificationRecipientId, Object[] recipients, User user) {
-
-		return createNotificationRecipientSettings(
-			notificationRecipientId, null, recipients, user);
-	}
-
-	@Override
-	public NotificationRecipientSetting fetchNotificationRecipientSetting(
-		long notificationRecipientId, String name) {
-
-		return notificationRecipientSettingPersistence.fetchByNRI_N(
-			notificationRecipientId, name);
 	}
 
 	@Override
@@ -356,6 +340,13 @@ public class NotificationRecipientSettingLocalServiceImpl
 		User user) {
 
 		if (Validator.isNotNull(externalReferenceCode)) {
+			Role role = _roleLocalService.fetchRoleByExternalReferenceCode(
+				externalReferenceCode, user.getCompanyId());
+
+			if (role != null) {
+				return role;
+			}
+
 			try {
 				return _roleService.getOrAddEmptyRole(
 					externalReferenceCode, _getRoleClassName(typeLabel), 0,
@@ -418,6 +409,14 @@ public class NotificationRecipientSettingLocalServiceImpl
 		String externalReferenceCode, String name, User user) {
 
 		if (Validator.isNotNull(externalReferenceCode)) {
+			UserGroup userGroup =
+				_userGroupLocalService.fetchUserGroupByExternalReferenceCode(
+					externalReferenceCode, user.getCompanyId());
+
+			if (userGroup != null) {
+				return userGroup;
+			}
+
 			try {
 				return _userGroupService.getOrAddEmptyUserGroup(
 					externalReferenceCode, name);
@@ -469,24 +468,39 @@ public class NotificationRecipientSettingLocalServiceImpl
 			return;
 		}
 
-		_exportImportReportEntryLocalService.getOrAddExportImportReportEntry(
-			0, user.getCompanyId(),
-			notificationTemplate.getExternalReferenceCode(),
-			_portal.getClassNameId(NotificationTemplate.class.getName()),
-			notificationTemplate.getNotificationTemplateId(),
-			GetterUtil.getLong(
-				ExportImportThreadLocal.getExportImportConfigurationId()),
-			ExportImportReportEntryConstants.TYPE_WARNING,
-			_language.format(
-				LocaleUtil.getDefault(),
-				"the-following-users-do-not-exist-and-were-removed-from-the-" +
-					"recipients-of-notification-template-x-x",
-				new Object[] {
-					StringUtil.merge(
-						missingUserScreenNames, StringPool.COMMA_AND_SPACE),
-					notificationTemplate.getName(LocaleUtil.getDefault())
-				}),
-			null, "notification-template");
+		String message = _language.format(
+			LocaleUtil.getDefault(),
+			"the-following-users-do-not-exist-and-were-removed-from-the-" +
+				"recipients-of-notification-template-x-x",
+			new Object[] {
+				StringUtil.merge(
+					missingUserScreenNames, StringPool.COMMA_AND_SPACE),
+				notificationTemplate.getName(LocaleUtil.getDefault())
+			});
+
+		ExportImportReportEntry exportImportReportEntry =
+			_exportImportReportEntryLocalService.
+				getOrAddExportImportReportEntry(
+					0, user.getCompanyId(),
+					notificationTemplate.getExternalReferenceCode(),
+					_portal.getClassNameId(
+						NotificationTemplate.class.getName()),
+					notificationTemplate.getNotificationTemplateId(),
+					GetterUtil.getLong(
+						ExportImportThreadLocal.
+							getExportImportConfigurationId()),
+					ExportImportReportEntryConstants.TYPE_WARNING, message,
+					null, "notification-template");
+
+		String errorMessage = exportImportReportEntry.getErrorMessage();
+
+		if (!errorMessage.contains(message)) {
+			exportImportReportEntry.setErrorMessage(
+				errorMessage + StringPool.SPACE + message);
+
+			_exportImportReportEntryLocalService.updateExportImportReportEntry(
+				exportImportReportEntry);
+		}
 	}
 
 	private void _setValue(

@@ -59,7 +59,6 @@ import com.liferay.portal.kernel.cache.PortalCache;
 import com.liferay.portal.kernel.dao.orm.QueryDefinition;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
-import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.ResourceConstants;
@@ -92,7 +91,6 @@ import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LinkedHashMapBuilder;
-import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.ProxyFactory;
 import com.liferay.portal.kernel.util.StringUtil;
@@ -761,11 +759,13 @@ public class CommercePriceListLocalServiceImpl
 					BigDecimal actualPrice = commercePriceModifierType.evaluate(
 						originalPrice, commercePriceModifier);
 
-					if (BigDecimalUtil.lt(actualPrice, lowestPrice)) {
-						commercePriceListId =
-							commercePriceList.getCommercePriceListId();
-						lowestPrice = actualPrice;
+					if (!BigDecimalUtil.lt(actualPrice, lowestPrice)) {
+						continue;
 					}
+
+					commercePriceListId =
+						commercePriceList.getCommercePriceListId();
+					lowestPrice = actualPrice;
 				}
 			}
 		}
@@ -795,33 +795,10 @@ public class CommercePriceListLocalServiceImpl
 
 	@Override
 	public List<CommercePriceList> getCommercePriceLists(
-		long companyId, int start, int end) {
-
-		return commercePriceListPersistence.findByCompanyId(
-			companyId, start, end);
-	}
-
-	@Override
-	public List<CommercePriceList> getCommercePriceLists(
 		long[] groupIds, long companyId, int start, int end) {
 
 		return commercePriceListPersistence.findByG_C(
 			groupIds, companyId, start, end);
-	}
-
-	@Override
-	public List<CommercePriceList> getCommercePriceLists(
-		long[] groupIds, long companyId, int status, int start, int end,
-		OrderByComparator<CommercePriceList> orderByComparator) {
-
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return commercePriceListPersistence.findByG_C_NotS(
-				groupIds, companyId, WorkflowConstants.STATUS_IN_TRASH, start,
-				end, orderByComparator);
-		}
-
-		return commercePriceListPersistence.findByG_C_S(
-			groupIds, companyId, status, start, end, orderByComparator);
 	}
 
 	@Override
@@ -1019,27 +996,6 @@ public class CommercePriceListLocalServiceImpl
 	}
 
 	@Override
-	public int getCommercePriceListsCount(
-		long commercePricingClassId, String name) {
-
-		return commercePriceListFinder.countByCommercePricingClassId(
-			commercePricingClassId, name);
-	}
-
-	@Override
-	public int getCommercePriceListsCount(
-		long[] groupIds, long companyId, int status) {
-
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return commercePriceListPersistence.countByG_C_NotS(
-				groupIds, companyId, WorkflowConstants.STATUS_IN_TRASH);
-		}
-
-		return commercePriceListPersistence.countByG_C_S(
-			groupIds, companyId, status);
-	}
-
-	@Override
 	public CommercePriceList getOrAddEmptyCommercePriceList(
 			String externalReferenceCode, long groupId, long companyId,
 			long userId)
@@ -1066,27 +1022,6 @@ public class CommercePriceListLocalServiceImpl
 			this::fetchCommercePriceListByExternalReferenceCode,
 			this::getCommercePriceListByExternalReferenceCode,
 			CommercePriceList.class.getName());
-	}
-
-	@Override
-	public Hits search(SearchContext searchContext) {
-		try {
-			Indexer<CommercePriceList> indexer =
-				IndexerRegistryUtil.nullSafeGetIndexer(CommercePriceList.class);
-
-			return indexer.search(searchContext);
-		}
-		catch (Exception exception) {
-			throw new SystemException(exception);
-		}
-	}
-
-	@Override
-	public List<CommercePriceList> searchByCommercePricingClassId(
-		long commercePricingClassId, String name, int start, int end) {
-
-		return commercePriceListFinder.findByCommercePricingClassId(
-			commercePricingClassId, name, start, end);
 	}
 
 	@Override
@@ -1131,6 +1066,15 @@ public class CommercePriceListLocalServiceImpl
 	public void setCatalogBasePriceList(
 			long groupId, long commercePriceListId, String type)
 		throws PortalException {
+
+		CommercePriceList commercePriceList =
+			commercePriceListPersistence.findByPrimaryKey(commercePriceListId);
+
+		if ((commercePriceList.getGroupId() != groupId) ||
+			!Objects.equals(commercePriceList.getType(), type)) {
+
+			throw new NoSuchPriceListException();
+		}
 
 		CommercePriceList baseCommercePriceList =
 			commercePriceListPersistence.fetchByG_CBPL_T_First(
@@ -1226,26 +1170,6 @@ public class CommercePriceListLocalServiceImpl
 			user.getUserId(), commercePriceList, serviceContext);
 
 		return commercePriceList;
-	}
-
-	@Override
-	public void updateCommercePriceListCurrencies(
-			long companyId, String oldCommerceCurrencyCode,
-			String newCommerceCurrencyCode)
-		throws PortalException {
-
-		List<CommercePriceList> commercePriceLists =
-			commercePriceListPersistence.findByC_C(
-				companyId, oldCommerceCurrencyCode);
-
-		for (CommercePriceList commercePriceList : commercePriceLists) {
-			commercePriceList.setCommerceCurrencyCode(newCommerceCurrencyCode);
-
-			commercePriceList = commercePriceListPersistence.update(
-				commercePriceList);
-
-			_reindex(commercePriceList.getCommercePriceListId());
-		}
 	}
 
 	@Indexable(type = IndexableType.REINDEX)
@@ -1744,13 +1668,6 @@ public class CommercePriceListLocalServiceImpl
 		}
 
 		return joinStep.where(predicate);
-	}
-
-	private void _reindex(long commercePriceListId) throws PortalException {
-		Indexer<CommercePriceList> indexer =
-			IndexerRegistryUtil.nullSafeGetIndexer(CommercePriceList.class);
-
-		indexer.reindex(CommercePriceList.class.getName(), commercePriceListId);
 	}
 
 	private BaseModelSearchResult<CommercePriceList> _searchCommercePriceLists(

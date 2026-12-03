@@ -23,13 +23,15 @@ import com.liferay.portal.kernel.service.UserLocalServiceUtil;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.uuid.PortalUUIDUtil;
+import com.liferay.portal.security.key.secret.SecretResolver;
+import com.liferay.portal.security.key.secret.SecretResolverUtil;
 import com.liferay.saml.constants.SamlProviderConfigurationKeys;
-import com.liferay.saml.opensaml.integration.internal.binding.SamlBindingProvider;
 import com.liferay.saml.opensaml.integration.internal.credential.FileSystemKeyStoreManagerImpl;
 import com.liferay.saml.opensaml.integration.internal.credential.KeyStoreCredentialResolver;
 import com.liferay.saml.opensaml.integration.internal.identifier.IdentifierGeneratorStrategyFactory;
@@ -94,22 +96,27 @@ public abstract class BaseSamlTestCase {
 	public void setUp() throws Exception {
 		Class.forName(ConfigurationServiceBootstrapUtil.class.getName());
 
-		_setupConfiguration();
-		_setupIdentifiers();
-		_setupParserPool();
+		_setUpConfiguration();
+		_setUpIdentifiers();
+		_setUpParserPool();
+		_setUpSecretResolver();
 
-		_setupPortal();
+		_setUpPortal();
 
-		_setupMetadata();
+		_setUpMetadata();
 
-		_setupSamlBindings();
+		_setUpHttpClientFactory();
 
-		_setupSamlPeerBindingsLocalService();
+		_setUpSamlPeerBindingsLocalService();
 	}
 
 	@After
 	public void tearDown() {
 		identifiers.clear();
+
+		ReflectionTestUtil.setFieldValue(
+			SecretResolverUtil.class, "_secretResolverSnapshot",
+			_secretResolverSnapshot);
 
 		for (Class<?> serviceUtilClass : serviceUtilClasses) {
 			try {
@@ -316,16 +323,17 @@ public abstract class BaseSamlTestCase {
 	protected FileSystemKeyStoreManagerImpl fileSystemKeyStoreManagerImpl;
 	protected GroupLocalService groupLocalService;
 	protected HttpClient httpClient;
+	protected HttpClientFactory httpClientFactory;
 	protected IdentifierGenerationStrategy identifierGenerationStrategy;
 	protected List<String> identifiers = new ArrayList<>();
 	protected KeyStoreLocalEntityManager keyStoreLocalEntityManager;
 	protected ParserPool parserPool;
 	protected Portal portal;
-	protected SamlBindingProvider samlBindingProvider;
 	protected IdentifierGenerationStrategy samlIdentifierGenerator;
 	protected SamlPeerBindingLocalService samlPeerBindingLocalService;
 	protected SamlProviderConfiguration samlProviderConfiguration;
 	protected SamlProviderConfigurationHelper samlProviderConfigurationHelper;
+	protected SecretResolver secretResolver;
 	protected List<Class<?>> serviceUtilClasses = new ArrayList<>();
 	protected UserLocalService userLocalService;
 
@@ -459,6 +467,13 @@ public abstract class BaseSamlTestCase {
 			peerSamlProviderConfiguration
 		);
 
+		Mockito.when(
+			peerSamlProviderConfigurationHelper.
+				getSamlProviderConfigurationProperties()
+		).thenReturn(
+			new HashMapDictionary<>()
+		);
+
 		ReflectionTestUtil.setFieldValue(
 			keyStoreCredentialResolver, "_samlProviderConfigurationHelper",
 			peerSamlProviderConfigurationHelper);
@@ -495,7 +510,7 @@ public abstract class BaseSamlTestCase {
 		return serviceMock;
 	}
 
-	private void _setupConfiguration() {
+	private void _setUpConfiguration() {
 		Thread currentThread = Thread.currentThread();
 
 		ClassLoaderPool.register(
@@ -555,6 +570,13 @@ public abstract class BaseSamlTestCase {
 		);
 
 		Mockito.when(
+			samlProviderConfigurationHelper.
+				getSamlProviderConfigurationProperties()
+		).thenReturn(
+			new HashMapDictionary<>()
+		);
+
+		Mockito.when(
 			samlProviderConfiguration.enabled()
 		).thenReturn(
 			true
@@ -567,7 +589,18 @@ public abstract class BaseSamlTestCase {
 		);
 	}
 
-	private void _setupIdentifiers() {
+	private void _setUpHttpClientFactory() {
+		httpClientFactory = new HttpClientFactory() {
+
+			@Override
+			public HttpClient getHttpClient() {
+				return httpClient;
+			}
+
+		};
+	}
+
+	private void _setUpIdentifiers() {
 		samlIdentifierGenerator = IdentifierGeneratorStrategyFactory.create(16);
 
 		identifierGenerationStrategy = Mockito.mock(
@@ -617,7 +650,7 @@ public abstract class BaseSamlTestCase {
 		);
 	}
 
-	private void _setupMetadata() throws Exception {
+	private void _setUpMetadata() throws Exception {
 		fileSystemKeyStoreManagerImpl = new FileSystemKeyStoreManagerImpl();
 
 		ReflectionTestUtil.invoke(
@@ -656,7 +689,7 @@ public abstract class BaseSamlTestCase {
 				SamlSpIdpConnectionLocalService.class));
 	}
 
-	private void _setupParserPool() {
+	private void _setUpParserPool() {
 		XMLObjectProviderRegistry xmlObjectProviderRegistry =
 			ConfigurationServiceBootstrapUtil.get(
 				XMLObjectProviderRegistry.class);
@@ -664,7 +697,7 @@ public abstract class BaseSamlTestCase {
 		parserPool = xmlObjectProviderRegistry.getParserPool();
 	}
 
-	private void _setupPortal() throws Exception {
+	private void _setUpPortal() throws Exception {
 		httpClient = Mockito.mock(HttpClient.class);
 
 		PortalUtil portalUtil = new PortalUtil();
@@ -739,22 +772,7 @@ public abstract class BaseSamlTestCase {
 			UserLocalServiceUtil.class, UserLocalService.class);
 	}
 
-	private void _setupSamlBindings() {
-		samlBindingProvider = new SamlBindingProvider();
-
-		ReflectionTestUtil.setFieldValue(
-			samlBindingProvider, "_httpClientFactory",
-			new HttpClientFactory() {
-
-				@Override
-				public HttpClient getHttpClient() {
-					return httpClient;
-				}
-
-			});
-	}
-
-	private void _setupSamlPeerBindingsLocalService() throws Exception {
+	private void _setUpSamlPeerBindingsLocalService() throws Exception {
 		samlPeerBindingLocalService = getMockPortletService(
 			SamlPeerBindingLocalServiceUtil.class,
 			SamlPeerBindingLocalService.class);
@@ -766,11 +784,28 @@ public abstract class BaseSamlTestCase {
 		);
 	}
 
+	private void _setUpSecretResolver() {
+		secretResolver = Mockito.mock(SecretResolver.class);
+
+		_secretResolverSnapshot = ReflectionTestUtil.getAndSetFieldValue(
+			SecretResolverUtil.class, "_secretResolverSnapshot",
+			new Snapshot<SecretResolver>(
+				SecretResolverUtil.class, SecretResolver.class) {
+
+				@Override
+				public SecretResolver get() {
+					return secretResolver;
+				}
+
+			});
+	}
+
 	private static final MockedStatic<PortalUUIDUtil>
 		_portalUUIDUtilMockedStatic = Mockito.mockStatic(PortalUUIDUtil.class);
 
 	private final Map<Long, SamlPeerBinding> _samlPeerBindings =
 		new HashMap<>();
+	private Snapshot<SecretResolver> _secretResolverSnapshot;
 	private final Map<Class<?>, Snapshot<?>> _snapshots = new HashMap<>();
 
 }

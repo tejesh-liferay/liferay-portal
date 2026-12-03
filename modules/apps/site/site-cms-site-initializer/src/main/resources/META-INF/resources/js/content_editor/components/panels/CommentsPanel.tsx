@@ -3,6 +3,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
+import ClayAlert from '@clayui/alert';
 import ClayButton, {ClayButtonWithIcon} from '@clayui/button';
 import {ClayDropDownWithItems} from '@clayui/drop-down';
 import ClayIcon from '@clayui/icon';
@@ -14,10 +15,19 @@ import {
 	TEditor,
 } from 'frontend-editor-ckeditor-web';
 import {openToast} from 'frontend-js-components-web';
+import {escapeHTML} from 'frontend-js-web';
 import {Ratings} from 'ratings-taglib';
 import React, {useEffect, useRef, useState} from 'react';
 
 import CommentService, {Comment} from '../../services/CommentService';
+import getCommentMentionConfig from '../../utils/getCommentMentionConfig';
+import MentionUserPicker from './MentionUserPicker';
+
+import '../../../../css/components/CommentsPanel.scss';
+
+const EVENT_RATINGS_VOTE = 'ratings:vote';
+const SCORE_DOWN = 0;
+const SCORE_UP = 1;
 
 type Status = 'default' | 'edit' | 'reply';
 
@@ -28,6 +38,9 @@ export default function CommentsPanel({
 	editCommentURL,
 	editorConfig,
 	getCommentsURL,
+	getMentionUsersURL,
+	highlightedCommentId,
+	onUpdateComments,
 	readOnly = false,
 }: {
 	addCommentURL: string;
@@ -36,22 +49,97 @@ export default function CommentsPanel({
 	editCommentURL: string;
 	editorConfig: LiferayEditorConfig;
 	getCommentsURL: string;
+	getMentionUsersURL?: string;
+	highlightedCommentId?: string;
+	onUpdateComments?: React.Dispatch<React.SetStateAction<Comment[]>>;
 	readOnly?: boolean;
 }) {
-	const [comments, setComments] = useState<Comment[]>([]);
+	const [fetchedComments, setFetchedComments] = useState<Comment[]>([]);
+	const [commentNoLongerAvailable, setCommentNoLongerAvailable] = useState(
+		() =>
+			!!initialComments &&
+			isCommentNoLongerAvailable(initialComments, highlightedCommentId)
+	);
+
+	const comments = initialComments ?? fetchedComments;
+	const hasInitialComments = !!initialComments;
+	const setComments = onUpdateComments ?? setFetchedComments;
 
 	useEffect(() => {
-		if (!initialComments) {
-			CommentService.getComments({
-				url: getCommentsURL,
-			}).then(({data: comments}) => {
-				setComments(comments ?? []);
-			});
+		if (hasInitialComments) {
+			return;
 		}
-		else {
-			setComments(initialComments);
-		}
-	}, [initialComments, getCommentsURL]);
+
+		CommentService.getComments({
+			url: getCommentsURL,
+		}).then(({data, error}) => {
+			if (error) {
+				openToast({
+					message: escapeHTML(error),
+					type: 'danger',
+				});
+
+				return;
+			}
+
+			const comments = data ?? [];
+
+			setFetchedComments(comments);
+			setCommentNoLongerAvailable(
+				isCommentNoLongerAvailable(comments, highlightedCommentId)
+			);
+		});
+	}, [getCommentsURL, hasInitialComments, highlightedCommentId]);
+
+	useEffect(() => {
+		const handleVote = ({
+			className,
+			classPK,
+			score,
+		}: {
+			className: string;
+			classPK: string;
+			score: number;
+		}) => {
+			const updateVote = (comments: Comment[]): Comment[] =>
+				comments.map((comment) => {
+					if (
+						comment.commentId !== classPK ||
+						comment.ratingsClassName !== className
+					) {
+						return comment.children?.length
+							? {
+									...comment,
+									children: updateVote(comment.children),
+								}
+							: comment;
+					}
+
+					const thumbDown = score === SCORE_DOWN;
+					const thumbUp = score === SCORE_UP;
+
+					return {
+						...comment,
+						negativeVotes:
+							comment.negativeVotes +
+							Number(thumbDown) -
+							Number(comment.thumbDown),
+						positiveVotes:
+							comment.positiveVotes +
+							Number(thumbUp) -
+							Number(comment.thumbUp),
+						thumbDown,
+						thumbUp,
+					};
+				});
+
+			setComments(updateVote);
+		};
+
+		Liferay.on(EVENT_RATINGS_VOTE, handleVote);
+
+		return () => Liferay.detach(EVENT_RATINGS_VOTE, handleVote);
+	}, [setComments]);
 
 	const deleteComment = async (
 		commentId: string,
@@ -229,7 +317,7 @@ export default function CommentsPanel({
 		<>
 			{addCommentURL && (
 				<div
-					className={classNames('pb-2', {
+					className={classNames('pb-2 px-3', {
 						'border-bottom': comments.length,
 					})}
 				>
@@ -237,11 +325,25 @@ export default function CommentsPanel({
 
 					<CommentEditor
 						editorConfig={editorConfig}
+						getMentionUsersURL={getMentionUsersURL}
 						onSave={(content, editor) =>
 							saveComment({content, editor})
 						}
 					/>
 				</div>
+			)}
+
+			{commentNoLongerAvailable && (
+				<ClayAlert
+					className="mx-3 my-3"
+					displayType="info"
+					onClose={() => setCommentNoLongerAvailable(false)}
+					title={Liferay.Language.get('info')}
+				>
+					{Liferay.Language.get(
+						'this-comment-is-no-longer-available'
+					)}
+				</ClayAlert>
 			)}
 
 			{comments.length ? (
@@ -250,6 +352,8 @@ export default function CommentsPanel({
 						<CommentNode
 							comment={comment}
 							editorConfig={editorConfig}
+							getMentionUsersURL={getMentionUsersURL}
+							highlightedCommentId={highlightedCommentId}
 							isLast={index === comments.length - 1}
 							key={comment.commentId}
 							onDeleteComment={deleteComment}
@@ -266,6 +370,8 @@ export default function CommentsPanel({
 function CommentNode({
 	comment,
 	editorConfig,
+	getMentionUsersURL,
+	highlightedCommentId,
 	isLast,
 	onDeleteComment,
 	onSaveComment,
@@ -274,6 +380,8 @@ function CommentNode({
 }: {
 	comment: Comment;
 	editorConfig: LiferayEditorConfig;
+	getMentionUsersURL?: string;
+	highlightedCommentId?: string;
 	isLast: boolean;
 	onDeleteComment: (
 		commentId: string,
@@ -295,7 +403,25 @@ function CommentNode({
 	parentCommentId?: string;
 	readOnly?: boolean;
 }) {
+	const [highlighted, setHighlighted] = useState(
+		String(comment.commentId) === highlightedCommentId
+	);
 	const [status, setStatus] = useState<Status>('default');
+	const articleRef = useRef<HTMLElement>(null);
+	const contentRef = useRef<HTMLDivElement>(null);
+
+	useEffect(() => {
+		if (!highlighted) {
+			return;
+		}
+
+		contentRef.current?.scrollIntoView({block: 'center'});
+		articleRef.current?.focus({preventScroll: true});
+
+		const timeout = setTimeout(() => setHighlighted(false), 5000);
+
+		return () => clearTimeout(timeout);
+	}, [highlighted]);
 
 	return (
 		<>
@@ -305,105 +431,131 @@ function CommentNode({
 					'pr-3 py-3': comment.rootComment,
 				})}
 			>
-				<article>
-					<div className="autofit-padded autofit-row mb-1 pt-2">
-						<div className="autofit-col pl-0">
-							<Sticker shape="user-icon">
-								{comment.author.portraitURL ? (
-									<Sticker.Image
-										alt=""
-										src={comment.author.portraitURL}
+				<article
+					aria-current={highlighted || undefined}
+					className="comments-panel__comment"
+					onKeyDown={(event) => {
+						if (
+							event.key === 'Tab' &&
+							event.target === event.currentTarget
+						) {
+							event.stopPropagation();
+						}
+					}}
+					ref={articleRef}
+					tabIndex={-1}
+				>
+					<div
+						className={classNames({
+							'comments-panel__comment--highlighted ml-n3 pl-3':
+								highlighted,
+							'mr-n3 pr-3': highlighted && comment.rootComment,
+						})}
+						ref={contentRef}
+					>
+						<div className="autofit-padded autofit-row mb-1 pt-2">
+							<div className="autofit-col pl-0">
+								<Sticker shape="user-icon">
+									{comment.author.portraitURL ? (
+										<Sticker.Image
+											alt=""
+											src={comment.author.portraitURL}
+										/>
+									) : (
+										<ClayIcon symbol="user" />
+									)}
+								</Sticker>
+							</div>
+
+							<header className="autofit-col autofit-col-expand">
+								<span className="list-group-title">
+									{comment.author.fullName}
+								</span>
+
+								<time className="list-group-text text-3">
+									{comment.dateDescription}
+								</time>
+							</header>
+
+							{!readOnly &&
+								(comment.hasDeletePermission ||
+									comment.hasUpdatePermission) && (
+									<ClayDropDownWithItems
+										items={[
+											...(comment.hasUpdatePermission
+												? [
+														{
+															label: Liferay.Language.get(
+																'edit'
+															),
+															onClick: () =>
+																setStatus(
+																	'edit'
+																),
+															symbolLeft:
+																'pencil',
+														},
+													]
+												: []),
+											...(comment.hasDeletePermission
+												? [
+														{
+															label: Liferay.Language.get(
+																'delete'
+															),
+															onClick: () =>
+																onDeleteComment(
+																	comment.commentId,
+																	parentCommentId
+																),
+															symbolLeft: 'trash',
+														},
+													]
+												: []),
+										]}
+										menuWidth="shrink"
+										trigger={
+											<ClayButtonWithIcon
+												borderless
+												displayType="secondary"
+												monospaced
+												size="xs"
+												symbol="ellipsis-v"
+												title={Liferay.Language.get(
+													'actions'
+												)}
+											/>
+										}
 									/>
-								) : (
-									<ClayIcon symbol="user" />
 								)}
-							</Sticker>
 						</div>
 
-						<header className="autofit-col autofit-col-expand">
-							<span className="list-group-title">
-								{comment.author.fullName}
-							</span>
+						{status === 'edit' ? (
+							<CommentEditor
+								editorConfig={editorConfig!}
+								getMentionUsersURL={getMentionUsersURL}
+								initialData={comment.body}
+								onCancel={() => setStatus('default')}
+								onSave={async (content, editor) => {
+									await onSaveComment({
+										commentId: comment.commentId,
+										content,
+										editor,
+										parentCommentId,
+										status,
+									});
 
-							<time className="list-group-text text-3">
-								{comment.dateDescription}
-							</time>
-						</header>
-
-						{!readOnly &&
-							(comment.hasDeletePermission ||
-								comment.hasUpdatePermission) && (
-								<ClayDropDownWithItems
-									items={[
-										...(comment.hasUpdatePermission
-											? [
-													{
-														label: Liferay.Language.get(
-															'edit'
-														),
-														onClick: () =>
-															setStatus('edit'),
-														symbolLeft: 'pencil',
-													},
-												]
-											: []),
-										...(comment.hasDeletePermission
-											? [
-													{
-														label: Liferay.Language.get(
-															'delete'
-														),
-														onClick: () =>
-															onDeleteComment(
-																comment.commentId,
-																parentCommentId
-															),
-														symbolLeft: 'trash',
-													},
-												]
-											: []),
-									]}
-									menuWidth="shrink"
-									trigger={
-										<ClayButtonWithIcon
-											borderless
-											displayType="secondary"
-											monospaced
-											size="xs"
-											symbol="ellipsis-v"
-											title={Liferay.Language.get(
-												'actions'
-											)}
-										/>
-									}
-								/>
-							)}
+									setStatus('default');
+								}}
+								status={status}
+							/>
+						) : (
+							<div
+								className="comments-panel__content text-3"
+								dangerouslySetInnerHTML={{__html: comment.body}}
+							/>
+						)}
 					</div>
-
-					{status === 'edit' ? (
-						<CommentEditor
-							editorConfig={editorConfig!}
-							initialData={comment.body}
-							onCancel={() => setStatus('default')}
-							onSave={async (content, editor) => {
-								await onSaveComment({
-									commentId: comment.commentId,
-									content,
-									editor,
-									parentCommentId,
-									status,
-								});
-
-								setStatus('default');
-							}}
-							status={status}
-						/>
-					) : (
-						<div
-							className="text-3"
-							dangerouslySetInnerHTML={{__html: comment.body}}
-						/>
-					)}
 
 					{comment.children?.length ? (
 						<ul className="border-left border-secondary pl-0">
@@ -411,6 +563,8 @@ function CommentNode({
 								<CommentNode
 									comment={child}
 									editorConfig={editorConfig}
+									getMentionUsersURL={getMentionUsersURL}
+									highlightedCommentId={highlightedCommentId}
 									isLast={
 										index === comment.children.length - 1
 									}
@@ -428,6 +582,7 @@ function CommentNode({
 						(status === 'reply' ? (
 							<CommentEditor
 								editorConfig={editorConfig}
+								getMentionUsersURL={getMentionUsersURL}
 								onCancel={() => setStatus('default')}
 								onSave={async (content, editor) => {
 									await onSaveComment({
@@ -462,15 +617,15 @@ function CommentNode({
 								) : null}
 
 								<Ratings
-									className={comment.className}
+									className={comment.ratingsClassName}
 									classPK={comment.commentId}
 									enabled
 									initialNegativeVotes={comment.negativeVotes}
 									initialPositiveVotes={comment.positiveVotes}
 									signedIn
 									size="xs"
-									thumbDown={comment.negativeVotes > 0}
-									thumbUp={comment.positiveVotes > 0}
+									thumbDown={comment.thumbDown}
+									thumbUp={comment.thumbUp}
 									type="thumbs"
 								/>
 							</div>
@@ -483,6 +638,7 @@ function CommentNode({
 
 function CommentEditor({
 	editorConfig,
+	getMentionUsersURL,
 	initialData = '',
 	onCancel,
 	onSave,
@@ -490,6 +646,7 @@ function CommentEditor({
 	status = 'default',
 }: {
 	editorConfig: LiferayEditorConfig;
+	getMentionUsersURL?: string;
 	initialData?: string;
 	onCancel?: () => void;
 	onSave: (content: string, editor: TEditor, status: Status) => Promise<void>;
@@ -498,14 +655,16 @@ function CommentEditor({
 }) {
 	const [content, setContent] = useState<string>();
 	const [disabled, setDisabled] = useState<boolean>(false);
-	const editorRef = useRef<TEditor | null>(null);
+	const [editor, setEditor] = useState<TEditor | null>(null);
 
 	return (
 		<>
 			<CKEditor5BalloonEditor
-				className="form-control form-control-sm"
+				className="comments-panel__content form-control form-control-sm"
 				config={{
-					...editorConfig,
+					...(getMentionUsersURL
+						? getCommentMentionConfig(editorConfig)
+						: editorConfig),
 					initialData,
 					label: Liferay.Language.get('add-comment'),
 					placeholder: Liferay.Language.get('type-your-comment-here'),
@@ -514,7 +673,7 @@ function CommentEditor({
 					setContent(editor.getData());
 				}}
 				onReady={(editor) => {
-					editorRef.current = editor;
+					setEditor(editor);
 
 					if (parentCommentId) {
 						editor.focus();
@@ -522,17 +681,24 @@ function CommentEditor({
 				}}
 			/>
 
+			{editor && getMentionUsersURL && (
+				<MentionUserPicker
+					editor={editor}
+					getMentionUsersURL={getMentionUsersURL}
+				/>
+			)}
+
 			<div className="my-3">
 				<ClayButton
 					disabled={disabled}
 					onClick={async () => {
-						if (!content) {
+						if (!content || !editor) {
 							return;
 						}
 
 						setDisabled(true);
 
-						await onSave(content, editorRef.current!, status);
+						await onSave(content, editor, status);
 
 						setDisabled(false);
 					}}
@@ -546,7 +712,7 @@ function CommentEditor({
 					className="ml-1"
 					displayType="secondary"
 					onClick={() => {
-						editorRef.current?.setData('');
+						editor?.setData('');
 
 						onCancel?.();
 					}}
@@ -557,4 +723,16 @@ function CommentEditor({
 			</div>
 		</>
 	);
+}
+
+function isCommentAvailable(comments: Comment[], commentId: string): boolean {
+	return comments.some(
+		(comment) =>
+			String(comment.commentId) === commentId ||
+			isCommentAvailable(comment.children ?? [], commentId)
+	);
+}
+
+function isCommentNoLongerAvailable(comments: Comment[], commentId?: string) {
+	return !!commentId && !isCommentAvailable(comments, commentId);
 }

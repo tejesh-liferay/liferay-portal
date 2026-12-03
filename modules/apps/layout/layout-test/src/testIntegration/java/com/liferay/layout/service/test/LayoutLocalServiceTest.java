@@ -7,6 +7,9 @@ package com.liferay.layout.service.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.counter.kernel.service.CounterLocalService;
+import com.liferay.depot.model.DepotEntry;
+import com.liferay.depot.service.DepotEntryGroupRelLocalService;
+import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.fragment.constants.FragmentConstants;
 import com.liferay.fragment.model.FragmentCollection;
 import com.liferay.fragment.model.FragmentEntry;
@@ -21,7 +24,9 @@ import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
 import com.liferay.layout.page.template.model.LayoutPageTemplateStructure;
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureLocalService;
+import com.liferay.layout.page.template.test.util.LayoutPageTemplateTestUtil;
 import com.liferay.layout.test.util.ContentLayoutTestUtil;
+import com.liferay.layout.test.util.DesignLibraryTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.petra.function.UnsafeBiFunction;
 import com.liferay.petra.lang.SafeCloseable;
@@ -33,6 +38,8 @@ import com.liferay.portal.kernel.exception.LayoutJavaScriptException;
 import com.liferay.portal.kernel.exception.LayoutTypeException;
 import com.liferay.portal.kernel.exception.MasterLayoutException;
 import com.liferay.portal.kernel.exception.NoSuchLayoutException;
+import com.liferay.portal.kernel.launch.LaunchSetMode;
+import com.liferay.portal.kernel.launch.LaunchSetThreadLocal;
 import com.liferay.portal.kernel.lazy.referencing.LazyReferencingThreadLocal;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -54,10 +61,12 @@ import com.liferay.portal.kernel.service.SystemEventLocalService;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.FriendlyURLNormalizer;
 import com.liferay.portal.kernel.util.FriendlyURLNormalizerUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -70,6 +79,7 @@ import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -77,6 +87,7 @@ import com.liferay.segments.model.SegmentsExperience;
 import com.liferay.segments.service.SegmentsExperienceLocalService;
 import com.liferay.sites.kernel.util.Sites;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -276,6 +287,32 @@ public class LayoutLocalServiceTest {
 		}
 	}
 
+	@Test
+	public void testAddLayout() throws Exception {
+		Map<Locale, String> nameMap = HashMapBuilder.put(
+			LocaleUtil.SPAIN, RandomTestUtil.randomString(4001)
+		).put(
+			LocaleUtil.US, RandomTestUtil.randomString()
+		).build();
+
+		Layout layout = _layoutLocalService.addLayout(
+			null, TestPropsValues.getUserId(), _group.getGroupId(), false,
+			LayoutConstants.DEFAULT_PARENT_LAYOUT_ID, nameMap, null, null, null,
+			null, LayoutConstants.TYPE_PORTLET, null, false, false,
+			HashMapBuilder.put(
+				LocaleUtil.SPAIN,
+				"/" + StringUtil.toLowerCase(RandomTestUtil.randomString())
+			).put(
+				LocaleUtil.US,
+				"/" + StringUtil.toLowerCase(RandomTestUtil.randomString())
+			).build(),
+			_serviceContext);
+
+		layout = _layoutLocalService.getLayout(layout.getPlid());
+
+		Assert.assertEquals(nameMap, layout.getNameMap());
+	}
+
 	@Test(expected = DuplicateLayoutExternalReferenceCodeException.class)
 	public void testAddLayoutWithExistingExternalReferenceCode()
 		throws Exception {
@@ -342,6 +379,9 @@ public class LayoutLocalServiceTest {
 	public void testConvertEmptyLayoutToContentLayout() throws Exception {
 		Layout layout = _addEmptyLayout();
 
+		_serviceContext.setAttribute(
+			"layout.instanceable.allowed", Boolean.TRUE);
+
 		try {
 			layout = _layoutLocalService.updateLayout(
 				_group.getGroupId(), layout.isPrivateLayout(),
@@ -366,9 +406,6 @@ public class LayoutLocalServiceTest {
 				_log.debug(layoutTypeException);
 			}
 		}
-
-		_serviceContext.setAttribute(
-			"layout.instanceable.allowed", Boolean.TRUE);
 
 		try {
 			layout = _layoutLocalService.convertEmptyLayout(
@@ -502,6 +539,164 @@ public class LayoutLocalServiceTest {
 	}
 
 	@Test
+	@TestInfo("LPD-111077")
+	public void testFetchDraftLayout() throws Exception {
+		Layout layout = LayoutTestUtil.addTypeContentPublishedLayout(
+			_group, RandomTestUtil.randomString(),
+			WorkflowConstants.STATUS_APPROVED);
+
+		Layout mainDraftLayout = _layoutLocalService.fetchDraftLayout(
+			layout.getPlid());
+
+		Assert.assertEquals(0, mainDraftLayout.getLaunchSetId());
+
+		Assert.assertEquals(
+			mainDraftLayout,
+			_layoutLocalService.fetchDraftLayout(layout.getPlid(), 0));
+
+		long launchSetId = RandomTestUtil.randomLong();
+
+		Assert.assertNull(
+			_layoutLocalService.fetchDraftLayout(
+				layout.getPlid(), launchSetId));
+
+		Layout launchSetDraftLayout = LayoutTestUtil.addLaunchSetDraftLayout(
+			launchSetId, layout);
+
+		Assert.assertEquals(
+			launchSetDraftLayout,
+			_layoutLocalService.fetchDraftLayout(
+				layout.getPlid(), launchSetId));
+
+		Assert.assertEquals(
+			mainDraftLayout,
+			_layoutLocalService.fetchDraftLayout(layout.getPlid()));
+		Assert.assertEquals(
+			mainDraftLayout,
+			_layoutLocalService.fetchDraftLayout(layout.getPlid(), 0));
+		Assert.assertNull(
+			_layoutLocalService.fetchDraftLayout(
+				layout.getPlid(), RandomTestUtil.randomLong()));
+	}
+
+	@Test
+	@TestInfo("LPD-115763")
+	public void testFetchDraftLayouts() throws Exception {
+		List<Layout> draftLayouts = _layoutLocalService.fetchDraftLayouts(
+			RandomTestUtil.randomLong());
+
+		Assert.assertTrue(draftLayouts.isEmpty());
+
+		Layout layout = LayoutTestUtil.addTypeContentPublishedLayout(
+			_group, RandomTestUtil.randomString(),
+			WorkflowConstants.STATUS_APPROVED);
+
+		Layout mainDraftLayout = _layoutLocalService.fetchDraftLayout(
+			layout.getPlid());
+
+		draftLayouts = _layoutLocalService.fetchDraftLayouts(layout.getPlid());
+
+		Assert.assertTrue(draftLayouts.contains(mainDraftLayout));
+		Assert.assertEquals(draftLayouts.toString(), 1, draftLayouts.size());
+
+		Layout launchSetDraftLayout1 = LayoutTestUtil.addLaunchSetDraftLayout(
+			RandomTestUtil.randomLong(), layout);
+
+		draftLayouts = _layoutLocalService.fetchDraftLayouts(layout.getPlid());
+
+		Assert.assertTrue(
+			draftLayouts.containsAll(
+				Arrays.asList(launchSetDraftLayout1, mainDraftLayout)));
+		Assert.assertEquals(draftLayouts.toString(), 2, draftLayouts.size());
+
+		Layout launchSetDraftLayout2 = LayoutTestUtil.addLaunchSetDraftLayout(
+			RandomTestUtil.randomLong(), layout);
+
+		draftLayouts = _layoutLocalService.fetchDraftLayouts(layout.getPlid());
+
+		Assert.assertTrue(
+			draftLayouts.containsAll(
+				Arrays.asList(
+					launchSetDraftLayout1, launchSetDraftLayout2,
+					mainDraftLayout)));
+		Assert.assertEquals(draftLayouts.toString(), 3, draftLayouts.size());
+
+		Assert.assertEquals(
+			mainDraftLayout,
+			_layoutLocalService.fetchDraftLayout(layout.getPlid()));
+	}
+
+	@Test
+	@TestInfo("LPD-112154")
+	public void testGetClassPKsByLaunchSetId() throws Exception {
+		long launchSetId = RandomTestUtil.randomLong();
+
+		long[] classPKs = _layoutLocalService.getClassPKsByLaunchSetId(
+			_group.getGroupId(), launchSetId);
+
+		Assert.assertEquals(Arrays.toString(classPKs), 0, classPKs.length);
+
+		Layout layout1 = LayoutTestUtil.addTypeContentPublishedLayout(
+			_group, RandomTestUtil.randomString(),
+			WorkflowConstants.STATUS_APPROVED);
+
+		LayoutTestUtil.addLaunchSetDraftLayout(launchSetId, layout1);
+
+		classPKs = _layoutLocalService.getClassPKsByLaunchSetId(
+			_group.getGroupId(), launchSetId);
+
+		Assert.assertEquals(layout1.getPlid(), classPKs[0]);
+		Assert.assertEquals(Arrays.toString(classPKs), 1, classPKs.length);
+
+		Layout layout2 = LayoutTestUtil.addTypeContentPublishedLayout(
+			_group, RandomTestUtil.randomString(),
+			WorkflowConstants.STATUS_APPROVED);
+
+		LayoutTestUtil.addLaunchSetDraftLayout(launchSetId, layout2);
+
+		classPKs = _layoutLocalService.getClassPKsByLaunchSetId(
+			_group.getGroupId(), launchSetId);
+
+		Assert.assertTrue(
+			ArrayUtil.containsAll(
+				classPKs, new long[] {layout1.getPlid(), layout2.getPlid()}));
+		Assert.assertEquals(Arrays.toString(classPKs), 2, classPKs.length);
+
+		classPKs = _layoutLocalService.getClassPKsByLaunchSetId(
+			_group.getGroupId(), RandomTestUtil.randomLong());
+
+		Assert.assertEquals(Arrays.toString(classPKs), 0, classPKs.length);
+	}
+
+	@Test
+	@TestInfo("LPD-116938")
+	public void testGetDraftLayoutsCount() throws Exception {
+		Assert.assertEquals(
+			0,
+			_layoutLocalService.getDraftLayoutsCount(
+				RandomTestUtil.randomLong()));
+
+		Layout layout = LayoutTestUtil.addTypeContentPublishedLayout(
+			_group, RandomTestUtil.randomString(),
+			WorkflowConstants.STATUS_APPROVED);
+
+		Assert.assertEquals(
+			1, _layoutLocalService.getDraftLayoutsCount(layout.getPlid()));
+
+		LayoutTestUtil.addLaunchSetDraftLayout(
+			RandomTestUtil.randomLong(), layout);
+
+		Assert.assertEquals(
+			2, _layoutLocalService.getDraftLayoutsCount(layout.getPlid()));
+
+		LayoutTestUtil.addLaunchSetDraftLayout(
+			RandomTestUtil.randomLong(), layout);
+
+		Assert.assertEquals(
+			3, _layoutLocalService.getDraftLayoutsCount(layout.getPlid()));
+	}
+
+	@Test
 	public void testGetLayoutWithOldFriendlyURLWhenNewLayoutWithSameNameIsCreated()
 		throws Exception {
 
@@ -568,7 +763,7 @@ public class LayoutLocalServiceTest {
 		try {
 			_layoutLocalService.getOrAddEmptyLayout(
 				RandomTestUtil.randomString(), TestPropsValues.getUserId(),
-				_group.getGroupId(), false, _serviceContext);
+				_group.getGroupId(), false);
 
 			Assert.fail();
 		}
@@ -583,7 +778,7 @@ public class LayoutLocalServiceTest {
 
 			Layout layout = _layoutLocalService.getOrAddEmptyLayout(
 				RandomTestUtil.randomString(), TestPropsValues.getUserId(),
-				_group.getGroupId(), false, _serviceContext);
+				_group.getGroupId(), false);
 
 			Assert.assertEquals(
 				WorkflowConstants.STATUS_EMPTY, layout.getStatus());
@@ -825,6 +1020,72 @@ public class LayoutLocalServiceTest {
 		_assertSearch(keyword, name, false, 1);
 		_assertSearch(name, name, true, 1);
 		_assertSearch(name, name, false, 1);
+	}
+
+	@Test
+	@TestInfo("LPD-112154")
+	public void testSearchCountWithLaunchPreviewThreadLocal() throws Exception {
+		String keyword = RandomTestUtil.randomString();
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(
+			_group, keyword + RandomTestUtil.randomString());
+
+		long launchSetId = RandomTestUtil.randomLong();
+
+		LayoutTestUtil.addLaunchSetDraftLayout(launchSetId, layout);
+
+		Assert.assertEquals(
+			0,
+			_layoutLocalService.searchCount(
+				_group, false, keyword, true,
+				new String[] {LayoutConstants.TYPE_CONTENT},
+				new int[] {WorkflowConstants.STATUS_APPROVED}));
+
+		try (SafeCloseable safeCloseable =
+				LaunchSetThreadLocal.setLaunchSetIdWithSafeCloseable(
+					launchSetId, LaunchSetMode.PREVIEW)) {
+
+			Assert.assertEquals(
+				1,
+				_layoutLocalService.searchCount(
+					_group, false, keyword, true,
+					new String[] {LayoutConstants.TYPE_CONTENT},
+					new int[] {WorkflowConstants.STATUS_APPROVED}));
+		}
+	}
+
+	@Test
+	@TestInfo("LPD-112154")
+	public void testSearchCountWithStatuses() throws Exception {
+		String keyword = RandomTestUtil.randomString();
+
+		LayoutTestUtil.addTypeContentLayout(
+			_group, keyword + RandomTestUtil.randomString());
+		LayoutTestUtil.addTypeContentPublishedLayout(
+			_group, keyword + RandomTestUtil.randomString(),
+			WorkflowConstants.STATUS_APPROVED);
+
+		Assert.assertEquals(
+			1,
+			_layoutLocalService.searchCount(
+				_group, false, keyword, true,
+				new String[] {LayoutConstants.TYPE_CONTENT},
+				new int[] {WorkflowConstants.STATUS_APPROVED}));
+		Assert.assertEquals(
+			1,
+			_layoutLocalService.searchCount(
+				_group, false, keyword, true,
+				new String[] {LayoutConstants.TYPE_CONTENT},
+				new int[] {WorkflowConstants.STATUS_DRAFT}));
+		Assert.assertEquals(
+			2,
+			_layoutLocalService.searchCount(
+				_group, false, keyword, true,
+				new String[] {LayoutConstants.TYPE_CONTENT},
+				new int[] {
+					WorkflowConstants.STATUS_APPROVED,
+					WorkflowConstants.STATUS_DRAFT
+				}));
 	}
 
 	@Test
@@ -1080,6 +1341,48 @@ public class LayoutLocalServiceTest {
 			"1_column", layoutTypePortlet.getLayoutTemplateId());
 	}
 
+	@FeatureFlag("LPD-57283")
+	@Test
+	@TestInfo("LPD-108822")
+	public void testUpdateMasterLayoutPageTemplateEntry() throws Exception {
+		FeatureFlagTestUtil.invokeFeatureFlagListeners(
+			_group.getCompanyId(), true, "LPD-57283");
+
+		Group designLibraryGroup = DesignLibraryTestUtil.addDesignLibraryGroup(
+			_group.getGroupId(), false);
+
+		LayoutPageTemplateEntry masterLayoutPageTemplateEntry =
+			LayoutPageTemplateTestUtil.addLayoutPageTemplateEntry(
+				designLibraryGroup.getGroupId(),
+				LayoutPageTemplateEntryTypeConstants.MASTER_LAYOUT,
+				WorkflowConstants.STATUS_APPROVED);
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		layout = _layoutLocalService.updateMasterLayoutPageTemplateEntry(
+			layout.getGroupId(), layout.isPrivateLayout(), layout.getLayoutId(),
+			masterLayoutPageTemplateEntry.getExternalReferenceCode(),
+			designLibraryGroup.getExternalReferenceCode());
+
+		Assert.assertEquals(
+			masterLayoutPageTemplateEntry.getExternalReferenceCode(),
+			layout.getMasterLayoutPageTemplateEntryERC());
+		Assert.assertEquals(
+			designLibraryGroup.getExternalReferenceCode(),
+			layout.getMasterLayoutPageTemplateEntryScopeERC());
+		Assert.assertEquals(0, layout.getMasterLayoutPlid());
+
+		DepotEntry depotEntry = _depotEntryLocalService.getGroupDepotEntry(
+			designLibraryGroup.getGroupId());
+
+		_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+			depotEntry.getDepotEntryId(), _group.getGroupId());
+
+		Assert.assertEquals(
+			masterLayoutPageTemplateEntry.getPlid(),
+			layout.getMasterLayoutPlid());
+	}
+
 	@Test(expected = MasterLayoutException.class)
 	public void testUpdateMasterLayoutPageTemplateEntryERCWithInvalidMasterLayoutPageTemplateEntryERC()
 		throws Exception {
@@ -1249,7 +1552,7 @@ public class LayoutLocalServiceTest {
 
 			return _layoutLocalService.getOrAddEmptyLayout(
 				RandomTestUtil.randomString(), TestPropsValues.getUserId(),
-				_group.getGroupId(), false, _serviceContext);
+				_group.getGroupId(), false);
 		}
 	}
 
@@ -1319,13 +1622,13 @@ public class LayoutLocalServiceTest {
 			_group.getGroupId(), false, keyword, searchOnlyByName,
 			new String[] {LayoutConstants.TYPE_CONTENT}, -1, -1, null);
 
-		Assert.assertEquals(layouts.toString(), count, layouts.size());
-
 		if (count == 1) {
 			Layout layout = layouts.get(0);
 
 			Assert.assertEquals(layout.getName(LocaleUtil.getDefault()), name);
 		}
+
+		Assert.assertEquals(layouts.toString(), count, layouts.size());
 	}
 
 	private ServiceContext _getServiceContext(Group group) throws Exception {
@@ -1360,6 +1663,12 @@ public class LayoutLocalServiceTest {
 
 	@Inject
 	private CounterLocalService _counterLocalService;
+
+	@Inject
+	private DepotEntryGroupRelLocalService _depotEntryGroupRelLocalService;
+
+	@Inject
+	private DepotEntryLocalService _depotEntryLocalService;
 
 	@Inject
 	private FragmentCollectionLocalService _fragmentCollectionLocalService;

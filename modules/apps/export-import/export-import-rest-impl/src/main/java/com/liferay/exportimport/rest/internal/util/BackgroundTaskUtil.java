@@ -108,17 +108,18 @@ public class BackgroundTaskUtil {
 	public static String getName(BackgroundTask backgroundTask) {
 		String name = backgroundTask.getName();
 
-		String taskExecutorClassName =
-			backgroundTask.getTaskExecutorClassName();
-
-		if (!StringUtil.equals(
-				taskExecutorClassName,
-				BackgroundTaskExecutorNames.
-					PORTLET_EXPORT_BACKGROUND_TASK_EXECUTOR) &&
-			!StringUtil.equals(
-				taskExecutorClassName,
-				BackgroundTaskExecutorNames.
-					PORTLET_IMPORT_BACKGROUND_TASK_EXECUTOR)) {
+		if (!ArrayUtil.contains(
+				new String[] {
+					BackgroundTaskExecutorNames.
+						PORTLET_EXPORT_BACKGROUND_TASK_EXECUTOR,
+					BackgroundTaskExecutorNames.
+						PORTLET_IMPORT_BACKGROUND_TASK_EXECUTOR,
+					BackgroundTaskExecutorNames.
+						PORTLET_REMOTE_STAGING_BACKGROUND_TASK_EXECUTOR,
+					BackgroundTaskExecutorNames.
+						PORTLET_STAGING_BACKGROUND_TASK_EXECUTOR
+				},
+				backgroundTask.getTaskExecutorClassName())) {
 
 			return name;
 		}
@@ -156,6 +157,20 @@ public class BackgroundTaskUtil {
 		if (backgroundTaskStatus == null) {
 			return null;
 		}
+
+		int phaseIndex = GetterUtil.getInteger(
+			backgroundTaskStatus.getAttribute("phaseIndex"));
+		int phasesTotal = GetterUtil.getInteger(
+			backgroundTaskStatus.getAttribute("phasesTotal"), 1);
+
+		return Math.min(
+			100,
+			((phaseIndex * 100) + _getPhasePercentage(backgroundTaskStatus)) /
+				phasesTotal);
+	}
+
+	private static int _getPhasePercentage(
+		BackgroundTaskStatus backgroundTaskStatus) {
 
 		long allModelAdditionCountersTotal = GetterUtil.getLong(
 			backgroundTaskStatus.getAttribute("allModelAdditionCountersTotal"));

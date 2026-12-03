@@ -7,6 +7,7 @@ import ClayButton from '@clayui/button';
 import {ClayCheckbox} from '@clayui/form';
 import ClayIcon from '@clayui/icon';
 import ClayLayout from '@clayui/layout';
+import ClayMultiSelect from '@clayui/multi-select';
 import {Form, Formik} from 'formik';
 import {fetch, objectToFormData, sub} from 'frontend-js-web';
 import React, {useState} from 'react';
@@ -17,37 +18,51 @@ import PageTreeModal, {
 } from '../../components/PageTreeModal';
 import SectionHeader from '../../components/SectionHeader';
 import Setup from '../../components/Setup';
+import {navigateToProcesses} from '../../utils/navigateToProcesses';
+
+type Language = {
+	label: string;
+	value: string;
+};
 
 type StaticSiteExportFormValues = {
 	exportAllPages: boolean;
+	languageIds: string[];
 	layoutIds?: number[];
 	name: string;
 };
 
 export function NewStaticSiteExport({
+	availableLanguages,
 	backURL,
+	defaultLanguageId,
 	exportProcessAPIURL,
 	pageTreeModalConfiguration,
 	portletNamespace,
 }: {
+	availableLanguages: Language[];
 	backURL: string;
+	defaultLanguageId: string;
 	exportProcessAPIURL: string;
 	pageTreeModalConfiguration: PageTreeModalConfiguration;
 	portletNamespace: string;
 }) {
+	const [languageInputValue, setLanguageInputValue] = useState('');
 	const [showModal, setShowModal] = useState(false);
 
 	const initialFormValues: StaticSiteExportFormValues = {
 		exportAllPages: true,
+		languageIds: [defaultLanguageId],
 		name: '',
 	};
 
 	return (
 		<Formik
 			initialValues={initialFormValues}
-			onSubmit={async (values) => {
+			onSubmit={async (values, {setStatus}) => {
 				const response = await fetch(exportProcessAPIURL, {
 					body: objectToFormData({
+						[`${portletNamespace}languageIds`]: values.languageIds,
 						[`${portletNamespace}name`]: values.name,
 						...(values.layoutIds && {
 							[`${portletNamespace}layoutIds`]: values.layoutIds,
@@ -67,14 +82,30 @@ export function NewStaticSiteExport({
 					return;
 				}
 
-				Liferay.Util.navigate(backURL);
+				navigateToProcesses(
+					setStatus,
+					Liferay.Language.get('the-process-has-started'),
+					backURL
+				);
 			}}
 			validate={(values) => {
-				if (values.name) {
-					return {};
+				const errors: Partial<
+					Record<keyof StaticSiteExportFormValues, string>
+				> = {};
+
+				if (!values.languageIds.length) {
+					errors.languageIds = Liferay.Language.get(
+						'this-field-is-required'
+					);
 				}
 
-				return {name: Liferay.Language.get('this-field-is-required')};
+				if (!values.name) {
+					errors.name = Liferay.Language.get(
+						'this-field-is-required'
+					);
+				}
+
+				return errors;
 			}}
 			validateOnMount
 		>
@@ -82,19 +113,60 @@ export function NewStaticSiteExport({
 				<Form noValidate>
 					<Setup
 						placeholder={Liferay.Language.get('add-an-export-name')}
-						subtitle={Liferay.Language.get(
-							'provide-a-descriptive-name-for-your-file'
-						)}
 						title={sub(
 							Liferay.Language.get('x-details'),
 							Liferay.Language.get('static-site')
 						)}
 					/>
 
-					<SectionHeader
-						className="mt-4"
-						title={Liferay.Language.get('pages')}
-					/>
+					<SectionHeader title={Liferay.Language.get('languages')} />
+
+					<ClayLayout.Sheet>
+						<ClayMultiSelect
+							allowsCustomLabel={false}
+							aria-label={Liferay.Language.get('languages')}
+							items={availableLanguages.filter((language) =>
+								formik.values.languageIds.includes(
+									language.value
+								)
+							)}
+							onChange={setLanguageInputValue}
+							onItemsChange={(languages: Language[]) =>
+								formik.setFieldValue(
+									'languageIds',
+									languages.map((language) => language.value)
+								)
+							}
+							placeholder={Liferay.Language.get(
+								'select-languages'
+							)}
+							sourceItems={availableLanguages.filter(
+								(language) =>
+									!formik.values.languageIds.includes(
+										language.value
+									)
+							)}
+							value={languageInputValue}
+						>
+							{(language: Language) => (
+								<ClayMultiSelect.Item
+									key={language.value}
+									textValue={language.label}
+								>
+									<ClayIcon
+										className="inline-item inline-item-before"
+										symbol={language.value
+											.replace(/_/g, '-')
+											.toLowerCase()}
+									/>
+
+									{language.label}
+								</ClayMultiSelect.Item>
+							)}
+						</ClayMultiSelect>
+					</ClayLayout.Sheet>
+
+					<SectionHeader title={Liferay.Language.get('pages')} />
 
 					<ClayLayout.Sheet>
 						<ClayCheckbox
@@ -159,23 +231,8 @@ export function NewStaticSiteExport({
 					)}
 
 					<Footer
-						actionButton={
-							<ClayButton
-								disabled={
-									formik.isSubmitting || !formik.isValid
-								}
-								type="submit"
-							>
-								<span className="inline-item inline-item-before">
-									<ClayIcon
-										className="mr-1"
-										symbol="export"
-									/>
-								</span>
-
-								{Liferay.Language.get('export')}
-							</ClayButton>
-						}
+						actionButtonLabel={Liferay.Language.get('export')}
+						actionButtonSymbol="export"
 						backURL={backURL}
 					/>
 				</Form>

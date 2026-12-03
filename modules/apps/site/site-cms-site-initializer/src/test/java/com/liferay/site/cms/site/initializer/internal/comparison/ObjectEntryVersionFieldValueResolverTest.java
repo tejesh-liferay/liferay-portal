@@ -117,6 +117,7 @@ public class ObjectEntryVersionFieldValueResolverTest {
 		_testToDisplayValueWithHTMLListTypeEntryName();
 		_testToDisplayValueWithHTMLObjectEntryTitle();
 		_testToDisplayValueWithHTMLTextValue();
+		_testToDisplayValueWithLocationObjectField();
 		_testToDisplayValueWithMultiselectPicklistObjectField();
 		_testToDisplayValueWithNonexistentFileEntry();
 		_testToDisplayValueWithNonexistentObjectEntry();
@@ -341,10 +342,11 @@ public class ObjectEntryVersionFieldValueResolverTest {
 			_objectEntryVersionFieldValueResolver.getFieldValues(
 				"en_US", "es_ES", objectEntryId, version);
 
-		Assert.assertEquals(fieldValues.toString(), 2, fieldValues.size());
 		Assert.assertEquals(
 			"hello-world", fieldValues.get("objectEntryFriendlyURL"));
 		Assert.assertEquals("Hello", fieldValues.get("title"));
+
+		Assert.assertEquals(fieldValues.toString(), 2, fieldValues.size());
 	}
 
 	private void _testGetFieldValuesWithTranslation() throws Exception {
@@ -385,11 +387,12 @@ public class ObjectEntryVersionFieldValueResolverTest {
 			_objectEntryVersionFieldValueResolver.getFieldValues(
 				"en_US", "es_ES", objectEntryId, version);
 
-		Assert.assertEquals(fieldValues.toString(), 3, fieldValues.size());
 		Assert.assertEquals("<p>Hello</p>", fieldValues.get("content"));
 		Assert.assertEquals(
 			"hola-mundo", fieldValues.get("objectEntryFriendlyURL"));
 		Assert.assertEquals("Hola", fieldValues.get("title"));
+
+		Assert.assertEquals(fieldValues.toString(), 3, fieldValues.size());
 	}
 
 	private void _testGetFieldValuesWithoutTranslation() throws Exception {
@@ -421,10 +424,11 @@ public class ObjectEntryVersionFieldValueResolverTest {
 			_objectEntryVersionFieldValueResolver.getFieldValues(
 				"en_US", "es_ES", objectEntryId, version);
 
-		Assert.assertEquals(fieldValues.toString(), 2, fieldValues.size());
 		Assert.assertEquals(
 			"hello-world", fieldValues.get("objectEntryFriendlyURL"));
 		Assert.assertEquals("Hello", fieldValues.get("title"));
+
+		Assert.assertEquals(fieldValues.toString(), 2, fieldValues.size());
 	}
 
 	private void _testToDiffHtmlWithAttachmentObjectField() throws Exception {
@@ -470,6 +474,8 @@ public class ObjectEntryVersionFieldValueResolverTest {
 			ObjectFieldConstants.BUSINESS_TYPE_EMAIL_ADDRESS);
 		_testToDiffHtmlWithoutDiffHtml(
 			ObjectFieldConstants.BUSINESS_TYPE_INTEGER);
+		_testToDiffHtmlWithoutDiffHtml(
+			ObjectFieldConstants.BUSINESS_TYPE_LOCATION);
 		_testToDiffHtmlWithoutDiffHtml(
 			ObjectFieldConstants.BUSINESS_TYPE_LONG_INTEGER);
 		_testToDiffHtmlWithoutDiffHtml(
@@ -666,6 +672,43 @@ public class ObjectEntryVersionFieldValueResolverTest {
 				"<img src=x onerror=alert(1)>"));
 	}
 
+	private void _testToDisplayValueWithLocationObjectField() {
+		ObjectField objectField = _mockObjectField(
+			ObjectFieldConstants.BUSINESS_TYPE_LOCATION);
+
+		Assert.assertEquals(
+			"Passeig de Gracia &amp; Diagonal",
+			_objectEntryVersionFieldValueResolver.toDisplayValue(
+				_LANGUAGE_ID, objectField, null,
+				HashMapBuilder.<String, Object>put(
+					"address", "Passeig de Gracia & Diagonal"
+				).put(
+					"coordinates",
+					HashMapBuilder.<String, Object>put(
+						"latitude", RandomTestUtil.randomDouble()
+					).put(
+						"longitude", RandomTestUtil.randomDouble()
+					).build()
+				).build()));
+		Assert.assertEquals(
+			StringPool.BLANK,
+			_objectEntryVersionFieldValueResolver.toDisplayValue(
+				_LANGUAGE_ID, objectField, null,
+				HashMapBuilder.<String, Object>put(
+					"coordinates",
+					HashMapBuilder.<String, Object>put(
+						"latitude", RandomTestUtil.randomDouble()
+					).put(
+						"longitude", RandomTestUtil.randomDouble()
+					).build()
+				).build()));
+		Assert.assertEquals(
+			"&lt;img src=x onerror=alert(1)&gt;",
+			_objectEntryVersionFieldValueResolver.toDisplayValue(
+				_LANGUAGE_ID, objectField, null,
+				"<img src=x onerror=alert(1)>"));
+	}
+
 	private void _testToDisplayValueWithMultiselectPicklistObjectField() {
 		long listTypeDefinitionId = RandomTestUtil.randomLong();
 
@@ -765,12 +808,12 @@ public class ObjectEntryVersionFieldValueResolverTest {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertSame(
 				noSuchObjectEntryException, logEntry.getThrowable());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 	}
 
@@ -780,6 +823,7 @@ public class ObjectEntryVersionFieldValueResolverTest {
 		_assertNullDisplayValue(ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT);
 		_assertNullDisplayValue(ObjectFieldConstants.BUSINESS_TYPE_DATE);
 		_assertNullDisplayValue(ObjectFieldConstants.BUSINESS_TYPE_DATE_TIME);
+		_assertNullDisplayValue(ObjectFieldConstants.BUSINESS_TYPE_LOCATION);
 		_assertNullDisplayValue(
 			ObjectFieldConstants.BUSINESS_TYPE_MULTISELECT_PICKLIST);
 		_assertNullDisplayValue(ObjectFieldConstants.BUSINESS_TYPE_PICKLIST);

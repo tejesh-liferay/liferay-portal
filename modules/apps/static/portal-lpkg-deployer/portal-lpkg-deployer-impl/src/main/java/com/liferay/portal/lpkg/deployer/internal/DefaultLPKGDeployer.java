@@ -257,7 +257,7 @@ public class DefaultLPKGDeployer implements LPKGDeployer {
 	}
 
 	@Deactivate
-	protected void deactivate(BundleContext bundleContext) {
+	protected void deactivate() {
 		_lpkgBundleTracker.close();
 
 		_wabBundleTracker.close();
@@ -342,11 +342,13 @@ public class DefaultLPKGDeployer implements LPKGDeployer {
 			List<File> innerLPKGFiles = ContainerLPKGUtil.deploy(
 				lpkgFile, null);
 
-			if (innerLPKGFiles != null) {
-				iterator.remove();
-
-				explodedLPKGFiles.addAll(innerLPKGFiles);
+			if (innerLPKGFiles == null) {
+				continue;
 			}
+
+			iterator.remove();
+
+			explodedLPKGFiles.addAll(innerLPKGFiles);
 		}
 
 		lpkgFiles.addAll(explodedLPKGFiles);

@@ -94,10 +94,11 @@
 	</xs:complexType>
 	<xs:complexType name="role-complex-type">
 		<xs:sequence>
+			<xs:element minOccurs="0" name="role-external-reference-code" type="xs:string" />
+			<xs:element default="regular" minOccurs="0" name="role-type" type="role-type" />
 			<xs:choice>
 				<xs:element minOccurs="0" name="role-id" type="xs:long" />
 				<xs:sequence>
-					<xs:element default="regular" minOccurs="0" name="role-type" type="role-type" />
 					<xs:element minOccurs="0" name="name" type="xs:string" />
 					<xs:element default="true" minOccurs="0" name="auto-create" type="xs:boolean" />
 				</xs:sequence>
@@ -190,11 +191,14 @@
 		</xs:complexContent>
 	</xs:complexType>
 	<xs:complexType name="user-complex-type">
-		<xs:choice>
-			<xs:element minOccurs="0" name="user-id" type="xs:long" />
-			<xs:element minOccurs="0" name="screen-name" type="xs:string" />
-			<xs:element minOccurs="0" name="email-address" type="email-address-type" />
-		</xs:choice>
+		<xs:sequence>
+			<xs:element minOccurs="0" name="user-external-reference-code" type="xs:string" />
+			<xs:choice>
+				<xs:element minOccurs="0" name="user-id" type="xs:long" />
+				<xs:element minOccurs="0" name="screen-name" type="xs:string" />
+				<xs:element minOccurs="0" name="email-address" type="email-address-type" />
+			</xs:choice>
+		</xs:sequence>
 	</xs:complexType>
 	<xs:element name="ai-decision">
 		<xs:complexType>
@@ -203,7 +207,10 @@
 					<xs:sequence>
 						<xs:element minOccurs="0" ref="labels" />
 						<xs:element minOccurs="0" name="input-variables" type="xs:string" />
+						<xs:element minOccurs="0" name="model-name" type="xs:string" />
+						<xs:element minOccurs="0" name="model-provider" type="xs:string" />
 						<xs:element minOccurs="0" name="output-variables" type="xs:string" />
+						<xs:element minOccurs="0" name="parameters" type="xs:string" />
 						<xs:element name="prompt" type="xs:string" />
 						<xs:element minOccurs="0" name="rag" type="xs:string" />
 						<xs:element minOccurs="0" name="tools" type="xs:string" />
@@ -222,6 +229,21 @@
 						<xs:element minOccurs="0" ref="labels" />
 						<xs:element name="agent-definition-external-reference-code" type="xs:string" />
 						<xs:element minOccurs="0" name="timeout" type="xs:int" />
+						<xs:element ref="transitions" />
+					</xs:sequence>
+				</xs:extension>
+			</xs:complexContent>
+		</xs:complexType>
+	</xs:element>
+	<xs:element name="ask-a-human">
+		<xs:complexType>
+			<xs:complexContent>
+				<xs:extension base="abstract-workflow-node-complex-type">
+					<xs:sequence>
+						<xs:element minOccurs="0" name="input-variables" type="xs:string" />
+						<xs:element minOccurs="0" ref="labels" />
+						<xs:element minOccurs="0" name="output-variables" type="xs:string" />
+						<xs:element name="question" type="xs:string" />
 						<xs:element ref="transitions" />
 					</xs:sequence>
 				</xs:extension>
@@ -321,7 +343,9 @@
 						<xs:element minOccurs="0" name="input-variables" type="xs:string" />
 						<xs:element minOccurs="0" name="model-location" type="xs:string" />
 						<xs:element minOccurs="0" name="model-name" type="xs:string" />
+						<xs:element minOccurs="0" name="model-provider" type="xs:string" />
 						<xs:element minOccurs="0" name="output-variables" type="xs:string" />
+						<xs:element minOccurs="0" name="parameters" type="xs:string" />
 						<xs:element name="prompt" type="xs:string" />
 						<xs:element minOccurs="0" name="rag" type="xs:string" />
 						<xs:element minOccurs="0" name="tools" type="xs:string" />
@@ -476,6 +500,7 @@
 		<xs:choice>
 			<xs:element ref="ai-decision" />
 			<xs:element ref="ai-hub-agent" />
+			<xs:element ref="ask-a-human" />
 			<xs:element ref="condition" />
 			<xs:element ref="fork" />
 			<xs:element ref="http-request" />

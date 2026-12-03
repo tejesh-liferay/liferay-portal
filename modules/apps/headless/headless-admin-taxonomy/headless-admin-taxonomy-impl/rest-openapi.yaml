@@ -160,6 +160,12 @@ components:
                     description:
                         The keyword's name.
                     type: string
+                projects:
+                    description:
+                        A list of projects that are associated with this keyword.
+                    items:
+                        $ref: "#/components/schemas/Project"
+                    type: array
                 siteExternalReferenceCode:
                     description:
                         The external reference code of the site to which this keyword is scoped.
@@ -531,7 +537,7 @@ components:
             type: object
 info:
     description:
-        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.admin.taxonomy.client', and version '4.0.52'."
+        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.admin.taxonomy.client', and version '4.0.54'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html

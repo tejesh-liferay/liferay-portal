@@ -6,6 +6,7 @@
 package com.liferay.osb.faro.rest.internal.dto.v1_0.converter;
 
 import com.liferay.osb.faro.rest.dto.v1_0.IndividualSegment;
+import com.liferay.osb.faro.rest.internal.dto.v1_0.util.FaroEnumUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.vulcan.dto.converter.DTOConverter;
 import com.liferay.portal.vulcan.dto.converter.DTOConverterContext;
@@ -41,6 +42,7 @@ public class IndividualSegmentDTOConverter
 
 		return new IndividualSegment() {
 			{
+				setAccountsCount(individualSegment::getAccountsCount);
 				setActiveIndividualCount(
 					individualSegment::getActiveIndividualCount);
 				setAnonymousIndividualCount(
@@ -56,13 +58,20 @@ public class IndividualSegmentDTOConverter
 				setKnownIndividualCount(
 					individualSegment::getKnownIndividualCount);
 				setLastActivityDate(individualSegment::getLastActivityDate);
+				setLastMembershipUpdateDate(
+					individualSegment::getLastMembershipUpdateDate);
 				setName(individualSegment::getName);
 				setSegmentType(
-					() -> SegmentType.create(
+					() -> FaroEnumUtil.create(
+						SegmentType::create,
 						StringUtil.toUpperCase(
 							individualSegment.getSegmentType())));
-				setState(() -> State.create(individualSegment.getState()));
-				setStatus(() -> Status.create(individualSegment.getStatus()));
+				setState(
+					() -> FaroEnumUtil.create(
+						State::create, individualSegment.getState()));
+				setStatus(
+					() -> FaroEnumUtil.create(
+						Status::create, individualSegment.getStatus()));
 			}
 		};
 	}

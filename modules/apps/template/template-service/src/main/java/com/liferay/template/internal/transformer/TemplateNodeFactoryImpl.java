@@ -7,22 +7,34 @@ package com.liferay.template.internal.transformer;
 
 import com.liferay.info.field.InfoField;
 import com.liferay.info.field.InfoFieldValue;
+import com.liferay.info.field.type.CategoriesInfoFieldType;
+import com.liferay.info.field.type.DateInfoFieldType;
 import com.liferay.info.field.type.InfoFieldType;
-import com.liferay.osgi.service.tracker.collections.map.PropertyServiceReferenceComparator;
-import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
-import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
+import com.liferay.info.field.type.MultiselectInfoFieldType;
+import com.liferay.info.field.type.PicklistMultiselectInfoFieldType;
+import com.liferay.info.field.type.PicklistSelectInfoFieldType;
+import com.liferay.info.field.type.SelectInfoFieldType;
+import com.liferay.info.field.type.TagsInfoFieldType;
+import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.templateparser.TemplateNode;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
-import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.template.info.field.transformer.BaseTemplateNodeTransformer;
 import com.liferay.template.info.field.transformer.TemplateNodeTransformer;
+import com.liferay.template.internal.info.field.transformer.CategoriesInfoFieldTypeTemplateNodeTransformer;
+import com.liferay.template.internal.info.field.transformer.DateInfoFieldTypeTemplateNodeTransformer;
+import com.liferay.template.internal.info.field.transformer.DefaultRepeatableFieldTemplateNodeTransformer;
+import com.liferay.template.internal.info.field.transformer.MultiselectInfoFieldTypeTemplateNodeTransformer;
+import com.liferay.template.internal.info.field.transformer.PicklistMultiselectInfoFieldTypeTemplateNodeTransformer;
+import com.liferay.template.internal.info.field.transformer.PicklistSelectInfoFieldTypeTemplateNodeTransformer;
+import com.liferay.template.internal.info.field.transformer.SelectInfoFieldTypeTemplateNodeTransformer;
 import com.liferay.template.transformer.TemplateNodeFactory;
 
-import java.util.List;
+import java.util.Map;
 
-import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Deactivate;
+import org.osgi.service.component.annotations.Reference;
 
 /**
  * @author Lourdes Fernández Besada
@@ -47,54 +59,64 @@ public class TemplateNodeFactoryImpl implements TemplateNodeFactory {
 	}
 
 	@Activate
-	protected void activate(BundleContext bundleContext) {
-		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
-			bundleContext,
-			(Class<TemplateNodeTransformer>)
-				(Class)TemplateNodeTransformer.class,
-			null,
-			(serviceReference, emitter) -> {
-				try {
-					List<String> classNames = StringUtil.asList(
-						serviceReference.getProperty(
-							"info.field.type.class.name"));
-
-					for (String className : classNames) {
-						emitter.emit(className);
-					}
-
-					if (classNames.isEmpty()) {
-						emitter.emit(_CLASS_NAME_ANY);
-					}
-				}
-				finally {
-					bundleContext.ungetService(serviceReference);
-				}
-			},
-			new PropertyServiceReferenceComparator<>("service.ranking"));
-	}
-
-	@Deactivate
-	protected void deactivate() {
-		_serviceTrackerMap.close();
+	protected void activate() {
+		_templateNodeTransformers =
+			HashMapBuilder.<String, TemplateNodeTransformer>put(
+				CategoriesInfoFieldType.class.getName(),
+				new CategoriesInfoFieldTypeTemplateNodeTransformer()
+			).put(
+				DateInfoFieldType.class.getName(),
+				new DateInfoFieldTypeTemplateNodeTransformer()
+			).put(
+				MultiselectInfoFieldType.class.getName(),
+				new MultiselectInfoFieldTypeTemplateNodeTransformer(
+					_jsonFactory)
+			).put(
+				PicklistMultiselectInfoFieldType.class.getName(),
+				new PicklistMultiselectInfoFieldTypeTemplateNodeTransformer(
+					_jsonFactory)
+			).put(
+				PicklistSelectInfoFieldType.class.getName(),
+				new PicklistSelectInfoFieldTypeTemplateNodeTransformer(
+					_jsonFactory)
+			).put(
+				SelectInfoFieldType.class.getName(),
+				new SelectInfoFieldTypeTemplateNodeTransformer(_jsonFactory)
+			).put(
+				TagsInfoFieldType.class.getName(),
+				new DefaultRepeatableFieldTemplateNodeTransformer()
+			).build();
 	}
 
 	private TemplateNodeTransformer _getTemplateNodeTransformer(
 		String className) {
 
 		TemplateNodeTransformer templateNodeTransformer =
-			_serviceTrackerMap.getService(className);
+			_templateNodeTransformers.get(className);
 
 		if (templateNodeTransformer != null) {
 			return templateNodeTransformer;
 		}
 
-		return _serviceTrackerMap.getService(_CLASS_NAME_ANY);
+		return _defaultTemplateNodeTransformer;
 	}
 
-	private static final String _CLASS_NAME_ANY = "<ANY>";
+	private static final TemplateNodeTransformer
+		_defaultTemplateNodeTransformer = new BaseTemplateNodeTransformer() {
 
-	private ServiceTrackerMap<String, TemplateNodeTransformer>
-		_serviceTrackerMap;
+			@Override
+			public TemplateNode transform(
+				InfoFieldValue<Object> infoFieldValue,
+				ThemeDisplay themeDisplay) {
+
+				return getDefaultTemplateNode(infoFieldValue, themeDisplay);
+			}
+
+		};
+
+	@Reference
+	private JSONFactory _jsonFactory;
+
+	private Map<String, TemplateNodeTransformer> _templateNodeTransformers;
 
 }

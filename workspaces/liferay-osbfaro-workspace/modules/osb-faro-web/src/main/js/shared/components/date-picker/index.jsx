@@ -1,7 +1,7 @@
 import autobind from 'autobind-decorator';
 import Calendar from './Calendar';
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import DatePickerSelect from './DatePickerSelect';
 import getCN from 'classnames';
 import moment from 'moment';
@@ -224,6 +224,7 @@ export default class DatePicker extends React.Component {
 				<div className='controls'>
 					<div className='month-toggle-wrapper'>
 						<DatePickerSelect
+							aria-label={Liferay.Language.get('month')}
 							onChange={this.handleMonthSelect}
 							options={getMonthNames().map((month, index) => ({
 								label: month,
@@ -233,6 +234,7 @@ export default class DatePicker extends React.Component {
 						/>
 
 						<DatePickerSelect
+							aria-label={Liferay.Language.get('year')}
 							onChange={this.handleYearSelect}
 							options={range(
 								endYear || currentYear + 5,

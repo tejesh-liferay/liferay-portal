@@ -1,26 +1,20 @@
-jest.mock('shared/actions/modals', () => ({
-	actionTypes: {},
-	close: jest.fn(),
-	modalTypes: {},
-	open: jest.fn(() => ({meta: {}, payload: {}, type: 'open'}))
-}));
+jest.mock('shared/components/modals/onboarding-modal', () => () => (
+	<div data-testid="onboarding-modal" />
+));
 
 import * as API from 'shared/api';
-import mockStore from 'test/mock-store';
+import mockStore, {mockStoreDataLDP} from 'test/mock-store';
 import NoPropertiesAvailable from '../NoPropertiesAvailable';
 import React from 'react';
-import {cleanup, fireEvent, render} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {getImmutableMock, mockMemberUser, mockUser} from 'test/data';
-import {open} from 'shared/actions/modals';
 import {Provider} from 'react-redux';
 import {MemoryRouter} from 'react-router';
 import {User} from 'shared/util/records';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
 
-jest.unmock('react-dom');
-
-const DefaultComponent = props => (
-	<Provider store={mockStore()}>
+const DefaultComponent = ({store = mockStore(), ...props}) => (
+	<Provider store={store}>
 		<MemoryRouter>
 			<NoPropertiesAvailable
 				currentUser={getImmutableMock(User, mockUser)}
@@ -58,21 +52,46 @@ describe('NoPropertiesAvailable', () => {
 		expect(queryByRole('button')).toBeNull();
 	});
 
-	it('should call open on "Start" click', async () => {
+	it.each`
+		plan                       | storeData           | text
+		${'Analytics Cloud'}       | ${undefined}        | ${/^you have not been added to any properties\. please contact your analytics cloud administrator\.$/i}
+		${'Liferay Data Platform'} | ${mockStoreDataLDP} | ${/^you have not been added to any properties\. please contact your liferay data platform administrator\.$/i}
+	`(
+		'asks a member to contact the $plan administrator',
+		async ({storeData, text}) => {
+			API.dataSource.search.mockReturnValueOnce(
+				Promise.resolve({total: 1})
+			);
+
+			const {container, queryByText} = render(
+				<DefaultComponent
+					currentUser={getImmutableMock(User, mockMemberUser)}
+					groupId='23'
+					store={mockStore(storeData)}
+				/>
+			);
+
+			jest.runAllTimers();
+
+			await waitForLoadingToBeRemoved(container);
+
+			expect(queryByText(text)).toBeInTheDocument();
+		}
+	);
+
+	it('should open the onboarding modal on "Start" click', async () => {
 		API.dataSource.search.mockReturnValueOnce(Promise.resolve({total: 0}));
 
-		const {container, queryByText} = render(
-			<DefaultComponent open={open} />
-		);
+		const {container, queryByText} = render(<DefaultComponent />);
 
-		expect(open).not.toBeCalled();
+		expect(screen.queryByTestId('onboarding-modal')).toBeNull();
 
 		jest.runAllTimers();
 
 		await waitForLoadingToBeRemoved(container);
 
-		fireEvent.click(queryByText('Start'));
+		fireEvent.click(queryByText(/^start$/i));
 
-		expect(open).toBeCalled();
+		expect(await screen.findByTestId('onboarding-modal')).toBeInTheDocument();
 	});
 });

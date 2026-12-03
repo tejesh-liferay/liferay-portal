@@ -13,7 +13,6 @@ import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 
 import java.net.MalformedURLException;
-import java.net.URISyntaxException;
 import java.net.URL;
 
 import java.text.ParseException;
@@ -39,6 +38,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.http.client.utils.URIBuilder;
 
 import org.dom4j.Document;
 import org.dom4j.DocumentException;
@@ -59,11 +59,13 @@ public abstract class BaseBuild implements Build {
 
 	@Override
 	public void addTestrayAttachmentURL(URL testrayAttachmentURL) {
-		if (_testrayAttachmentURLs.contains(testrayAttachmentURL)) {
-			return;
-		}
+		synchronized (_testrayAttachmentURLs) {
+			if (_testrayAttachmentURLs.contains(testrayAttachmentURL)) {
+				return;
+			}
 
-		_testrayAttachmentURLs.add(testrayAttachmentURL);
+			_testrayAttachmentURLs.add(testrayAttachmentURL);
+		}
 	}
 
 	@Override
@@ -178,9 +180,11 @@ public abstract class BaseBuild implements Build {
 
 			String buildURL = invocation.getBuildURL();
 
-			if (buildURL != null) {
-				badBuildURLs.add(buildURL);
+			if (buildURL == null) {
+				continue;
 			}
+
+			badBuildURLs.add(buildURL);
 		}
 
 		return badBuildURLs;
@@ -340,6 +344,12 @@ public abstract class BaseBuild implements Build {
 			return _buildJSONObject;
 		}
 
+		if (_cachedDownstreamBuildReport != null) {
+			_buildJSONObject = _getCachedBuildJSONObject();
+
+			return _buildJSONObject;
+		}
+
 		String archiveFileContent = getArchiveFileContent("api/json");
 
 		if (!JenkinsResultsParserUtil.isNullOrEmpty(archiveFileContent)) {
@@ -370,6 +380,10 @@ public abstract class BaseBuild implements Build {
 
 	@Override
 	public JSONObject getBuildJSONObject(String tree) {
+		if (_cachedDownstreamBuildReport != null) {
+			return getBuildJSONObject();
+		}
+
 		String archiveFileContent = getArchiveFileContent("api/json");
 
 		if (!JenkinsResultsParserUtil.isNullOrEmpty(archiveFileContent)) {
@@ -461,13 +475,15 @@ public abstract class BaseBuild implements Build {
 				String failureMessage = failureMessageGenerator.getMessage(
 					this);
 
-				if (!JenkinsResultsParserUtil.isNullOrEmpty(failureMessage)) {
-					JSONObject failureReportJSONObject = new JSONObject();
-
-					failureReportJSONObject.put("message", failureMessage);
-
-					failureReportsJSONArray.put(failureReportJSONObject);
+				if (JenkinsResultsParserUtil.isNullOrEmpty(failureMessage)) {
+					continue;
 				}
+
+				JSONObject failureReportJSONObject = new JSONObject();
+
+				failureReportJSONObject.put("message", failureMessage);
+
+				failureReportsJSONArray.put(failureReportJSONObject);
 			}
 
 			if (!failureReportsJSONArray.isEmpty()) {
@@ -800,26 +816,10 @@ public abstract class BaseBuild implements Build {
 			return null;
 		}
 
-		StringBuffer sb = new StringBuffer(jobURL);
+		URIBuilder uriBuilder = JenkinsResultsParserUtil.newURIBuilder(
+			jobURL + "/buildWithParameters", getParameters());
 
-		sb.append("/buildWithParameters?");
-
-		Map<String, String> parameters = new HashMap<>(getParameters());
-
-		for (Map.Entry<String, String> parameter : parameters.entrySet()) {
-			sb.append(
-				JenkinsResultsParserUtil.encodeURLParameterPart(
-					parameter.getKey()));
-			sb.append("=");
-			sb.append(
-				JenkinsResultsParserUtil.encodeURLParameterPart(
-					parameter.getValue()));
-			sb.append("&");
-		}
-
-		sb.deleteCharAt(sb.length() - 1);
-
-		return sb.toString();
+		return uriBuilder.toString();
 	}
 
 	@Override
@@ -981,13 +981,7 @@ public abstract class BaseBuild implements Build {
 		String jobURL = JenkinsResultsParserUtil.combine(
 			jenkinsMaster.getRemoteURL(), "job/", _jobName);
 
-		try {
-			return JenkinsResultsParserUtil.encode(jobURL);
-		}
-		catch (MalformedURLException | URISyntaxException exception) {
-			throw new RuntimeException(
-				"Unable to encode job URL " + jobURL, exception);
-		}
+		return JenkinsResultsParserUtil.normalizeURL(jobURL);
 	}
 
 	@Override
@@ -1012,11 +1006,13 @@ public abstract class BaseBuild implements Build {
 		for (TestResult testResult : testResults) {
 			long testDuration = testResult.getDuration();
 
-			if (testDuration > longestTestDuration) {
-				longestTestDuration = testDuration;
-
-				longestRunningTest = testResult;
+			if (testDuration <= longestTestDuration) {
+				continue;
 			}
+
+			longestTestDuration = testDuration;
+
+			longestRunningTest = testResult;
 		}
 
 		return longestRunningTest;
@@ -1127,8 +1123,8 @@ public abstract class BaseBuild implements Build {
 
 		String status = getStatus();
 
-		if (!Objects.equals(status, "reported") &&
-			!Objects.equals(status, "completed")) {
+		if (!Objects.equals(status, "completed") &&
+			!Objects.equals(status, "reporting")) {
 
 			return null;
 		}
@@ -1253,30 +1249,34 @@ public abstract class BaseBuild implements Build {
 
 			matcher = stopWatchPattern.matcher(line);
 
-			if (matcher.matches()) {
-				long duration = Long.parseLong(matcher.group("milliseconds"));
-
-				String seconds = matcher.group("seconds");
-
-				if (seconds != null) {
-					duration += Long.parseLong(seconds) * 1000L;
-				}
-
-				String minutes = matcher.group("minutes");
-
-				if (minutes != null) {
-					duration += Long.parseLong(minutes) * 60L * 1000L;
-				}
-
-				String stopWatchName = matcher.group("name");
-
-				StopWatchRecord stopWatchRecord = _stopWatchRecordsGroup.get(
-					stopWatchName);
-
-				if (stopWatchRecord != null) {
-					stopWatchRecord.setDuration(duration);
-				}
+			if (!matcher.matches()) {
+				continue;
 			}
+
+			long duration = Long.parseLong(matcher.group("milliseconds"));
+
+			String seconds = matcher.group("seconds");
+
+			if (seconds != null) {
+				duration += Long.parseLong(seconds) * 1000L;
+			}
+
+			String minutes = matcher.group("minutes");
+
+			if (minutes != null) {
+				duration += Long.parseLong(minutes) * 60L * 1000L;
+			}
+
+			String stopWatchName = matcher.group("name");
+
+			StopWatchRecord stopWatchRecord = _stopWatchRecordsGroup.get(
+				stopWatchName);
+
+			if (stopWatchRecord == null) {
+				continue;
+			}
+
+			stopWatchRecord.setDuration(duration);
 		}
 
 		return _stopWatchRecordsGroup;
@@ -1315,6 +1315,12 @@ public abstract class BaseBuild implements Build {
 	@Override
 	public JSONObject getTestReportJSONObject(boolean checkCache) {
 		if (_testReportJSONObject != null) {
+			return _testReportJSONObject;
+		}
+
+		if (_cachedDownstreamBuildReport != null) {
+			_testReportJSONObject = _getCachedTestReportJSONObject();
+
 			return _testReportJSONObject;
 		}
 
@@ -1380,33 +1386,35 @@ public abstract class BaseBuild implements Build {
 	}
 
 	@Override
-	public synchronized List<URL> getTestrayAttachmentURLs() {
-		if (!Objects.equals(getStatus(), "completed") ||
-			_testrayAttachmentURLsFound) {
+	public List<URL> getTestrayAttachmentURLs() {
+		synchronized (_testrayAttachmentURLs) {
+			if (!Objects.equals(getStatus(), "completed") ||
+				_testrayAttachmentURLsFound) {
+
+				return _testrayAttachmentURLs;
+			}
+
+			String consoleText = getConsoleText();
+
+			for (String line : consoleText.split("\\n")) {
+				Matcher matcher = _testrayCloudObjectURLPattern.matcher(line);
+
+				if (!matcher.find()) {
+					continue;
+				}
+
+				try {
+					addTestrayAttachmentURL(new URL(matcher.group("url")));
+				}
+				catch (MalformedURLException malformedURLException) {
+					throw new RuntimeException(malformedURLException);
+				}
+			}
+
+			_testrayAttachmentURLsFound = true;
 
 			return _testrayAttachmentURLs;
 		}
-
-		String consoleText = getConsoleText();
-
-		for (String line : consoleText.split("\\n")) {
-			Matcher matcher = _testrayCloudObjectURLPattern.matcher(line);
-
-			if (!matcher.find()) {
-				continue;
-			}
-
-			try {
-				addTestrayAttachmentURL(new URL(matcher.group("url")));
-			}
-			catch (MalformedURLException malformedURLException) {
-				throw new RuntimeException(malformedURLException);
-			}
-		}
-
-		_testrayAttachmentURLsFound = true;
-
-		return _testrayAttachmentURLs;
 	}
 
 	@Override
@@ -1472,7 +1480,7 @@ public abstract class BaseBuild implements Build {
 			catch (MalformedURLException malformedURLException) {
 				throw new RuntimeException(
 					JenkinsResultsParserUtil.combine(
-						"Unable to compare urls ", buildURL, " and ",
+						"Unable to compare URLs ", buildURL, " and ",
 						thisBuildURL),
 					malformedURLException);
 			}
@@ -2137,13 +2145,25 @@ public abstract class BaseBuild implements Build {
 			_status = "completed";
 			_stopWatchRecordsGroup =
 				cachedDownstreamBuildReport.getStopWatchRecordsGroup();
-			_testrayAttachmentURLs.addAll(
-				cachedDownstreamBuildReport.getTestrayAttachmentURLs());
-			_testrayAttachmentURLsFound = true;
+
+			synchronized (_testrayAttachmentURLs) {
+				_testrayAttachmentURLs.addAll(
+					cachedDownstreamBuildReport.getTestrayAttachmentURLs());
+				_testrayAttachmentURLsFound = true;
+			}
 
 			_jenkinsMaster = cachedDownstreamBuildReport.getJenkinsMaster();
 
 			_jenkinsCohort = _jenkinsMaster.getJenkinsCohort();
+
+			JSONObject buildReportJSONObject =
+				cachedDownstreamBuildReport.getBuildReportJSONObject();
+
+			if ((buildReportJSONObject != null) &&
+				buildReportJSONObject.has("startTime")) {
+
+				startTime = buildReportJSONObject.getLong("startTime");
+			}
 		}
 		else {
 			if (buildURL.contains("buildWithParameters")) {
@@ -2249,6 +2269,10 @@ public abstract class BaseBuild implements Build {
 
 	protected List<Callable<Object>> getArchiveCallables() {
 		List<Callable<Object>> archiveCallables = new ArrayList<>();
+
+		if (_cachedDownstreamBuildReport != null) {
+			return archiveCallables;
+		}
 
 		JenkinsMaster jenkinsMaster = getJenkinsMaster();
 
@@ -2503,6 +2527,10 @@ public abstract class BaseBuild implements Build {
 
 	protected MultiPattern getBuildURLMultiPattern() {
 		return _buildURLMultiPattern;
+	}
+
+	protected DownstreamBuildReport getCachedDownstreamBuildReport() {
+		return _cachedDownstreamBuildReport;
 	}
 
 	protected String getDiffDurationString(long diffDuration) {
@@ -2949,11 +2977,14 @@ public abstract class BaseBuild implements Build {
 				i);
 
 			String key = propertyJSONObject.getString("name");
+
 			String value = propertyJSONObject.optString("value");
 
-			if ((value != null) && !value.isEmpty()) {
-				tempMap.put(key, value);
+			if ((value == null) || value.isEmpty()) {
+				continue;
 			}
+
+			tempMap.put(key, value);
 		}
 
 		return tempMap;
@@ -3021,11 +3052,13 @@ public abstract class BaseBuild implements Build {
 				TestResult testResult = TestResultFactory.newTestResult(
 					build, casesJSONArray.getJSONObject(j));
 
-				if ((testStatus == null) ||
-					testStatus.equals(testResult.getStatus())) {
+				if ((testStatus != null) &&
+					!testStatus.equals(testResult.getStatus())) {
 
-					testResults.add(testResult);
+					continue;
 				}
+
+				testResults.add(testResult);
 			}
 		}
 
@@ -3080,15 +3113,18 @@ public abstract class BaseBuild implements Build {
 
 				Object value = parameterJSONObject.opt("value");
 
-				if (value instanceof String) {
-					String valueString = value.toString();
-
-					if (!valueString.isEmpty()) {
-						_parameters.put(
-							parameterJSONObject.getString("name"),
-							value.toString());
-					}
+				if (!(value instanceof String)) {
+					continue;
 				}
+
+				String valueString = value.toString();
+
+				if (valueString.isEmpty()) {
+					continue;
+				}
+
+				_parameters.put(
+					parameterJSONObject.getString("name"), value.toString());
 			}
 
 			return;
@@ -3098,18 +3134,17 @@ public abstract class BaseBuild implements Build {
 	}
 
 	protected void loadParametersFromQueryString(String queryString) {
-		for (String parameter : queryString.split("&")) {
-			if (!parameter.contains("=")) {
+		Map<String, String> queryParameters =
+			JenkinsResultsParserUtil.getQueryParameters(queryString);
+
+		for (Map.Entry<String, String> entry : queryParameters.entrySet()) {
+			String value = entry.getValue();
+
+			if (value == null) {
 				continue;
 			}
 
-			String[] parameterParts = parameter.split("=", 2);
-
-			_parameters.put(
-				JenkinsResultsParserUtil.decodeURLParameterPart(
-					parameterParts[0]),
-				JenkinsResultsParserUtil.decodeURLParameterPart(
-					parameterParts[1]));
+			_parameters.put(entry.getKey(), value);
 		}
 	}
 
@@ -3200,8 +3235,15 @@ public abstract class BaseBuild implements Build {
 			readyToArchive = false;
 		}
 		else if (!(this instanceof TopLevelBuild)) {
-			JSONObject buildJSONObject = JenkinsAPIUtil.getAPIJSONObject(
-				getBuildURL(), "duration");
+			JSONObject buildJSONObject = null;
+
+			if (_cachedDownstreamBuildReport != null) {
+				buildJSONObject = getBuildJSONObject();
+			}
+			else {
+				buildJSONObject = JenkinsAPIUtil.getAPIJSONObject(
+					getBuildURL(), "duration");
+			}
 
 			if (buildJSONObject != null) {
 				long duration = buildJSONObject.optLong("duration", 0L);
@@ -3320,6 +3362,64 @@ public abstract class BaseBuild implements Build {
 
 	private void _archiveTestReportJSON() {
 		_archive(null, false, "testReport/api/json");
+	}
+
+	private JSONObject _getCachedBuildJSONObject() {
+		JSONArray parametersJSONArray = new JSONArray();
+
+		Map<String, String> parameters = getParameters();
+
+		for (Map.Entry<String, String> entry : parameters.entrySet()) {
+			parametersJSONArray.put(
+				new JSONObject(
+				).put(
+					"name", entry.getKey()
+				).put(
+					"value", entry.getValue()
+				));
+		}
+
+		long timestamp = 0;
+
+		if (startTime != null) {
+			timestamp = startTime;
+		}
+
+		return new JSONObject(
+		).put(
+			"actions",
+			new JSONArray(
+			).put(
+				new JSONObject(
+				).put(
+					"parameters", parametersJSONArray
+				)
+			).put(
+				new JSONObject(
+				).put(
+					"queuingDurationMillis", 0
+				)
+			)
+		).put(
+			"duration", _duration
+		).put(
+			"result", _result
+		).put(
+			"timestamp", timestamp
+		).put(
+			"url", getBuildURL()
+		);
+	}
+
+	private JSONObject _getCachedTestReportJSONObject() {
+		return new JSONObject(
+		).put(
+			"failCount", _cachedDownstreamBuildReport.getFailCount()
+		).put(
+			"passCount", _cachedDownstreamBuildReport.getPassCount()
+		).put(
+			"skipCount", _cachedDownstreamBuildReport.getSkipCount()
+		);
 	}
 
 	private int _getMaximumInvocationCount() {
@@ -3657,8 +3757,11 @@ public abstract class BaseBuild implements Build {
 			JenkinsResultsParserUtil.decodeURLParameterPart(
 				invocationURLMatcher.group("jobName")));
 
-		loadParametersFromQueryString(
-			invocationURLMatcher.group("queryString"));
+		String queryString = invocationURLMatcher.group("queryString");
+
+		if (queryString != null) {
+			loadParametersFromQueryString(queryString);
+		}
 
 		String masterId = invocationURLMatcher.group("masterId");
 
@@ -3701,7 +3804,7 @@ public abstract class BaseBuild implements Build {
 		JenkinsResultsParserUtil.combine(
 			"\\w+://(?<cohortName>test-\\d+)(-(?<masterId>\\d+))?",
 			"(\\.liferay\\.com)?/+job\\/+(?<jobName>[^\\/]+).*\\/",
-			"buildWithParameters\\?(?<queryString>.*)"));
+			"buildWithParameters(\\?(?<queryString>.*))?"));
 	private static final Pattern _testrayCloudObjectURLPattern =
 		Pattern.compile(
 			JenkinsResultsParserUtil.combine(

@@ -145,20 +145,6 @@ public class AccountEntryOrganizationRelLocalServiceUtil {
 			accountEntryId, organizationIds);
 	}
 
-	public static void deleteAccountEntryOrganizationRelsByAccountEntryId(
-		long accountEntryId) {
-
-		getService().deleteAccountEntryOrganizationRelsByAccountEntryId(
-			accountEntryId);
-	}
-
-	public static void deleteAccountEntryOrganizationRelsByOrganizationId(
-		long organizationId) {
-
-		getService().deleteAccountEntryOrganizationRelsByOrganizationId(
-			organizationId);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -283,14 +269,6 @@ public class AccountEntryOrganizationRelLocalServiceUtil {
 			accountEntryOrganizationRelId);
 	}
 
-	public static AccountEntryOrganizationRel getAccountEntryOrganizationRel(
-			long accountEntryId, long organizationId)
-		throws PortalException {
-
-		return getService().getAccountEntryOrganizationRel(
-			accountEntryId, organizationId);
-	}
-
 	/**
 	 * Returns a range of all the account entry organization rels.
 	 *
@@ -315,26 +293,10 @@ public class AccountEntryOrganizationRelLocalServiceUtil {
 	}
 
 	public static List<AccountEntryOrganizationRel>
-		getAccountEntryOrganizationRels(
-			long accountEntryId, int start, int end) {
-
-		return getService().getAccountEntryOrganizationRels(
-			accountEntryId, start, end);
-	}
-
-	public static List<AccountEntryOrganizationRel>
 		getAccountEntryOrganizationRelsByOrganizationId(long organizationId) {
 
 		return getService().getAccountEntryOrganizationRelsByOrganizationId(
 			organizationId);
-	}
-
-	public static List<AccountEntryOrganizationRel>
-		getAccountEntryOrganizationRelsByOrganizationId(
-			long organizationId, int start, int end) {
-
-		return getService().getAccountEntryOrganizationRelsByOrganizationId(
-			organizationId, start, end);
 	}
 
 	/**
@@ -445,4 +407,4 @@ public class AccountEntryOrganizationRelLocalServiceUtil {
 			AccountEntryOrganizationRelLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1191755042
+// LIFERAY-SERVICE-BUILDER-HASH:-732454296

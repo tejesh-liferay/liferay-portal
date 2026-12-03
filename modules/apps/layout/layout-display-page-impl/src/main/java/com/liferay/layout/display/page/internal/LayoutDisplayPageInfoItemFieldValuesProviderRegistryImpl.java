@@ -7,7 +7,6 @@ package com.liferay.layout.display.page.internal;
 
 import com.liferay.layout.display.page.LayoutDisplayPageInfoItemFieldValuesProvider;
 import com.liferay.layout.display.page.LayoutDisplayPageInfoItemFieldValuesProviderRegistry;
-import com.liferay.osgi.service.tracker.collections.map.PropertyServiceReferenceComparator;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
 
@@ -42,9 +41,7 @@ public class LayoutDisplayPageInfoItemFieldValuesProviderRegistryImpl
 	@Activate
 	protected void activate(BundleContext bundleContext) {
 		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
-			bundleContext,
-			(Class<LayoutDisplayPageInfoItemFieldValuesProvider<?>>)
-				(Class<?>)LayoutDisplayPageInfoItemFieldValuesProvider.class,
+			bundleContext, LayoutDisplayPageInfoItemFieldValuesProvider.class,
 			null,
 			(serviceReference, emitter) -> {
 				LayoutDisplayPageInfoItemFieldValuesProvider<?>
@@ -59,8 +56,7 @@ public class LayoutDisplayPageInfoItemFieldValuesProviderRegistryImpl
 				finally {
 					bundleContext.ungetService(serviceReference);
 				}
-			},
-			new PropertyServiceReferenceComparator<>("service.ranking"));
+			});
 	}
 
 	private ServiceTrackerMap

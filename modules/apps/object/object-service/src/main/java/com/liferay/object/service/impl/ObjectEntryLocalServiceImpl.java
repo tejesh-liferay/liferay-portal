@@ -21,6 +21,9 @@ import com.liferay.asset.kernel.service.AssetTagGroupRelLocalService;
 import com.liferay.asset.kernel.service.AssetVocabularyGroupRelLocalService;
 import com.liferay.asset.link.constants.AssetLinkConstants;
 import com.liferay.asset.link.service.AssetLinkLocalService;
+import com.liferay.depot.constants.DepotConstants;
+import com.liferay.depot.model.DepotEntry;
+import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.depot.util.DepotRoleUtil;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.model.DLFolder;
@@ -49,13 +52,13 @@ import com.liferay.object.configuration.ObjectEntryScheduleConfiguration;
 import com.liferay.object.constants.ObjectActionTriggerConstants;
 import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectDefinitionSettingConstants;
+import com.liferay.object.constants.ObjectEntryConstants;
 import com.liferay.object.constants.ObjectEntryFolderConstants;
 import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.constants.ObjectFieldSettingConstants;
 import com.liferay.object.constants.ObjectFieldValidationConstants;
 import com.liferay.object.constants.ObjectFilterConstants;
 import com.liferay.object.constants.ObjectRelationshipConstants;
-import com.liferay.object.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.definition.setting.util.ObjectDefinitionSettingUtil;
 import com.liferay.object.definition.util.ObjectDefinitionThreadLocal;
 import com.liferay.object.definition.util.ObjectDefinitionUtil;
@@ -70,6 +73,7 @@ import com.liferay.object.entry.util.ObjectEntryThreadLocal;
 import com.liferay.object.entry.util.ObjectEntryValuesUtil;
 import com.liferay.object.exception.DuplicateObjectEntryExternalReferenceCodeException;
 import com.liferay.object.exception.NoSuchObjectDefinitionException;
+import com.liferay.object.exception.NoSuchObjectEntryException;
 import com.liferay.object.exception.ObjectDefinitionScopeException;
 import com.liferay.object.exception.ObjectEntryDefaultLanguageIdException;
 import com.liferay.object.exception.ObjectEntryExpirationDateException;
@@ -86,6 +90,7 @@ import com.liferay.object.field.business.type.ObjectFieldBusinessType;
 import com.liferay.object.field.business.type.ObjectFieldBusinessTypeRegistry;
 import com.liferay.object.field.setting.util.ObjectFieldSettingUtil;
 import com.liferay.object.field.util.ObjectFieldUtil;
+import com.liferay.object.internal.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.internal.entry.util.ObjectEntrySearchUtil;
 import com.liferay.object.internal.filter.parser.CurrentUserObjectFilterParser;
 import com.liferay.object.internal.filter.parser.DateRangeObjectFilterParser;
@@ -93,6 +98,7 @@ import com.liferay.object.internal.filter.parser.EqualityOperatorsObjectFilterPa
 import com.liferay.object.internal.filter.parser.InclusionOperatorsObjectFilterParser;
 import com.liferay.object.internal.filter.parser.ObjectFilterParser;
 import com.liferay.object.internal.sort.SortDSLQueryVisitor;
+import com.liferay.object.internal.sort.util.ObjectEntryFieldSortUtil;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectDefinitionSetting;
 import com.liferay.object.model.ObjectEntry;
@@ -162,6 +168,7 @@ import com.liferay.petra.sql.dsl.query.DSLQuery;
 import com.liferay.petra.sql.dsl.query.FromStep;
 import com.liferay.petra.sql.dsl.query.GroupByStep;
 import com.liferay.petra.sql.dsl.query.JoinStep;
+import com.liferay.petra.sql.dsl.query.LimitStep;
 import com.liferay.petra.sql.dsl.spi.expression.Scalar;
 import com.liferay.petra.sql.dsl.spi.query.QueryExpression;
 import com.liferay.petra.string.CharPool;
@@ -174,6 +181,7 @@ import com.liferay.portal.dao.jdbc.postgresql.PostgreSQLJDBCUtil;
 import com.liferay.portal.kernel.comment.Comment;
 import com.liferay.portal.kernel.comment.CommentManager;
 import com.liferay.portal.kernel.comment.DiscussionPermission;
+import com.liferay.portal.kernel.dao.db.DBInParametersUtil;
 import com.liferay.portal.kernel.dao.db.DBManagerUtil;
 import com.liferay.portal.kernel.dao.db.DBType;
 import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
@@ -188,6 +196,7 @@ import com.liferay.portal.kernel.dao.orm.Session;
 import com.liferay.portal.kernel.encryptor.Encryptor;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.SystemException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
@@ -208,6 +217,7 @@ import com.liferay.portal.kernel.model.Users_OrgsTable;
 import com.liferay.portal.kernel.model.WorkflowInstanceLink;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.module.service.Snapshot;
+import com.liferay.portal.kernel.preview.Previewable;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.search.BaseModelSearchResult;
 import com.liferay.portal.kernel.search.Field;
@@ -232,6 +242,7 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.UserNotificationEventLocalService;
 import com.liferay.portal.kernel.service.WorkflowInstanceLinkLocalService;
+import com.liferay.portal.kernel.service.persistence.impl.BasePersistenceImpl;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.transaction.Propagation;
 import com.liferay.portal.kernel.transaction.TransactionCallbackUtil;
@@ -246,6 +257,7 @@ import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.LocaleThreadLocal;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Localization;
 import com.liferay.portal.kernel.util.MapUtil;
@@ -343,6 +355,47 @@ public class ObjectEntryLocalServiceImpl
 	extends ObjectEntryLocalServiceBaseImpl {
 
 	@Override
+	public ObjectEntry addDraftObjectEntry(
+			long userId, long headObjectEntryId, int version,
+			Map<String, Serializable> values, ServiceContext serviceContext)
+		throws PortalException {
+
+		ObjectEntry headObjectEntry = objectEntryPersistence.findByPrimaryKey(
+			headObjectEntryId);
+
+		if (!FeatureFlagManagerUtil.isEnabled(
+				headObjectEntry.getCompanyId(), "LPD-72278")) {
+
+			throw new UnsupportedOperationException();
+		}
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionPersistence.findByPrimaryKey(
+				headObjectEntry.getObjectDefinitionId());
+
+		if (!objectDefinition.isEnableObjectEntryDraft() ||
+			!objectDefinition.isEnableObjectEntryVersioning()) {
+
+			throw new ObjectEntryStatusException("Draft status is not allowed");
+		}
+
+		ObjectEntry draftObjectEntry = _addObjectEntry(
+			null, headObjectEntry.getGroupId(), userId, headObjectEntryId,
+			objectDefinition, headObjectEntry.getObjectEntryFolderId(),
+			headObjectEntry.getDefaultLanguageId(),
+			ObjectEntryConstants.TYPE_DRAFT, version,
+			WorkflowConstants.STATUS_DRAFT, values);
+
+		_updateAsset(
+			userId, draftObjectEntry, serviceContext.getAssetCategoryIds(),
+			serviceContext.getAssetTagNames(),
+			serviceContext.getAssetLinkEntryIds(),
+			serviceContext.getAssetPriority(), serviceContext);
+
+		return draftObjectEntry;
+	}
+
+	@Override
 	public ObjectEntry addLatestApprovedObjectEntry(
 			String externalReferenceCode, long groupId, long userId,
 			long headObjectEntryId, ObjectDefinition objectDefinition,
@@ -350,59 +403,11 @@ public class ObjectEntryLocalServiceImpl
 			Map<String, Serializable> values)
 		throws PortalException {
 
-		values = new HashMap<>(values);
-
-		ObjectFieldBusinessType objectFieldBusinessType =
-			_objectFieldBusinessTypeRegistry.getObjectFieldBusinessType(
-				ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT);
-
-		for (ObjectField objectField :
-				_objectFieldLocalService.getObjectFields(
-					objectDefinition.getObjectDefinitionId())) {
-
-			if (!objectField.compareBusinessType(
-					ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT)) {
-
-				continue;
-			}
-
-			if (objectField.isLocalized()) {
-				Map<String, Object> localizedValues =
-					objectFieldBusinessType.getLocalizedValues(
-						groupId, objectField, userId, new HashMap<>(values));
-
-				if (localizedValues != null) {
-					values.put(
-						objectField.getI18nObjectFieldName(),
-						(Serializable)localizedValues);
-				}
-			}
-			else if (values.containsKey(objectField.getName())) {
-				values.put(
-					objectField.getName(),
-					(Serializable)objectFieldBusinessType.getValue(
-						groupId, objectField, userId, new HashMap<>(values)));
-			}
-		}
-
-		ObjectEntry objectEntry = _addObjectEntry(
+		return _addObjectEntry(
 			externalReferenceCode, groupId, userId, headObjectEntryId,
-			objectDefinition.getObjectDefinitionId(), objectEntryFolderId,
-			defaultLanguageId, version, WorkflowConstants.STATUS_APPROVED);
-
-		_insertIntoLocalizationTable(
-			defaultLanguageId, new HashMap<>(), objectDefinition,
-			objectEntry.getObjectEntryId(), null, false, values);
-		_insertIntoTable(
-			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				false, objectDefinition, _objectFieldLocalService),
-			new HashMap<>(), objectEntry.getObjectEntryId(), false, values);
-		_insertIntoTable(
-			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				true, objectDefinition, _objectFieldLocalService),
-			new HashMap<>(), objectEntry.getObjectEntryId(), false, values);
-
-		return objectEntry;
+			objectDefinition, objectEntryFolderId, defaultLanguageId,
+			ObjectEntryConstants.TYPE_LATEST_APPROVED, version,
+			WorkflowConstants.STATUS_APPROVED, values);
 	}
 
 	@Override
@@ -478,11 +483,11 @@ public class ObjectEntryLocalServiceImpl
 
 		boolean dynamicObjectDefinitionStaticValues = _insertIntoTable(
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				false, objectDefinition, _objectFieldLocalService),
+				false, objectDefinition, objectFieldBag.getObjectFields()),
 			insertedValues, objectEntryId, false, values);
 		boolean extensionDynamicObjectDefinitionStaticValues = _insertIntoTable(
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				true, objectDefinition, _objectFieldLocalService),
+				true, objectDefinition, objectFieldBag.getObjectFields()),
 			insertedValues, objectEntryId, false, values);
 
 		ObjectEntry objectEntry = objectEntryPersistence.create(objectEntryId);
@@ -626,7 +631,8 @@ public class ObjectEntryLocalServiceImpl
 		return _addObjectEntry(
 			externalReferenceCode, groupId, userId, 0,
 			objectDefinition.getObjectDefinitionId(), objectEntryFolderId, null,
-			0, WorkflowConstants.STATUS_DRAFT);
+			ObjectEntryConstants.TYPE_DEFAULT, 0,
+			WorkflowConstants.STATUS_DRAFT);
 	}
 
 	@Override
@@ -809,10 +815,10 @@ public class ObjectEntryLocalServiceImpl
 				objectEntry.getObjectDefinitionId());
 
 		_removeInvalidAssetCategories(
-			groupId, objectDefinition.getClassName(), objectEntryId,
+			objectDefinition.getClassName(), groupId, objectEntryId,
 			serviceContext);
 		_removeInvalidAssetTags(
-			groupId, objectDefinition.getClassName(), objectEntryId,
+			objectDefinition.getClassName(), groupId, objectEntryId,
 			serviceContext);
 
 		List<ObjectField> objectFields =
@@ -820,11 +826,13 @@ public class ObjectEntryLocalServiceImpl
 				objectDefinition.getObjectDefinitionId());
 
 		for (ObjectField objectField : objectFields) {
-			if (ObjectFieldUtil.isReadOnly(
+			if (!ObjectFieldUtil.isReadOnly(
 					_ddmExpressionFactory, objectEntry, objectField, userId)) {
 
-				values.remove(objectField.getName());
+				continue;
 			}
+
+			values.remove(objectField.getName());
 		}
 
 		if (objectDefinition.isEnableObjectEntryDraft()) {
@@ -959,11 +967,52 @@ public class ObjectEntryLocalServiceImpl
 				objectDefinition.getExtensionDBTableName(),
 				objectDefinition.getPKObjectFieldDBColumnName(),
 				objectEntry.getObjectEntryId());
+
+			if (objectEntry.isHead()) {
+				for (ObjectEntry draftObjectEntry :
+						objectEntryPersistence.findByHOEI_T(
+							objectEntry.getObjectEntryId(),
+							ObjectEntryConstants.TYPE_DRAFT)) {
+
+					objectEntryLocalService.deleteObjectEntry(draftObjectEntry);
+				}
+
+				ObjectEntry latestApprovedObjectEntry =
+					objectEntryPersistence.fetchByHeadObjectEntryId(
+						objectEntry.getObjectEntryId());
+
+				if (latestApprovedObjectEntry != null) {
+					objectEntryLocalService.deleteObjectEntry(
+						latestApprovedObjectEntry);
+				}
+			}
 		}
 
-		deleteRelatedObjectEntries(
-			objectEntry.getGroupId(), objectDefinition.getObjectDefinitionId(),
-			objectEntry.getPrimaryKey());
+		try (SafeCloseable safeCloseable =
+				ObjectEntryThreadLocal.
+					setSkipRootObjectEntryVersionWithSafeCloseable(
+						objectEntry.isRootDescendantNode() ||
+						ObjectEntryThreadLocal.
+							isSkipRootObjectEntryVersion())) {
+
+			deleteRelatedObjectEntries(
+				objectEntry.getGroupId(),
+				objectDefinition.getObjectDefinitionId(),
+				objectEntry.getPrimaryKey());
+		}
+
+		if (FeatureFlagManagerUtil.isEnabled(
+				objectEntry.getCompanyId(), "LPD-116183") &&
+			objectEntry.isHead() && objectEntry.isRootDescendantNode()) {
+
+			long userId = PrincipalThreadLocal.getUserId();
+
+			if (userId == 0) {
+				userId = objectEntry.getUserId();
+			}
+
+			_addOrUpdateRootObjectEntryVersion(userId, objectEntry);
+		}
 
 		if (!objectDefinition.isActive() ||
 			!objectDefinition.isEnableIndexSearch()) {
@@ -999,7 +1048,76 @@ public class ObjectEntryLocalServiceImpl
 	}
 
 	@Override
-	public ObjectEntry fetchManyToOneObjectEntry(
+	@Previewable
+	public ObjectEntry fetchObjectEntry(long objectEntryId) {
+		return objectEntryPersistence.fetchByPrimaryKey(objectEntryId);
+	}
+
+	@Override
+	public ObjectEntry fetchObjectEntry(long groupId, long objectDefinitionId) {
+		return objectEntryPersistence.fetchByG_ODI_First(
+			groupId, objectDefinitionId, null);
+	}
+
+	@Override
+	@Previewable
+	public ObjectEntry fetchObjectEntry(
+		long groupId, ObjectDefinition objectDefinition, String urlTitle) {
+
+		ObjectScopeProvider objectScopeProvider =
+			_objectScopeProviderRegistry.getObjectScopeProvider(
+				objectDefinition.getScope());
+
+		if (!objectScopeProvider.isGroupAware()) {
+			Company company = _companyLocalService.fetchCompany(
+				objectDefinition.getCompanyId());
+
+			groupId = company.getGroupId();
+		}
+
+		FriendlyURLEntry friendlyURLEntry =
+			_friendlyURLEntryLocalService.fetchFriendlyURLEntry(
+				groupId,
+				_classNameLocalService.getClassNameId(
+					objectDefinition.getClassName()),
+				FriendlyURLEntryConstants.
+					FRIENDLY_URL_ENTRY_PARENT_CLASS_PK_DEFAULT,
+				urlTitle);
+
+		if (friendlyURLEntry == null) {
+			return null;
+		}
+
+		return fetchObjectEntry(friendlyURLEntry.getClassPK());
+	}
+
+	@Override
+	@Previewable
+	public ObjectEntry fetchObjectEntry(
+		String externalReferenceCode, long groupId, long objectDefinitionId) {
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionPersistence.fetchByPrimaryKey(objectDefinitionId);
+
+		if (objectDefinition == null) {
+			return null;
+		}
+
+		return objectEntryPersistence.fetchByERC_G_C_ODI(
+			externalReferenceCode, groupId, objectDefinition.getCompanyId(),
+			objectDefinitionId);
+	}
+
+	@Override
+	public ObjectEntry fetchObjectEntryByHeadObjectEntryId(
+		long headObjectEntryId) {
+
+		return objectEntryPersistence.fetchByHeadObjectEntryId(
+			headObjectEntryId, false);
+	}
+
+	@Override
+	public ObjectEntry fetchRelatedObjectEntry(
 			long groupId, long objectRelationshipId, long primaryKey)
 		throws PortalException {
 
@@ -1007,10 +1125,7 @@ public class ObjectEntryLocalServiceImpl
 			_objectRelationshipPersistence.findByPrimaryKey(
 				objectRelationshipId);
 
-		if (!Objects.equals(
-				objectRelationship.getType(),
-				ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
-
+		if (!objectRelationship.hasRelationshipObjectField()) {
 			throw new UnsupportedOperationException();
 		}
 
@@ -1053,12 +1168,12 @@ public class ObjectEntryLocalServiceImpl
 			}
 		}
 
-		DSLQuery dslQuery = _getFetchManyToOneObjectEntryDSLQuery(
+		DSLQuery dslQuery = _getFetchRelatedObjectEntryDSLQuery(
 			dynamicObjectDefinitionTable, groupId, objectRelationship,
 			primaryKey, dynamicObjectDefinitionTable.getPrimaryKeyColumn());
 
 		if (_log.isDebugEnabled()) {
-			_log.debug("Get one to many related object entries: " + dslQuery);
+			_log.debug("Get related object entries: " + dslQuery);
 		}
 
 		List<ObjectEntry> objectEntries = objectEntryPersistence.dslQuery(
@@ -1069,67 +1184,6 @@ public class ObjectEntryLocalServiceImpl
 		}
 
 		return objectEntries.get(0);
-	}
-
-	@Override
-	public ObjectEntry fetchObjectEntry(long groupId, long objectDefinitionId) {
-		return objectEntryPersistence.fetchByG_ODI_First(
-			groupId, objectDefinitionId, null);
-	}
-
-	@Override
-	public ObjectEntry fetchObjectEntry(
-		long groupId, ObjectDefinition objectDefinition, String urlTitle) {
-
-		ObjectScopeProvider objectScopeProvider =
-			_objectScopeProviderRegistry.getObjectScopeProvider(
-				objectDefinition.getScope());
-
-		if (!objectScopeProvider.isGroupAware()) {
-			Company company = _companyLocalService.fetchCompany(
-				objectDefinition.getCompanyId());
-
-			groupId = company.getGroupId();
-		}
-
-		FriendlyURLEntry friendlyURLEntry =
-			_friendlyURLEntryLocalService.fetchFriendlyURLEntry(
-				groupId,
-				_classNameLocalService.getClassNameId(
-					objectDefinition.getClassName()),
-				FriendlyURLEntryConstants.
-					FRIENDLY_URL_ENTRY_PARENT_CLASS_PK_DEFAULT,
-				urlTitle);
-
-		if (friendlyURLEntry == null) {
-			return null;
-		}
-
-		return fetchObjectEntry(friendlyURLEntry.getClassPK());
-	}
-
-	@Override
-	public ObjectEntry fetchObjectEntry(
-		String externalReferenceCode, long groupId, long objectDefinitionId) {
-
-		ObjectDefinition objectDefinition =
-			_objectDefinitionPersistence.fetchByPrimaryKey(objectDefinitionId);
-
-		if (objectDefinition == null) {
-			return null;
-		}
-
-		return objectEntryPersistence.fetchByERC_G_C_ODI(
-			externalReferenceCode, groupId, objectDefinition.getCompanyId(),
-			objectDefinitionId);
-	}
-
-	@Override
-	public ObjectEntry fetchObjectEntryByHeadObjectEntryId(
-		long headObjectEntryId) {
-
-		return objectEntryPersistence.fetchByHeadObjectEntryId(
-			headObjectEntryId, false);
 	}
 
 	@Override
@@ -1479,6 +1533,15 @@ public class ObjectEntryLocalServiceImpl
 	}
 
 	@Override
+	@Previewable
+	public ObjectEntry getObjectEntry(long objectEntryId)
+		throws PortalException {
+
+		return objectEntryPersistence.findByPrimaryKey(objectEntryId);
+	}
+
+	@Override
+	@Previewable
 	public ObjectEntry getObjectEntry(
 			String externalReferenceCode, long groupId, long objectDefinitionId)
 		throws PortalException {
@@ -1526,7 +1589,7 @@ public class ObjectEntryLocalServiceImpl
 		Table table = _objectFieldLocalService.getTable(
 			objectDefinitionId, aggregationTerm);
 
-		DSLQuery dslQuery = _getOneToManyObjectEntriesGroupByStep(
+		DSLQuery dslQuery = _getRelatedObjectEntriesGroupByStep(
 			DSLQueryFactoryUtil.select(
 				table.getColumn(objectField.getDBColumnName()),
 				DSLFunctionFactoryUtil.countDistinct(
@@ -1550,57 +1613,6 @@ public class ObjectEntryLocalServiceImpl
 		return aggregationCounts;
 	}
 
-	@Override
-	public List<ObjectEntry> getOneToManyObjectEntries(
-			long groupId, long objectRelationshipId, Predicate predicate,
-			boolean preferApproved, long primaryKey, boolean related,
-			String search, int start, int end, Sort[] sorts)
-		throws PortalException {
-
-		DSLQuery dslQuery = _getOneToManyObjectEntriesGroupByStep(
-			DSLQueryFactoryUtil.select(ObjectEntryTable.INSTANCE), groupId,
-			objectRelationshipId, predicate, preferApproved, primaryKey,
-			related, search
-		).limit(
-			start, end
-		);
-
-		if (sorts == null) {
-			sorts = new Sort[] {new Sort("id", Sort.LONG_TYPE, false)};
-		}
-
-		ObjectRelationship objectRelationship =
-			_objectRelationshipPersistence.findByPrimaryKey(
-				objectRelationshipId);
-
-		return objectEntryPersistence.dslQuery(
-			_applyOrderBy(
-				dslQuery,
-				_objectDefinitionPersistence.findByPrimaryKey(
-					objectRelationship.getObjectDefinitionId2()),
-				start, end, sorts));
-	}
-
-	@Override
-	public int getOneToManyObjectEntriesCount(
-			long groupId, long objectRelationshipId, Predicate predicate,
-			long primaryKey, boolean related, String search)
-		throws PortalException {
-
-		DSLQuery dslQuery = _getOneToManyObjectEntriesGroupByStep(
-			DSLQueryFactoryUtil.countDistinct(
-				ObjectEntryTable.INSTANCE.objectEntryId),
-			groupId, objectRelationshipId, predicate, false, primaryKey,
-			related, search);
-
-		if (_log.isDebugEnabled()) {
-			_log.debug(
-				"Get one to many related object entries count: " + dslQuery);
-		}
-
-		return objectEntryPersistence.dslQueryCount(dslQuery);
-	}
-
 	@Transactional(propagation = Propagation.REQUIRED)
 	public ObjectEntry getOrAddEmptyObjectEntry(
 			String externalReferenceCode, long groupId, long userId,
@@ -1616,7 +1628,8 @@ public class ObjectEntryLocalServiceImpl
 				externalReferenceCode, groupId, userId, 0, objectDefinitionId,
 				ObjectEntryFolderConstants.
 					PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
-				null, 0, WorkflowConstants.STATUS_EMPTY),
+				null, ObjectEntryConstants.TYPE_DEFAULT, 0,
+				WorkflowConstants.STATUS_EMPTY),
 			externalReferenceCode,
 			(_externalReferenceCode, _groupId) -> fetchObjectEntry(
 				_externalReferenceCode, _groupId, objectDefinitionId),
@@ -1652,13 +1665,44 @@ public class ObjectEntryLocalServiceImpl
 		ObjectDefinition objectDefinition =
 			_objectDefinitionPersistence.findByPrimaryKey(objectDefinitionId);
 
-		DSLQuery dslQuery = _getObjectEntriesGroupByStep(
-			groupIds,
-			DSLQueryFactoryUtil.select(ObjectEntryTable.INSTANCE.objectEntryId),
-			objectDefinition, predicate, preferApproved, search
-		).limit(
-			start, end
-		);
+		Set<String> orderByTableNames = _getOrderByTableNames(
+			objectDefinition, sorts);
+
+		predicate = Predicate.withParentheses(
+			_fillPredicate(objectDefinition, predicate, search));
+
+		LimitStep limitStep = null;
+
+		if (_isObjectEntryTableRequired(
+				objectDefinition, orderByTableNames, predicate)) {
+
+			limitStep = _getObjectEntriesLimitStep(
+				_isDefaultOrderBy(end, sorts, start),
+				DSLQueryFactoryUtil.select(
+					ObjectEntryTable.INSTANCE.objectEntryId),
+				groupIds, objectDefinition, orderByTableNames, predicate,
+				preferApproved);
+		}
+		else {
+			DynamicObjectDefinitionTable fromDynamicObjectDefinitionTable =
+				_getFromDynamicObjectDefinitionTable(
+					objectDefinition, orderByTableNames, predicate);
+
+			Column<DynamicObjectDefinitionTable, Long> primaryKeyColumn =
+				fromDynamicObjectDefinitionTable.getPrimaryKeyColumn();
+
+			limitStep = _getObjectEntriesLimitStep(
+				_isDefaultOrderBy(end, sorts, start),
+				fromDynamicObjectDefinitionTable,
+				DSLQueryFactoryUtil.select(primaryKeyColumn), groupIds,
+				objectDefinition, null, orderByTableNames,
+				Predicate.and(
+					predicate,
+					_getListedPredicate(
+						objectDefinition, preferApproved, primaryKeyColumn)));
+		}
+
+		DSLQuery dslQuery = limitStep.limit(start, end);
 		DynamicObjectDefinitionTable dynamicObjectDefinitionTable =
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
 				false, objectDefinition, _objectFieldLocalService);
@@ -1666,10 +1710,60 @@ public class ObjectEntryLocalServiceImpl
 
 		return TransformUtil.transform(
 			objectEntryPersistence.dslQuery(
-				_applyOrderBy(dslQuery, objectDefinition, start, end, sorts)),
+				_applyOrderBy(dslQuery, objectDefinition, sorts)),
 			value -> (Long)_getResult(
 				value, objectFieldBag,
 				dynamicObjectDefinitionTable.getPrimaryKeyColumn()));
+	}
+
+	@Override
+	public List<ObjectEntry> getRelatedObjectEntries(
+			long groupId, long objectRelationshipId, Predicate predicate,
+			boolean preferApproved, long primaryKey, boolean related,
+			String search, int start, int end, Sort[] sorts)
+		throws PortalException {
+
+		DSLQuery dslQuery = _getRelatedObjectEntriesGroupByStep(
+			DSLQueryFactoryUtil.select(ObjectEntryTable.INSTANCE), groupId,
+			objectRelationshipId, predicate, preferApproved, primaryKey,
+			related, search
+		).limit(
+			start, end
+		);
+
+		if (sorts == null) {
+			sorts = new Sort[] {new Sort("id", Sort.LONG_TYPE, false)};
+		}
+
+		ObjectRelationship objectRelationship =
+			_objectRelationshipPersistence.findByPrimaryKey(
+				objectRelationshipId);
+
+		return objectEntryPersistence.dslQuery(
+			_applyOrderBy(
+				dslQuery,
+				_objectDefinitionPersistence.findByPrimaryKey(
+					objectRelationship.getObjectDefinitionId2()),
+				sorts));
+	}
+
+	@Override
+	public int getRelatedObjectEntriesCount(
+			long groupId, long objectRelationshipId, Predicate predicate,
+			long primaryKey, boolean related, String search)
+		throws PortalException {
+
+		DSLQuery dslQuery = _getRelatedObjectEntriesGroupByStep(
+			DSLQueryFactoryUtil.countDistinct(
+				ObjectEntryTable.INSTANCE.objectEntryId),
+			groupId, objectRelationshipId, predicate, false, primaryKey,
+			related, search);
+
+		if (_log.isDebugEnabled()) {
+			_log.debug("Get related object entries count: " + dslQuery);
+		}
+
+		return objectEntryPersistence.dslQueryCount(dslQuery);
 	}
 
 	@Override
@@ -1702,8 +1796,10 @@ public class ObjectEntryLocalServiceImpl
 				primaryKeyColumn.eq(primaryKey)
 			));
 
+		BaseModel<?> baseModel = null;
+
 		if (!baseModels.isEmpty()) {
-			BaseModel<?> baseModel = baseModels.get(0);
+			baseModel = baseModels.get(0);
 
 			baseModelAttributes = baseModel.getModelAttributes();
 		}
@@ -1729,6 +1825,9 @@ public class ObjectEntryLocalServiceImpl
 				GetterUtil.get(baseModelAttributes.get("uuid"), primaryKey)
 			).build();
 
+		User user = null;
+		Map<String, Object> values = null;
+
 		for (ObjectField objectField :
 				_objectFieldPersistence.findByObjectDefinitionId(
 					objectDefinition.getObjectDefinitionId())) {
@@ -1737,9 +1836,32 @@ public class ObjectEntryLocalServiceImpl
 				continue;
 			}
 
-			Object value = GetterUtil.getObject(
-				baseModelAttributes.get(objectField.getDBColumnName()),
-				primaryKey);
+			Object value = null;
+
+			if ((baseModel != null) &&
+				!baseModelAttributes.containsKey(
+					objectField.getDBColumnName())) {
+
+				if (values == null) {
+					user = _userLocalService.fetchUser(
+						PrincipalThreadLocal.getUserId());
+
+					values = ObjectEntryDTOConverterUtil.toValues(
+						baseModel, _dtoConverterRegistry,
+						objectDefinition.getName(),
+						_systemObjectDefinitionManagerRegistry, user);
+				}
+
+				value = ObjectEntryValuesUtil.getTitleFieldValue(
+					objectField.getBusinessType(), baseModelAttributes,
+					objectField, user, values);
+			}
+
+			if (value == null) {
+				value = GetterUtil.getObject(
+					baseModelAttributes.get(objectField.getDBColumnName()),
+					primaryKey);
+			}
 
 			if (value instanceof String) {
 				value = _localization.getLocalization(
@@ -1785,6 +1907,8 @@ public class ObjectEntryLocalServiceImpl
 		if (!objectDefinition.isUnmodifiableSystemObject()) {
 			ObjectEntry objectEntry = getObjectEntry(primaryKey);
 
+			objectEntry.setObjectDefinition(objectDefinition);
+
 			return objectEntry.getTitleValue();
 		}
 
@@ -1793,7 +1917,7 @@ public class ObjectEntryLocalServiceImpl
 				objectDefinition.getTitleObjectFieldId());
 
 		if (Objects.isNull(titleObjectField)) {
-			titleObjectField = _objectFieldLocalService.getObjectField(
+			titleObjectField = _objectFieldPersistence.findByODI_N(
 				objectDefinitionId, "id");
 		}
 
@@ -1804,6 +1928,23 @@ public class ObjectEntryLocalServiceImpl
 		BaseModel<?> baseModel =
 			(BaseModel<?>)systemObjectDefinitionManager.getPersistedModel(
 				primaryKey);
+
+		Map<String, Function<Object, Object>> functions =
+			(Map<String, Function<Object, Object>>)
+				(Map<String, ?>)baseModel.getAttributeGetterFunctions();
+
+		Function<Object, Object> function = functions.get(
+			titleObjectField.getDBColumnName());
+
+		if ((function != null) && !titleObjectField.isLocalized()) {
+			Object titleFieldValue = function.apply(baseModel);
+
+			if (titleFieldValue == null) {
+				return null;
+			}
+
+			return String.valueOf(titleFieldValue);
+		}
 
 		Map<String, Object> modelAttributes = baseModel.getModelAttributes();
 
@@ -1848,19 +1989,19 @@ public class ObjectEntryLocalServiceImpl
 
 		ObjectDefinition objectDefinition = objectEntry.getObjectDefinition();
 
+		ObjectFieldBag objectFieldBag = objectDefinition.getObjectFieldBag();
+
 		DynamicObjectDefinitionTable dynamicObjectDefinitionTable =
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				false, objectDefinition, _objectFieldLocalService);
+				false, objectDefinition, objectFieldBag.getObjectFields());
 
 		DynamicObjectDefinitionTable extensionDynamicObjectDefinitionTable =
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				true, objectDefinition, _objectFieldLocalService);
+				true, objectDefinition, objectFieldBag.getObjectFields());
 
 		Expression<?>[] selectExpressions = _getSelectExpressions(
 			dynamicObjectDefinitionTable, extensionDynamicObjectDefinitionTable,
 			objectEntry.getObjectEntryId());
-
-		ObjectFieldBag objectFieldBag = objectDefinition.getObjectFieldBag();
 
 		Object[] row = _fetchDynamicObjectDefinitionTableRow(
 			dynamicObjectDefinitionTable, extensionDynamicObjectDefinitionTable,
@@ -1886,18 +2027,18 @@ public class ObjectEntryLocalServiceImpl
 
 		ObjectDefinition objectDefinition = objectEntry.getObjectDefinition();
 
+		ObjectFieldBag objectFieldBag = objectDefinition.getObjectFieldBag();
+
 		DynamicObjectDefinitionTable dynamicObjectDefinitionTable =
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				false, objectDefinition, _objectFieldLocalService);
+				false, objectDefinition, objectFieldBag.getObjectFields());
 		DynamicObjectDefinitionTable extensionDynamicObjectDefinitionTable =
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				true, objectDefinition, _objectFieldLocalService);
+				true, objectDefinition, objectFieldBag.getObjectFields());
 
 		Expression<?>[] selectExpressions = _getSelectExpressions(
 			dynamicObjectDefinitionTable, extensionDynamicObjectDefinitionTable,
 			objectEntry.getObjectEntryId());
-
-		ObjectFieldBag objectFieldBag = objectDefinition.getObjectFieldBag();
 
 		Object[] row = null;
 
@@ -1971,14 +2112,42 @@ public class ObjectEntryLocalServiceImpl
 			boolean preferApproved, String search)
 		throws PortalException {
 
+		ObjectDefinition objectDefinition =
+			_objectDefinitionPersistence.findByPrimaryKey(objectDefinitionId);
+
+		predicate = Predicate.withParentheses(
+			_fillPredicate(objectDefinition, predicate, search));
+
+		if (_isObjectEntryTableRequired(
+				objectDefinition, Collections.emptySet(), predicate)) {
+
+			return objectEntryPersistence.dslQueryCount(
+				_getObjectEntriesLimitStep(
+					false, DSLQueryFactoryUtil.count(), groupIds,
+					objectDefinition, Collections.emptySet(), predicate,
+					preferApproved));
+		}
+
+		DynamicObjectDefinitionTable fromDynamicObjectDefinitionTable =
+			_getFromDynamicObjectDefinitionTable(
+				objectDefinition, Collections.emptySet(), predicate);
+
+		Expression<Long> expression = DSLFunctionFactoryUtil.subtract(
+			DSLFunctionFactoryUtil.count(null),
+			new QueryExpression<>(
+				_getObjectEntriesLimitStep(
+					false, fromDynamicObjectDefinitionTable,
+					DSLQueryFactoryUtil.count(), groupIds, objectDefinition,
+					_getUnlistedPredicate(objectDefinition, preferApproved),
+					Collections.emptySet(), predicate)));
+
 		return objectEntryPersistence.dslQueryCount(
-			_getObjectEntriesGroupByStep(
-				groupIds,
-				DSLQueryFactoryUtil.countDistinct(
-					ObjectEntryTable.INSTANCE.objectEntryId),
-				_objectDefinitionPersistence.findByPrimaryKey(
-					objectDefinitionId),
-				predicate, preferApproved, search));
+			_getObjectEntriesLimitStep(
+				false, fromDynamicObjectDefinitionTable,
+				DSLQueryFactoryUtil.select(
+					expression.as(BasePersistenceImpl.COUNT_COLUMN_NAME)),
+				groupIds, objectDefinition, null, Collections.emptySet(),
+				predicate));
 	}
 
 	@Override
@@ -2082,21 +2251,23 @@ public class ObjectEntryLocalServiceImpl
 			objectEntry.getObjectDefinitionId(),
 			objectEntryFolder.getGroupId());
 
+		ObjectDefinition objectDefinition =
+			_objectDefinitionPersistence.findByPrimaryKey(
+				objectEntry.getObjectDefinitionId());
+
 		if (objectEntryFolder.getGroupId() != objectEntry.getGroupId()) {
+			_validateGroupId(objectEntryFolder.getGroupId(), objectDefinition);
+
 			objectEntry.setGroupId(objectEntryFolder.getGroupId());
 
 			updateObjectEntry(objectEntry);
 		}
 
-		ObjectDefinition objectDefinition =
-			_objectDefinitionPersistence.findByPrimaryKey(
-				objectEntry.getObjectDefinitionId());
-
 		_removeInvalidAssetCategories(
-			objectEntryFolder.getGroupId(), objectDefinition.getClassName(),
+			objectDefinition.getClassName(), objectEntryFolder.getGroupId(),
 			objectEntryId, serviceContext);
 		_removeInvalidAssetTags(
-			objectEntryFolder.getGroupId(), objectDefinition.getClassName(),
+			objectDefinition.getClassName(), objectEntryFolder.getGroupId(),
 			objectEntryId, serviceContext);
 
 		return _updateObjectEntry(
@@ -2109,7 +2280,7 @@ public class ObjectEntryLocalServiceImpl
 			long userId, ObjectEntry objectEntry, ServiceContext serviceContext)
 		throws PortalException {
 
-		if (objectEntry.isInTrash()) {
+		if (objectEntry.isInTrash() || objectEntry.isTypeDraft()) {
 			throw new TrashEntryException();
 		}
 
@@ -2141,6 +2312,56 @@ public class ObjectEntryLocalServiceImpl
 		return _updateObjectEntry(
 			userId, objectEntryId, objectEntryFolderId, values, serviceContext,
 			false, true);
+	}
+
+	@Override
+	public ObjectEntry publishDraftObjectEntry(
+			long userId, long objectEntryId, ServiceContext serviceContext)
+		throws PortalException {
+
+		ObjectEntry draftObjectEntry = objectEntryPersistence.findByPrimaryKey(
+			objectEntryId);
+
+		if (!draftObjectEntry.isTypeDraft()) {
+			throw new NoSuchObjectEntryException(
+				StringBundler.concat(
+					"No ObjectEntry exists with the key {objectEntryId=",
+					objectEntryId, ", type=", ObjectEntryConstants.TYPE_DRAFT,
+					"}"));
+		}
+
+		ObjectEntry headObjectEntry = objectEntryPersistence.findByPrimaryKey(
+			draftObjectEntry.getHeadObjectEntryId());
+
+		if (headObjectEntry.isInTrash()) {
+			throw new NoSuchObjectEntryException(
+				StringBundler.concat(
+					"No ObjectEntry exists with the key {objectEntryId=",
+					headObjectEntry.getObjectEntryId(), ", status=",
+					WorkflowConstants.STATUS_IN_TRASH, "}"));
+		}
+
+		serviceContext = (ServiceContext)serviceContext.clone();
+
+		AssetEntry assetEntry = _assetEntryLocalService.fetchEntry(
+			draftObjectEntry.getModelClassName(),
+			draftObjectEntry.getObjectEntryId());
+
+		if (assetEntry != null) {
+			serviceContext.setAssetCategoryIds(assetEntry.getCategoryIds());
+			serviceContext.setAssetTagNames(assetEntry.getTagNames());
+		}
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
+
+		headObjectEntry = updateObjectEntry(
+			userId, headObjectEntry.getObjectEntryId(),
+			headObjectEntry.getObjectEntryFolderId(),
+			draftObjectEntry.getValues(), serviceContext);
+
+		objectEntryLocalService.deleteObjectEntry(draftObjectEntry);
+
+		return headObjectEntry;
 	}
 
 	@Override
@@ -2307,6 +2528,41 @@ public class ObjectEntryLocalServiceImpl
 		_updateAsset(
 			userId, objectEntry, assetCategoryIds, assetTagNames,
 			assetLinkEntryIds, priority, null);
+	}
+
+	@Override
+	public void updateLatestRootObjectEntryVersion(
+			long userId, long objectEntryId)
+		throws PortalException {
+
+		ObjectEntry objectEntry = objectEntryPersistence.findByPrimaryKey(
+			objectEntryId);
+
+		if (!FeatureFlagManagerUtil.isEnabled(
+				objectEntry.getCompanyId(), "LPD-116183")) {
+
+			return;
+		}
+
+		ObjectEntry rootObjectEntry = objectEntryPersistence.fetchByPrimaryKey(
+			objectEntry.getRootObjectEntryId());
+
+		if ((rootObjectEntry == null) || rootObjectEntry.isScheduled()) {
+			return;
+		}
+
+		int count = _objectEntryVersionPersistence.countByObjectEntryId(
+			rootObjectEntry.getObjectEntryId());
+
+		if (count == 0) {
+			return;
+		}
+
+		_updateLatestObjectEntryVersion(
+			userId,
+			_objectDefinitionPersistence.findByPrimaryKey(
+				rootObjectEntry.getObjectDefinitionId()),
+			rootObjectEntry);
 	}
 
 	@Override
@@ -2545,7 +2801,11 @@ public class ObjectEntryLocalServiceImpl
 			(originalObjectEntry.isScheduled() &&
 			 (status == WorkflowConstants.STATUS_APPROVED))) {
 
-			if (objectDefinition.isEnableObjectEntryVersioning()) {
+			if (objectDefinition.isEnableObjectEntryVersioning() &&
+				(!FeatureFlagManagerUtil.isEnabled(
+					objectEntry.getCompanyId(), "LPD-116183") ||
+				 !objectEntry.isRootDescendantNode())) {
+
 				int count = _objectEntryVersionPersistence.countByObjectEntryId(
 					objectEntry.getObjectEntryId());
 
@@ -2556,7 +2816,10 @@ public class ObjectEntryLocalServiceImpl
 			}
 		}
 		else if (!skipStatusChangeSideEffects && !objectEntry.isInTrash() &&
-				 !originalObjectEntry.isInTrash()) {
+				 !originalObjectEntry.isInTrash() &&
+				 (!FeatureFlagManagerUtil.isEnabled(
+					 objectEntry.getCompanyId(), "LPD-116183") ||
+				  !objectEntry.isRootDescendantNode())) {
 
 			objectEntry = _addObjectEntryVersion(
 				userId, objectDefinition, objectEntry);
@@ -2765,8 +3028,13 @@ public class ObjectEntryLocalServiceImpl
 			Objects.equals(
 				dlFileEntryFolder.getFolderId(), dlFolder.getFolderId())) {
 
+			ObjectEntry objectEntry = objectEntryPersistence.fetchByPrimaryKey(
+				dlFileEntry.getClassPK());
+
 			if (Validator.isNull(dlFileEntry.getClassName()) ||
-				(dlFileEntry.getClassPK() <= 0)) {
+				(dlFileEntry.getClassPK() <= 0) ||
+				((objectEntry != null) && objectEntry.isTypeDraft() &&
+				 (objectEntry.getHeadObjectEntryId() == objectEntryId))) {
 
 				dlFileEntry.setClassName(objectDefinition.getClassName());
 				dlFileEntry.setClassPK(objectEntryId);
@@ -2824,7 +3092,8 @@ public class ObjectEntryLocalServiceImpl
 			ServiceContext serviceContext, Map<String, Serializable> values)
 		throws PortalException {
 
-		if (ObjectDefinitionUtil.isDefaultFriendlyURLSeparator(
+		if (objectEntry.isTypeDraft() ||
+			ObjectDefinitionUtil.isDefaultFriendlyURLSeparator(
 				objectDefinition.getFriendlyURLSeparator())) {
 
 			return;
@@ -2954,8 +3223,8 @@ public class ObjectEntryLocalServiceImpl
 	private ObjectEntry _addObjectEntry(
 			String externalReferenceCode, long groupId, long userId,
 			long headObjectEntryId, long objectDefinitionId,
-			long objectEntryFolderId, String defaultLanguageId, int version,
-			int status)
+			long objectEntryFolderId, String defaultLanguageId, int type,
+			int version, int status)
 		throws PortalException {
 
 		ObjectEntry objectEntry = objectEntryPersistence.create(
@@ -2977,6 +3246,7 @@ public class ObjectEntryLocalServiceImpl
 		objectEntry.setObjectEntryFolderId(objectEntryFolderId);
 		objectEntry.setDefaultLanguageId(defaultLanguageId);
 		objectEntry.setTreePath(objectEntry.buildTreePath());
+		objectEntry.setType(type);
 		objectEntry.setVersion(version);
 		objectEntry.setStatus(status);
 		objectEntry.setStatusDate(new Date());
@@ -2984,10 +3254,85 @@ public class ObjectEntryLocalServiceImpl
 		return objectEntryPersistence.updateImpl(objectEntry);
 	}
 
+	private ObjectEntry _addObjectEntry(
+			String externalReferenceCode, long groupId, long userId,
+			long headObjectEntryId, ObjectDefinition objectDefinition,
+			long objectEntryFolderId, String defaultLanguageId, int type,
+			int version, int status, Map<String, Serializable> values)
+		throws PortalException {
+
+		values = new HashMap<>(values);
+
+		ObjectFieldBusinessType objectFieldBusinessType =
+			_objectFieldBusinessTypeRegistry.getObjectFieldBusinessType(
+				ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT);
+
+		for (ObjectField objectField :
+				_objectFieldPersistence.findByObjectDefinitionId(
+					objectDefinition.getObjectDefinitionId())) {
+
+			if (!objectField.compareBusinessType(
+					ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT)) {
+
+				continue;
+			}
+
+			if (objectField.isLocalized()) {
+				Map<String, Object> localizedValues =
+					objectFieldBusinessType.getLocalizedValues(
+						groupId, objectField, userId, new HashMap<>(values));
+
+				if (localizedValues != null) {
+					values.put(
+						objectField.getI18nObjectFieldName(),
+						(Serializable)localizedValues);
+				}
+			}
+			else if (values.containsKey(objectField.getName())) {
+				values.put(
+					objectField.getName(),
+					(Serializable)objectFieldBusinessType.getValue(
+						groupId, objectField, userId, new HashMap<>(values)));
+			}
+		}
+
+		ObjectEntry objectEntry = _addObjectEntry(
+			externalReferenceCode, groupId, userId, headObjectEntryId,
+			objectDefinition.getObjectDefinitionId(), objectEntryFolderId,
+			defaultLanguageId, type, version, status);
+
+		_insertIntoLocalizationTable(
+			defaultLanguageId, new HashMap<>(), objectDefinition,
+			objectEntry.getObjectEntryId(), null, false, values);
+		_insertIntoTable(
+			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
+				false, objectDefinition, _objectFieldLocalService),
+			new HashMap<>(), objectEntry.getObjectEntryId(), false, values);
+		_insertIntoTable(
+			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
+				true, objectDefinition, _objectFieldLocalService),
+			new HashMap<>(), objectEntry.getObjectEntryId(), false, values);
+
+		return objectEntry;
+	}
+
 	private ObjectEntry _addObjectEntryVersion(
 			long userId, ObjectDefinition objectDefinition,
 			ObjectEntry objectEntry)
 		throws PortalException {
+
+		if (objectEntry.isTypeDraft()) {
+			return objectEntry;
+		}
+
+		if (FeatureFlagManagerUtil.isEnabled(
+				objectEntry.getCompanyId(), "LPD-116183") &&
+			objectEntry.isRootDescendantNode()) {
+
+			_addOrUpdateRootObjectEntryVersion(userId, objectEntry);
+
+			return objectEntry;
+		}
 
 		if (!objectDefinition.isEnableObjectEntryVersioning()) {
 			return objectEntry;
@@ -3007,8 +3352,8 @@ public class ObjectEntryLocalServiceImpl
 
 		for (ObjectField objectField : objectFields) {
 			if (!Objects.equals(
-					objectField.getRelationshipType(),
-					ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+					objectField.getBusinessType(),
+					ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP)) {
 
 				continue;
 			}
@@ -3082,8 +3427,8 @@ public class ObjectEntryLocalServiceImpl
 
 		for (ObjectField objectField : objectFields) {
 			if (!Objects.equals(
-					objectField.getRelationshipType(),
-					ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+					objectField.getBusinessType(),
+					ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP)) {
 
 				continue;
 			}
@@ -3096,9 +3441,11 @@ public class ObjectEntryLocalServiceImpl
 				long primaryKey = GetterUtil.getLong(
 					values.get(objectField.getName()));
 
-				if (primaryKey != 0) {
-					primaryKeys.add(primaryKey);
+				if (primaryKey == 0) {
+					continue;
 				}
+
+				primaryKeys.add(primaryKey);
 			}
 
 			if (primaryKeys.isEmpty()) {
@@ -3142,11 +3489,13 @@ public class ObjectEntryLocalServiceImpl
 					String externalReferenceCode = externalReferenceCodes.get(
 						GetterUtil.getLong(values.get(objectField.getName())));
 
-					if (externalReferenceCode != null) {
-						values.put(
-							objectRelationshipERCObjectFieldName,
-							externalReferenceCode);
+					if (externalReferenceCode == null) {
+						continue;
 					}
+
+					values.put(
+						objectRelationshipERCObjectFieldName,
+						externalReferenceCode);
 				}
 
 				continue;
@@ -3159,10 +3508,12 @@ public class ObjectEntryLocalServiceImpl
 					objectField.getObjectDefinitionId()) {
 
 				for (ObjectEntry objectEntry : objectEntries) {
-					if (primaryKeys.remove(objectEntry.getObjectEntryId())) {
-						relatedObjectEntries.put(
-							objectEntry.getObjectEntryId(), objectEntry);
+					if (!primaryKeys.remove(objectEntry.getObjectEntryId())) {
+						continue;
 					}
+
+					relatedObjectEntries.put(
+						objectEntry.getObjectEntryId(), objectEntry);
 				}
 			}
 
@@ -3243,9 +3594,11 @@ public class ObjectEntryLocalServiceImpl
 
 			comments.put(comment.getExternalReferenceCode(), comment);
 
-			if (!comment.isRoot()) {
-				deleteCommentIds.add(comment.getCommentId());
+			if (comment.isRoot()) {
+				continue;
 			}
+
+			deleteCommentIds.add(comment.getCommentId());
 		}
 
 		User user = _userLocalService.getUser(userId);
@@ -3310,6 +3663,63 @@ public class ObjectEntryLocalServiceImpl
 		}
 	}
 
+	private void _addOrUpdateRootObjectEntryVersion(
+			long userId, ObjectEntry objectEntry)
+		throws PortalException {
+
+		if (ObjectEntryThreadLocal.isSkipRootObjectEntryVersion()) {
+			return;
+		}
+
+		ObjectEntry rootObjectEntry = objectEntryPersistence.fetchByPrimaryKey(
+			objectEntry.getRootObjectEntryId());
+
+		if ((rootObjectEntry == null) ||
+			ObjectDefinitionThreadLocal.isDeleteObjectDefinitionId(
+				objectEntry.getObjectDefinitionId())) {
+
+			return;
+		}
+
+		rootObjectEntry = objectEntryPersistence.reassociateIfAbsent(
+			rootObjectEntry);
+
+		if (rootObjectEntry.isScheduled()) {
+			return;
+		}
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionPersistence.findByPrimaryKey(
+				rootObjectEntry.getObjectDefinitionId());
+
+		if (rootObjectEntry.isExpired() || rootObjectEntry.isPending()) {
+			_updateLatestObjectEntryVersion(
+				userId, objectDefinition, rootObjectEntry);
+
+			return;
+		}
+
+		if (rootObjectEntry.isDraft()) {
+			ObjectEntryVersion objectEntryVersion =
+				_objectEntryVersionPersistence.fetchByObjectEntryId_First(
+					rootObjectEntry.getObjectEntryId(),
+					ObjectEntryVersionVersionComparator.getInstance(false));
+
+			if (objectEntryVersion == null) {
+				return;
+			}
+
+			if (objectEntryVersion.isDraft()) {
+				_updateLatestObjectEntryVersion(
+					userId, objectDefinition, rootObjectEntry);
+
+				return;
+			}
+		}
+
+		_addObjectEntryVersion(userId, objectDefinition, rootObjectEntry);
+	}
+
 	private void _addResourcePermissions(
 			ObjectDefinition objectDefinition, ObjectEntry objectEntry)
 		throws PortalException {
@@ -3334,15 +3744,8 @@ public class ObjectEntryLocalServiceImpl
 	}
 
 	private DSLQuery _applyOrderBy(
-			DSLQuery dslQuery, ObjectDefinition objectDefinition, int start,
-			int end, Sort[] sorts)
+			DSLQuery dslQuery, ObjectDefinition objectDefinition, Sort[] sorts)
 		throws PortalException {
-
-		if (((end != QueryUtil.ALL_POS) || (start != QueryUtil.ALL_POS)) &&
-			(sorts == null)) {
-
-			sorts = new Sort[] {new Sort("id", Sort.LONG_TYPE, false)};
-		}
 
 		if (sorts == null) {
 			return dslQuery;
@@ -3555,12 +3958,14 @@ public class ObjectEntryLocalServiceImpl
 						objectEntryReviewNotificationContributor :
 							_objectEntryReviewNotificationContributors) {
 
-					if (objectEntryReviewNotificationContributor.isApplicable(
+					if (!objectEntryReviewNotificationContributor.isApplicable(
 							objectEntry)) {
 
-						objectEntryReviewNotificationContributor.contribute(
-							objectEntry, payloadJSONObject);
+						continue;
 					}
+
+					objectEntryReviewNotificationContributor.contribute(
+						objectEntry, payloadJSONObject);
 				}
 
 				ObjectDefinition objectDefinition =
@@ -3717,7 +4122,7 @@ public class ObjectEntryLocalServiceImpl
 				ObjectRelationshipUtil.getObjectRelationshipFieldName(
 					objectDefinition, objectRelationship.getName());
 
-			List<ObjectEntry> relatedObjectEntries = getOneToManyObjectEntries(
+			List<ObjectEntry> relatedObjectEntries = getRelatedObjectEntries(
 				sourceObjectEntry.getGroupId(),
 				objectRelationship.getObjectRelationshipId(), null, false,
 				sourceObjectEntry.getObjectEntryId(), true, null,
@@ -3782,6 +4187,18 @@ public class ObjectEntryLocalServiceImpl
 		catch (SQLException sqlException) {
 			throw new SystemException(sqlException);
 		}
+	}
+
+	private DynamicObjectDefinitionLocalizationTable
+		_createDynamicObjectDefinitionLocalizationTable(
+			ObjectDefinition objectDefinition) {
+
+		ObjectFieldBag objectFieldBag = objectDefinition.getObjectFieldBag();
+
+		return DynamicObjectDefinitionLocalizationTableFactory.create(
+			objectDefinition,
+			ListUtil.filter(
+				objectFieldBag.getObjectFields(), ObjectField::isLocalized));
 	}
 
 	private Function<String, ServiceContext> _createServiceContextFunction() {
@@ -3899,8 +4316,8 @@ public class ObjectEntryLocalServiceImpl
 
 		DynamicObjectDefinitionLocalizationTable
 			dynamicObjectDefinitionLocalizationTable =
-				DynamicObjectDefinitionLocalizationTableFactory.create(
-					objectDefinition, _objectFieldLocalService);
+				_createDynamicObjectDefinitionLocalizationTable(
+					objectDefinition);
 
 		if (dynamicObjectDefinitionLocalizationTable == null) {
 			return;
@@ -4035,6 +4452,10 @@ public class ObjectEntryLocalServiceImpl
 		ObjectDefinition objectDefinition, ObjectEntry objectEntry,
 		ObjectEntry originalObjectEntry, String preferredLanguageId,
 		User user) {
+
+		if (objectEntry.isTypeDraft()) {
+			return;
+		}
 
 		ObjectActionEngine objectActionEngine =
 			_objectActionEngineSnapshot.get();
@@ -4532,10 +4953,7 @@ public class ObjectEntryLocalServiceImpl
 					);
 			}
 		}
-		else if (Objects.equals(
-					objectRelationship.getType(),
-					ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
-
+		else if (objectRelationship.hasRelationshipObjectField()) {
 			ObjectField relationshipObjectField =
 				_objectFieldPersistence.findByPrimaryKey(
 					objectRelationship.getObjectFieldId2());
@@ -4600,6 +5018,18 @@ public class ObjectEntryLocalServiceImpl
 		predicate = predicate.and(_getHeadObjectEntryPredicate(false));
 
 		return joinStep.where(predicate);
+	}
+
+	private long[] _getAssetTagIds(int depotEntryType, long groupId) {
+		if (depotEntryType == DepotConstants.TYPE_ANY) {
+			depotEntryType = DepotConstants.TYPE_SPACE;
+		}
+
+		return TransformUtil.transformToLongArray(
+			_assetTagGroupRelLocalService.
+				getAssetTagGroupRelsByGroupIdAndDepotEntryType(
+					groupId, depotEntryType),
+			AssetTagGroupRel::getTagId);
 	}
 
 	private String _getAutoIncrementSortableValue(
@@ -4714,6 +5144,25 @@ public class ObjectEntryLocalServiceImpl
 			"Language ID " + defaultLanguageId + " is not available");
 	}
 
+	private int _getDepotEntryType(long groupId) {
+		DepotEntry depotEntry = _depotEntryLocalService.fetchGroupDepotEntry(
+			groupId);
+
+		if (depotEntry == null) {
+			return DepotConstants.TYPE_ANY;
+		}
+
+		int depotEntryType = depotEntry.getType();
+
+		if ((depotEntryType != DepotConstants.TYPE_PROJECT) &&
+			(depotEntryType != DepotConstants.TYPE_SPACE)) {
+
+			return DepotConstants.TYPE_ANY;
+		}
+
+		return depotEntryType;
+	}
+
 	private Map<String, Object> _getDynamicObjectDefinitionTableValues(
 		Object[] row, Expression<?>[] selectExpressions) {
 
@@ -4784,7 +5233,7 @@ public class ObjectEntryLocalServiceImpl
 		return null;
 	}
 
-	private DSLQuery _getFetchManyToOneObjectEntryDSLQuery(
+	private DSLQuery _getFetchRelatedObjectEntryDSLQuery(
 			DynamicObjectDefinitionTable dynamicObjectDefinitionTable,
 			long groupId, ObjectRelationship objectRelationship,
 			long primaryKey,
@@ -4810,6 +5259,49 @@ public class ObjectEntryLocalServiceImpl
 				ObjectEntryTable.INSTANCE.groupId.eq(groupId)
 			)
 		);
+	}
+
+	private DynamicObjectDefinitionTable _getFromDynamicObjectDefinitionTable(
+		DynamicObjectDefinitionTable dynamicObjectDefinitionTable,
+		DynamicObjectDefinitionTable extensionDynamicObjectDefinitionTable,
+		Set<String> tableNames) {
+
+		if (tableNames.contains(dynamicObjectDefinitionTable.getTableName()) ||
+			!tableNames.contains(
+				extensionDynamicObjectDefinitionTable.getTableName())) {
+
+			return dynamicObjectDefinitionTable;
+		}
+
+		return extensionDynamicObjectDefinitionTable;
+	}
+
+	private DynamicObjectDefinitionTable _getFromDynamicObjectDefinitionTable(
+			ObjectDefinition objectDefinition, Set<String> orderByTableNames,
+			Predicate predicate)
+		throws PortalException {
+
+		Set<String> tableNames = _getTableNames(predicate);
+
+		tableNames.addAll(orderByTableNames);
+
+		if (objectDefinition.isAccountEntryRestricted()) {
+			ObjectField objectField = _objectFieldPersistence.findByPrimaryKey(
+				objectDefinition.getAccountEntryRestrictedObjectFieldId());
+
+			Table<?> table = _objectFieldLocalService.getTable(
+				objectDefinition.getObjectDefinitionId(),
+				objectField.getName());
+
+			tableNames.add(table.getTableName());
+		}
+
+		return _getFromDynamicObjectDefinitionTable(
+			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
+				false, objectDefinition, _objectFieldLocalService),
+			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
+				true, objectDefinition, _objectFieldLocalService),
+			tableNames);
 	}
 
 	private Expression<?> _getFunctionExpression(
@@ -4952,6 +5444,48 @@ public class ObjectEntryLocalServiceImpl
 		).eq(
 			ObjectEntryTable.INSTANCE.rootObjectEntryId
 		);
+	}
+
+	private Predicate _getListedPredicate(
+		ObjectDefinition objectDefinition, boolean preferApproved,
+		Column<DynamicObjectDefinitionTable, Long> primaryKeyColumn) {
+
+		if (preferApproved) {
+			return primaryKeyColumn.in(
+				DSLQueryFactoryUtil.select(
+					ObjectEntryTable.INSTANCE.objectEntryId
+				).from(
+					ObjectEntryTable.INSTANCE
+				).where(
+					ObjectEntryTable.INSTANCE.objectDefinitionId.eq(
+						objectDefinition.getObjectDefinitionId()
+					).and(
+						ObjectEntryTable.INSTANCE.status.eq(
+							WorkflowConstants.STATUS_APPROVED)
+					)
+				));
+		}
+
+		return primaryKeyColumn.notIn(
+			DSLQueryFactoryUtil.select(
+				ObjectEntryTable.INSTANCE.objectEntryId
+			).from(
+				ObjectEntryTable.INSTANCE
+			).where(
+				_getUnlistedPredicate(objectDefinition, false)
+			));
+	}
+
+	private Locale _getLocale(long userId) throws PortalException {
+		Locale locale = LocaleThreadLocal.getThemeDisplayLocale();
+
+		if (locale == null) {
+			User user = _userLocalService.getUser(userId);
+
+			locale = user.getLocale();
+		}
+
+		return locale;
 	}
 
 	private Set<Locale> _getLocales(
@@ -5215,10 +5749,39 @@ public class ObjectEntryLocalServiceImpl
 		);
 	}
 
-	private GroupByStep _getObjectEntriesGroupByStep(
-			Long[] groupIds, FromStep fromStep,
-			ObjectDefinition objectDefinition, Predicate predicate,
-			boolean preferApproved, String search)
+	private LimitStep _getObjectEntriesLimitStep(
+			boolean defaultOrderBy,
+			DynamicObjectDefinitionTable fromDynamicObjectDefinitionTable,
+			FromStep fromStep, Long[] groupIds,
+			ObjectDefinition objectDefinition, Predicate objectEntryPredicate,
+			Set<String> orderByTableNames, Predicate predicate)
+		throws PortalException {
+
+		Predicate wherePredicate = Predicate.and(
+			Predicate.and(predicate, objectEntryPredicate),
+			_getPermissionWherePredicate(
+				DynamicObjectDefinitionTableUtil.
+					getDynamicObjectDefinitionTable(
+						false, objectDefinition, _objectFieldLocalService),
+				groupIds,
+				fromDynamicObjectDefinitionTable.getPrimaryKeyColumn()));
+
+		Set<String> tableNames = _getTableNames(wherePredicate);
+
+		tableNames.addAll(orderByTableNames);
+
+		return _getObjectEntriesLimitStep(
+			defaultOrderBy, fromDynamicObjectDefinitionTable, fromStep,
+			objectDefinition, objectEntryPredicate != null, tableNames,
+			wherePredicate);
+	}
+
+	private LimitStep _getObjectEntriesLimitStep(
+			boolean defaultOrderBy,
+			DynamicObjectDefinitionTable fromDynamicObjectDefinitionTable,
+			FromStep fromStep, ObjectDefinition objectDefinition,
+			boolean objectEntryJoined, Set<String> tableNames,
+			Predicate wherePredicate)
 		throws PortalException {
 
 		DynamicObjectDefinitionLocalizationTable
@@ -5232,43 +5795,128 @@ public class ObjectEntryLocalServiceImpl
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
 				true, objectDefinition, _objectFieldLocalService);
 
+		Column<DynamicObjectDefinitionTable, Long> primaryKeyColumn =
+			fromDynamicObjectDefinitionTable.getPrimaryKeyColumn();
+
 		return fromStep.from(
-			dynamicObjectDefinitionTable
+			fromDynamicObjectDefinitionTable
 		).leftJoinOn(
 			extensionDynamicObjectDefinitionTable,
-			_getExtensionLeftJoinPredicate(
-				dynamicObjectDefinitionTable,
-				extensionDynamicObjectDefinitionTable)
+			() -> {
+				if (fromDynamicObjectDefinitionTable.equals(
+						extensionDynamicObjectDefinitionTable) ||
+					!tableNames.contains(
+						objectDefinition.getExtensionDBTableName())) {
+
+					return null;
+				}
+
+				return _getExtensionLeftJoinPredicate(
+					dynamicObjectDefinitionTable,
+					extensionDynamicObjectDefinitionTable);
+			}
 		).innerJoinON(
 			ObjectEntryTable.INSTANCE,
-			ObjectEntryTable.INSTANCE.objectEntryId.eq(
-				dynamicObjectDefinitionTable.getPrimaryKeyColumn())
+			() -> {
+				if (!objectEntryJoined) {
+					return null;
+				}
+
+				return ObjectEntryTable.INSTANCE.objectEntryId.eq(
+					primaryKeyColumn);
+			}
 		).leftJoinOn(
 			dynamicObjectDefinitionLocalizationTable,
-			ObjectEntrySearchUtil.getLeftJoinLocalizationTablePredicate(
-				dynamicObjectDefinitionLocalizationTable,
-				dynamicObjectDefinitionTable, null)
+			() -> {
+				if (!tableNames.contains(
+						objectDefinition.getLocalizationDBTableName())) {
+
+					return null;
+				}
+
+				return ObjectEntrySearchUtil.
+					getLeftJoinLocalizationTablePredicate(
+						dynamicObjectDefinitionLocalizationTable,
+						fromDynamicObjectDefinitionTable, null);
+			}
 		).where(
+			wherePredicate
+		).orderBy(
+			orderByStep -> {
+				if (!defaultOrderBy) {
+					return null;
+				}
+
+				if (objectEntryJoined) {
+					return orderByStep.orderBy(
+						ObjectEntryTable.INSTANCE.objectEntryId.ascending());
+				}
+
+				return orderByStep.orderBy(primaryKeyColumn.ascending());
+			}
+		);
+	}
+
+	private LimitStep _getObjectEntriesLimitStep(
+			boolean defaultOrderBy, FromStep fromStep, Long[] groupIds,
+			ObjectDefinition objectDefinition, Set<String> orderByTableNames,
+			Predicate predicate, boolean preferApproved)
+		throws PortalException {
+
+		DynamicObjectDefinitionTable dynamicObjectDefinitionTable =
+			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
+				false, objectDefinition, _objectFieldLocalService);
+
+		Predicate wherePredicate =
 			ObjectEntrySearchUtil.getObjectEntryIndexPredicate(
-				groupIds, objectDefinition,
-				Predicate.withParentheses(
-					_fillPredicate(objectDefinition, predicate, search))
+				groupIds, objectDefinition, predicate
 			).and(
-				ObjectEntryTable.INSTANCE.rootObjectEntryId.eq(
-					ObjectEntryTable.INSTANCE.objectEntryId
-				).or(
-					ObjectEntryTable.INSTANCE.rootObjectEntryId.eq(0L)
-				).withParentheses()
+				() -> {
+					if (!objectDefinition.isRootDescendantNode()) {
+						return null;
+					}
+
+					return ObjectEntryTable.INSTANCE.rootObjectEntryId.eq(
+						ObjectEntryTable.INSTANCE.objectEntryId
+					).or(
+						ObjectEntryTable.INSTANCE.rootObjectEntryId.eq(0L)
+					).withParentheses();
+				}
 			).and(
 				ObjectEntryTable.INSTANCE.status.neq(
 					WorkflowConstants.STATUS_IN_TRASH)
 			).and(
-				_getHeadObjectEntryPredicate(preferApproved)
+				() -> {
+					if (!objectDefinition.isEnableObjectEntryVersioning() &&
+						(!FeatureFlagManagerUtil.isEnabled(
+							objectDefinition.getCompanyId(), "LPD-116183") ||
+						 !objectDefinition.isRootDescendantNode()) &&
+						!preferApproved) {
+
+						return null;
+					}
+
+					return _getHeadObjectEntryPredicate(preferApproved);
+				}
 			).and(
 				_getPermissionWherePredicate(
-					dynamicObjectDefinitionTable, groupIds)
-			)
-		);
+					dynamicObjectDefinitionTable, groupIds,
+					ObjectEntryTable.INSTANCE.headObjectEntryId)
+			);
+
+		Set<String> tableNames = _getTableNames(wherePredicate);
+
+		tableNames.addAll(orderByTableNames);
+
+		return _getObjectEntriesLimitStep(
+			defaultOrderBy,
+			_getFromDynamicObjectDefinitionTable(
+				dynamicObjectDefinitionTable,
+				DynamicObjectDefinitionTableUtil.
+					getDynamicObjectDefinitionTable(
+						true, objectDefinition, _objectFieldLocalService),
+				tableNames),
+			fromStep, objectDefinition, true, tableNames, wherePredicate);
 	}
 
 	private Predicate _getObjectFieldPredicate(
@@ -5294,8 +5942,8 @@ public class ObjectEntryLocalServiceImpl
 		}
 
 		if (Objects.equals(
-				objectField.getRelationshipType(),
-				ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+				objectField.getBusinessType(),
+				ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP)) {
 
 			return _getRelationshipObjectFieldPredicate(
 				column, objectField, search);
@@ -5318,7 +5966,299 @@ public class ObjectEntryLocalServiceImpl
 			objectFieldPredicate, preferredLanguageId);
 	}
 
-	private GroupByStep _getOneToManyObjectEntriesGroupByStep(
+	private Set<String> _getOrderByTableNames(
+		ObjectDefinition objectDefinition, Sort[] sorts) {
+
+		if (sorts == null) {
+			return Collections.emptySet();
+		}
+
+		Set<String> tableNames = new HashSet<>();
+
+		for (Sort sort : sorts) {
+			if (ObjectEntryFieldSortUtil.isParentComplexField(sort)) {
+				return SetUtil.fromArray(
+					objectDefinition.getDBTableName(),
+					objectDefinition.getExtensionDBTableName(),
+					objectDefinition.getLocalizationDBTableName());
+			}
+
+			Column<?, ?> column = _objectFieldLocalService.getColumn(
+				objectDefinition.getObjectDefinitionId(),
+				ObjectEntryFieldSortUtil.getSortFieldName(sort));
+
+			Table<?> table = column.getTable();
+
+			tableNames.add(table.getTableName());
+		}
+
+		return tableNames;
+	}
+
+	private Predicate _getPermissionWherePredicate(
+			DynamicObjectDefinitionTable dynamicObjectDefinitionTable,
+			long groupId, Column<?, Long> primaryKeyColumn,
+			long rootObjectDefinitionId)
+		throws PortalException {
+
+		ObjectDefinition objectDefinition =
+			dynamicObjectDefinitionTable.getObjectDefinition();
+
+		PermissionChecker permissionChecker =
+			PermissionThreadLocal.getPermissionChecker();
+
+		if ((permissionChecker == null) ||
+			!_inlineSQLHelper.isEnabled(
+				objectDefinition.getCompanyId(), groupId)) {
+
+			return null;
+		}
+
+		if (rootObjectDefinitionId != 0L) {
+			objectDefinition = _objectDefinitionPersistence.findByPrimaryKey(
+				rootObjectDefinitionId);
+
+			primaryKeyColumn = ObjectEntryTable.INSTANCE.rootObjectEntryId;
+		}
+
+		Predicate individualScopePredicate =
+			_inlineSQLHelper.getPermissionWherePredicate(
+				objectDefinition.getClassName(), primaryKeyColumn, groupId);
+
+		if (individualScopePredicate == null) {
+			return null;
+		}
+
+		if (!objectDefinition.isAccountEntryRestricted()) {
+			return individualScopePredicate;
+		}
+
+		ObjectField objectField = _objectFieldPersistence.findByPrimaryKey(
+			objectDefinition.getAccountEntryRestrictedObjectFieldId());
+
+		Table<?> table = _objectFieldLocalService.getTable(
+			objectDefinition.getObjectDefinitionId(), objectField.getName());
+
+		Column<?, Long> column = (Column<?, Long>)table.getColumn(
+			objectField.getDBColumnName());
+
+		return individualScopePredicate.or(
+			column.in(
+				_getAccountEntriesDSLQuery(
+					objectDefinition.getCompanyId(),
+					permissionChecker.getUserId())
+			).withParentheses()
+		).withParentheses();
+	}
+
+	private Predicate _getPermissionWherePredicate(
+			DynamicObjectDefinitionTable dynamicObjectDefinitionTable,
+			long groupId, long rootObjectDefinitionId)
+		throws PortalException {
+
+		return _getPermissionWherePredicate(
+			dynamicObjectDefinitionTable, groupId,
+			ObjectEntryTable.INSTANCE.headObjectEntryId,
+			rootObjectDefinitionId);
+	}
+
+	private Predicate _getPermissionWherePredicate(
+			DynamicObjectDefinitionTable dynamicObjectDefinitionTable,
+			Long[] groupIds, Column<?, Long> primaryKeyColumn)
+		throws PortalException {
+
+		Predicate permissionWherePredicate = null;
+
+		for (Long groupId : groupIds) {
+			if (permissionWherePredicate == null) {
+				permissionWherePredicate = _getPermissionWherePredicate(
+					dynamicObjectDefinitionTable, groupId, primaryKeyColumn, 0);
+			}
+			else {
+				permissionWherePredicate = permissionWherePredicate.or(
+					_getPermissionWherePredicate(
+						dynamicObjectDefinitionTable, groupId, primaryKeyColumn,
+						0));
+			}
+		}
+
+		return permissionWherePredicate;
+	}
+
+	private Predicate _getPermissionWherePredicate(
+			Long[] groupIds, Long[] objectDefinitionIds)
+		throws PortalException {
+
+		if (ArrayUtil.isEmpty(groupIds) ||
+			ArrayUtil.isEmpty(objectDefinitionIds) ||
+			(PermissionThreadLocal.getPermissionChecker() == null)) {
+
+			return null;
+		}
+
+		Predicate permissionWherePredicate = null;
+
+		for (Long objectDefinitionId : objectDefinitionIds) {
+			ObjectDefinition objectDefinition =
+				_objectDefinitionPersistence.findByPrimaryKey(
+					objectDefinitionId);
+
+			if (objectDefinition.isAccountEntryRestricted()) {
+				throw new PortalException(
+					"Account entry restricted object definitions are not " +
+						"supported");
+			}
+
+			Predicate objectDefinitionPermissionWherePredicate =
+				_getPermissionWherePredicate(
+					DynamicObjectDefinitionTableUtil.
+						getDynamicObjectDefinitionTable(
+							false, objectDefinition, _objectFieldLocalService),
+					groupIds, ObjectEntryTable.INSTANCE.headObjectEntryId);
+
+			Predicate objectDefinitionPredicate =
+				ObjectEntryTable.INSTANCE.objectDefinitionId.eq(
+					objectDefinitionId);
+
+			if (objectDefinitionPermissionWherePredicate != null) {
+				objectDefinitionPredicate = objectDefinitionPredicate.and(
+					Predicate.withParentheses(
+						objectDefinitionPermissionWherePredicate));
+			}
+
+			if (permissionWherePredicate == null) {
+				permissionWherePredicate = objectDefinitionPredicate;
+			}
+			else {
+				permissionWherePredicate = permissionWherePredicate.or(
+					objectDefinitionPredicate);
+			}
+		}
+
+		return Predicate.withParentheses(permissionWherePredicate);
+	}
+
+	private Column<?, Long> _getPrimaryKeyColumn(
+		DynamicObjectDefinitionTable dynamicObjectDefinitionTable,
+		DynamicObjectDefinitionTable extensionDynamicObjectDefinitionTable,
+		String tableName) {
+
+		if (tableName.equals(dynamicObjectDefinitionTable.getTableName())) {
+			return dynamicObjectDefinitionTable.getPrimaryKeyColumn();
+		}
+		else if (tableName.equals(
+					extensionDynamicObjectDefinitionTable.getTableName())) {
+
+			return extensionDynamicObjectDefinitionTable.getPrimaryKeyColumn();
+		}
+
+		return ObjectEntryTable.INSTANCE.objectEntryId;
+	}
+
+	private Map<String, Object> _getQueryExpressions(
+			ObjectDefinition objectDefinition2, long primaryKey, String script)
+		throws PortalException {
+
+		Map<String, Object> queryExpressions = new HashMap<>();
+
+		for (ObjectRelationship objectRelationship :
+				ListUtil.concat(
+					_objectRelationshipPersistence.findByODI2_R_T(
+						objectDefinition2.getObjectDefinitionId(), false,
+						ObjectRelationshipConstants.TYPE_ONE_TO_MANY),
+					_objectRelationshipPersistence.findByODI2_R_T(
+						objectDefinition2.getObjectDefinitionId(), false,
+						ObjectRelationshipConstants.TYPE_ONE_TO_ONE))) {
+
+			ObjectField relationshipObjectField =
+				_objectFieldPersistence.findByPrimaryKey(
+					objectRelationship.getObjectFieldId2());
+
+			if (!script.contains(
+					relationshipObjectField.getName() + StringPool.UNDERLINE)) {
+
+				continue;
+			}
+
+			ObjectDefinition objectDefinition1 =
+				_objectDefinitionPersistence.findByPrimaryKey(
+					objectRelationship.getObjectDefinitionId1());
+
+			Table<?> objectDefinition2Table = _objectFieldLocalService.getTable(
+				objectDefinition2.getObjectDefinitionId(),
+				relationshipObjectField.getName());
+
+			Column<?, Long> objectDefinition2PrimaryKeyColumn =
+				ObjectEntrySearchUtil.getPrimaryKeyColumn(
+					objectDefinition2.getPKObjectFieldDBColumnName(),
+					objectDefinition2Table);
+
+			for (ObjectField objectField :
+					_objectFieldPersistence.findByObjectDefinitionId(
+						objectDefinition1.getObjectDefinitionId())) {
+
+				String key =
+					relationshipObjectField.getName() + StringPool.UNDERLINE +
+						objectField.getName();
+
+				if (!script.contains(key)) {
+					continue;
+				}
+
+				Table<?> objectDefinition1Table =
+					_objectFieldLocalService.getTable(
+						objectDefinition1.getObjectDefinitionId(),
+						objectField.getName());
+
+				Column<?, Long> objectDefinition1PrimaryKeyColumn =
+					ObjectEntrySearchUtil.getPrimaryKeyColumn(
+						objectDefinition1.getPKObjectFieldDBColumnName(),
+						objectDefinition1Table);
+
+				Predicate predicate = null;
+
+				if (objectField.isLocalized()) {
+					DynamicObjectDefinitionLocalizationTable
+						dynamicObjectDefinitionLocalizationTable =
+							(DynamicObjectDefinitionLocalizationTable)
+								objectDefinition1Table;
+
+					predicate =
+						dynamicObjectDefinitionLocalizationTable.
+							getLanguageIdColumn(
+							).eq(
+								ObjectEntrySearchUtil.getLanguageId()
+							);
+				}
+
+				queryExpressions.put(
+					key,
+					new QueryExpression<>(
+						DSLQueryFactoryUtil.select(
+							objectDefinition1Table.getColumn(
+								objectField.getDBColumnName())
+						).from(
+							objectDefinition1Table
+						).innerJoinON(
+							objectDefinition2Table,
+							objectDefinition1PrimaryKeyColumn.eq(
+								(Column<?, Long>)
+									objectDefinition2Table.getColumn(
+										relationshipObjectField.getName()))
+						).where(
+							objectDefinition2PrimaryKeyColumn.eq(
+								primaryKey
+							).and(
+								predicate
+							)
+						)));
+			}
+		}
+
+		return queryExpressions;
+	}
+
+	private GroupByStep _getRelatedObjectEntriesGroupByStep(
 			FromStep fromStep, long groupId, long objectRelationshipId,
 			Predicate predicate, boolean preferApproved, long primaryKey,
 			boolean related, String search)
@@ -5431,255 +6371,6 @@ public class ObjectEntryLocalServiceImpl
 					_fillPredicate(objectDefinition, predicate, search))
 			)
 		);
-	}
-
-	private Predicate _getPermissionWherePredicate(
-			DynamicObjectDefinitionTable dynamicObjectDefinitionTable,
-			long groupId, long rootObjectDefinitionId)
-		throws PortalException {
-
-		ObjectDefinition objectDefinition =
-			dynamicObjectDefinitionTable.getObjectDefinition();
-
-		PermissionChecker permissionChecker =
-			PermissionThreadLocal.getPermissionChecker();
-
-		if ((permissionChecker == null) ||
-			!_inlineSQLHelper.isEnabled(
-				objectDefinition.getCompanyId(), groupId)) {
-
-			return null;
-		}
-
-		Column<?, Long> primaryKeyColumn =
-			ObjectEntryTable.INSTANCE.headObjectEntryId;
-
-		if (rootObjectDefinitionId != 0L) {
-			objectDefinition = _objectDefinitionPersistence.findByPrimaryKey(
-				rootObjectDefinitionId);
-
-			primaryKeyColumn = ObjectEntryTable.INSTANCE.rootObjectEntryId;
-		}
-
-		Predicate individualScopePredicate =
-			_inlineSQLHelper.getPermissionWherePredicate(
-				objectDefinition.getClassName(), primaryKeyColumn, groupId);
-
-		if (individualScopePredicate == null) {
-			return null;
-		}
-
-		if (!objectDefinition.isAccountEntryRestricted()) {
-			return individualScopePredicate;
-		}
-
-		ObjectField objectField = _objectFieldPersistence.findByPrimaryKey(
-			objectDefinition.getAccountEntryRestrictedObjectFieldId());
-
-		Table<?> table = _objectFieldLocalService.getTable(
-			objectDefinition.getObjectDefinitionId(), objectField.getName());
-
-		Column<?, Long> column = (Column<?, Long>)table.getColumn(
-			objectField.getDBColumnName());
-
-		return individualScopePredicate.or(
-			column.in(
-				_getAccountEntriesDSLQuery(
-					objectDefinition.getCompanyId(),
-					permissionChecker.getUserId())
-			).withParentheses()
-		).withParentheses();
-	}
-
-	private Predicate _getPermissionWherePredicate(
-			DynamicObjectDefinitionTable dynamicObjectDefinitionTable,
-			Long[] groupIds)
-		throws PortalException {
-
-		Predicate permissionWherePredicate = null;
-
-		for (Long groupId : groupIds) {
-			if (permissionWherePredicate == null) {
-				permissionWherePredicate = _getPermissionWherePredicate(
-					dynamicObjectDefinitionTable, groupId, 0L);
-			}
-			else {
-				permissionWherePredicate = permissionWherePredicate.or(
-					_getPermissionWherePredicate(
-						dynamicObjectDefinitionTable, groupId, 0L));
-			}
-		}
-
-		return permissionWherePredicate;
-	}
-
-	private Predicate _getPermissionWherePredicate(
-			Long[] groupIds, Long[] objectDefinitionIds)
-		throws PortalException {
-
-		if (ArrayUtil.isEmpty(groupIds) ||
-			ArrayUtil.isEmpty(objectDefinitionIds) ||
-			(PermissionThreadLocal.getPermissionChecker() == null)) {
-
-			return null;
-		}
-
-		Predicate permissionWherePredicate = null;
-
-		for (Long objectDefinitionId : objectDefinitionIds) {
-			ObjectDefinition objectDefinition =
-				_objectDefinitionPersistence.findByPrimaryKey(
-					objectDefinitionId);
-
-			if (objectDefinition.isAccountEntryRestricted()) {
-				throw new PortalException(
-					"Account entry restricted object definitions are not " +
-						"supported");
-			}
-
-			Predicate objectDefinitionPermissionWherePredicate =
-				_getPermissionWherePredicate(
-					DynamicObjectDefinitionTableUtil.
-						getDynamicObjectDefinitionTable(
-							false, objectDefinition, _objectFieldLocalService),
-					groupIds);
-
-			Predicate objectDefinitionPredicate =
-				ObjectEntryTable.INSTANCE.objectDefinitionId.eq(
-					objectDefinitionId);
-
-			if (objectDefinitionPermissionWherePredicate != null) {
-				objectDefinitionPredicate = objectDefinitionPredicate.and(
-					Predicate.withParentheses(
-						objectDefinitionPermissionWherePredicate));
-			}
-
-			if (permissionWherePredicate == null) {
-				permissionWherePredicate = objectDefinitionPredicate;
-			}
-			else {
-				permissionWherePredicate = permissionWherePredicate.or(
-					objectDefinitionPredicate);
-			}
-		}
-
-		return Predicate.withParentheses(permissionWherePredicate);
-	}
-
-	private Column<?, Long> _getPrimaryKeyColumn(
-		DynamicObjectDefinitionTable dynamicObjectDefinitionTable,
-		DynamicObjectDefinitionTable extensionDynamicObjectDefinitionTable,
-		String tableName) {
-
-		if (tableName.equals(dynamicObjectDefinitionTable.getTableName())) {
-			return dynamicObjectDefinitionTable.getPrimaryKeyColumn();
-		}
-		else if (tableName.equals(
-					extensionDynamicObjectDefinitionTable.getTableName())) {
-
-			return extensionDynamicObjectDefinitionTable.getPrimaryKeyColumn();
-		}
-
-		return ObjectEntryTable.INSTANCE.objectEntryId;
-	}
-
-	private Map<String, Object> _getQueryExpressions(
-			ObjectDefinition objectDefinition2, long primaryKey, String script)
-		throws PortalException {
-
-		Map<String, Object> queryExpressions = new HashMap<>();
-
-		for (ObjectRelationship objectRelationship :
-				_objectRelationshipPersistence.findByODI2_R_T(
-					objectDefinition2.getObjectDefinitionId(), false,
-					ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
-
-			ObjectField relationshipObjectField =
-				_objectFieldPersistence.findByPrimaryKey(
-					objectRelationship.getObjectFieldId2());
-
-			if (!script.contains(
-					relationshipObjectField.getName() + StringPool.UNDERLINE)) {
-
-				continue;
-			}
-
-			ObjectDefinition objectDefinition1 =
-				_objectDefinitionPersistence.findByPrimaryKey(
-					objectRelationship.getObjectDefinitionId1());
-
-			Table<?> objectDefinition2Table = _objectFieldLocalService.getTable(
-				objectDefinition2.getObjectDefinitionId(),
-				relationshipObjectField.getName());
-
-			Column<?, Long> objectDefinition2PrimaryKeyColumn =
-				ObjectEntrySearchUtil.getPrimaryKeyColumn(
-					objectDefinition2.getPKObjectFieldDBColumnName(),
-					objectDefinition2Table);
-
-			for (ObjectField objectField :
-					_objectFieldPersistence.findByObjectDefinitionId(
-						objectDefinition1.getObjectDefinitionId())) {
-
-				String key =
-					relationshipObjectField.getName() + StringPool.UNDERLINE +
-						objectField.getName();
-
-				if (!script.contains(key)) {
-					continue;
-				}
-
-				Table<?> objectDefinition1Table =
-					_objectFieldLocalService.getTable(
-						objectDefinition1.getObjectDefinitionId(),
-						objectField.getName());
-
-				Column<?, Long> objectDefinition1PrimaryKeyColumn =
-					ObjectEntrySearchUtil.getPrimaryKeyColumn(
-						objectDefinition1.getPKObjectFieldDBColumnName(),
-						objectDefinition1Table);
-
-				Predicate predicate = null;
-
-				if (objectField.isLocalized()) {
-					DynamicObjectDefinitionLocalizationTable
-						dynamicObjectDefinitionLocalizationTable =
-							(DynamicObjectDefinitionLocalizationTable)
-								objectDefinition1Table;
-
-					predicate =
-						dynamicObjectDefinitionLocalizationTable.
-							getLanguageIdColumn(
-							).eq(
-								ObjectEntrySearchUtil.getLanguageId()
-							);
-				}
-
-				queryExpressions.put(
-					key,
-					new QueryExpression<>(
-						DSLQueryFactoryUtil.select(
-							objectDefinition1Table.getColumn(
-								objectField.getDBColumnName())
-						).from(
-							objectDefinition1Table
-						).innerJoinON(
-							objectDefinition2Table,
-							objectDefinition1PrimaryKeyColumn.eq(
-								(Column<?, Long>)
-									objectDefinition2Table.getColumn(
-										relationshipObjectField.getName()))
-						).where(
-							objectDefinition2PrimaryKeyColumn.eq(
-								primaryKey
-							).and(
-								predicate
-							)
-						)));
-			}
-		}
-
-		return queryExpressions;
 	}
 
 	private Predicate _getRelationshipObjectFieldPredicate(
@@ -5808,6 +6499,24 @@ public class ObjectEntryLocalServiceImpl
 
 		return DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
 			true, rootObjectDefinition, _objectFieldLocalService);
+	}
+
+	private ObjectDefinition _getRootObjectDefinition(
+			ObjectDefinition objectDefinition, ObjectEntry objectEntry)
+		throws PortalException {
+
+		if (!FeatureFlagManagerUtil.isEnabled(
+				objectEntry.getCompanyId(), "LPD-116183") ||
+			!objectEntry.isRootDescendantNode()) {
+
+			return objectDefinition;
+		}
+
+		ObjectEntry rootObjectEntry = objectEntryPersistence.findByPrimaryKey(
+			objectEntry.getRootObjectEntryId());
+
+		return _objectDefinitionPersistence.findByPrimaryKey(
+			rootObjectEntry.getObjectDefinitionId());
 	}
 
 	private Expression<?>[] _getSelectExpressions(
@@ -6021,6 +6730,44 @@ public class ObjectEntryLocalServiceImpl
 				_getStatus(objectEntryVersion.getStatus())));
 	}
 
+	private Set<String> _getTableNames(Predicate predicate) {
+		Set<String> tableNames = new HashSet<>();
+
+		if (predicate == null) {
+			return tableNames;
+		}
+
+		predicate.toSQL(
+			string -> {
+			},
+			astNode -> {
+				if (astNode instanceof Column<?, ?> column) {
+					Table<?> table = column.getTable();
+
+					tableNames.add(table.getTableName());
+				}
+			});
+
+		return tableNames;
+	}
+
+	private Predicate _getUnlistedPredicate(
+		ObjectDefinition objectDefinition, boolean preferApproved) {
+
+		Predicate predicate = ObjectEntryTable.INSTANCE.objectDefinitionId.eq(
+			objectDefinition.getObjectDefinitionId());
+
+		if (preferApproved) {
+			return predicate.and(
+				ObjectEntryTable.INSTANCE.status.neq(
+					WorkflowConstants.STATUS_APPROVED));
+		}
+
+		return predicate.and(
+			ObjectEntryTable.INSTANCE.status.eq(
+				WorkflowConstants.STATUS_IN_TRASH));
+	}
+
 	private String _getUrlTitle(
 		long classNameId, long groupId, String languageId,
 		ObjectEntry objectEntry, ObjectField objectField,
@@ -6066,8 +6813,7 @@ public class ObjectEntryLocalServiceImpl
 
 		_addLocalizedObjectFieldValues(
 			objectEntry.getDefaultLanguageId(),
-			DynamicObjectDefinitionLocalizationTableFactory.create(
-				objectDefinition, _objectFieldLocalService),
+			_createDynamicObjectDefinitionLocalizationTable(objectDefinition),
 			objectFieldBag, objectEntry.getObjectEntryId(), values);
 		_addObjectRelationshipERCFieldValue(
 			objectFieldBag.getObjectFields(), values);
@@ -6172,6 +6918,15 @@ public class ObjectEntryLocalServiceImpl
 			new ValidationError(objectEntryValuesException.getMessage()));
 	}
 
+	private boolean _hasAssetTagGroupRels(long assetTagId, int depotEntryType) {
+		List<AssetTagGroupRel> assetTagGroupRels =
+			_assetTagGroupRelLocalService.
+				getAssetTagGroupRelsByTagIdAndDepotEntryType(
+					assetTagId, depotEntryType);
+
+		return ListUtil.isNotEmpty(assetTagGroupRels);
+	}
+
 	private boolean _hasFormulaObjectField(List<ObjectField> objectFields) {
 		for (ObjectField objectField : objectFields) {
 			if (objectField.compareBusinessType(
@@ -6186,42 +6941,27 @@ public class ObjectEntryLocalServiceImpl
 		return false;
 	}
 
-	private boolean _insertIntoExtensionTable(
-			Connection connection,
-			DynamicObjectDefinitionTable dynamicObjectDefinitionTable,
-			long objectEntryId)
-		throws Exception {
-
-		ObjectDefinition objectDefinition =
-			dynamicObjectDefinitionTable.getObjectDefinition();
-
-		String tableName = dynamicObjectDefinitionTable.getTableName();
-
-		if (objectDefinition.isUnmodifiableSystemObject() ||
-			!Objects.equals(
-				tableName, objectDefinition.getExtensionDBTableName())) {
-
+	private boolean _hasTableName(Predicate predicate, String tableName) {
+		if (predicate == null) {
 			return false;
 		}
 
-		String sql = StringBundler.concat(
-			"insert into ", tableName, " (",
-			dynamicObjectDefinitionTable.getPrimaryKeyColumnName(),
-			") values (?)");
+		AtomicBoolean tableNameFound = new AtomicBoolean(false);
 
-		if (_log.isDebugEnabled()) {
-			_log.debug("SQL: " + sql);
-		}
+		predicate.toSQL(
+			string -> {
+			},
+			astNode -> {
+				if (astNode instanceof Column<?, ?> column) {
+					Table<?> table = column.getTable();
 
-		try (PreparedStatement preparedStatement = connection.prepareStatement(
-				sql)) {
+					if (tableName.equals(table.getTableName())) {
+						tableNameFound.set(true);
+					}
+				}
+			});
 
-			preparedStatement.setLong(1, objectEntryId);
-
-			preparedStatement.executeUpdate();
-		}
-
-		return true;
+		return tableNameFound.get();
 	}
 
 	private void _insertIntoLocalizationTable(
@@ -6233,8 +6973,8 @@ public class ObjectEntryLocalServiceImpl
 
 		DynamicObjectDefinitionLocalizationTable
 			dynamicObjectDefinitionLocalizationTable =
-				DynamicObjectDefinitionLocalizationTableFactory.create(
-					objectDefinition, _objectFieldLocalService);
+				_createDynamicObjectDefinitionLocalizationTable(
+					objectDefinition);
 
 		if (dynamicObjectDefinitionLocalizationTable == null) {
 			return;
@@ -6280,6 +7020,16 @@ public class ObjectEntryLocalServiceImpl
 			partialUpdate, values);
 
 		if (locales.isEmpty()) {
+			for (ObjectField objectField : objectFields) {
+				for (String dbColumnName : objectField.getDBColumnNames()) {
+					_putLocalizedValues(
+						dbColumnName, defaultLanguageId,
+						DynamicObjectDefinitionTableUtil.getJavaClass(
+							objectField.getDBType()),
+						new HashMap<>(), insertedValues);
+				}
+			}
+
 			return;
 		}
 
@@ -6361,6 +7111,8 @@ public class ObjectEntryLocalServiceImpl
 
 					_putLocalizedValues(
 						objectField.getDBColumnName(), defaultLanguageId,
+						DynamicObjectDefinitionTableUtil.getJavaClass(
+							objectField.getDBType()),
 						localizedValues, insertedValues);
 				}
 
@@ -6462,21 +7214,6 @@ public class ObjectEntryLocalServiceImpl
 			}
 		}
 
-		Collection<Column<DynamicObjectDefinitionTable, ?>> columns =
-			dynamicObjectDefinitionTable.getColumns();
-
-		ObjectDefinition objectDefinition =
-			dynamicObjectDefinitionTable.getObjectDefinition();
-
-		if ((columns.size() == 1) &&
-			!objectDefinition.isUnmodifiableSystemObject() &&
-			Objects.equals(
-				dynamicObjectDefinitionTable.getTableName(),
-				objectDefinition.getExtensionDBTableName())) {
-
-			return staticValues;
-		}
-
 		sb.append(") values (?");
 
 		for (int i = 1; i < count; i++) {
@@ -6570,6 +7307,38 @@ public class ObjectEntryLocalServiceImpl
 		}
 
 		return staticValues;
+	}
+
+	private boolean _isDefaultOrderBy(int end, Sort[] sorts, int start) {
+		if (((end != QueryUtil.ALL_POS) || (start != QueryUtil.ALL_POS)) &&
+			(sorts == null)) {
+
+			return true;
+		}
+
+		return false;
+	}
+
+	private boolean _isObjectEntryTableRequired(
+		ObjectDefinition objectDefinition, Set<String> orderByTableNames,
+		Predicate predicate) {
+
+		if (!StringUtil.equals(
+				objectDefinition.getScope(),
+				ObjectDefinitionConstants.SCOPE_COMPANY) ||
+			objectDefinition.isEnableObjectEntryVersioning() ||
+			objectDefinition.isRootDescendantNode() ||
+			objectDefinition.isUnmodifiableSystemObject() ||
+			orderByTableNames.contains(
+				ObjectEntryTable.INSTANCE.getTableName()) ||
+			orderByTableNames.contains(
+				objectDefinition.getLocalizationDBTableName())) {
+
+			return true;
+		}
+
+		return _hasTableName(
+			predicate, ObjectEntryTable.INSTANCE.getTableName());
 	}
 
 	private List<Object[]> _list(
@@ -6683,18 +7452,6 @@ public class ObjectEntryLocalServiceImpl
 				null, null),
 			extensionSelectExpressions);
 
-		Long[] primaryKeys = ListUtil.toArray(
-			objectEntries, ObjectEntry.OBJECT_ENTRY_ID_ACCESSOR);
-
-		Long[][] primaryKeysBatches = {primaryKeys};
-
-		int dbInMaxParameters = DBManagerUtil.getDBInMaxParameters();
-
-		if (primaryKeys.length > dbInMaxParameters) {
-			primaryKeysBatches = (Long[][])ArrayUtil.split(
-				primaryKeys, dbInMaxParameters);
-		}
-
 		DynamicObjectDefinitionLocalizationTable
 			dynamicObjectDefinitionLocalizationTable =
 				DynamicObjectDefinitionLocalizationTableFactory.create(
@@ -6703,35 +7460,40 @@ public class ObjectEntryLocalServiceImpl
 		Map<Long, List<Object[]>> localizedRowsMap = new HashMap<>();
 		Map<Long, Map<String, Serializable>> valuesMap = new HashMap<>();
 
-		for (Long[] primaryKeysBatch : primaryKeysBatches) {
-			List<Object[]> rows = _list(
-				DSLQueryFactoryUtil.select(
-					selectExpressions
-				).from(
-					dynamicObjectDefinitionTable
-				).leftJoinOn(
-					extensionDynamicObjectDefinitionTable,
-					_getExtensionLeftJoinPredicate(
-						dynamicObjectDefinitionTable,
-						extensionDynamicObjectDefinitionTable)
-				).where(
-					primaryKeyColumn.in(primaryKeysBatch)
-				),
-				objectFieldBag, selectExpressions, true);
+		DBInParametersUtil.forEach(
+			ListUtil.toArray(
+				objectEntries, ObjectEntry.OBJECT_ENTRY_ID_ACCESSOR),
+			primaryKeysBatch -> {
+				List<Object[]> rows = _list(
+					DSLQueryFactoryUtil.select(
+						selectExpressions
+					).from(
+						dynamicObjectDefinitionTable
+					).leftJoinOn(
+						extensionDynamicObjectDefinitionTable,
+						_getExtensionLeftJoinPredicate(
+							dynamicObjectDefinitionTable,
+							extensionDynamicObjectDefinitionTable)
+					).where(
+						primaryKeyColumn.in(primaryKeysBatch)
+					),
+					objectFieldBag, selectExpressions, true);
 
-			for (Object[] row : rows) {
-				valuesMap.put(
-					(Long)row[0],
-					_getValues(objectFieldBag, row, selectExpressions));
-			}
+				for (Object[] row : rows) {
+					valuesMap.put(
+						(Long)row[0],
+						_getValues(objectFieldBag, row, selectExpressions));
+				}
 
-			if (dynamicObjectDefinitionLocalizationTable != null) {
+				if (dynamicObjectDefinitionLocalizationTable == null) {
+					return;
+				}
+
 				localizedRowsMap.putAll(
 					_getLocalizedRowsMap(
 						dynamicObjectDefinitionLocalizationTable,
 						objectFieldBag, primaryKeysBatch));
-			}
-		}
+			});
 
 		for (ObjectEntry objectEntry : objectEntries) {
 			Map<String, Serializable> values = valuesMap.get(
@@ -6900,6 +7662,23 @@ public class ObjectEntryLocalServiceImpl
 		List<Object[]> rows, Map<String, Serializable> values) {
 
 		if (ListUtil.isEmpty(rows)) {
+			for (ObjectField objectField :
+					dynamicObjectDefinitionLocalizationTable.
+						getObjectFields()) {
+
+				if (!objectField.isLocalized()) {
+					continue;
+				}
+
+				for (String dbColumnName : objectField.getDBColumnNames()) {
+					_putLocalizedValues(
+						dbColumnName, defaultLanguageId,
+						DynamicObjectDefinitionTableUtil.getJavaClass(
+							objectField.getDBType()),
+						new HashMap<>(), values);
+				}
+			}
+
 			return;
 		}
 
@@ -6930,13 +7709,13 @@ public class ObjectEntryLocalServiceImpl
 			}
 
 			_putLocalizedValues(
-				objectFieldColumn.getName(), defaultLanguageId, localizedValues,
-				values);
+				objectFieldColumn.getName(), defaultLanguageId,
+				objectFieldColumn.getJavaType(), localizedValues, values);
 		}
 	}
 
 	private void _putLocalizedValues(
-		String columnName, String defaultLanguageId,
+		String columnName, String defaultLanguageId, Class<?> javaTypeClass,
 		Map<String, Serializable> localizedValues,
 		Map<String, Serializable> values) {
 
@@ -6970,9 +7749,17 @@ public class ObjectEntryLocalServiceImpl
 		}
 
 		values.put(columnName + "i18n", (Serializable)localizedValues);
-		values.put(
-			StringUtil.removeLast(columnName, StringPool.UNDERLINE),
-			localizedValues.getOrDefault(defaultLanguageId, StringPool.BLANK));
+
+		String name = StringUtil.removeLast(columnName, StringPool.UNDERLINE);
+
+		Serializable localizedValue = localizedValues.get(defaultLanguageId);
+
+		if (localizedValue != null) {
+			values.put(name, localizedValue);
+		}
+		else {
+			_putValue(javaTypeClass, name, null, values);
+		}
 	}
 
 	private void _putObjectFilterParser(
@@ -7044,7 +7831,7 @@ public class ObjectEntryLocalServiceImpl
 	}
 
 	private void _removeInvalidAssetCategories(
-			long groupId, String className, long objectEntryId,
+			String className, long groupId, long objectEntryId,
 			ServiceContext serviceContext)
 		throws PortalException {
 
@@ -7065,26 +7852,29 @@ public class ObjectEntryLocalServiceImpl
 					AssetVocabularyGroupRel::getVocabularyId),
 				TransformUtil.transformToLongArray(
 					_assetVocabularyGroupRelLocalService.
-						getAssetVocabularyGroupRelsByGroupId(-1),
+						getAssetVocabularyGroupRelsByGroupId(
+							GroupConstants.ANY_PARENT_GROUP_ID),
 					AssetVocabularyGroupRel::getVocabularyId)));
 
 		for (long assetCategoryId : assetEntry.getCategoryIds()) {
 			AssetCategory assetCategory =
 				_assetCategoryLocalService.getAssetCategory(assetCategoryId);
 
-			if (!ArrayUtil.contains(
+			if (ArrayUtil.contains(
 					assetVocabularyIds, assetCategory.getVocabularyId())) {
 
-				assetCategoryIds = ArrayUtil.remove(
-					assetCategoryIds, assetCategory.getCategoryId());
+				continue;
 			}
+
+			assetCategoryIds = ArrayUtil.remove(
+				assetCategoryIds, assetCategory.getCategoryId());
 		}
 
 		serviceContext.setAssetCategoryIds(assetCategoryIds);
 	}
 
 	private void _removeInvalidAssetTags(
-			long groupId, String className, long objectEntryId,
+			String className, long groupId, long objectEntryId,
 			ServiceContext serviceContext)
 		throws PortalException {
 
@@ -7095,24 +7885,25 @@ public class ObjectEntryLocalServiceImpl
 			return;
 		}
 
+		int depotEntryType = _getDepotEntryType(groupId);
+
+		long[] assetTagIds = ArrayUtil.unique(
+			ArrayUtil.append(
+				_getAssetTagIds(depotEntryType, groupId),
+				_getAssetTagIds(
+					depotEntryType, GroupConstants.ANY_PARENT_GROUP_ID)));
+
 		String[] assetTagNames = assetEntry.getTagNames();
 
-		long[] tagIds = ArrayUtil.unique(
-			ArrayUtil.append(
-				TransformUtil.transformToLongArray(
-					_assetTagGroupRelLocalService.getAssetTagGroupRelsByGroupId(
-						groupId),
-					AssetTagGroupRel::getTagId),
-				TransformUtil.transformToLongArray(
-					_assetTagGroupRelLocalService.getAssetTagGroupRelsByGroupId(
-						-1),
-					AssetTagGroupRel::getTagId)));
-
 		for (AssetTag assetTag : assetEntry.getTags()) {
-			if (!ArrayUtil.contains(tagIds, assetTag.getTagId())) {
-				assetTagNames = ArrayUtil.remove(
-					assetTagNames, assetTag.getName());
+			if (ArrayUtil.contains(assetTagIds, assetTag.getTagId()) ||
+				((depotEntryType == DepotConstants.TYPE_SPACE) &&
+				 !_hasAssetTagGroupRels(assetTag.getTagId(), depotEntryType))) {
+
+				continue;
 			}
+
+			assetTagNames = ArrayUtil.remove(assetTagNames, assetTag.getName());
 		}
 
 		serviceContext.setAssetTagNames(assetTagNames);
@@ -7449,26 +8240,28 @@ public class ObjectEntryLocalServiceImpl
 		ObjectEntry objectEntry, Map<String, Serializable> values) {
 
 		for (Map.Entry<String, Serializable> entry : values.entrySet()) {
-			if (StringUtil.equals(entry.getKey(), "externalReferenceCode")) {
-				String externalReferenceCode = String.valueOf(entry.getValue());
-
-				if (Validator.isNull(externalReferenceCode)) {
-					externalReferenceCode = objectEntry.getUuid();
-				}
-
-				if (!Objects.equals(
-						externalReferenceCode,
-						objectEntry.getExternalReferenceCode())) {
-
-					_validateExternalReferenceCode(
-						externalReferenceCode, objectEntry.getGroupId(),
-						objectEntry.getCompanyId(),
-						objectEntry.getObjectDefinitionId(),
-						objectEntry.getObjectEntryId());
-				}
-
-				objectEntry.setExternalReferenceCode(externalReferenceCode);
+			if (!StringUtil.equals(entry.getKey(), "externalReferenceCode")) {
+				continue;
 			}
+
+			String externalReferenceCode = String.valueOf(entry.getValue());
+
+			if (Validator.isNull(externalReferenceCode)) {
+				externalReferenceCode = objectEntry.getUuid();
+			}
+
+			if (!Objects.equals(
+					externalReferenceCode,
+					objectEntry.getExternalReferenceCode())) {
+
+				_validateExternalReferenceCode(
+					externalReferenceCode, objectEntry.getGroupId(),
+					objectEntry.getCompanyId(),
+					objectEntry.getObjectDefinitionId(),
+					objectEntry.getObjectEntryId());
+			}
+
+			objectEntry.setExternalReferenceCode(externalReferenceCode);
 		}
 	}
 
@@ -7838,6 +8631,24 @@ public class ObjectEntryLocalServiceImpl
 			ObjectEntry objectEntry)
 		throws PortalException {
 
+		if (objectEntry.isTypeDraft()) {
+			return;
+		}
+
+		if (FeatureFlagManagerUtil.isEnabled(
+				objectEntry.getCompanyId(), "LPD-116183") &&
+			objectEntry.isRootDescendantNode()) {
+
+			if (ObjectEntryThreadLocal.isSkipRootObjectEntryVersion()) {
+				return;
+			}
+
+			updateLatestRootObjectEntryVersion(
+				userId, objectEntry.getObjectEntryId());
+
+			return;
+		}
+
 		if (!objectDefinition.isEnableObjectEntryVersioning()) {
 			return;
 		}
@@ -7877,6 +8688,13 @@ public class ObjectEntryLocalServiceImpl
 		_contributeValues(
 			objectEntry.getGroupId(), objectDefinition, userId, values);
 
+		if (objectEntry.isTypeDraft()) {
+			serviceContext = (ServiceContext)serviceContext.clone();
+
+			serviceContext.setWorkflowAction(
+				WorkflowConstants.ACTION_SAVE_DRAFT);
+		}
+
 		Map<ObjectField, Set<DLFileEntry>> dlFileEntriesMap = new HashMap<>();
 
 		ObjectFieldBag objectFieldBag = objectDefinition.getObjectFieldBag();
@@ -7894,12 +8712,14 @@ public class ObjectEntryLocalServiceImpl
 			dlFileEntriesMap, objectEntry.getGroupId(), objectDefinition,
 			objectEntryId, serviceContext, userId, values);
 
+		ObjectDefinition rootObjectDefinition = _getRootObjectDefinition(
+			objectDefinition, objectEntry);
 		int workflowAction = serviceContext.getWorkflowAction();
 
 		if (!move) {
 			_validateWorkflowAction(
-				objectDefinition.isEnableObjectEntryDraft(), objectDefinition,
-				objectEntry.getStatus(), workflowAction);
+				rootObjectDefinition.isEnableObjectEntryDraft(),
+				rootObjectDefinition, objectEntry.getStatus(), workflowAction);
 		}
 
 		Map<String, Serializable> transientValues = objectEntry.getValues();
@@ -7924,8 +8744,8 @@ public class ObjectEntryLocalServiceImpl
 				insertedValues.remove(objectField.getName());
 			}
 			else if (Objects.equals(
-						objectField.getRelationshipType(),
-						ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+						objectField.getBusinessType(),
+						ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP)) {
 
 				insertedValues.remove(
 					ObjectFieldSettingUtil.getValue(
@@ -7944,11 +8764,11 @@ public class ObjectEntryLocalServiceImpl
 
 		boolean staticValues = _updateTable(
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				false, objectDefinition, _objectFieldLocalService),
+				false, objectDefinition, objectFields),
 			insertedValues, objectEntryId, partialUpdate, values);
 		boolean extensionStaticValues = _updateTable(
 			DynamicObjectDefinitionTableUtil.getDynamicObjectDefinitionTable(
-				true, objectDefinition, _objectFieldLocalService),
+				true, objectDefinition, objectFields),
 			insertedValues, objectEntryId, partialUpdate, values);
 
 		EntityCacheUtil.removeResult(
@@ -8049,7 +8869,9 @@ public class ObjectEntryLocalServiceImpl
 			objectDefinition.getClassName(), objectEntry.getObjectEntryId(),
 			serviceContext);
 
-		if (!objectDefinition.isEnableObjectEntryVersioning()) {
+		if (!rootObjectDefinition.isEnableObjectEntryVersioning() &&
+			!objectEntry.isTypeDraft()) {
+
 			_deleteFileEntries(
 				objectEntry.getValues(), objectDefinition, transientValues);
 		}
@@ -8281,12 +9103,7 @@ public class ObjectEntryLocalServiceImpl
 				columnNames, index++, insertedValues, preparedStatement,
 				Types.BIGINT, objectEntryId);
 
-			if ((preparedStatement.executeUpdate() == 0) &&
-				_insertIntoExtensionTable(
-					connection, dynamicObjectDefinitionTable, objectEntryId)) {
-
-				preparedStatement.executeUpdate();
-			}
+			preparedStatement.executeUpdate();
 
 			FinderCacheUtil.clearDSLQueryCache(
 				dynamicObjectDefinitionTable.getTableName());
@@ -8585,21 +9402,22 @@ public class ObjectEntryLocalServiceImpl
 				_objectStateLocalService.getNextObjectStates(
 					sourceObjectState.getObjectStateId())) {
 
-			if (nextObjectState.getListTypeEntryId() ==
+			if (nextObjectState.getListTypeEntryId() !=
 					targetObjectState.getListTypeEntryId()) {
 
-				invalidObjectStateTransition = false;
+				continue;
 			}
+
+			invalidObjectStateTransition = false;
 		}
 
 		if (invalidObjectStateTransition) {
-			User user = _userLocalService.getUser(userId);
+			Locale locale = _getLocale(userId);
 
 			_handle(
 				new ObjectEntryValuesException.InvalidObjectStateTransition(
-					originalListTypeEntry.getName(user.getLocale()),
-					sourceObjectState, listTypeEntry.getName(user.getLocale()),
-					targetObjectState),
+					originalListTypeEntry.getName(locale), sourceObjectState,
+					listTypeEntry.getName(locale), targetObjectState),
 				validationErrors);
 		}
 	}
@@ -8796,27 +9614,19 @@ public class ObjectEntryLocalServiceImpl
 	}
 
 	private void _validateTextMaxLength(
-			int defaultMaxLength, String objectEntryValue, long objectFieldId,
-			String objectFieldName, List<ValidationError> validationErrors)
+			int defaultMaxLength, String objectEntryValue,
+			ObjectField objectField, List<ValidationError> validationErrors)
 		throws PortalException {
 
-		int maxLength;
-
-		ObjectFieldSetting objectFieldSetting =
-			_objectFieldSettingPersistence.fetchByOFI_N(
-				objectFieldId, "maxLength");
-
-		if (objectFieldSetting != null) {
-			maxLength = GetterUtil.getInteger(objectFieldSetting.getValue());
-		}
-		else {
-			maxLength = defaultMaxLength;
-		}
+		int maxLength = GetterUtil.getInteger(
+			ObjectFieldSettingUtil.getValue(
+				ObjectFieldSettingConstants.NAME_MAX_LENGTH, objectField),
+			defaultMaxLength);
 
 		if (objectEntryValue.length() > maxLength) {
 			_handle(
 				new ObjectEntryValuesException.ExceedsTextMaxLength(
-					maxLength, objectFieldName),
+					maxLength, objectField.getName()),
 				validationErrors);
 		}
 	}
@@ -8826,9 +9636,7 @@ public class ObjectEntryLocalServiceImpl
 			String value)
 		throws PortalException {
 
-		_validateTextMaxLength(
-			280, value, objectField.getObjectFieldId(), objectField.getName(),
-			validationErrors);
+		_validateTextMaxLength(280, value, objectField, validationErrors);
 	}
 
 	private void _validateUniqueValues(
@@ -8860,8 +9668,12 @@ public class ObjectEntryLocalServiceImpl
 					column, objectField.getDBType(), value);
 
 			if (objectEntryId != null) {
+				ObjectEntry objectEntry =
+					objectEntryPersistence.findByPrimaryKey(objectEntryId);
+
 				predicate = predicate.and(
-					ObjectEntryTable.INSTANCE.objectEntryId.neq(objectEntryId));
+					ObjectEntryTable.INSTANCE.headObjectEntryId.neq(
+						objectEntry.getHeadObjectEntryId()));
 			}
 
 			objectEntriesCount = getObjectEntriesCount(
@@ -8875,13 +9687,12 @@ public class ObjectEntryLocalServiceImpl
 			return;
 		}
 
-		User user = _userLocalService.getUser(userId);
 		Table<?> finalTable = table;
 
 		_handle(
 			new ObjectEntryValuesException.UniqueValueConstraintViolation(
 				objectField.getDBColumnName(), (Serializable)value,
-				objectField.getLabel(user.getLocale()),
+				objectField.getLabel(_getLocale(userId)),
 				finalTable.getTableName(), null),
 			validationErrors);
 	}
@@ -8952,8 +9763,7 @@ public class ObjectEntryLocalServiceImpl
 					ObjectFieldConstants.BUSINESS_TYPE_LONG_TEXT)) {
 
 			_validateTextMaxLength(
-				65000, GetterUtil.getString(value),
-				objectField.getObjectFieldId(), objectField.getName(),
+				65000, GetterUtil.getString(value), objectField,
 				validationErrors);
 		}
 		else if (StringUtil.equals(
@@ -9071,8 +9881,7 @@ public class ObjectEntryLocalServiceImpl
 			_validateTextMaxLength(
 				DynamicObjectDefinitionTableUtil.getMaxLength(
 					objectField.getBusinessType()),
-				GetterUtil.getString(value), objectField.getObjectFieldId(),
-				objectField.getName(), validationErrors);
+				GetterUtil.getString(value), objectField, validationErrors);
 		}
 
 		if (objectField.getListTypeDefinitionId() != 0) {
@@ -9476,6 +10285,9 @@ public class ObjectEntryLocalServiceImpl
 
 	@Reference
 	private DDMExpressionFactory _ddmExpressionFactory;
+
+	@Reference
+	private DepotEntryLocalService _depotEntryLocalService;
 
 	@Reference
 	private DiscussionPermission _discussionPermission;

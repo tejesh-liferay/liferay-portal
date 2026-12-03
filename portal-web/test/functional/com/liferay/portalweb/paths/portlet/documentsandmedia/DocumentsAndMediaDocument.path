@@ -317,19 +317,6 @@
 	<td></td>
 </tr>
 
-<!--DOCUMENT_VERSIONS-->
-
-<tr>
-	<td>DOCUMENT_VERSIONS_CREATION_DATE</td>
-	<td>//div[contains(@class,'group-title') and contains(.,'Version ${versionNumber}')]//following::div[1]</td>
-	<td></td>
-</tr>
-<tr>
-	<td></td>
-	<td></td>
-	<td></td>
-</tr>
-
 <!--DOCUMENT_VIEWPORT-->
 
 <tr>
@@ -427,11 +414,6 @@
 <tr>
 	<td>VIDEO_GENERATION_INFO</td>
 	<td>//div[contains(@class,'video-embed-placeholder-text') and contains(.,'${key_text}')]</td>
-	<td></td>
-</tr>
-<tr>
-	<td>VIDEO_GENERATION_THUMBNAIL_RESOLUTION</td>
-	<td>//head/title[contains(.,'${key_videoGenerationThumbnailResolution}')]</td>
 	<td></td>
 </tr>
 <tr>

@@ -13,8 +13,6 @@ import {Provider} from 'react-redux';
 import {RangeKeyTimeRanges} from 'shared/util/constants';
 import {RangeSelectors} from 'shared/types';
 
-jest.unmock('react-dom');
-
 const MOCK_CONTEXT = {
 	filters: {},
 	router: {
@@ -146,13 +144,29 @@ describe('TopPagesCardContent', () => {
 		expect(screen.getByText('24%')).toBeInTheDocument();
 	});
 
-	it('should render a dash when the exit rate is not a finite number', () => {
+	it('should render the no data value when the exit rate is missing', () => {
 		renderContent(
 			[item({exitRateMetric: {value: undefined as unknown as number}})],
 			EXIT_RATE_METRIC
 		);
 
-		expect(screen.getByText('-')).toBeInTheDocument();
+		expect(screen.getByText('–')).toBeInTheDocument();
+	});
+
+	it('should render the no data value when the exit rate is not finite', () => {
+		const {container} = renderContent(
+			[item({exitRateMetric: {value: Infinity}})],
+			EXIT_RATE_METRIC
+		);
+
+		expect(screen.getByText('–')).toBeInTheDocument();
+		expect(container).not.toHaveTextContent('∞');
+	});
+
+	it('should render a zero exit rate', () => {
+		renderContent([item({exitRateMetric: {value: 0}})], EXIT_RATE_METRIC);
+
+		expect(screen.getByText('0%')).toBeInTheDocument();
 	});
 
 	it('should carry the selected range and the active tab into the footer action', () => {
@@ -166,7 +180,7 @@ describe('TopPagesCardContent', () => {
 		});
 
 		const href = screen
-			.getByText('View All')
+			.getByText(/^view all$/i)
 			.closest('a')
 			?.getAttribute('href');
 

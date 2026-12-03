@@ -102,6 +102,131 @@ describe('FrontendDataSet', () => {
 		window.history.pushState({}, '', '/');
 	});
 
+	it('renders nothing when there are no views', () => {
+		const {container} = render(
+			<FrontendDataSet apiURL="/o/products" id={id} views={[]} />
+		);
+
+		expect(container).toBeEmptyDOMElement();
+	});
+
+	it('requests the initial delta items when the pagination is hidden', async () => {
+		const requests = mockPendingRequests();
+
+		const {container} = render(
+			<FrontendDataSet
+				apiURL="/o/products"
+				id={id}
+				pagination={{initialDelta: 7}}
+				showPagination={false}
+				views={VIEWS}
+			/>
+		);
+
+		await waitFor(() => expect(requests).toHaveLength(1));
+
+		expect(new URL(requests[0].url).searchParams.get('pageSize')).toBe('7');
+
+		act(() => requests[0].resolve(itemsResponse(['first'])));
+
+		expect(await screen.findByText('first')).toBeInTheDocument();
+
+		expect(
+			container.querySelector('.data-set-pagination-wrapper')
+		).not.toBeInTheDocument();
+	});
+
+	it('ignores the page and the delta of the URL when the pagination is hidden', async () => {
+		window.history.pushState({}, '', `/?${id}_fdsConfig=(delta:50,page:3)`);
+
+		const requests = mockPendingRequests();
+
+		render(
+			<FrontendDataSet
+				apiURL="/o/products"
+				id={id}
+				pagination={{initialDelta: 7}}
+				showPagination={false}
+				views={VIEWS}
+			/>
+		);
+
+		await waitFor(() => expect(requests).toHaveLength(1));
+
+		const {searchParams} = new URL(requests[0].url);
+
+		expect(searchParams.get('page')).toBe('1');
+		expect(searchParams.get('pageSize')).toBe('7');
+	});
+
+	it('requests the default page size when the pagination is hidden without an initial delta', async () => {
+		const requests = mockPendingRequests();
+
+		render(
+			<FrontendDataSet
+				apiURL="/o/products"
+				id={id}
+				showPagination={false}
+				views={VIEWS}
+			/>
+		);
+
+		await waitFor(() => expect(requests).toHaveLength(1));
+
+		expect(new URL(requests[0].url).searchParams.get('pageSize')).toBe(
+			'20'
+		);
+	});
+
+	it('keeps the pagination hidden when a view shows it', async () => {
+		const requests = mockPendingRequests();
+
+		const {container} = render(
+			<FrontendDataSet
+				apiURL="/o/products"
+				id={id}
+				pagination={{initialDelta: 7}}
+				showPagination={false}
+				views={[{...VIEWS[0], showPagination: true}]}
+			/>
+		);
+
+		await waitFor(() => expect(requests).toHaveLength(1));
+
+		expect(new URL(requests[0].url).searchParams.get('pageSize')).toBe('7');
+
+		act(() => requests[0].resolve(itemsResponse(['first'])));
+
+		expect(await screen.findByText('first')).toBeInTheDocument();
+
+		expect(
+			container.querySelector('.data-set-pagination-wrapper')
+		).not.toBeInTheDocument();
+	});
+
+	it('hides the pagination when a view hides it', async () => {
+		const requests = mockPendingRequests();
+
+		const {container} = render(
+			<FrontendDataSet
+				apiURL="/o/products"
+				id={id}
+				pagination={{initialDelta: 7}}
+				views={[{...VIEWS[0], showPagination: false}]}
+			/>
+		);
+
+		await waitFor(() => expect(requests).toHaveLength(1));
+
+		act(() => requests[0].resolve(itemsResponse(['first'])));
+
+		expect(await screen.findByText('first')).toBeInTheDocument();
+
+		expect(
+			container.querySelector('.data-set-pagination-wrapper')
+		).not.toBeInTheDocument();
+	});
+
 	it('cancels a search request superseded by a newer one', async () => {
 		const requests = mockPendingRequests();
 
@@ -158,6 +283,74 @@ describe('FrontendDataSet', () => {
 
 		expect(screen.queryByText('stale-refresh')).not.toBeInTheDocument();
 		expect(screen.getByText('newer')).toBeInTheDocument();
+	});
+
+	it('renders client extension cells when a view without fields follows the table', async () => {
+		fetch.mockResponse(itemsResponse(['Blue']));
+
+		render(
+			<FrontendDataSet
+				apiURL="/o/products"
+				id={id}
+				views={[
+					{
+						...VIEWS[0],
+						schema: {
+							fields: [
+								{
+									contentRendererClientExtension: true,
+									contentRendererModuleURL: `default from ${require.resolve('./__lib__/cellRenderer')}`,
+									fieldName: 'name',
+									label: 'Name',
+								},
+							],
+						},
+					},
+					{
+						contentRenderer: 'clientExtension',
+						contentRendererClientExtension: true,
+						label: 'Timeline',
+						name: 'timeline',
+					},
+				]}
+			/>
+		);
+
+		expect(await screen.findByText('Rendered Blue')).toBeInTheDocument();
+	});
+
+	it('shows an error when a visualization mode client extension fails to load', async () => {
+		const consoleErrorSpy = jest
+			.spyOn(console, 'error')
+			.mockImplementation(() => {});
+
+		fetch.mockResponse(itemsResponse(['Blue']));
+
+		render(
+			<FrontendDataSet
+				apiURL="/o/products"
+				id={id}
+				views={[
+					{
+						contentRenderer: 'clientExtension',
+						contentRendererClientExtension: true,
+						contentRendererModuleURL:
+							'default from ./__lib__/missingVisualizationMode',
+						default: true,
+						label: 'Timeline',
+						name: 'timeline',
+					},
+				]}
+			/>
+		);
+
+		expect(
+			await screen.findByText(
+				'this-visualization-mode-could-not-be-displayed'
+			)
+		).toBeInTheDocument();
+
+		consoleErrorSpy.mockRestore();
 	});
 
 	it('keeps a stable onSearch identity across renders', async () => {
@@ -377,7 +570,6 @@ describe('FrontendDataSet', () => {
 		let onApply: jest.Mock;
 
 		beforeEach(() => {
-			Liferay.FeatureFlags['LPS-164563'] = true;
 
 			// The connection detaches this handle as it disconnects
 
@@ -386,8 +578,6 @@ describe('FrontendDataSet', () => {
 
 		afterEach(() => {
 			connection?.disconnect();
-
-			delete Liferay.FeatureFlags['LPS-164563'];
 
 			(Liferay.on as jest.Mock).mockReturnValue(undefined);
 		});
@@ -458,7 +648,9 @@ describe('FrontendDataSet', () => {
 			) ?? '';
 
 		async function chooseView(label: string) {
-			await userEvent.click(screen.getByRole('button', {name: 'views'}));
+			await userEvent.click(
+				screen.getByRole('button', {name: 'views[saved]'})
+			);
 
 			await userEvent.click(await screen.findByText(label));
 		}

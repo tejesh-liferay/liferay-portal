@@ -270,12 +270,6 @@ public class WikiNodeLocalServiceUtil {
 		return getService().fetchNode(groupId, name);
 	}
 
-	public static WikiNode fetchNodeByUuidAndGroupId(
-		String uuid, long groupId) {
-
-		return getService().fetchNodeByUuidAndGroupId(uuid, groupId);
-	}
-
 	public static WikiNode fetchWikiNode(long nodeId) {
 		return getService().fetchWikiNode(nodeId);
 	}
@@ -304,26 +298,6 @@ public class WikiNodeLocalServiceUtil {
 		getActionableDynamicQuery() {
 
 		return getService().getActionableDynamicQuery();
-	}
-
-	public static List<WikiNode> getCompanyNodes(
-		long companyId, int start, int end) {
-
-		return getService().getCompanyNodes(companyId, start, end);
-	}
-
-	public static List<WikiNode> getCompanyNodes(
-		long companyId, int status, int start, int end) {
-
-		return getService().getCompanyNodes(companyId, status, start, end);
-	}
-
-	public static int getCompanyNodesCount(long companyId) {
-		return getService().getCompanyNodesCount(companyId);
-	}
-
-	public static int getCompanyNodesCount(long companyId, int status) {
-		return getService().getCompanyNodesCount(companyId, status);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
@@ -361,25 +335,8 @@ public class WikiNodeLocalServiceUtil {
 		return getService().getNodes(groupId, status);
 	}
 
-	public static List<WikiNode> getNodes(long groupId, int start, int end)
-		throws PortalException {
-
-		return getService().getNodes(groupId, start, end);
-	}
-
-	public static List<WikiNode> getNodes(
-			long groupId, int status, int start, int end)
-		throws PortalException {
-
-		return getService().getNodes(groupId, status, start, end);
-	}
-
 	public static int getNodesCount(long groupId) {
 		return getService().getNodesCount(groupId);
-	}
-
-	public static int getNodesCount(long groupId, int status) {
-		return getService().getNodesCount(groupId, status);
 	}
 
 	/**
@@ -567,4 +524,4 @@ public class WikiNodeLocalServiceUtil {
 			WikiNodeLocalServiceUtil.class, WikiNodeLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-163142812
+// LIFERAY-SERVICE-BUILDER-HASH:-1016976358

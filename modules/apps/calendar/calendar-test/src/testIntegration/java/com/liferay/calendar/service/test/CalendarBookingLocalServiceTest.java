@@ -961,18 +961,21 @@ public class CalendarBookingLocalServiceTest {
 			CalendarBookingTestUtil.updateCalendarBookingInstance(
 				calendarBooking, 4, titleMap, serviceContext);
 
-		List<CalendarBooking> instances =
-			_calendarBookingLocalService.getRecurringCalendarBookings(
-				calendarBooking,
-				firstCalendarBookingInstance.getStartTime() + 1);
+		List<CalendarBooking> instances = new ArrayList<>();
 
-		Assert.assertEquals(instances.toString(), 1, instances.size());
+		partitionCalendarBookingListByStartTime(
+			_calendarBookingLocalService.getRecurringCalendarBookings(
+				calendarBooking),
+			firstCalendarBookingInstance.getStartTime() + 2, new ArrayList<>(),
+			instances);
 
 		CalendarBooking instance = instances.get(0);
 
 		Assert.assertEquals(
 			secondCalendarBookingInstance.getStartTime(),
 			instance.getStartTime());
+
+		Assert.assertEquals(instances.toString(), 1, instances.size());
 	}
 
 	@Test
@@ -1388,13 +1391,13 @@ public class CalendarBookingLocalServiceTest {
 				invitedCalendar.getCalendarId(),
 				new int[] {WorkflowConstants.STATUS_PENDING});
 
-		Assert.assertEquals(
-			childCalendarBookings.toString(), 1, childCalendarBookings.size());
-
 		CalendarBooking childCalendarBooking = childCalendarBookings.get(0);
 
 		Assert.assertEquals(
 			calendarBooking.getTitle(), childCalendarBooking.getTitle());
+
+		Assert.assertEquals(
+			childCalendarBookings.toString(), 1, childCalendarBookings.size());
 	}
 
 	@Test
@@ -2091,7 +2094,7 @@ public class CalendarBookingLocalServiceTest {
 
 		List<CalendarBooking> liveCalendarBookings =
 			_calendarBookingLocalService.getCalendarBookings(
-				liveCalendar.getCalendarId());
+				liveCalendar.getCalendarId(), -1, -1, QueryUtil.ALL_POS);
 
 		Assert.assertEquals(
 			liveCalendarBookings.toString(), 0, liveCalendarBookings.size());
@@ -2107,10 +2110,7 @@ public class CalendarBookingLocalServiceTest {
 		CalendarStagingTestUtil.publishLayouts(liveGroup, true);
 
 		liveCalendarBookings = _calendarBookingLocalService.getCalendarBookings(
-			liveCalendar.getCalendarId());
-
-		Assert.assertEquals(
-			liveCalendarBookings.toString(), 1, liveCalendarBookings.size());
+			liveCalendar.getCalendarId(), -1, -1, QueryUtil.ALL_POS);
 
 		CalendarBooking liveCalendarBooking = liveCalendarBookings.get(0);
 
@@ -2120,6 +2120,9 @@ public class CalendarBookingLocalServiceTest {
 		Assert.assertEquals(
 			liveChildCalendarBookings.toString(), 1,
 			liveChildCalendarBookings.size());
+
+		Assert.assertEquals(
+			liveCalendarBookings.toString(), 1, liveCalendarBookings.size());
 
 		childCalendarBookings =
 			stagingCalendarBooking.getChildCalendarBookings();
@@ -2235,9 +2238,13 @@ public class CalendarBookingLocalServiceTest {
 					laterDescriptionMap, instanceStartTime, instanceEndTime,
 					serviceContext);
 
-		List<CalendarBooking> recurringCalendarBookings =
+		List<CalendarBooking> recurringCalendarBookings = new ArrayList<>();
+
+		partitionCalendarBookingListByStartTime(
 			_calendarBookingLocalService.getRecurringCalendarBookings(
-				calendarBooking, calendarBooking.getEndTime());
+				calendarBooking),
+			calendarBooking.getEndTime() + 1, new ArrayList<>(),
+			recurringCalendarBookings);
 
 		Assert.assertEquals(
 			recurringCalendarBookings.toString(), 2,
@@ -2308,9 +2315,13 @@ public class CalendarBookingLocalServiceTest {
 					laterDescriptionMap, instanceStartTime, instanceEndTime,
 					serviceContext);
 
-		List<CalendarBooking> recurringCalendarBookings =
+		List<CalendarBooking> recurringCalendarBookings = new ArrayList<>();
+
+		partitionCalendarBookingListByStartTime(
 			_calendarBookingLocalService.getRecurringCalendarBookings(
-				calendarBooking, calendarBooking.getEndTime());
+				calendarBooking),
+			calendarBooking.getEndTime() + 1, new ArrayList<>(),
+			recurringCalendarBookings);
 
 		Assert.assertEquals(
 			recurringCalendarBookings.toString(), 2,
@@ -2627,6 +2638,98 @@ public class CalendarBookingLocalServiceTest {
 	}
 
 	@Test
+	public void testUpdateCalendarBookingNotifiesInvitees() throws Exception {
+		ServiceContext serviceContext = createServiceContext();
+
+		Calendar calendar = CalendarTestUtil.addCalendar(_user, serviceContext);
+
+		Calendar deniedCalendar = CalendarTestUtil.addCalendar(
+			UserTestUtil.addUser());
+
+		User invitedUser = UserTestUtil.addUser();
+
+		Calendar invitedCalendar = CalendarTestUtil.addCalendar(invitedUser);
+
+		long startTime = System.currentTimeMillis();
+
+		long endTime = startTime + (Time.HOUR * 10);
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
+
+		CalendarBooking calendarBooking =
+			CalendarBookingTestUtil.addMasterCalendarBooking(
+				_user, calendar,
+				new long[] {
+					deniedCalendar.getCalendarId(),
+					invitedCalendar.getCalendarId()
+				},
+				startTime, endTime, serviceContext);
+
+		List<CalendarBooking> deniedCalendarBookings =
+			_calendarBookingLocalService.getCalendarBookings(
+				deniedCalendar.getCalendarId(),
+				new int[] {WorkflowConstants.STATUS_PENDING});
+
+		_calendarBookingLocalService.updateStatus(
+			_user.getUserId(), deniedCalendarBookings.get(0),
+			WorkflowConstants.STATUS_DENIED, serviceContext);
+
+		serviceContext = createServiceContext();
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
+
+		calendarBooking = _calendarBookingLocalService.updateCalendarBooking(
+			_user.getUserId(), calendarBooking.getCalendarBookingId(),
+			calendarBooking.getCalendarId(),
+			new long[] {
+				deniedCalendar.getCalendarId(), invitedCalendar.getCalendarId()
+			},
+			calendarBooking.getTitleMap(), calendarBooking.getDescriptionMap(),
+			calendarBooking.getLocation(), startTime + Time.DAY,
+			endTime + Time.DAY, calendarBooking.isAllDay(),
+			calendarBooking.getRecurrence(), calendarBooking.getFirstReminder(),
+			calendarBooking.getFirstReminderType(),
+			calendarBooking.getSecondReminder(),
+			calendarBooking.getSecondReminderType(), serviceContext);
+
+		List<MailMessage> mailMessages = MailServiceTestUtil.getMailMessages(
+			"Subject",
+			StringBundler.concat(
+				"Calendar: Event Update for \"",
+				calendarBooking.getTitle(LocaleUtil.getSiteDefault()),
+				StringPool.QUOTE));
+
+		MailMessage mailMessage = mailMessages.get(0);
+
+		Assert.assertEquals(
+			StringBundler.concat(
+				invitedUser.getFullName(), StringPool.SPACE,
+				StringPool.LESS_THAN, invitedUser.getEmailAddress(),
+				StringPool.GREATER_THAN),
+			mailMessage.getFirstHeaderValue("To"));
+
+		Assert.assertEquals(mailMessages.toString(), 1, mailMessages.size());
+
+		mailMessages = MailServiceTestUtil.getMailMessages(
+			"To",
+			StringBundler.concat(
+				_user.getFullName(), StringPool.SPACE, StringPool.LESS_THAN,
+				_user.getEmailAddress(), StringPool.GREATER_THAN));
+
+		mailMessage = mailMessages.get(0);
+
+		String body = mailMessage.getBody();
+
+		Assert.assertTrue(
+			body.contains(
+				StringBundler.concat(
+					"<strong>", deniedCalendar.getName(_user.getLanguageId()),
+					"</strong> has declined this invitation.")));
+
+		Assert.assertEquals(mailMessages.toString(), 1, mailMessages.size());
+	}
+
+	@Test
 	public void testUpdateCalendarBookingPreservesChildReminders()
 		throws Exception {
 
@@ -2745,6 +2848,56 @@ public class CalendarBookingLocalServiceTest {
 		assertStatus(
 			getChildCalendarBooking(calendarBooking),
 			CalendarBookingWorkflowConstants.STATUS_MAYBE);
+	}
+
+	@Test
+	public void testUpdateCalendarBookingPreservesDeniedChildStatus()
+		throws Exception {
+
+		ServiceContext serviceContext = createServiceContext();
+
+		Calendar calendar = CalendarTestUtil.addCalendar(_user, serviceContext);
+
+		Calendar invitedCalendar = CalendarTestUtil.addCalendar(
+			calendar.getCalendarResource(), serviceContext);
+
+		long startTime = System.currentTimeMillis();
+
+		long endTime = startTime + (Time.HOUR * 10);
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
+
+		CalendarBooking calendarBooking =
+			CalendarBookingTestUtil.addMasterCalendarBooking(
+				_user, calendar, new long[] {invitedCalendar.getCalendarId()},
+				startTime, endTime, serviceContext);
+
+		_calendarBookingLocalService.updateStatus(
+			_user.getUserId(), getChildCalendarBooking(calendarBooking),
+			WorkflowConstants.STATUS_DENIED, serviceContext);
+
+		long newEndTime = endTime + Time.DAY;
+		long newStartTime = startTime + Time.DAY;
+
+		calendarBooking = _calendarBookingLocalService.updateCalendarBooking(
+			_user.getUserId(), calendarBooking.getCalendarBookingId(),
+			calendarBooking.getCalendarId(),
+			new long[] {invitedCalendar.getCalendarId()},
+			RandomTestUtil.randomLocaleStringMap(),
+			RandomTestUtil.randomLocaleStringMap(),
+			RandomTestUtil.randomString(), newStartTime, newEndTime,
+			calendarBooking.isAllDay(), calendarBooking.getRecurrence(),
+			calendarBooking.getFirstReminder(),
+			calendarBooking.getFirstReminderType(),
+			calendarBooking.getSecondReminder(),
+			calendarBooking.getSecondReminderType(), serviceContext);
+
+		CalendarBooking childCalendarBooking = getChildCalendarBooking(
+			calendarBooking);
+
+		Assert.assertEquals(newEndTime, childCalendarBooking.getEndTime());
+		Assert.assertEquals(newStartTime, childCalendarBooking.getStartTime());
+		assertStatus(childCalendarBooking, WorkflowConstants.STATUS_DENIED);
 	}
 
 	@Test
@@ -3143,13 +3296,13 @@ public class CalendarBookingLocalServiceTest {
 
 		List<CalendarBooking> invitedCalendarBookings =
 			_calendarBookingLocalService.getCalendarBookings(
-				liveCalendar.getCalendarId());
+				liveCalendar.getCalendarId(), -1, -1, QueryUtil.ALL_POS);
+
+		CalendarBooking invitedCalendarBooking = invitedCalendarBookings.get(0);
 
 		Assert.assertEquals(
 			invitedCalendarBookings.toString(), 1,
 			invitedCalendarBookings.size());
-
-		CalendarBooking invitedCalendarBooking = invitedCalendarBookings.get(0);
 
 		ServiceContext serviceContext = createServiceContext();
 
@@ -3178,6 +3331,69 @@ public class CalendarBookingLocalServiceTest {
 		Assert.assertEquals(
 			titleMap.get(LocaleUtil.US),
 			invitedCalendarBooking.getTitle(LocaleUtil.US));
+	}
+
+	@Test
+	public void testUpdateStatusNotifiesReinvitedInvitee() throws Exception {
+		ServiceContext serviceContext = createServiceContext();
+
+		Calendar calendar = CalendarTestUtil.addCalendar(_user, serviceContext);
+
+		User invitedUser = UserTestUtil.addUser();
+
+		Calendar invitedCalendar = CalendarTestUtil.addCalendar(invitedUser);
+
+		long startTime = System.currentTimeMillis();
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
+
+		CalendarBooking calendarBooking =
+			CalendarBookingTestUtil.addMasterCalendarBooking(
+				_user, calendar, new long[] {invitedCalendar.getCalendarId()},
+				startTime, startTime + (Time.HOUR * 10), serviceContext);
+
+		CalendarBooking childCalendarBooking = getChildCalendarBooking(
+			calendarBooking);
+
+		childCalendarBooking = _calendarBookingLocalService.updateStatus(
+			_user.getUserId(), childCalendarBooking,
+			WorkflowConstants.STATUS_DENIED, serviceContext);
+
+		MailServiceTestUtil.clearMessages();
+
+		_calendarBookingLocalService.updateStatus(
+			_user.getUserId(), childCalendarBooking,
+			WorkflowConstants.STATUS_PENDING, serviceContext);
+
+		String mailMessageSubject = StringBundler.concat(
+			"Calendar: Event Notification for \"",
+			calendarBooking.getTitle(LocaleUtil.getSiteDefault()),
+			StringPool.QUOTE);
+
+		assertMailSubjectCount(mailMessageSubject, 1);
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		calendarBooking = CalendarBookingTestUtil.addMasterCalendarBooking(
+			_user, calendar, new long[] {invitedCalendar.getCalendarId()},
+			startTime, startTime + (Time.HOUR * 10), serviceContext);
+
+		childCalendarBooking = getChildCalendarBooking(calendarBooking);
+
+		childCalendarBooking = _calendarBookingLocalService.updateStatus(
+			_user.getUserId(), childCalendarBooking,
+			WorkflowConstants.STATUS_DENIED, serviceContext);
+
+		_calendarBookingLocalService.updateStatus(
+			_user.getUserId(), childCalendarBooking,
+			WorkflowConstants.STATUS_PENDING, serviceContext);
+
+		mailMessageSubject = StringBundler.concat(
+			"Calendar: Event Notification for \"",
+			calendarBooking.getTitle(LocaleUtil.getSiteDefault()),
+			StringPool.QUOTE);
+
+		assertMailSubjectCount(mailMessageSubject, 0);
 	}
 
 	@Rule
@@ -3229,7 +3445,7 @@ public class CalendarBookingLocalServiceTest {
 	protected void assertCalendarBookingsCount(Calendar calendar, int count) {
 		List<CalendarBooking> calendarBookings =
 			_calendarBookingLocalService.getCalendarBookings(
-				calendar.getCalendarId());
+				calendar.getCalendarId(), -1, -1, QueryUtil.ALL_POS);
 
 		Assert.assertEquals(
 			calendarBookings.toString(), count, calendarBookings.size());
@@ -3285,10 +3501,10 @@ public class CalendarBookingLocalServiceTest {
 		List<java.util.Calendar> exceptionJCalendars =
 			recurrence.getExceptionJCalendars();
 
+		assertSameDay(exceptionJCalendar, exceptionJCalendars.get(0));
+
 		Assert.assertEquals(
 			exceptionJCalendars.toString(), 1, exceptionJCalendars.size());
-
-		assertSameDay(exceptionJCalendar, exceptionJCalendars.get(0));
 	}
 
 	protected void assertRepeatsUntil(

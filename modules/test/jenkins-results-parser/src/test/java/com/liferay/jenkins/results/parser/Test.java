@@ -448,9 +448,11 @@ public class Test {
 
 				String readURL = invocation.getArgument(6);
 
-				if ((readURL != null) && readURL.contains(url)) {
-					count++;
+				if ((readURL == null) || !readURL.contains(url)) {
+					continue;
 				}
+
+				count++;
 			}
 		}
 
@@ -459,6 +461,13 @@ public class Test {
 
 	protected void verifyURLReaderRead(
 		boolean checkCache, int maxRetries, int timeoutMillis) {
+
+		verifyURLReaderRead(checkCache, 1, maxRetries, timeoutMillis);
+	}
+
+	protected void verifyURLReaderRead(
+		boolean checkCache, int expectedCount, int maxRetries,
+		int timeoutMillis) {
 
 		int count = 0;
 
@@ -495,7 +504,7 @@ public class Test {
 			}
 		}
 
-		testEquals(1, count);
+		testEquals(expectedCount, count);
 	}
 
 	protected void verifyURLReaderSleepDurations(List<Long> expectedDurations) {

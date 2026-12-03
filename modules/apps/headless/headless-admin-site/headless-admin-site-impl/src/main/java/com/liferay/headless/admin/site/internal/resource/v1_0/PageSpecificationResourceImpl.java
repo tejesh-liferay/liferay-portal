@@ -6,6 +6,7 @@
 package com.liferay.headless.admin.site.internal.resource.v1_0;
 
 import com.liferay.client.extension.type.manager.CETManager;
+import com.liferay.depot.constants.DepotConstants;
 import com.liferay.fragment.processor.FragmentEntryProcessorRegistry;
 import com.liferay.headless.admin.site.dto.v1_0.ContentPageSpecification;
 import com.liferay.headless.admin.site.dto.v1_0.DisplayPageTemplate;
@@ -21,7 +22,6 @@ import com.liferay.headless.admin.site.internal.dto.v1_0.util.DTOConverterContex
 import com.liferay.headless.admin.site.internal.resource.v1_0.util.LayoutUtil;
 import com.liferay.headless.admin.site.internal.resource.v1_0.util.ServiceContextUtil;
 import com.liferay.headless.admin.site.internal.resource.v1_0.util.SettingsUtil;
-import com.liferay.headless.admin.site.internal.util.EnabledUtil;
 import com.liferay.headless.admin.site.internal.util.SitePageUtil;
 import com.liferay.headless.admin.site.resource.v1_0.PageSpecificationResource;
 import com.liferay.headless.common.spi.service.context.ServiceContextBuilder;
@@ -36,15 +36,17 @@ import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalServ
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryService;
 import com.liferay.layout.utility.page.model.LayoutUtilityPageEntry;
 import com.liferay.layout.utility.page.service.LayoutUtilityPageEntryService;
-import com.liferay.portal.kernel.exception.LockedLayoutException;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutConstants;
+import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.LayoutService;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.service.permission.LayoutPermissionUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.vulcan.dto.converter.DTOConverter;
 import com.liferay.portal.vulcan.dto.converter.DTOConverterRegistry;
@@ -54,6 +56,8 @@ import com.liferay.portal.vulcan.pagination.Page;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 import io.swagger.v3.oas.annotations.tags.Tags;
+
+import jakarta.ws.rs.core.MultivaluedMap;
 
 import java.util.List;
 import java.util.Objects;
@@ -80,16 +84,15 @@ public class PageSpecificationResourceImpl
 			String pageSpecificationExternalReferenceCode)
 		throws Exception {
 
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-74328")) {
-
-			throw new UnsupportedOperationException();
-		}
-
 		Layout layout = _getLayout(
 			GroupUtil.getGroupId(
 				true, contextCompany.getCompanyId(), siteExternalReferenceCode),
 			pageSpecificationExternalReferenceCode);
+
+		LayoutPermissionUtil.checkLayoutUpdatePermission(
+			PermissionThreadLocal.getPermissionChecker(), layout);
+
+		_validateLayoutType(layout);
 
 		if (!layout.isDraftLayout() ||
 			(layout.isApproved() &&
@@ -97,7 +100,8 @@ public class PageSpecificationResourceImpl
 				 layout.getTypeSettingsProperty(
 					 LayoutTypeSettingsConstants.KEY_PUBLISHED)))) {
 
-			throw new IllegalArgumentException("The page status is not valid");
+			throw new IllegalArgumentException(
+				"The page specification does not have unpublished changes");
 		}
 
 		_discardDraftLayout(layout);
@@ -118,16 +122,17 @@ public class PageSpecificationResourceImpl
 			_layoutPageTemplateEntryService.
 				getLayoutPageTemplateEntryByExternalReferenceCode(
 					displayPageTemplateExternalReferenceCode,
-					GroupUtil.getGroupId(
-						true, contextCompany.getCompanyId(),
-						siteExternalReferenceCode));
+					_getGroupId(siteExternalReferenceCode));
 
 		if (!Objects.equals(
 				LayoutPageTemplateEntryTypeConstants.DISPLAY_PAGE,
 				layoutPageTemplateEntry.getType())) {
 
 			throw new IllegalArgumentException(
-				"The page must be a display page");
+				StringBundler.concat(
+					"The external reference code \"",
+					displayPageTemplateExternalReferenceCode,
+					"\" does not point to a display page template"));
 		}
 
 		return Page.of(
@@ -148,16 +153,17 @@ public class PageSpecificationResourceImpl
 			_layoutPageTemplateEntryService.
 				getLayoutPageTemplateEntryByExternalReferenceCode(
 					masterPageExternalReferenceCode,
-					GroupUtil.getGroupId(
-						true, contextCompany.getCompanyId(),
-						siteExternalReferenceCode));
+					_getGroupId(siteExternalReferenceCode));
 
 		if (!Objects.equals(
 				LayoutPageTemplateEntryTypeConstants.MASTER_LAYOUT,
 				layoutPageTemplateEntry.getType())) {
 
 			throw new IllegalArgumentException(
-				"The page must be a master page");
+				StringBundler.concat(
+					"The external reference code \"",
+					masterPageExternalReferenceCode,
+					"\" does not point to a master page"));
 		}
 
 		return Page.of(
@@ -178,12 +184,7 @@ public class PageSpecificationResourceImpl
 				siteExternalReferenceCode),
 			pageSpecificationExternalReferenceCode);
 
-		if (!layout.isTypeAssetDisplay() && !layout.isTypeContent() &&
-			!layout.isTypePortlet()) {
-
-			throw new IllegalArgumentException(
-				"Only content, portlet, or asset display pages are supported");
-		}
+		_validateLayoutType(layout);
 
 		return _pageSpecificationDTOConverter.toDTO(
 			DTOConverterContextUtil.getDTOConverterContext(
@@ -217,7 +218,10 @@ public class PageSpecificationResourceImpl
 				layoutPageTemplateEntry.getType())) {
 
 			throw new IllegalArgumentException(
-				"The page template type must be either basic or widget");
+				StringBundler.concat(
+					"The external reference code \"",
+					pageTemplateExternalReferenceCode,
+					"\" does not point to a page template"));
 		}
 
 		return Page.of(
@@ -238,8 +242,6 @@ public class PageSpecificationResourceImpl
 				@NestedFieldId(value = "externalReferenceCode") String
 					pageSpecificationVersionExternalReferenceCode)
 		throws Exception {
-
-		EnabledUtil.checkPageSpecificationVersionEnabled(contextCompany);
 
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			contextCompany.getCompanyId(), siteExternalReferenceCode);
@@ -285,7 +287,10 @@ public class PageSpecificationResourceImpl
 			layout.isTypeUtility()) {
 
 			throw new IllegalArgumentException(
-				"This page type cannot be modified through this endpoint");
+				StringBundler.concat(
+					"The external reference code \"",
+					sitePageExternalReferenceCode,
+					"\" does not point to a site page"));
 		}
 
 		LayoutPageTemplateEntry layoutPageTemplateEntry =
@@ -294,8 +299,10 @@ public class PageSpecificationResourceImpl
 
 		if (layoutPageTemplateEntry != null) {
 			throw new IllegalArgumentException(
-				"The provided page external reference code belongs to a page " +
-					"template and cannot be used");
+				StringBundler.concat(
+					"The external reference code \"",
+					sitePageExternalReferenceCode,
+					"\" does not point to a site page"));
 		}
 
 		return Page.of(_toPageSpecifications(layout));
@@ -324,17 +331,43 @@ public class PageSpecificationResourceImpl
 	}
 
 	@Override
-	public PageSpecification putSitePageSpecification(
+	public PageSpecification patchSitePageSpecification(
 			String siteExternalReferenceCode,
 			String pageSpecificationExternalReferenceCode,
 			PageSpecification pageSpecification)
 		throws Exception {
 
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-74328")) {
+		Layout layout = _getLayout(
+			GroupUtil.getGroupId(
+				true, true, contextCompany.getCompanyId(),
+				siteExternalReferenceCode),
+			pageSpecificationExternalReferenceCode);
 
-			throw new UnsupportedOperationException();
+		_validateLayoutType(layout);
+
+		Class<? extends PageSpecification> clazz =
+			ContentPageSpecification.class;
+
+		if (!layout.isTypeAssetDisplay() && !layout.isTypeContent()) {
+			clazz = WidgetPageSpecification.class;
 		}
+
+		if (!clazz.isInstance(pageSpecification)) {
+			throw new IllegalArgumentException(
+				"The page specification type does not match the page type");
+		}
+
+		return super.patchSitePageSpecification(
+			siteExternalReferenceCode, pageSpecificationExternalReferenceCode,
+			pageSpecification);
+	}
+
+	@Override
+	public PageSpecification putSitePageSpecification(
+			String siteExternalReferenceCode,
+			String pageSpecificationExternalReferenceCode,
+			PageSpecification pageSpecification)
+		throws Exception {
 
 		long groupId = GroupUtil.getGroupId(
 			true, true, contextCompany.getCompanyId(),
@@ -342,6 +375,8 @@ public class PageSpecificationResourceImpl
 
 		Layout layout = _getLayout(
 			groupId, pageSpecificationExternalReferenceCode);
+
+		_validateLayoutType(layout);
 
 		ServiceContext serviceContext = ServiceContextUtil.createServiceContext(
 			groupId, contextHttpServletRequest, contextUser.getUserId());
@@ -355,8 +390,8 @@ public class PageSpecificationResourceImpl
 					pageSpecification.getType())) {
 
 				throw new IllegalArgumentException(
-					"The page specification must be widget and be in " +
-						"approved status");
+					"The page specification must be a widget page " +
+						"specification in approved status");
 			}
 
 			return _pageSpecificationDTOConverter.toDTO(
@@ -382,8 +417,8 @@ public class PageSpecificationResourceImpl
 				PageSpecification.Status.DRAFT)) {
 
 			throw new IllegalArgumentException(
-				"The page specification must be in draft status for content " +
-					"pages");
+				"The page specification must be a content page specification " +
+					"in draft status");
 		}
 
 		return _pageSpecificationDTOConverter.toDTO(
@@ -438,32 +473,39 @@ public class PageSpecificationResourceImpl
 	private void _discardDraftLayout(Layout draftLayout) throws Exception {
 		Layout layout = _layoutLocalService.getLayout(draftLayout.getClassPK());
 
-		try {
-			boolean published = LayoutUtil.isPublished(layout);
+		boolean published = LayoutUtil.isPublished(layout);
 
-			draftLayout = _layoutLocalService.copyLayoutContent(
-				layout, draftLayout);
+		draftLayout = _layoutLocalService.copyLayoutContent(
+			layout, draftLayout);
 
-			ServiceContext serviceContext = ServiceContextBuilder.create(
-				layout.getGroupId(), contextHttpServletRequest, null
-			).build();
+		ServiceContext serviceContext = ServiceContextBuilder.create(
+			layout.getGroupId(), contextHttpServletRequest, null
+		).build();
 
-			serviceContext.setAttribute(
-				LayoutTypeSettingsConstants.KEY_PUBLISHED, published);
-			serviceContext.setUserId(contextUser.getUserId());
+		serviceContext.setAttribute(
+			LayoutTypeSettingsConstants.KEY_PUBLISHED, published);
+		serviceContext.setUserId(contextUser.getUserId());
 
-			_layoutLocalService.updateStatus(
-				contextUser.getUserId(), draftLayout.getPlid(),
-				WorkflowConstants.STATUS_APPROVED, serviceContext);
+		_layoutLocalService.updateStatus(
+			contextUser.getUserId(), draftLayout.getPlid(),
+			WorkflowConstants.STATUS_APPROVED, serviceContext);
+	}
+
+	private long _getGroupId(String siteExternalReferenceCode)
+		throws Exception {
+
+		if (Validator.isNotNull(siteExternalReferenceCode)) {
+			return GroupUtil.getGroupId(
+				true, contextCompany.getCompanyId(), siteExternalReferenceCode);
 		}
-		catch (Exception exception) {
-			if (!(exception instanceof LockedLayoutException) &&
-				!(exception.getCause() instanceof LockedLayoutException)) {
 
-				throw new IllegalArgumentException(
-					"The page status is not valid");
-			}
-		}
+		MultivaluedMap<String, String> pathParameters =
+			contextUriInfo.getPathParameters();
+
+		return GroupUtil.getDepotGroupId(
+			contextCompany.getCompanyId(),
+			pathParameters.getFirst("designLibraryExternalReferenceCode"),
+			DepotConstants.TYPE_DESIGN_LIBRARY);
 	}
 
 	private Layout _getLayout(
@@ -537,6 +579,15 @@ public class PageSpecificationResourceImpl
 					contextHttpServletRequest, draftLayout.getPlid(),
 					contextUriInfo, contextUser),
 				draftLayout));
+	}
+
+	private void _validateLayoutType(Layout layout) {
+		if (!layout.isTypeAssetDisplay() && !layout.isTypeContent() &&
+			!layout.isTypePortlet()) {
+
+			throw new IllegalArgumentException(
+				"Only content, widget, or asset display pages are supported");
+		}
 	}
 
 	@Reference

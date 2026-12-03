@@ -21,6 +21,8 @@ import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.SystemException;
+import com.liferay.portal.kernel.launch.LaunchSetMode;
+import com.liferay.portal.kernel.launch.LaunchSetThreadLocal;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.portlet.LiferayWindowState;
 import com.liferay.portal.kernel.portlet.RequestBackedPortletURLFactory;
@@ -97,11 +99,13 @@ public class ItemSelectorImpl implements ItemSelector {
 		for (int i = 0; i < itemSelectorCriterionClasses.size(); i++) {
 			String[] values = parameters.get(i + JSON);
 
-			if (ArrayUtil.isNotEmpty(values)) {
-				itemSelectorCriteria.add(
-					_itemSelectionCriterionSerializer.deserialize(
-						itemSelectorCriterionClasses.get(i), values[0]));
+			if (ArrayUtil.isEmpty(values)) {
+				continue;
 			}
+
+			itemSelectorCriteria.add(
+				_itemSelectionCriterionSerializer.deserialize(
+					itemSelectorCriterionClasses.get(i), values[0]));
 		}
 
 		return itemSelectorCriteria;
@@ -122,12 +126,13 @@ public class ItemSelectorImpl implements ItemSelector {
 		for (Map.Entry<String, String[]> entry : parameters.entrySet()) {
 			String parameterName = entry.getKey();
 
-			if (parameterName.contains(namespace)) {
-				String key = StringUtil.removeSubstring(
-					parameterName, namespace);
-
-				itemSelectorURLParameterMap.put(key, entry.getValue());
+			if (!parameterName.contains(namespace)) {
+				continue;
 			}
+
+			String key = StringUtil.removeSubstring(parameterName, namespace);
+
+			itemSelectorURLParameterMap.put(key, entry.getValue());
 		}
 
 		Matcher matcher = _itemSelectorURLPattern.matcher(itemSelectorURL);
@@ -236,6 +241,18 @@ public class ItemSelectorImpl implements ItemSelector {
 			portletURL.setParameter(entry.getKey(), entry.getValue());
 		}
 
+		if (LaunchSetThreadLocal.isLaunchSetModeEdit()) {
+			portletURL.setParameter(
+				"p_launch_set_id",
+				String.valueOf(LaunchSetThreadLocal.getLaunchSetId()));
+
+			LaunchSetMode launchSetMode =
+				LaunchSetThreadLocal.getLaunchSetMode();
+
+			portletURL.setParameter(
+				"p_launch_set_mode", launchSetMode.getValue());
+		}
+
 		return portletURL;
 	}
 
@@ -254,10 +271,7 @@ public class ItemSelectorImpl implements ItemSelector {
 	protected void activate(BundleContext bundleContext) {
 		_itemSelectorCriterionHandlerServiceTrackerMap =
 			ServiceTrackerMapFactory.openSingleValueMap(
-				bundleContext,
-				(Class<ItemSelectorCriterionHandler<ItemSelectorCriterion>>)
-					(Class<?>)ItemSelectorCriterionHandler.class,
-				null,
+				bundleContext, ItemSelectorCriterionHandler.class, null,
 				ServiceReferenceMapperFactory.create(
 					bundleContext,
 					(itemSelectorCriterionHandler, emitter) -> emitter.emit(
@@ -431,11 +445,12 @@ public class ItemSelectorImpl implements ItemSelector {
 				_itemSelectorCriterionHandlerServiceTrackerMap.getService(
 					itemSelectorCriterionClassName);
 
-			if (itemSelectorCriterionHandler != null) {
-				itemSelectorCriterionClasses.add(
-					itemSelectorCriterionHandler.
-						getItemSelectorCriterionClass());
+			if (itemSelectorCriterionHandler == null) {
+				continue;
 			}
+
+			itemSelectorCriterionClasses.add(
+				itemSelectorCriterionHandler.getItemSelectorCriterionClass());
 		}
 
 		return itemSelectorCriterionClasses;

@@ -21,9 +21,9 @@ import com.liferay.portal.kernel.xml.DocumentException;
 import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.SAXReaderUtil;
 import com.liferay.translation.exporter.TranslationInfoItemFieldValuesExporter;
-import com.liferay.translation.info.field.TranslationInfoFieldChecker;
 import com.liferay.translation.internal.util.XLIFFExporterUtil;
 import com.liferay.translation.internal.util.XLIFFInlineCodeUtil;
+import com.liferay.translation.util.TranslationInfoFieldCheckerUtil;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -40,7 +40,6 @@ import java.util.Map;
 import net.sf.okapi.common.resource.TextFragment;
 
 import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Reference;
 
 /**
  * @author Alejandro Tardín
@@ -107,13 +106,15 @@ public class XLIFF12InfoFormTranslationExporter
 
 			InfoField infoField = infoFieldValue.getInfoField();
 
-			if (_translationInfoFieldChecker.isTranslatable(infoField)) {
-				List<InfoFieldValue<Object>> infoFieldValuesList =
-					infoFieldValuesMap.computeIfAbsent(
-						infoField.getUniqueId(), uniqueId -> new ArrayList<>());
-
-				infoFieldValuesList.add(infoFieldValue);
+			if (!TranslationInfoFieldCheckerUtil.isTranslatable(infoField)) {
+				continue;
 			}
+
+			List<InfoFieldValue<Object>> infoFieldValuesList =
+				infoFieldValuesMap.computeIfAbsent(
+					infoField.getUniqueId(), uniqueId -> new ArrayList<>());
+
+			infoFieldValuesList.add(infoFieldValue);
 		}
 
 		for (Map.Entry<String, List<InfoFieldValue<Object>>> entry :
@@ -308,8 +309,5 @@ public class XLIFF12InfoFormTranslationExporter
 
 	private static final String _NAMESPACE_URI =
 		"urn:oasis:names:tc:xliff:document:1.2";
-
-	@Reference
-	private TranslationInfoFieldChecker _translationInfoFieldChecker;
 
 }

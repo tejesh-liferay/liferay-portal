@@ -102,6 +102,10 @@ public class CTServiceRegistry {
 		return ctMappingTableHelpers.values();
 	}
 
+	public boolean hasCTService(String className) {
+		return _serviceTrackerMap.containsKey(className);
+	}
+
 	public void onAfterCopy(
 		CTCollection sourceCTCollection, CTCollection targetCTCollection) {
 
@@ -176,7 +180,7 @@ public class CTServiceRegistry {
 			bundleContext, CTEventListener.class);
 
 		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
-			bundleContext, (Class<CTService<?>>)(Class<?>)CTService.class, null,
+			bundleContext, CTService.class, null,
 			(serviceReference, emitter) -> {
 				CTService<?> ctService = bundleContext.getService(
 					serviceReference);

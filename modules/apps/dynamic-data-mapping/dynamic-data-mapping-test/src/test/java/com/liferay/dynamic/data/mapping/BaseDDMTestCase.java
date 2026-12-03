@@ -601,9 +601,6 @@ public abstract class BaseDDMTestCase {
 	protected void setUpDDMFormValuesJSONDeserializer() {
 		ReflectionTestUtil.setFieldValue(
 			ddmFormValuesJSONDeserializer, "_jsonFactory", jsonFactory);
-		ReflectionTestUtil.setFieldValue(
-			ddmFormValuesJSONDeserializer, "_serviceTrackerMap",
-			ProxyFactory.newDummyInstance(ServiceTrackerMap.class));
 	}
 
 	protected void setUpDDMFormValuesJSONSerializer() {
@@ -834,6 +831,19 @@ public abstract class BaseDDMTestCase {
 
 	protected void whenLanguageGetAvailableLocalesThen(
 		Set<Locale> availableLocales) {
+
+		Map<String, Locale> availableLocaleMap = new HashMap<>();
+
+		for (Locale availableLocale : availableLocales) {
+			availableLocaleMap.put(
+				LocaleUtil.toLanguageId(availableLocale), availableLocale);
+		}
+
+		Mockito.when(
+			language.getAvailableLocaleMap()
+		).thenReturn(
+			availableLocaleMap
+		);
 
 		Mockito.when(
 			language.getAvailableLocales()

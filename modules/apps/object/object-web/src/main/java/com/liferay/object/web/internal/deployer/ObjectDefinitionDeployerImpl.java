@@ -48,7 +48,6 @@ import com.liferay.info.item.renderer.InfoItemRendererRegistry;
 import com.liferay.info.item.updater.InfoItemFieldValuesUpdater;
 import com.liferay.info.list.renderer.InfoListRenderer;
 import com.liferay.info.permission.provider.InfoPermissionProvider;
-import com.liferay.info.staging.InfoStagingClassMapper;
 import com.liferay.item.selector.ItemSelectorView;
 import com.liferay.item.selector.ItemSelectorViewDescriptorRenderer;
 import com.liferay.item.selector.criteria.info.item.criterion.InfoItemItemSelectorCriterion;
@@ -110,7 +109,6 @@ import com.liferay.object.web.internal.info.item.updater.ObjectEntryInfoItemFiel
 import com.liferay.object.web.internal.info.item.updater.ObjectEntryInfoItemFriendlyURLUpdater;
 import com.liferay.object.web.internal.info.list.renderer.ObjectEntryTableInfoListRenderer;
 import com.liferay.object.web.internal.info.permission.provider.ObjectEntryInfoPermissionProvider;
-import com.liferay.object.web.internal.info.staging.ObjectEntryInfoStagingClassMapper;
 import com.liferay.object.web.internal.item.selector.ObjectEntryItemSelectorView;
 import com.liferay.object.web.internal.layout.display.page.ObjectEntryLayoutDisplayPageProvider;
 import com.liferay.object.web.internal.notifications.ObjectUserNotificationsDefinition;
@@ -155,6 +153,7 @@ import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.upload.UploadPortletRequest;
 import com.liferay.portal.kernel.util.FileUtil;
+import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.MimeTypes;
@@ -249,6 +248,12 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 			new ObjectEntryInfoPermissionProvider(
 				objectDefinition, _objectDefinitionModelResourcePermission,
 				_portletLocalService, portletResourcePermission);
+
+		String panelCategoryKey = objectDefinition.getPanelCategoryKey();
+
+		if (!objectDefinition.isAllowStandaloneObjectEntry()) {
+			panelCategoryKey = StringPool.BLANK;
+		}
 
 		List<ServiceRegistration<?>> serviceRegistrations = ListUtil.fromArray(
 			_bundleContext.registerService(
@@ -482,14 +487,6 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 					"item.class.name", objectDefinition.getClassName()
 				).build()),
 			_bundleContext.registerService(
-				InfoStagingClassMapper.class,
-				new ObjectEntryInfoStagingClassMapper(objectDefinition),
-				HashMapDictionaryBuilder.<String, Object>put(
-					"company.id", objectDefinition.getCompanyId()
-				).put(
-					"item.class.name", objectDefinition.getClassName()
-				).build()),
-			_bundleContext.registerService(
 				ItemSelectorView.class,
 				new ObjectEntryItemSelectorView(
 					_groupLocalService, infoPermissionProvider,
@@ -543,6 +540,8 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 
 						return "category.hidden";
 					}
+				).put(
+					"com.liferay.portlet.panel.category.key", panelCategoryKey
 				).put(
 					"jakarta.portlet.display-name",
 					objectDefinition.getPluralLabelCurrentValue()
@@ -690,32 +689,19 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 		// Register ObjectEntriesPanelApp after ObjectEntriesPortlet. See
 		// LPS-140379.
 
-		String panelCategoryKey = objectDefinition.getPanelCategoryKey();
-
-		if (!objectDefinition.isAllowStandaloneObjectEntry()) {
-			panelCategoryKey = StringPool.BLANK;
-		}
-
 		if (Validator.isNotNull(panelCategoryKey)) {
 			serviceRegistrations.add(
 				_bundleContext.registerService(
 					PanelApp.class,
 					new ObjectEntriesPanelApp(
 						objectDefinition,
-						() -> {
-							com.liferay.portal.kernel.model.Portlet portlet =
-								_portletLocalService.getPortletById(
-									objectDefinition.getCompanyId(),
-									objectDefinition.getPortletId());
-
-							portlet.setControlPanelEntryCategory(
-								objectDefinition.getPanelCategoryKey());
-
-							return portlet;
-						}),
+						() -> _portletLocalService.getPortletById(
+							objectDefinition.getCompanyId(),
+							objectDefinition.getPortletId())),
 					HashMapDictionaryBuilder.<String, Object>put(
-						"panel.app.order:Integer",
-						objectDefinition.getPanelAppOrder()
+						"panel.app.order",
+						GetterUtil.getInteger(
+							objectDefinition.getPanelAppOrder())
 					).put(
 						"panel.category.key", panelCategoryKey
 					).build()));
@@ -1134,6 +1120,16 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 						fileEntry, fileEntry.getFileVersion(), null, "")
 				).put(
 					"fileEntryId", fileEntry.getFileEntryId()
+				).put(
+					"formattedSize",
+					() -> {
+						ThemeDisplay themeDisplay =
+							(ThemeDisplay)uploadPortletRequest.getAttribute(
+								WebKeys.THEME_DISPLAY);
+
+						return _language.formatStorageSize(
+							fileEntry.getSize(), themeDisplay.getLocale());
+					}
 				).put(
 					"title",
 					TempFileEntryUtil.getOriginalTempFileName(

@@ -32,11 +32,8 @@ import com.liferay.portal.kernel.search.IndexSearcher;
 import com.liferay.portal.kernel.search.IndexWriter;
 import com.liferay.portal.kernel.search.SearchEngine;
 import com.liferay.portal.kernel.search.SearchException;
-import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.util.GetterUtil;
-import com.liferay.portal.kernel.util.PortalRunMode;
 import com.liferay.portal.kernel.util.StringUtil;
-import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.version.Version;
 import com.liferay.portal.search.ccr.CrossClusterReplicationHelper;
@@ -70,8 +67,8 @@ import jakarta.json.JsonValue;
 
 import java.io.IOException;
 
-import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -327,10 +324,9 @@ public class ElasticsearchSearchEngine
 	}
 
 	@Activate
-	protected void activate(Map<String, Object> properties) {
+	protected void activate() {
 		_indexFactory = new IndexFactory(
-			_companyIndexHelper, _companyLocalService,
-			_elasticsearchConfigurationWrapper,
+			_companyIndexHelper, _elasticsearchConfigurationWrapper,
 			_elasticsearchConnectionManager);
 
 		_elasticsearchConfigurationWrapper.register(this);
@@ -372,10 +368,12 @@ public class ElasticsearchSearchEngine
 
 				Set<String> labels = connectionInformation.getLabels();
 
-				if (labels.contains("deprecated")) {
-					sb.append(connectionInformation.getConnectionId());
-					sb.append(StringPool.COMMA_AND_SPACE);
+				if (!labels.contains("deprecated")) {
+					continue;
 				}
+
+				sb.append(connectionInformation.getConnectionId());
+				sb.append(StringPool.COMMA_AND_SPACE);
 			}
 
 			if (sb.length() > 0) {
@@ -414,17 +412,19 @@ public class ElasticsearchSearchEngine
 				connectionInformation.getNodeInformationList();
 
 			for (NodeInformation nodeInformation : nodeInformationList) {
-				if (!meetsMinimumVersionRequirement(
+				if (meetsMinimumVersionRequirement(
 						minimumVersion, nodeInformation.getVersion())) {
 
-					_log.error(
-						StringBundler.concat(
-							"Elasticsearch node ", nodeInformation.getName(),
-							" does not meet the minimum version requirement ",
-							"of ", minimumVersionString));
-
-					System.exit(1);
+					continue;
 				}
+
+				_log.error(
+					StringBundler.concat(
+						"Elasticsearch node ", nodeInformation.getName(),
+						" does not meet the minimum version requirement of ",
+						minimumVersionString));
+
+				System.exit(1);
 			}
 		}
 	}
@@ -515,7 +515,7 @@ public class ElasticsearchSearchEngine
 	}
 
 	private Collection<Long> _getIndexedCompanyIds() {
-		Collection<Long> companyIds = new ArrayList<>();
+		Collection<Long> companyIds = new HashSet<>();
 
 		String firstIndexName = _indexNameBuilder.getIndexName(
 			CompanyConstants.SYSTEM);
@@ -529,7 +529,8 @@ public class ElasticsearchSearchEngine
 
 		for (String indexName : getIndexIndexResponse.getIndexNames()) {
 			long companyId = GetterUtil.getLong(
-				StringUtil.removeSubstring(indexName, prefix));
+				StringUtil.extractLeadingDigits(
+					StringUtil.removeSubstring(indexName, prefix)));
 
 			if (companyId == 0) {
 				continue;
@@ -627,25 +628,17 @@ public class ElasticsearchSearchEngine
 			throw new SearchException("Backup name must not contain tabs");
 		}
 
-		for (char c : backupName.toCharArray()) {
-			if (_invalidFileNameChars.contains(c)) {
-				throw new SearchException(
-					"Backup name must not contain invalid file name " +
-						"characters");
-			}
+		if (StringUtil.indexOfAny(backupName, _INVALID_CHARS) != -1) {
+			throw new SearchException(
+				"Backup name must not contain invalid file name characters");
 		}
 	}
 
 	private void _waitForYellowStatus() {
-		long timeout = 30 * Time.SECOND;
-
-		if (PortalRunMode.isTestMode()) {
-			timeout = Time.HOUR;
-		}
-
 		HealthClusterRequest healthClusterRequest = new HealthClusterRequest();
 
-		healthClusterRequest.setTimeout(timeout);
+		healthClusterRequest.setTimeout(
+			_elasticsearchConfigurationWrapper.clusterHealthTimeout());
 		healthClusterRequest.setWaitForClusterHealthStatus(
 			ClusterHealthStatus.YELLOW);
 
@@ -663,6 +656,10 @@ public class ElasticsearchSearchEngine
 
 	private static final String _BACKUP_REPOSITORY_NAME = "liferay_backup";
 
+	private static final char[] _INVALID_CHARS = {
+		'\\', '/', '*', '?', '"', '<', '>', '|', ' ', ','
+	};
+
 	private static final Log _log = LogFactoryUtil.getLog(
 		ElasticsearchSearchEngine.class);
 
@@ -670,14 +667,9 @@ public class ElasticsearchSearchEngine
 		_crossClusterReplicationHelperSnapshot = new Snapshot(
 			ElasticsearchSearchEngine.class,
 			CrossClusterReplicationHelper.class, null, true);
-	private static final Set<Character> _invalidFileNameChars = Set.of(
-		'\\', '/', '*', '?', '"', '<', '>', '|', ' ', ',');
 
 	@Reference
 	private CompanyIndexHelper _companyIndexHelper;
-
-	@Reference
-	private CompanyLocalService _companyLocalService;
 
 	@Reference
 	private ElasticsearchConfigurationWrapper

@@ -5,14 +5,30 @@
 
 package com.liferay.jenkins.results.parser.monitor;
 
+import com.liferay.jenkins.results.parser.JenkinsAPIUtil;
+import com.liferay.jenkins.results.parser.JenkinsCohort;
+import com.liferay.jenkins.results.parser.JenkinsMaster;
 import com.liferay.jenkins.results.parser.JenkinsResultsParserUtil;
+import com.liferay.jenkins.results.parser.ParallelExecutor;
 
-import java.util.Arrays;
+import java.io.FileNotFoundException;
+import java.io.IOException;
+
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentSkipListSet;
+import java.util.concurrent.TimeoutException;
+
+import org.apache.http.client.utils.URIBuilder;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
  * @author Brittney Nguyen
@@ -32,10 +48,11 @@ public class ReportFreshnessMonitor extends BaseMonitor {
 					"parameter", "cadence", parameters.get("cadence")));
 		}
 
-		_reportDataURL = getRequiredURLParameter("url", parameters, "file:///");
-		_reportName = getRequiredParameter("report.name", parameters);
+		_cohortName = getRequiredParameter("cohort.name", parameters);
 		_overdueGraceSeconds = getOverdueGraceSeconds(
 			_cadenceSeconds, monitorConfig.getThresholds());
+		_reportDataURL = getRequiredURLParameter("url", parameters, "file:///");
+		_reportName = getRequiredParameter("report.name", parameters);
 	}
 
 	@Override
@@ -55,7 +72,8 @@ public class ReportFreshnessMonitor extends BaseMonitor {
 				MonitorResult.Status.CRITICAL, currentTimeMillis);
 		}
 
-		long generatedTimestamp = _getGeneratedTimestamp(reportData);
+		long generatedTimestamp = JenkinsResultsParserUtil.getGeneratedTime(
+			reportData);
 
 		if (generatedTimestamp <= 0) {
 			return new MonitorResult(
@@ -69,7 +87,8 @@ public class ReportFreshnessMonitor extends BaseMonitor {
 			return new MonitorResult(
 				JenkinsResultsParserUtil.combine(
 					"Report ", _reportName, " was generated at ",
-					String.valueOf(generatedTimestamp),
+					JenkinsResultsParserUtil.toDateString(
+						new Date(generatedTimestamp)),
 					", which is in the future"),
 				null, MonitorResult.Status.CRITICAL, currentTimeMillis);
 		}
@@ -82,9 +101,8 @@ public class ReportFreshnessMonitor extends BaseMonitor {
 		metrics.put("output.age.seconds", String.valueOf(outputAgeSeconds));
 
 		if (outputAgeSeconds > (_cadenceSeconds + _overdueGraceSeconds)) {
-			return new MonitorResult(
-				_getStaleMessage(outputAgeSeconds), metrics,
-				MonitorResult.Status.WARN, currentTimeMillis);
+			return _getStaleMonitorResult(
+				currentTimeMillis, metrics, outputAgeSeconds);
 		}
 
 		return new MonitorResult(
@@ -92,24 +110,158 @@ public class ReportFreshnessMonitor extends BaseMonitor {
 			metrics, MonitorResult.Status.OK, currentTimeMillis);
 	}
 
-	private long _getGeneratedTimestamp(String reportData) {
-		long generatedTimestamp = 0;
+	private List<JenkinsMaster> _getJenkinsMasters() {
+		Map<String, JenkinsMaster> jenkinsMastersMap = new TreeMap<>();
 
-		for (Pattern pattern : _generatedTimestampPatterns) {
-			Matcher matcher = pattern.matcher(reportData);
+		JenkinsCohort jenkinsCohort = JenkinsCohort.getInstance(_cohortName);
 
-			while (matcher.find()) {
-				long timestamp = Long.parseLong(matcher.group("timestamp"));
+		for (JenkinsMaster jenkinsMaster : jenkinsCohort.getJenkinsMasters()) {
+			jenkinsMastersMap.put(jenkinsMaster.getName(), jenkinsMaster);
+		}
 
-				if ((generatedTimestamp == 0) ||
-					(timestamp < generatedTimestamp)) {
+		for (JenkinsMaster jenkinsMaster :
+				jenkinsCohort.getBlacklistedJenkinsMasters()) {
 
-					generatedTimestamp = timestamp;
+			jenkinsMastersMap.put(jenkinsMaster.getName(), jenkinsMaster);
+		}
+
+		return new ArrayList<>(jenkinsMastersMap.values());
+	}
+
+	private JSONObject _getLatestBuildJSONObject(JenkinsMaster jenkinsMaster)
+		throws IOException {
+
+		URIBuilder uriBuilder = JenkinsResultsParserUtil.newURIBuilder(
+			jenkinsMaster.getURL() + "/job/generate-reports/api/json");
+
+		uriBuilder.addParameter(
+			"tree",
+			JenkinsResultsParserUtil.combine(
+				"builds[actions[parameters[name,value]],building,result,",
+				"timestamp,url]{0,", String.valueOf(_BUILDS_SIZE_MAX), "}"));
+
+		JSONObject jobJSONObject = JenkinsResultsParserUtil.toJSONObject(
+			uriBuilder.toString(), false, 0, null, null, 0,
+			getAttemptTimeoutMillis(0), null);
+
+		JSONArray buildsJSONArray = jobJSONObject.getJSONArray("builds");
+
+		for (int i = 0; i < buildsJSONArray.length(); i++) {
+			JSONObject buildJSONObject = buildsJSONArray.getJSONObject(i);
+
+			Map<String, String> buildParameters =
+				JenkinsAPIUtil.getBuildParameters(buildJSONObject);
+
+			String reportNames = buildParameters.get("REPORT_NAMES");
+
+			if (reportNames == null) {
+				continue;
+			}
+
+			for (String reportName : reportNames.split("\\s*,\\s*")) {
+				if (reportName.equals(_reportName)) {
+					return buildJSONObject;
 				}
 			}
 		}
 
-		return generatedTimestamp;
+		return null;
+	}
+
+	private JSONObject _getLatestBuildJSONObject(
+			List<JenkinsMaster> jenkinsMasters,
+			Set<String> unreadableJenkinsMasterNames)
+		throws TimeoutException {
+
+		JSONObject latestBuildJSONObject = null;
+
+		List<Callable<JSONObject>> callables = new ArrayList<>();
+
+		for (JenkinsMaster jenkinsMaster : jenkinsMasters) {
+			callables.add(
+				new Callable<JSONObject>() {
+
+					@Override
+					public JSONObject call() {
+						try {
+							return _getLatestBuildJSONObject(jenkinsMaster);
+						}
+						catch (FileNotFoundException fileNotFoundException) {
+							return null;
+						}
+						catch (Exception exception) {
+							unreadableJenkinsMasterNames.add(
+								jenkinsMaster.getName());
+
+							return null;
+						}
+					}
+
+				});
+		}
+
+		ParallelExecutor<JSONObject> parallelExecutor = new ParallelExecutor<>(
+			callables,
+			JenkinsResultsParserUtil.getNewThreadPoolExecutor(
+				callables.size(), true),
+			"readGenerateReportsBuilds");
+
+		List<JSONObject> buildJSONObjects = parallelExecutor.execute();
+
+		for (JSONObject buildJSONObject : buildJSONObjects) {
+			if ((buildJSONObject == null) ||
+				((latestBuildJSONObject != null) &&
+				 (buildJSONObject.getLong("timestamp") <=
+					 latestBuildJSONObject.getLong("timestamp")))) {
+
+				continue;
+			}
+
+			latestBuildJSONObject = buildJSONObject;
+		}
+
+		return latestBuildJSONObject;
+	}
+
+	private String _getLatestBuildMessage(
+		JSONObject buildJSONObject, Set<String> unreadableJenkinsMasterNames) {
+
+		String latestBuildMessage =
+			"The latest \"generate-reports\" build to run it is still running";
+
+		if (!buildJSONObject.optBoolean("building")) {
+			latestBuildMessage =
+				"The latest \"generate-reports\" build to run it ended in " +
+					buildJSONObject.optString("result");
+		}
+
+		if (unreadableJenkinsMasterNames.isEmpty()) {
+			return latestBuildMessage;
+		}
+
+		return JenkinsResultsParserUtil.combine(
+			latestBuildMessage,
+			", but \"generate-reports\" could not be read on ",
+			JenkinsResultsParserUtil.join(
+				", ", new ArrayList<>(unreadableJenkinsMasterNames)),
+			", so a newer build may exist");
+	}
+
+	private String _getNotFoundMessage(
+		Set<String> unreadableJenkinsMasterNames) {
+
+		if (unreadableJenkinsMasterNames.isEmpty()) {
+			return JenkinsResultsParserUtil.combine(
+				"No \"generate-reports\" build in cohort ", _cohortName,
+				" ran it among the newest ", String.valueOf(_BUILDS_SIZE_MAX),
+				" on each master");
+		}
+
+		return JenkinsResultsParserUtil.combine(
+			"No \"generate-reports\" build in cohort ", _cohortName,
+			" ran it, and \"generate-reports\" could not be read on ",
+			JenkinsResultsParserUtil.join(
+				", ", new ArrayList<>(unreadableJenkinsMasterNames)));
 	}
 
 	private String _getReadFailureMessage(Exception exception) {
@@ -129,15 +281,76 @@ public class ReportFreshnessMonitor extends BaseMonitor {
 				_overdueGraceSeconds * 1000));
 	}
 
-	private static final List<Pattern> _generatedTimestampPatterns =
-		Arrays.asList(
-			Pattern.compile(
-				"var\\s+\\w*GeneratedDate\\s*=\\s*new Date\\(" +
-					"(?<timestamp>\\d+)\\)"),
-			Pattern.compile(
-				"\"modification_date\"\\s*:\\s*(?<timestamp>\\d+)"));
+	private MonitorResult _getStaleMonitorResult(
+		long currentTimeMillis, Map<String, String> metrics,
+		long outputAgeSeconds) {
+
+		List<String> linkURLs = null;
+		String lookupMessage = null;
+
+		try {
+			List<JenkinsMaster> activeJenkinsMasters = new ArrayList<>();
+			List<JenkinsMaster> jenkinsMasters = _getJenkinsMasters();
+
+			for (JenkinsMaster jenkinsMaster : jenkinsMasters) {
+				if (jenkinsMaster.isBlacklisted()) {
+					continue;
+				}
+
+				activeJenkinsMasters.add(jenkinsMaster);
+			}
+
+			if (jenkinsMasters.isEmpty()) {
+				lookupMessage =
+					"Unable to find a master in cohort " + _cohortName;
+			}
+			else if (activeJenkinsMasters.isEmpty()) {
+				lookupMessage = JenkinsResultsParserUtil.combine(
+					"Every master in cohort ", _cohortName, " is blacklisted");
+			}
+			else {
+				Set<String> unreadableJenkinsMasterNames =
+					new ConcurrentSkipListSet<>();
+
+				JSONObject latestBuildJSONObject = _getLatestBuildJSONObject(
+					activeJenkinsMasters, unreadableJenkinsMasterNames);
+
+				if (latestBuildJSONObject != null) {
+					linkURLs = new ArrayList<>(getConfiguredLinkURLs());
+
+					linkURLs.add(
+						JenkinsResultsParserUtil.getRemoteURL(
+							latestBuildJSONObject.getString("url")));
+
+					lookupMessage = _getLatestBuildMessage(
+						latestBuildJSONObject, unreadableJenkinsMasterNames);
+				}
+				else {
+					lookupMessage = _getNotFoundMessage(
+						unreadableJenkinsMasterNames);
+				}
+			}
+		}
+		catch (Exception exception) {
+			linkURLs = null;
+
+			lookupMessage = JenkinsResultsParserUtil.combine(
+				"Unable to look up the latest \"generate-reports\" build in ",
+				"cohort ", _cohortName, ": ",
+				JenkinsResultsParserUtil.getMessage(exception));
+		}
+
+		return new MonitorResult(
+			linkURLs,
+			JenkinsResultsParserUtil.combine(
+				_getStaleMessage(outputAgeSeconds), ". ", lookupMessage),
+			metrics, MonitorResult.Status.WARN, currentTimeMillis);
+	}
+
+	private static final int _BUILDS_SIZE_MAX = 100;
 
 	private final long _cadenceSeconds;
+	private final String _cohortName;
 	private final long _overdueGraceSeconds;
 	private final String _reportDataURL;
 	private final String _reportName;

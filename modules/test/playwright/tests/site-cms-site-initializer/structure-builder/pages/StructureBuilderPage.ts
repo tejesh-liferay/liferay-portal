@@ -30,7 +30,10 @@ export const FIELD_TYPES = [
 	'Select Related Content',
 ] as const;
 
-export type FieldType = (typeof FIELD_TYPES)[number];
+// Location stays out of FIELD_TYPES while it is behind the LPD-70668 flag,
+// since the specs that loop over FIELD_TYPES do not turn the flag on.
+
+export type FieldType = (typeof FIELD_TYPES)[number] | 'Location';
 
 type Field = {label: string; nth?: number};
 
@@ -677,26 +680,24 @@ export class StructureBuilderPage {
 		return objectDefinitionId ? Number(objectDefinitionId) : undefined;
 	}
 
-	async saveStructure(
-		{autoDelete}: {autoDelete?: boolean} = {autoDelete: true}
-	) {
-		const save = async () => {
-			await this.saveButton.click();
+	async saveStructure({
+		autoDelete = true,
+		timeout = 10000,
+	}: {autoDelete?: boolean; timeout?: number} = {}) {
+		const responsePromise = this.page.waitForResponse(
+			(response) =>
+				response.url().includes('cms/update-structure') &&
+				response.status() === 200,
+			{timeout}
+		);
 
-			await waitForAlert(this.page, 'successfully', {timeout: 5000});
-		};
+		await this.saveButton.click();
 
-		const [response] = await Promise.all([
-			this.page.waitForResponse(
-				(response) =>
-					response.url().includes('object-definitions') &&
-					response.status() === 200,
-				{timeout: 10000}
-			),
-			await save(),
-		]);
+		const response = await responsePromise;
 
-		const {id} = await response.json();
+		await waitForAlert(this.page, 'successfully', {timeout: 5000});
+
+		const id = Number((await response.json()).id);
 
 		// Add ids to ApiHelpers data so structures are cleaned after each test
 

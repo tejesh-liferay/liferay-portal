@@ -10,6 +10,7 @@ import com.liferay.commerce.pricing.model.CommercePricingClass;
 import com.liferay.commerce.pricing.model.CommercePricingClassCPDefinitionRel;
 import com.liferay.commerce.pricing.service.CommercePricingClassCPDefinitionRelLocalService;
 import com.liferay.commerce.pricing.service.CommercePricingClassLocalService;
+import com.liferay.commerce.pricing.test.util.CommercePricingClassCPDefinitionRelTestUtil;
 import com.liferay.commerce.product.model.CPDefinition;
 import com.liferay.commerce.product.model.CommerceCatalog;
 import com.liferay.commerce.product.service.CPDefinitionLocalService;
@@ -85,7 +86,7 @@ public class CPDefinitionModelListenerTest {
 
 		Assert.assertEquals(
 			2,
-			_commercePricingClassCPDefinitionRelLocalService.
+			CommercePricingClassCPDefinitionRelTestUtil.
 				getCommercePricingClassCPDefinitionRelsCount(
 					commercePricingClass.getCommercePricingClassId()));
 
@@ -94,13 +95,9 @@ public class CPDefinitionModelListenerTest {
 
 		List<CommercePricingClassCPDefinitionRel>
 			commercePricingClassCPDefinitionRels =
-				_commercePricingClassCPDefinitionRelLocalService.
+				CommercePricingClassCPDefinitionRelTestUtil.
 					getCommercePricingClassCPDefinitionRels(
 						commercePricingClass.getCommercePricingClassId());
-
-		Assert.assertEquals(
-			commercePricingClassCPDefinitionRels.toString(), 1,
-			commercePricingClassCPDefinitionRels.size());
 
 		CommercePricingClassCPDefinitionRel
 			actualCommercePricingClassCPDefinitionRel =
@@ -109,6 +106,10 @@ public class CPDefinitionModelListenerTest {
 		Assert.assertEquals(
 			cpDefinition1.getCPDefinitionId(),
 			actualCommercePricingClassCPDefinitionRel.getCPDefinitionId());
+
+		Assert.assertEquals(
+			commercePricingClassCPDefinitionRels.toString(), 1,
+			commercePricingClassCPDefinitionRels.size());
 	}
 
 	@Inject

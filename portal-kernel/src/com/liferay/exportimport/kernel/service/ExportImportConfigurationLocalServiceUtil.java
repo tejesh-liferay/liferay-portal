@@ -278,13 +278,6 @@ public class ExportImportConfigurationLocalServiceUtil {
 			exportImportConfigurationId);
 	}
 
-	public static List<ExportImportConfiguration> getExportImportConfigurations(
-			com.liferay.portal.kernel.search.Hits hits)
-		throws PortalException {
-
-		return getService().getExportImportConfigurations(hits);
-	}
-
 	/**
 	 * Returns a range of all the export import configurations.
 	 *
@@ -309,30 +302,12 @@ public class ExportImportConfigurationLocalServiceUtil {
 	}
 
 	public static List<ExportImportConfiguration> getExportImportConfigurations(
-		long groupId, int type, int start, int end,
-		OrderByComparator<ExportImportConfiguration> orderByComparator) {
-
-		return getService().getExportImportConfigurations(
-			groupId, type, start, end, orderByComparator);
-	}
-
-	public static List<ExportImportConfiguration> getExportImportConfigurations(
 		long companyId, long groupId, String keywords, int type, int start,
 		int end,
 		OrderByComparator<ExportImportConfiguration> orderByComparator) {
 
 		return getService().getExportImportConfigurations(
 			companyId, groupId, keywords, type, start, end, orderByComparator);
-	}
-
-	public static List<ExportImportConfiguration> getExportImportConfigurations(
-		long companyId, long groupId, String name, String description, int type,
-		boolean andSearch, int start, int end,
-		OrderByComparator<ExportImportConfiguration> orderByComparator) {
-
-		return getService().getExportImportConfigurations(
-			companyId, groupId, name, description, type, andSearch, start, end,
-			orderByComparator);
 	}
 
 	/**
@@ -342,10 +317,6 @@ public class ExportImportConfigurationLocalServiceUtil {
 	 */
 	public static int getExportImportConfigurationsCount() {
 		return getService().getExportImportConfigurationsCount();
-	}
-
-	public static int getExportImportConfigurationsCount(long groupId) {
-		return getService().getExportImportConfigurationsCount(groupId);
 	}
 
 	public static int getExportImportConfigurationsCount(
@@ -359,14 +330,6 @@ public class ExportImportConfigurationLocalServiceUtil {
 
 		return getService().getExportImportConfigurationsCount(
 			companyId, groupId, keywords, type);
-	}
-
-	public static int getExportImportConfigurationsCount(
-		long companyId, long groupId, String name, String description, int type,
-		boolean andSearch) {
-
-		return getService().getExportImportConfigurationsCount(
-			companyId, groupId, name, description, type, andSearch);
 	}
 
 	public static
@@ -410,28 +373,6 @@ public class ExportImportConfigurationLocalServiceUtil {
 
 		return getService().restoreExportImportConfigurationFromTrash(
 			userId, exportImportConfigurationId);
-	}
-
-	public static com.liferay.portal.kernel.search.BaseModelSearchResult
-		<ExportImportConfiguration> searchExportImportConfigurations(
-				long companyId, long groupId, int type, String keywords,
-				int start, int end, com.liferay.portal.kernel.search.Sort sort)
-			throws PortalException {
-
-		return getService().searchExportImportConfigurations(
-			companyId, groupId, type, keywords, start, end, sort);
-	}
-
-	public static com.liferay.portal.kernel.search.BaseModelSearchResult
-		<ExportImportConfiguration> searchExportImportConfigurations(
-				long companyId, long groupId, int type, String name,
-				String description, boolean andSearch, int start, int end,
-				com.liferay.portal.kernel.search.Sort sort)
-			throws PortalException {
-
-		return getService().searchExportImportConfigurations(
-			companyId, groupId, type, name, description, andSearch, start, end,
-			sort);
 	}
 
 	/**
@@ -483,4 +424,4 @@ public class ExportImportConfigurationLocalServiceUtil {
 	private static volatile ExportImportConfigurationLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1656986476
+// LIFERAY-SERVICE-BUILDER-HASH:-383678245

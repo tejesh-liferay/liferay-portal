@@ -35,12 +35,12 @@ public class BlogsEntryLocalServiceWrapper
 	public com.liferay.portal.kernel.repository.model.FileEntry
 			addAttachmentFileEntry(
 				String externalReferenceCode, long userId, long groupId,
-				String fileName, String mimeType,
+				long entryId, String fileName, String mimeType,
 				java.io.InputStream inputStream)
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		return _blogsEntryLocalService.addAttachmentFileEntry(
-			externalReferenceCode, userId, groupId, fileName, mimeType,
+			externalReferenceCode, userId, groupId, entryId, fileName, mimeType,
 			inputStream);
 	}
 
@@ -86,16 +86,6 @@ public class BlogsEntryLocalServiceWrapper
 
 		return _blogsEntryLocalService.addEntry(
 			userId, title, content, displayDate, serviceContext);
-	}
-
-	@Override
-	public BlogsEntry addEntry(
-			long userId, String title, String content,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _blogsEntryLocalService.addEntry(
-			userId, title, content, serviceContext);
 	}
 
 	@Override
@@ -623,23 +613,6 @@ public class BlogsEntryLocalServiceWrapper
 	}
 
 	@Override
-	public int getCompanyEntriesCount(
-		long companyId, java.util.Date displayDate,
-		com.liferay.portal.kernel.dao.orm.QueryDefinition<BlogsEntry>
-			queryDefinition) {
-
-		return _blogsEntryLocalService.getCompanyEntriesCount(
-			companyId, displayDate, queryDefinition);
-	}
-
-	@Override
-	public BlogsEntry[] getEntriesPrevAndNext(long entryId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _blogsEntryLocalService.getEntriesPrevAndNext(entryId);
-	}
-
-	@Override
 	public BlogsEntry getEntry(long entryId)
 		throws com.liferay.portal.kernel.exception.PortalException {
 
@@ -714,50 +687,10 @@ public class BlogsEntryLocalServiceWrapper
 	}
 
 	@Override
-	public java.util.List<BlogsEntry> getGroupUserEntries(
-		long groupId, long userId, java.util.Date displayDate,
-		com.liferay.portal.kernel.dao.orm.QueryDefinition<BlogsEntry>
-			queryDefinition) {
-
-		return _blogsEntryLocalService.getGroupUserEntries(
-			groupId, userId, displayDate, queryDefinition);
-	}
-
-	@Override
-	public int getGroupUserEntriesCount(
-		long groupId, long userId, java.util.Date displayDate,
-		com.liferay.portal.kernel.dao.orm.QueryDefinition<BlogsEntry>
-			queryDefinition) {
-
-		return _blogsEntryLocalService.getGroupUserEntriesCount(
-			groupId, userId, displayDate, queryDefinition);
-	}
-
-	@Override
 	public com.liferay.portal.kernel.dao.orm.IndexableActionableDynamicQuery
 		getIndexableActionableDynamicQuery() {
 
 		return _blogsEntryLocalService.getIndexableActionableDynamicQuery();
-	}
-
-	@Override
-	public java.util.List<BlogsEntry> getOrganizationEntries(
-		long organizationId, java.util.Date displayDate,
-		com.liferay.portal.kernel.dao.orm.QueryDefinition<BlogsEntry>
-			queryDefinition) {
-
-		return _blogsEntryLocalService.getOrganizationEntries(
-			organizationId, displayDate, queryDefinition);
-	}
-
-	@Override
-	public int getOrganizationEntriesCount(
-		long organizationId, java.util.Date displayDate,
-		com.liferay.portal.kernel.dao.orm.QueryDefinition<BlogsEntry>
-			queryDefinition) {
-
-		return _blogsEntryLocalService.getOrganizationEntriesCount(
-			organizationId, displayDate, queryDefinition);
 	}
 
 	/**
@@ -909,29 +842,6 @@ public class BlogsEntryLocalServiceWrapper
 	@Override
 	public BlogsEntry updateEntry(
 			long userId, long entryId, String title, String subtitle,
-			String description, String content, int displayDateMonth,
-			int displayDateDay, int displayDateYear, int displayDateHour,
-			int displayDateMinute, boolean allowPingbacks,
-			boolean allowTrackbacks, String[] trackbacks,
-			String coverImageCaption,
-			com.liferay.portal.kernel.servlet.taglib.ui.ImageSelector
-				coverImageImageSelector,
-			com.liferay.portal.kernel.servlet.taglib.ui.ImageSelector
-				smallImageImageSelector,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _blogsEntryLocalService.updateEntry(
-			userId, entryId, title, subtitle, description, content,
-			displayDateMonth, displayDateDay, displayDateYear, displayDateHour,
-			displayDateMinute, allowPingbacks, allowTrackbacks, trackbacks,
-			coverImageCaption, coverImageImageSelector, smallImageImageSelector,
-			serviceContext);
-	}
-
-	@Override
-	public BlogsEntry updateEntry(
-			long userId, long entryId, String title, String subtitle,
 			String urlTitle, String description, String content,
 			java.util.Date displayDate, boolean allowPingbacks,
 			boolean allowTrackbacks, String[] trackbacks,
@@ -971,26 +881,6 @@ public class BlogsEntryLocalServiceWrapper
 			displayDateMinute, allowPingbacks, allowTrackbacks, trackbacks,
 			coverImageCaption, coverImageImageSelector, smallImageImageSelector,
 			serviceContext);
-	}
-
-	@Override
-	public void updateEntryResources(
-			BlogsEntry entry,
-			com.liferay.portal.kernel.service.permission.ModelPermissions
-				modelPermissions)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_blogsEntryLocalService.updateEntryResources(entry, modelPermissions);
-	}
-
-	@Override
-	public void updateEntryResources(
-			BlogsEntry entry, String[] groupPermissions,
-			String[] guestPermissions)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_blogsEntryLocalService.updateEntryResources(
-			entry, groupPermissions, guestPermissions);
 	}
 
 	@Override
@@ -1044,4 +934,4 @@ public class BlogsEntryLocalServiceWrapper
 	private BlogsEntryLocalService _blogsEntryLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1939155087
+// LIFERAY-SERVICE-BUILDER-HASH:1177384433

@@ -1,9 +1,8 @@
 Bundle-Name: Liferay Message Boards Web
 Bundle-SymbolicName: com.liferay.message.boards.web
-Bundle-Version: 5.0.138
+Bundle-Version: 5.0.140
 Import-Package:\
 	com.liferay.message.boards.util,\
 	\
 	*
 Web-ContextPath: /message-boards-web
--dsannotations-options: inherit

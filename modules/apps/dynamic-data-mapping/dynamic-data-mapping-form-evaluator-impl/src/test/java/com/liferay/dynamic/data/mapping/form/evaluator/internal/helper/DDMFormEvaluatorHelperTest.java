@@ -156,16 +156,16 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
 					"field0", "field0_instanceId"));
 
 		Assert.assertTrue((boolean)ddmFormFieldPropertyChanges.get("readOnly"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -217,16 +217,16 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
 					"field0", "field0_instanceId"));
 
 		Assert.assertTrue((boolean)ddmFormFieldPropertyChanges.get("readOnly"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -557,16 +557,16 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
 					"field0", "field0_instanceId"));
 
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges.get("visible"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -605,16 +605,16 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
 					"field0", "field0_instanceId"));
 
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges.get("visible"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -756,10 +756,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
@@ -769,6 +765,10 @@ public class DDMFormEvaluatorHelperTest {
 			"This field is required.",
 			ddmFormFieldPropertyChanges.get("errorMessage"));
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges.get("valid"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -804,10 +804,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
@@ -815,6 +811,10 @@ public class DDMFormEvaluatorHelperTest {
 
 		Assert.assertNull(ddmFormFieldPropertyChanges.get("errorMessage"));
 		Assert.assertNull(ddmFormFieldPropertyChanges.get("valid"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -843,10 +843,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
@@ -856,6 +852,10 @@ public class DDMFormEvaluatorHelperTest {
 			"This field is required.",
 			ddmFormFieldPropertyChanges.get("errorMessage"));
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges.get("valid"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -893,10 +893,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
@@ -906,6 +902,10 @@ public class DDMFormEvaluatorHelperTest {
 			"This field is required.",
 			ddmFormFieldPropertyChanges.get("errorMessage"));
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges.get("valid"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -992,20 +992,20 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
 					"text2", "text2_instanceId"));
 
+		Assert.assertTrue((Boolean)ddmFormFieldPropertyChanges.get("visible"));
+
 		Assert.assertEquals(
 			ddmFormFieldPropertyChanges.toString(), 1,
 			ddmFormFieldPropertyChanges.size());
 
-		Assert.assertTrue((Boolean)ddmFormFieldPropertyChanges.get("visible"));
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -1046,10 +1046,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 2,
-			ddmFormFieldsPropertyChanges.size());
-
 		// Field 0
 
 		Assert.assertNull(
@@ -1064,24 +1060,35 @@ public class DDMFormEvaluatorHelperTest {
 				new DDMFormEvaluatorFieldContextKey(
 					"field1", "field1_instanceId"));
 
-		Assert.assertEquals(
-			ddmFormFieldPropertyChanges.toString(), 2,
-			ddmFormFieldPropertyChanges.size());
-
 		Assert.assertTrue(
 			Validator.isNull(ddmFormFieldPropertyChanges.get("value")));
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges.get("visible"));
+
+		Assert.assertEquals(
+			ddmFormFieldPropertyChanges.toString(), 2,
+			ddmFormFieldPropertyChanges.size());
 
 		// Field 2
 
 		ddmFormFieldPropertyChanges = ddmFormFieldsPropertyChanges.get(
 			new DDMFormEvaluatorFieldContextKey("field2", "field2_instanceId"));
 
+		Assert.assertTrue((boolean)ddmFormFieldPropertyChanges.get("readOnly"));
+
 		Assert.assertEquals(
 			ddmFormFieldPropertyChanges.toString(), 1,
 			ddmFormFieldPropertyChanges.size());
 
-		Assert.assertTrue((boolean)ddmFormFieldPropertyChanges.get("readOnly"));
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 2,
+			ddmFormFieldsPropertyChanges.size());
+	}
+
+	@Test
+	@TestInfo("LPD-110314")
+	public void testShowHideWithCalculateRule() throws Exception {
+		_testShowHideWithCalculateRule(false, true, true);
+		_testShowHideWithCalculateRule(true, false, false);
 	}
 
 	@Test
@@ -1176,10 +1183,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		// Field 0
 
 		Assert.assertNull(
@@ -1202,12 +1205,16 @@ public class DDMFormEvaluatorHelperTest {
 					"field2", "field2_instanceId"));
 
 		Assert.assertEquals(
+			ddmFormFieldPropertyChanges.toString(), new BigDecimal(10.0),
+			ddmFormFieldPropertyChanges.get("value"));
+
+		Assert.assertEquals(
 			ddmFormFieldPropertyChanges.toString(), 1,
 			ddmFormFieldPropertyChanges.size());
 
 		Assert.assertEquals(
-			ddmFormFieldPropertyChanges.toString(), new BigDecimal(10.0),
-			ddmFormFieldPropertyChanges.get("value"));
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -1404,10 +1411,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
@@ -1417,6 +1420,10 @@ public class DDMFormEvaluatorHelperTest {
 			"This field should be zero.",
 			ddmFormFieldPropertyChanges.get("errorMessage"));
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges.get("valid"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -1467,10 +1474,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
@@ -1480,6 +1483,10 @@ public class DDMFormEvaluatorHelperTest {
 			"This field is invalid.",
 			ddmFormFieldPropertyChanges.get("errorMessage"));
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges.get("valid"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -1602,10 +1609,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
@@ -1615,6 +1618,10 @@ public class DDMFormEvaluatorHelperTest {
 			"This field is invalid.",
 			ddmFormFieldPropertyChanges.get("errorMessage"));
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges.get("valid"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -1716,10 +1723,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 2,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges1 =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey("field0", "field0_0"));
@@ -1736,6 +1739,10 @@ public class DDMFormEvaluatorHelperTest {
 
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges1.get("valid"));
 		Assert.assertTrue((boolean)ddmFormFieldPropertyChanges2.get("valid"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 2,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -1767,10 +1774,6 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
@@ -1780,6 +1783,10 @@ public class DDMFormEvaluatorHelperTest {
 			"The value should be greater than 10.",
 			ddmFormFieldPropertyChanges.get("errorMessage"));
 		Assert.assertFalse((boolean)ddmFormFieldPropertyChanges.get("valid"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	@Test
@@ -1815,21 +1822,29 @@ public class DDMFormEvaluatorHelperTest {
 				ddmFormEvaluatorEvaluateResponse.
 					getDDMFormFieldsPropertyChanges();
 
-		Assert.assertEquals(
-			ddmFormFieldsPropertyChanges.toString(), 1,
-			ddmFormFieldsPropertyChanges.size());
-
 		Map<String, Object> ddmFormFieldPropertyChanges =
 			ddmFormFieldsPropertyChanges.get(
 				new DDMFormEvaluatorFieldContextKey(
 					"field1", "field1_instanceId"));
 
 		Assert.assertTrue((boolean)ddmFormFieldPropertyChanges.get("visible"));
+
+		Assert.assertEquals(
+			ddmFormFieldsPropertyChanges.toString(), 1,
+			ddmFormFieldsPropertyChanges.size());
 	}
 
 	protected DDMFormEvaluatorEvaluateResponse evaluate(
 			DDMForm ddmForm, DDMFormLayout ddmFormLayout,
 			DDMFormValues ddmFormValues, Locale locale)
+		throws Exception {
+
+		return evaluate(ddmForm, ddmFormLayout, ddmFormValues, locale, true);
+	}
+
+	protected DDMFormEvaluatorEvaluateResponse evaluate(
+			DDMForm ddmForm, DDMFormLayout ddmFormLayout,
+			DDMFormValues ddmFormValues, Locale locale, boolean viewMode)
 		throws Exception {
 
 		DDMFormEvaluatorHelper ddmFormEvaluatorHelper =
@@ -1850,7 +1865,7 @@ public class DDMFormEvaluatorHelperTest {
 				).withUserId(
 					RandomTestUtil.randomLong()
 				).withViewMode(
-					true
+					viewMode
 				).build(),
 				_mockDDMFormFieldTypeServicesRegistry(),
 				_mockDDMFormPageChangeRegistry());
@@ -2180,6 +2195,76 @@ public class DDMFormEvaluatorHelperTest {
 		);
 
 		return ddmFormPageChangeRegistry;
+	}
+
+	private void _testShowHideWithCalculateRule(
+			boolean text1Visible, boolean text2Visible, boolean viewMode)
+		throws Exception {
+
+		DDMForm ddmForm = new DDMForm();
+
+		ddmForm.addDDMFormField(
+			_createDDMFormField("numeric", "numeric", FieldConstants.DOUBLE));
+		ddmForm.addDDMFormField(
+			_createDDMFormField("text1", "text", FieldConstants.STRING));
+		ddmForm.addDDMFormField(
+			_createDDMFormField("text2", "text", FieldConstants.STRING));
+		ddmForm.addDDMFormRule(
+			new DDMFormRule(
+				List.of("setVisible('text1', true)"),
+				"getValue(\"numeric\") < 60"));
+		ddmForm.addDDMFormRule(
+			new DDMFormRule(
+				List.of("setVisible('text2', true)"),
+				"getValue(\"numeric\") >= 60"));
+		ddmForm.addDDMFormRule(
+			new DDMFormRule(List.of("calculate(\"numeric\", 70)"), "TRUE"));
+
+		DDMFormValues ddmFormValues = DDMFormValuesTestUtil.createDDMFormValues(
+			ddmForm);
+
+		String instanceId1 = RandomTestUtil.randomString();
+
+		ddmFormValues.addDDMFormFieldValue(
+			DDMFormValuesTestUtil.createDDMFormFieldValue(
+				instanceId1, "numeric", new UnlocalizedValue("40")));
+
+		String instanceId2 = RandomTestUtil.randomString();
+
+		ddmFormValues.addDDMFormFieldValue(
+			DDMFormValuesTestUtil.createDDMFormFieldValue(
+				instanceId2, "text1", new UnlocalizedValue("")));
+
+		String instanceId3 = RandomTestUtil.randomString();
+
+		ddmFormValues.addDDMFormFieldValue(
+			DDMFormValuesTestUtil.createDDMFormFieldValue(
+				instanceId3, "text2", new UnlocalizedValue("")));
+
+		DDMFormEvaluatorEvaluateResponse ddmFormEvaluatorEvaluateResponse =
+			evaluate(ddmForm, null, ddmFormValues, LocaleUtil.US, viewMode);
+
+		Map<String, Object> ddmFormFieldsPropertyChanges =
+			_getDDMFormFieldPropertyChangesByKey(
+				ddmFormEvaluatorEvaluateResponse,
+				new DDMFormEvaluatorFieldContextKey("numeric", instanceId1));
+
+		Assert.assertEquals(
+			BigDecimal.valueOf(70), ddmFormFieldsPropertyChanges.get("value"));
+
+		ddmFormFieldsPropertyChanges = _getDDMFormFieldPropertyChangesByKey(
+			ddmFormEvaluatorEvaluateResponse,
+			new DDMFormEvaluatorFieldContextKey("text1", instanceId2));
+
+		Assert.assertEquals(
+			text1Visible, ddmFormFieldsPropertyChanges.get("visible"));
+
+		ddmFormFieldsPropertyChanges = _getDDMFormFieldPropertyChangesByKey(
+			ddmFormEvaluatorEvaluateResponse,
+			new DDMFormEvaluatorFieldContextKey("text2", instanceId3));
+
+		Assert.assertEquals(
+			text2Visible, ddmFormFieldsPropertyChanges.get("visible"));
 	}
 
 	private static final Company _company = Mockito.mock(Company.class);

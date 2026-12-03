@@ -90,8 +90,7 @@ public class XMLWorkflowValidator implements WorkflowValidator {
 	@Activate
 	protected void activate(BundleContext bundleContext) {
 		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
-			bundleContext,
-			(Class<NodeValidator<Node>>)(Class<?>)NodeValidator.class, null,
+			bundleContext, NodeValidator.class, null,
 			ServiceReferenceMapperFactory.create(
 				bundleContext,
 				(nodeValidator, emitter) -> emitter.emit(
@@ -170,9 +169,11 @@ public class XMLWorkflowValidator implements WorkflowValidator {
 		throws WorkflowException {
 
 		for (Action action : actions) {
-			if (action instanceof ScriptAction scriptAction) {
-				_validateScriptLanguage(name, scriptAction.getScriptLanguage());
+			if (!(action instanceof ScriptAction scriptAction)) {
+				continue;
 			}
+
+			_validateScriptLanguage(name, scriptAction.getScriptLanguage());
 		}
 	}
 
@@ -185,10 +186,11 @@ public class XMLWorkflowValidator implements WorkflowValidator {
 		}
 
 		for (Assignment assignment : assignments) {
-			if (assignment instanceof ScriptAssignment scriptAssignment) {
-				_validateScriptLanguage(
-					name, scriptAssignment.getScriptLanguage());
+			if (!(assignment instanceof ScriptAssignment scriptAssignment)) {
+				continue;
 			}
+
+			_validateScriptLanguage(name, scriptAssignment.getScriptLanguage());
 		}
 	}
 

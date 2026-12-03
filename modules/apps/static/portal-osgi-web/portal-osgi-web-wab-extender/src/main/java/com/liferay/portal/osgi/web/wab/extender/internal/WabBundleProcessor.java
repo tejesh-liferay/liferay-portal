@@ -31,6 +31,7 @@ import com.liferay.portal.osgi.web.wab.extender.internal.adapter.ServletExceptio
 import com.liferay.portal.osgi.web.wab.extender.internal.registration.FilterRegistrationImpl;
 import com.liferay.portal.osgi.web.wab.extender.internal.registration.ListenerServiceRegistrationComparator;
 import com.liferay.portal.osgi.web.wab.extender.internal.registration.ServletRegistrationImpl;
+import com.liferay.portal.osgi.web.wab.extender.internal.util.JSPTaglibUtil;
 import com.liferay.portal.plugin.PluginPackageUtil;
 
 import jakarta.servlet.Filter;
@@ -50,7 +51,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.io.PrintWriter;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Field;
@@ -58,6 +60,8 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 
 import java.net.URL;
+
+import java.nio.charset.StandardCharsets;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -657,11 +661,13 @@ public class WabBundleProcessor {
 
 					fqcn = fqcn.trim();
 
-					if (Validator.isNotNull(fqcn)) {
-						_processServletContainerInitializerClass(
-							fqcn, bundle, servletContext, classes,
-							annotatedClasses);
+					if (Validator.isNull(fqcn)) {
+						continue;
 					}
+
+					_processServletContainerInitializerClass(
+						fqcn, bundle, servletContext, classes,
+						annotatedClasses);
 				}
 			}
 			catch (IOException ioException) {
@@ -776,13 +782,15 @@ public class WabBundleProcessor {
 				Set<Class<?>> annotationHandlesTypesClasses = null;
 
 				for (Class<?> handlesTypesClass : handlesTypesClasses) {
-					if (handlesTypesClass.isAnnotation()) {
-						if (annotationHandlesTypesClasses == null) {
-							annotationHandlesTypesClasses = new HashSet<>();
-						}
-
-						annotationHandlesTypesClasses.add(handlesTypesClass);
+					if (!handlesTypesClass.isAnnotation()) {
+						continue;
 					}
+
+					if (annotationHandlesTypesClasses == null) {
+						annotationHandlesTypesClasses = new HashSet<>();
+					}
+
+					annotationHandlesTypesClasses.add(handlesTypesClass);
 				}
 
 				localAnnotatedClasses = new HashSet<>();
@@ -820,12 +828,15 @@ public class WabBundleProcessor {
 		try (OutputStream outputStream = new FileOutputStream(
 				annotatedClassesFile);
 
-			PrintWriter printWriter = new PrintWriter(outputStream)) {
+			Writer writer = new OutputStreamWriter(
+				outputStream, StandardCharsets.UTF_8)) {
 
-			printWriter.println("last.modified=" + _bundle.getLastModified());
+			writer.write(
+				"last.modified=" + _bundle.getLastModified() +
+					StringPool.NEW_LINE);
 
 			if (annotatedClasses.isEmpty()) {
-				printWriter.println("annotated.classes=");
+				writer.write("annotated.classes=\n");
 			}
 			else {
 				StringBundler sb = new StringBundler(
@@ -838,9 +849,9 @@ public class WabBundleProcessor {
 					sb.append(StringPool.COMMA);
 				}
 
-				sb.setIndex(sb.index() - 1);
+				sb.setStringAt(StringPool.NEW_LINE, sb.index() - 1);
 
-				printWriter.println(sb.toString());
+				writer.write(sb.toString());
 			}
 		}
 		catch (IOException ioException) {
@@ -855,8 +866,7 @@ public class WabBundleProcessor {
 
 		List<String> listenerClassNames = new ArrayList<>();
 
-		JSPTaglibHelperUtil.scanTLDs(
-			_bundle, servletContext, listenerClassNames);
+		JSPTaglibUtil.scanTLDs(_bundle, servletContext, listenerClassNames);
 
 		for (String listenerClassName : listenerClassNames) {
 			try {

@@ -1,6 +1,6 @@
 import AccountsDataSet from '../AccountsDataSet';
 import React from 'react';
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, render, screen, waitFor} from '@testing-library/react';
 import {CatalogFieldDataCategory, ICatalogField} from 'shared/api/catalog';
 import {IViewField} from '../utils';
 import {LifecycleStages} from 'contacts/pages/account/utils/constants';
@@ -8,11 +8,38 @@ import {RangeKeyTimeRanges} from 'shared/util/constants';
 import {useRequest} from 'shared/hooks/useRequest';
 import {warmFrontendDataSet} from 'test/warm-frontend-data-set';
 
-const DEFAULT_STAGE_ITEMS = [
-	{id: '9990', stageType: LifecycleStages.AWARE},
-	{id: '9991', stageType: LifecycleStages.ENGAGED},
-	{id: '9992', stageType: LifecycleStages.PIPELINE},
-	{id: '9993', stageType: LifecycleStages.AT_RISK},
+import type {TSort} from '@liferay/frontend-data-set-web';
+
+interface IStageItem {
+	externalReferenceCode: string;
+	id: string;
+	lifecycleName?: string;
+	name?: string;
+	stageName?: string;
+	stageType?: LifecycleStages;
+}
+
+const DEFAULT_STAGE_ITEMS: IStageItem[] = [
+	{
+		externalReferenceCode: 'erc-stage-9990',
+		id: '9990',
+		stageType: LifecycleStages.AWARE,
+	},
+	{
+		externalReferenceCode: 'erc-stage-9991',
+		id: '9991',
+		stageType: LifecycleStages.ENGAGED,
+	},
+	{
+		externalReferenceCode: 'erc-stage-9992',
+		id: '9992',
+		stageType: LifecycleStages.PIPELINE,
+	},
+	{
+		externalReferenceCode: 'erc-stage-9993',
+		id: '9993',
+		stageType: LifecycleStages.AT_RISK,
+	},
 ];
 
 const buildCatalogField = (
@@ -76,8 +103,6 @@ const ALL_ATTRIBUTES_FIELD_CATALOG: ICatalogField[] = [
 	buildCatalogField('isPartner', 'Boolean'),
 ];
 
-jest.unmock('react-dom');
-
 jest.mock('shared/api', () => ({
 	accounts: {
 		fetchLifecycleStageFieldValues: jest.fn(),
@@ -90,7 +115,7 @@ jest.mock('shared/hooks/useRequest', () => ({
 
 const mockedUseRequest = useRequest as jest.Mock;
 
-const mockStages = (items: typeof DEFAULT_STAGE_ITEMS | undefined) => {
+const mockStages = (items: IStageItem[] | undefined) => {
 	mockedUseRequest.mockReturnValue({
 		data: items ? {items} : undefined,
 		loading: false,
@@ -105,6 +130,7 @@ type FakeFilter = {
 	apiURL?: string;
 	id: string;
 	items?: Array<{label: string; value: string}>;
+	label?: string;
 	preloadedData?: {
 		exclude: boolean;
 		selectedItems: Array<{label?: string; value: string}>;
@@ -116,7 +142,21 @@ type FakeCustomDataRenderers = {
 		itemData: {id: string | number};
 		value: string;
 	}) => React.ReactElement;
+	accountLifecycleStageRenderer: (props: {
+		itemData?: {
+			lifecycleStages?: Array<{
+				lifecycleName: string;
+				name: string;
+				stageExternalReferenceCode: string;
+			}>;
+		};
+		value?: string;
+	}) => React.ReactElement;
 	activitiesCountRenderer: (props: {value?: number}) => React.ReactElement;
+	annualRevenueRenderer: (props: {value?: number}) => React.ReactElement;
+	textRenderer: (props: {
+		value?: boolean | number | string;
+	}) => React.ReactElement;
 };
 
 type FakeView = {
@@ -129,6 +169,7 @@ type FakeView = {
 let lastApiURL: string | undefined;
 let lastCustomDataRenderers: FakeCustomDataRenderers | undefined;
 let lastFilters: FakeFilter[] | undefined;
+let lastSorts: TSort[] | undefined;
 let lastViews: FakeView[] | undefined;
 let mountCount = 0;
 
@@ -145,17 +186,20 @@ jest.mock('@liferay/frontend-data-set-web', () => ({
 		customDataRenderers,
 		filters,
 		id,
+		sorts,
 		views,
 	}: {
 		apiURL: string;
 		customDataRenderers: FakeCustomDataRenderers;
 		filters: FakeFilter[];
 		id: string;
+		sorts: TSort[];
 		views: FakeView[];
 	}) => {
 		lastApiURL = apiURL;
 		lastCustomDataRenderers = customDataRenderers;
 		lastFilters = filters;
+		lastSorts = sorts;
 		lastViews = views;
 
 		React.useEffect(() => {
@@ -166,6 +210,14 @@ jest.mock('@liferay/frontend-data-set-web', () => ({
 	},
 }));
 
+const renderAccountsDataSet = async (ui: React.ReactElement) => {
+	const result = render(ui);
+
+	await screen.findByTestId('fds-component');
+
+	return result;
+};
+
 beforeAll(warmFrontendDataSet);
 
 describe('AccountsDataSet', () => {
@@ -175,14 +227,15 @@ describe('AccountsDataSet', () => {
 		lastApiURL = undefined;
 		lastCustomDataRenderers = undefined;
 		lastFilters = undefined;
+		lastSorts = undefined;
 		lastViews = undefined;
 		mountCount = 0;
 	});
 
 	afterEach(cleanup);
 
-	it('should render the FrontendDataSet with id "accounts-list-dataset"', () => {
-		render(
+	it('should render the FrontendDataSet with id "accounts-list-dataset"', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -192,16 +245,16 @@ describe('AccountsDataSet', () => {
 		);
 	});
 
-	it('should pass the apiURL directly to FrontendDataSet without appending range params', () => {
-		render(
+	it('should pass the apiURL directly to FrontendDataSet without appending range params', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
 		expect(lastApiURL).toBe('fake-url');
 	});
 
-	it('should leave the rangeKey filter without preloadedData when rangeKeyFilter is not provided', () => {
-		render(
+	it('should leave the rangeKey filter without preloadedData when rangeKeyFilter is not provided', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -210,8 +263,8 @@ describe('AccountsDataSet', () => {
 		expect(rangeKeyFilter?.preloadedData).toBeUndefined();
 	});
 
-	it('should preload the rangeKey filter when rangeKeyFilter prop is provided', () => {
-		render(
+	it('should preload the rangeKey filter when rangeKeyFilter prop is provided', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet
 				apiURL="fake-url"
 				channelId="123"
@@ -233,8 +286,8 @@ describe('AccountsDataSet', () => {
 		});
 	});
 
-	it('should include all 8 time range options in the rangeKey filter', () => {
-		render(
+	it('should include all 8 time range options in the rangeKey filter', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -253,8 +306,8 @@ describe('AccountsDataSet', () => {
 		]);
 	});
 
-	it('should leave country and industry filters without preloadedData when no props are passed', () => {
-		render(
+	it('should leave country and industry filters without preloadedData when no props are passed', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -265,8 +318,57 @@ describe('AccountsDataSet', () => {
 		expect(industryFilter?.preloadedData).toBeUndefined();
 	});
 
-	it('should omit the lifecycleStatus filter when accountLifecycleId is not provided', () => {
-		render(
+	it('should omit the campaign filter unless a campaign is selected', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
+		);
+
+		expect(lastFilters?.find((f) => f.id === 'campaignId')).toBeUndefined();
+	});
+
+	it('should offer the campaigns and preload the one selected', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet
+				apiURL="fake-url"
+				campaignId="7"
+				campaignName="Spring Sale"
+				channelId="123"
+				groupId="23"
+			/>
+		);
+
+		const campaignFilter = lastFilters?.find((f) => f.id === 'campaignId');
+
+		expect(campaignFilter?.apiURL).toBe(
+			'/o/faro/contacts/23/campaigns/campaign-names?channelId=123'
+		);
+		expect(campaignFilter?.preloadedData).toEqual({
+			exclude: false,
+			selectedItems: [{label: 'Spring Sale', value: '7'}],
+		});
+	});
+
+	it('should remount the data set when the campaign changes', async () => {
+		const {rerender} = await renderAccountsDataSet(
+			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
+		);
+
+		expect(mountCount).toBe(1);
+
+		rerender(
+			<AccountsDataSet
+				apiURL="fake-url"
+				campaignId="7"
+				channelId="123"
+				groupId="23"
+			/>
+		);
+
+		await waitFor(() => expect(mountCount).toBe(2));
+	});
+
+	it('should omit the lifecycleStatus filter when accountLifecycleId is not provided', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -277,8 +379,8 @@ describe('AccountsDataSet', () => {
 		expect(lifecycleStatusFilter).toBeUndefined();
 	});
 
-	it('should preload the country filter when countryFilter prop is provided', () => {
-		render(
+	it('should preload the country filter when countryFilter prop is provided', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet
 				apiURL="fake-url"
 				channelId="123"
@@ -295,8 +397,8 @@ describe('AccountsDataSet', () => {
 		});
 	});
 
-	it('should preload the industry filter when industryFilter prop is provided', () => {
-		render(
+	it('should preload the industry filter when industryFilter prop is provided', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet
 				apiURL="fake-url"
 				channelId="123"
@@ -313,8 +415,8 @@ describe('AccountsDataSet', () => {
 		});
 	});
 
-	it('should build the lifecycleStatus items from the fetched stages with localized labels', () => {
-		render(
+	it('should build the lifecycleStatus items from the fetched stages with localized labels', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet
 				accountLifecycleId="al-1"
 				apiURL="fake-url"
@@ -328,21 +430,21 @@ describe('AccountsDataSet', () => {
 		);
 
 		expect(lifecycleStatusFilter?.items).toEqual([
-			{label: 'Aware', value: '9990'},
-			{label: 'Engaged', value: '9991'},
-			{label: 'Pipeline', value: '9992'},
-			{label: 'At Risk', value: '9993'},
+			{label: 'Aware', value: 'erc-stage-9990'},
+			{label: 'Engaged', value: 'erc-stage-9991'},
+			{label: 'Pipeline', value: 'erc-stage-9992'},
+			{label: 'At Risk', value: 'erc-stage-9993'},
 		]);
 	});
 
-	it('should preload the lifecycleStatus filter with the stage id and localized label when lifecycleStageFilter prop is provided', () => {
-		render(
+	it('should preload the lifecycleStatus filter with the external reference code and label of the stage whose id is in lifecycleStageFilter', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet
 				accountLifecycleId="al-1"
 				apiURL="fake-url"
 				channelId="123"
 				groupId="23"
-				lifecycleStageFilter={LifecycleStages.AT_RISK}
+				lifecycleStageFilter="9993"
 			/>
 		);
 
@@ -352,20 +454,20 @@ describe('AccountsDataSet', () => {
 
 		expect(lifecycleStatusFilter?.preloadedData).toEqual({
 			exclude: false,
-			selectedItems: [{label: 'At Risk', value: '9993'}],
+			selectedItems: [{label: 'At Risk', value: 'erc-stage-9993'}],
 		});
 	});
 
-	it('should leave the lifecycleStatus preloadedData undefined when stages have not loaded yet', () => {
+	it('should leave the lifecycleStatus preloadedData undefined when stages have not loaded yet', async () => {
 		mockStages(undefined);
 
-		render(
+		await renderAccountsDataSet(
 			<AccountsDataSet
 				accountLifecycleId="al-1"
 				apiURL="fake-url"
 				channelId="123"
 				groupId="23"
-				lifecycleStageFilter={LifecycleStages.AT_RISK}
+				lifecycleStageFilter="9993"
 			/>
 		);
 
@@ -376,8 +478,203 @@ describe('AccountsDataSet', () => {
 		expect(lifecycleStatusFilter?.preloadedData).toBeUndefined();
 	});
 
-	it('should render the account name link with channelId in the href', () => {
+	it('should name the lifecycleStatus filter Lifecycle Stage', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet
+				accountLifecycleId="al-1"
+				apiURL="fake-url"
+				channelId="123"
+				groupId="23"
+			/>
+		);
+
+		expect(
+			lastFilters?.find((f) => f.id === 'lifecycleStatus')?.label
+		).toBe('Lifecycle Stage');
+	});
+
+	it('should label the lifecycleStatus filter items with the stage name the API returns', async () => {
+		mockStages([
+			{
+				externalReferenceCode: 'erc-stage-1',
+				id: '1',
+				name: 'Aware',
+			},
+			{
+				externalReferenceCode: 'erc-stage-2',
+				id: '2',
+				name: 'At Risk',
+			},
+		]);
+
+		await renderAccountsDataSet(
+			<AccountsDataSet
+				accountLifecycleId="al-1"
+				apiURL="fake-url"
+				channelId="123"
+				groupId="23"
+			/>
+		);
+
+		expect(
+			lastFilters?.find((f) => f.id === 'lifecycleStatus')?.items
+		).toEqual([
+			{label: 'Aware', value: 'erc-stage-1'},
+			{label: 'At Risk', value: 'erc-stage-2'},
+		]);
+	});
+
+	it.each([
+		['Aware', 'secondary'],
+		['Engaged', 'warning'],
+		['Pipeline', 'info'],
+		['Onboarding', 'secondary'],
+		['Established', 'success'],
+		['At Risk', 'danger'],
+	])(
+		'should render the %s lifecycle stage with the %s label',
+		async (stage, displayType) => {
+			await renderAccountsDataSet(
+				<AccountsDataSet
+					apiURL="fake-url"
+					channelId="123"
+					groupId="23"
+				/>
+			);
+
+			const {container} = render(
+				lastCustomDataRenderers!.accountLifecycleStageRenderer({
+					value: stage,
+				})
+			);
+
+			expect(container).toHaveTextContent(stage);
+			expect(
+				container.querySelector(`.label-inverse-${displayType}`)
+			).toBeTruthy();
+		}
+	);
+
+	it('should render a custom lifecycle stage name as a secondary label', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
+		);
+
+		const {container} = render(
+			lastCustomDataRenderers!.accountLifecycleStageRenderer({
+				value: 'Key Customer',
+			})
+		);
+
+		expect(container).toHaveTextContent('Key Customer');
+		expect(
+			container.querySelector('.label-inverse-secondary')
+		).toBeTruthy();
+	});
+
+	it('should list the stages of every lifecycle in the Lifecycle Stage filter', async () => {
+		mockStages([
+			{
+				externalReferenceCode: 'erc-stage-1',
+				id: '1',
+				lifecycleName: 'Account Lifecycle',
+				name: 'Aware',
+			},
+			{
+				externalReferenceCode: 'erc-stage-2',
+				id: '2',
+				lifecycleName: 'Customer',
+				name: 'Established',
+			},
+		]);
+
+		await renderAccountsDataSet(
+			<AccountsDataSet
+				allLifecycles
+				apiURL="fake-url"
+				channelId="123"
+				groupId="23"
+			/>
+		);
+
+		const lifecycleStatusFilter = lastFilters?.find(
+			(f) => f.id === 'lifecycleStatus'
+		);
+
+		expect(lifecycleStatusFilter).toEqual(
+			expect.objectContaining({
+				items: [
+					{label: 'Account Lifecycle: Aware', value: 'erc-stage-1'},
+					{label: 'Customer: Established', value: 'erc-stage-2'},
+				],
+				label: 'Lifecycle Stage',
+			})
+		);
+	});
+
+	it('should render the stage of the account in every lifecycle', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet
+				allLifecycles
+				apiURL="fake-url"
+				channelId="123"
+				groupId="23"
+			/>
+		);
+
 		render(
+			lastCustomDataRenderers!.accountLifecycleStageRenderer({
+				itemData: {
+					lifecycleStages: [
+						{
+							lifecycleName: 'Account Lifecycle',
+							name: 'Aware',
+							stageExternalReferenceCode: 'erc-stage-1',
+						},
+						{
+							lifecycleName: 'Customer',
+							name: 'Established',
+							stageExternalReferenceCode: 'erc-stage-2',
+						},
+					],
+				},
+				value: 'Aware',
+			})
+		);
+
+		expect(
+			screen.getByText('Account Lifecycle: Aware')
+		).toBeInTheDocument();
+		expect(screen.getByText('Customer: Established')).toBeInTheDocument();
+	});
+
+	it.each([
+		['missing', undefined],
+		['empty', []],
+	])(
+		'should render the no data value when the lifecycle stages of the account are %s',
+		async (_, lifecycleStages) => {
+			await renderAccountsDataSet(
+				<AccountsDataSet
+					allLifecycles
+					apiURL="fake-url"
+					channelId="123"
+					groupId="23"
+				/>
+			);
+
+			render(
+				lastCustomDataRenderers!.accountLifecycleStageRenderer({
+					itemData: {lifecycleStages},
+				})
+			);
+
+			expect(screen.getByText('–')).toBeInTheDocument();
+		}
+	);
+
+	it('should render the account name link with channelId in the href', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -394,8 +691,8 @@ describe('AccountsDataSet', () => {
 		);
 	});
 
-	it('should render 0 recent activities when the account has no events', () => {
-		render(
+	it('should render the no data value when the account has no recent activities count', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -405,11 +702,11 @@ describe('AccountsDataSet', () => {
 			})
 		);
 
-		expect(container).toHaveTextContent('0');
+		expect(container).toHaveTextContent('–');
 	});
 
-	it('should render the recent activities count when the account has events', () => {
-		render(
+	it('should render the recent activities count when the account has events', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -420,8 +717,163 @@ describe('AccountsDataSet', () => {
 		expect(container).toHaveTextContent('42');
 	});
 
-	it('should not expose a filter for recent activities', () => {
-		render(
+	it('should render the lifecycle stage label when the account has a lifecycle stage', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
+		);
+
+		const {container} = render(
+			lastCustomDataRenderers!.accountLifecycleStageRenderer({
+				value: LifecycleStages.ENGAGED,
+			})
+		);
+
+		expect(container).toHaveTextContent(/engaged/i);
+	});
+
+	it('should render a custom lifecycle stage name as a secondary label', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
+		);
+
+		const {container} = render(
+			lastCustomDataRenderers!.accountLifecycleStageRenderer({
+				value: 'Key Customer',
+			})
+		);
+
+		expect(container).toHaveTextContent('Key Customer');
+		expect(
+			container.querySelector('.label-inverse-secondary')
+		).toBeTruthy();
+	});
+
+	it.each([
+		['missing', undefined],
+		['empty', ''],
+	] as const)(
+		'should render the no data value when the account lifecycle stage is %s',
+		async (_, value) => {
+			await renderAccountsDataSet(
+				<AccountsDataSet
+					apiURL="fake-url"
+					channelId="123"
+					groupId="23"
+				/>
+			);
+
+			render(
+				lastCustomDataRenderers!.accountLifecycleStageRenderer({value})
+			);
+
+			expect(screen.getByText('–')).toBeInTheDocument();
+		}
+	);
+
+	it.each([
+		['missing', undefined],
+		['empty', ''],
+	] as const)(
+		'should render the no data value when an account attribute is %s',
+		async (_, value) => {
+			await renderAccountsDataSet(
+				<AccountsDataSet
+					apiURL="fake-url"
+					channelId="123"
+					groupId="23"
+				/>
+			);
+
+			render(lastCustomDataRenderers!.textRenderer({value}));
+
+			expect(screen.getByText('–')).toBeInTheDocument();
+		}
+	);
+
+	it('should render a zero account attribute as zero', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
+		);
+
+		const {container} = render(
+			lastCustomDataRenderers!.textRenderer({value: '0'})
+		);
+
+		expect(container.textContent).toBe('0');
+	});
+
+	it.each([
+		['true', true],
+		['false', false],
+	] as const)(
+		'should render a boolean account attribute as %s',
+		async (expected, value) => {
+			await renderAccountsDataSet(
+				<AccountsDataSet
+					apiURL="fake-url"
+					channelId="123"
+					groupId="23"
+				/>
+			);
+
+			const {container} = render(
+				lastCustomDataRenderers!.textRenderer({value})
+			);
+
+			expect(container.textContent).toBe(expected);
+		}
+	);
+
+	it('should render the account attribute value when the account has one', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
+		);
+
+		const {container} = render(
+			lastCustomDataRenderers!.textRenderer({value: 'Software'})
+		);
+
+		expect(container.textContent).toBe('Software');
+	});
+
+	it('should render a zero annual revenue', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
+		);
+
+		const {container} = render(
+			lastCustomDataRenderers!.annualRevenueRenderer({value: 0})
+		);
+
+		expect(container.textContent).toBe('0');
+	});
+
+	it('should render the no data value when the account annual revenue is unknown', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
+		);
+
+		const {getByText} = render(
+			lastCustomDataRenderers!.annualRevenueRenderer({value: undefined})
+		);
+
+		expect(getByText('–')).toBeInTheDocument();
+	});
+
+	it('should render the annual revenue in thousands when the account has annual revenue', async () => {
+		await renderAccountsDataSet(
+			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
+		);
+
+		const {container} = render(
+			lastCustomDataRenderers!.annualRevenueRenderer({value: 120000000})
+		);
+
+		expect(container).toHaveTextContent('120M');
+	});
+
+	it('should not expose a filter for recent activities', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -432,8 +884,8 @@ describe('AccountsDataSet', () => {
 		expect(activitiesCountFilter).toBeUndefined();
 	});
 
-	it('should not append segmentFilter as a query param on the apiURL', () => {
-		render(
+	it('should not append segmentFilter as a query param on the apiURL', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet
 				apiURL="fake-url"
 				channelId="123"
@@ -445,8 +897,8 @@ describe('AccountsDataSet', () => {
 		expect(lastApiURL).toBe('fake-url');
 	});
 
-	it('should leave the segment filter without preloadedData when no segmentFilter prop is passed', () => {
-		render(
+	it('should leave the segment filter without preloadedData when no segmentFilter prop is passed', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -455,8 +907,8 @@ describe('AccountsDataSet', () => {
 		expect(segmentFilter?.preloadedData).toBeUndefined();
 	});
 
-	it('should preload the segment filter with the segment name when segmentFilter and segmentName props are provided', () => {
-		render(
+	it('should preload the segment filter with the segment name when segmentFilter and segmentName props are provided', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet
 				apiURL="fake-url"
 				channelId="123"
@@ -474,8 +926,8 @@ describe('AccountsDataSet', () => {
 		});
 	});
 
-	it('should point the segment filter apiURL at the individual segment search endpoint', () => {
-		render(
+	it('should point the segment filter apiURL at the individual segment search endpoint', async () => {
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -486,8 +938,8 @@ describe('AccountsDataSet', () => {
 		);
 	});
 
-	it('should remount the FrontendDataSet when segmentFilter changes', () => {
-		const {rerender} = render(
+	it('should remount the FrontendDataSet when segmentFilter changes', async () => {
+		const {rerender} = await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -502,17 +954,17 @@ describe('AccountsDataSet', () => {
 			/>
 		);
 
-		expect(mountCount).toBe(2);
+		await waitFor(() => expect(mountCount).toBe(2));
 	});
 
-	it('should remount the FrontendDataSet when stageSelectionNonce changes even if lifecycleStageFilter is unchanged', () => {
-		const {rerender} = render(
+	it('should remount the FrontendDataSet when stageSelectionNonce changes even if lifecycleStageFilter is unchanged', async () => {
+		const {rerender} = await renderAccountsDataSet(
 			<AccountsDataSet
 				accountLifecycleId="al-1"
 				apiURL="fake-url"
 				channelId="123"
 				groupId="23"
-				lifecycleStageFilter={LifecycleStages.AWARE}
+				lifecycleStageFilter="9990"
 				stageSelectionNonce={0}
 			/>
 		);
@@ -525,15 +977,15 @@ describe('AccountsDataSet', () => {
 				apiURL="fake-url"
 				channelId="123"
 				groupId="23"
-				lifecycleStageFilter={LifecycleStages.AWARE}
+				lifecycleStageFilter="9990"
 				stageSelectionNonce={1}
 			/>
 		);
 
-		expect(mountCount).toBe(2);
+		await waitFor(() => expect(mountCount).toBe(2));
 	});
 
-	it('should mount the FrontendDataSet only once, once the lifecycle stages have arrived', () => {
+	it('should mount the FrontendDataSet only once, once the lifecycle stages have arrived', async () => {
 		mockStagesLoading();
 
 		const {rerender} = render(
@@ -559,14 +1011,14 @@ describe('AccountsDataSet', () => {
 			/>
 		);
 
-		expect(screen.getByTestId('fds-component')).toBeInTheDocument();
+		expect(await screen.findByTestId('fds-component')).toBeInTheDocument();
 		expect(mountCount).toBe(1);
 	});
 
-	it('should mount the FrontendDataSet right away when accountLifecycleId is not provided, since the stages request is skipped', () => {
+	it('should mount the FrontendDataSet right away when accountLifecycleId is not provided, since the stages request is skipped', async () => {
 		mockStagesLoading();
 
-		render(
+		await renderAccountsDataSet(
 			<AccountsDataSet apiURL="fake-url" channelId="123" groupId="23" />
 		);
 
@@ -575,8 +1027,8 @@ describe('AccountsDataSet', () => {
 	});
 
 	describe('when fieldCatalog is not provided', () => {
-		it('should build only the Default View', () => {
-			render(
+		it('should build only the Default View', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -599,8 +1051,8 @@ describe('AccountsDataSet', () => {
 	});
 
 	describe('when fieldCatalog is provided', () => {
-		it('should build two views', () => {
-			render(
+		it('should build two views', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -612,8 +1064,8 @@ describe('AccountsDataSet', () => {
 			expect(lastViews).toHaveLength(2);
 		});
 
-		it('should build only the Default View when every catalog field is already curated', () => {
-			render(
+		it('should build only the Default View when every catalog field is already curated', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -626,8 +1078,8 @@ describe('AccountsDataSet', () => {
 			expect(lastViews![0].name).toBe('table');
 		});
 
-		it('should resolve the date renderer whatever case the catalog reports', () => {
-			render(
+		it('should resolve the date renderer whatever case the catalog reports', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -653,8 +1105,8 @@ describe('AccountsDataSet', () => {
 			);
 		});
 
-		it('should carry a calculated catalog field through verbatim', () => {
-			render(
+		it('should carry a calculated catalog field through verbatim', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -667,11 +1119,11 @@ describe('AccountsDataSet', () => {
 
 			expect(field?.label).toBe('Closed-Won Opportunities');
 			expect(field?.sortable).toBe(false);
-			expect(field?.contentRenderer).toBeUndefined();
+			expect(field?.contentRenderer).toBe('textRenderer');
 		});
 
-		it('should build the Default View with the 8 fixed fields in order, with the correct renderers', () => {
-			render(
+		it('should build the Default View with the 8 fixed fields in order, with the correct renderers', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -692,10 +1144,10 @@ describe('AccountsDataSet', () => {
 				defaultView!.schema.fields.map((f) => f.contentRenderer)
 			).toEqual([
 				'accountNameRenderer',
-				undefined,
+				'textRenderer',
 				'accountLifecycleStageRenderer',
 				'annualRevenueRenderer',
-				undefined,
+				'textRenderer',
 				'dateRenderer',
 				'dateRenderer',
 				'activitiesCountRenderer',
@@ -712,8 +1164,8 @@ describe('AccountsDataSet', () => {
 			expect(firstActiveField?.label).toBe('First Active');
 		});
 
-		it('should build the All Attributes View from the full catalog, resolving renderers by type and letting known overrides win', () => {
-			render(
+		it('should build the All Attributes View from the full catalog, resolving renderers by type and letting known overrides win', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -737,18 +1189,22 @@ describe('AccountsDataSet', () => {
 			expect(byFieldName('accountName')?.contentRenderer).toBe(
 				'accountNameRenderer'
 			);
-			expect(byFieldName('description')?.contentRenderer).toBeUndefined();
-			expect(
-				byFieldName('employeeCount')?.contentRenderer
-			).toBeUndefined();
+			expect(byFieldName('description')?.contentRenderer).toBe(
+				'textRenderer'
+			);
+			expect(byFieldName('employeeCount')?.contentRenderer).toBe(
+				'textRenderer'
+			);
 			expect(byFieldName('signupDate')?.contentRenderer).toBe(
 				'dateRenderer'
 			);
-			expect(byFieldName('isPartner')?.contentRenderer).toBeUndefined();
+			expect(byFieldName('isPartner')?.contentRenderer).toBe(
+				'textRenderer'
+			);
 		});
 
-		it('should order the All Attributes View with the default columns first, then the remaining catalog fields in catalog order', () => {
-			render(
+		it('should order the All Attributes View with the default columns first, then the remaining catalog fields in catalog order', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -770,8 +1226,8 @@ describe('AccountsDataSet', () => {
 			).toEqual([...ALL_ATTRIBUTES_FIXED_FIELD_NAMES, 'website', 'city']);
 		});
 
-		it('should build only the Default View when the catalog comes back empty', () => {
-			render(
+		it('should build only the Default View when the catalog comes back empty', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -784,8 +1240,8 @@ describe('AccountsDataSet', () => {
 			expect(lastViews![0].name).toBe('table');
 		});
 
-		it('should not repeat a catalog field that appears twice', () => {
-			render(
+		it('should not repeat a catalog field that appears twice', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -804,8 +1260,8 @@ describe('AccountsDataSet', () => {
 			).toHaveLength(1);
 		});
 
-		it('should leave catalog columns unsortable, since the engine does not know their names', () => {
-			render(
+		it('should leave catalog columns unsortable, since the engine does not know their names', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -818,8 +1274,8 @@ describe('AccountsDataSet', () => {
 			expect(byFieldName('accountName')?.sortable).toBe(true);
 		});
 
-		it('should label catalog fields with displayName, falling back to the field name when the catalog omits it', () => {
-			render(
+		it('should label catalog fields with displayName, falling back to the field name when the catalog omits it', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -834,8 +1290,8 @@ describe('AccountsDataSet', () => {
 	});
 
 	describe('the Last Enriched column', () => {
-		it('should be left out of the Default View', () => {
-			render(
+		it('should be left out of the Default View', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -851,8 +1307,8 @@ describe('AccountsDataSet', () => {
 			).not.toContain('lastEnriched');
 		});
 
-		it('should sit at the end of the fixed columns in the All Attributes View, still curated', () => {
-			render(
+		it('should sit at the end of the fixed columns in the All Attributes View, still curated', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -874,8 +1330,8 @@ describe('AccountsDataSet', () => {
 			expect(field?.label).toMatch(/last.enriched/i);
 		});
 
-		it('should not be duplicated when the catalog also reports it', () => {
-			render(
+		it('should not be duplicated when the catalog also reports it', async () => {
+			await renderAccountsDataSet(
 				<AccountsDataSet
 					apiURL="fake-url"
 					channelId="123"
@@ -894,6 +1350,62 @@ describe('AccountsDataSet', () => {
 			).toHaveLength(1);
 
 			expect(byFieldName('lastEnriched')?.sortable).toBe(true);
+		});
+	});
+
+	describe('the Order menu', () => {
+		it('should offer every sortable column of the Default View, last active descending by default', async () => {
+			await renderAccountsDataSet(
+				<AccountsDataSet
+					apiURL="fake-url"
+					channelId="123"
+					groupId="23"
+				/>
+			);
+
+			expect(lastSorts!.map(({key}) => key)).toEqual(
+				DEFAULT_VIEW_FIELD_NAMES
+			);
+
+			expect(lastSorts!.filter(({active}) => active)).toEqual([
+				{
+					active: true,
+					default: true,
+					direction: 'desc',
+					key: 'lastActive',
+					label: 'Last Active',
+				},
+			]);
+		});
+
+		it('should mark last active as the only default sort', async () => {
+			await renderAccountsDataSet(
+				<AccountsDataSet
+					apiURL="fake-url"
+					channelId="123"
+					fieldCatalog={ALL_ATTRIBUTES_FIELD_CATALOG}
+					groupId="23"
+				/>
+			);
+
+			expect(
+				lastSorts!.filter((sort) => sort.default).map(({key}) => key)
+			).toEqual(['lastActive']);
+		});
+
+		it('should add Last Enriched but leave the unsortable catalog columns out when the All Attributes View exists', async () => {
+			await renderAccountsDataSet(
+				<AccountsDataSet
+					apiURL="fake-url"
+					channelId="123"
+					fieldCatalog={ALL_ATTRIBUTES_FIELD_CATALOG}
+					groupId="23"
+				/>
+			);
+
+			expect(lastSorts!.map(({key}) => key)).toEqual(
+				ALL_ATTRIBUTES_FIXED_FIELD_NAMES
+			);
 		});
 	});
 });

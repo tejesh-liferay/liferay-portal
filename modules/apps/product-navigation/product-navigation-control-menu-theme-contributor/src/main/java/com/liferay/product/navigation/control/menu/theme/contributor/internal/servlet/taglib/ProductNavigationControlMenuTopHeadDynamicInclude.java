@@ -24,13 +24,15 @@ import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 
 /**
  * @author Iván Zaera Avellón
  */
-@Component(service = DynamicInclude.class)
+@Component(
+	property = "dynamic.include.key=/html/common/themes/top_head.jsp#post",
+	service = DynamicInclude.class
+)
 public class ProductNavigationControlMenuTopHeadDynamicInclude
 	implements DynamicInclude {
 
@@ -73,14 +75,7 @@ public class ProductNavigationControlMenuTopHeadDynamicInclude
 		printWriter.println(sb.toString());
 	}
 
-	@Override
-	public void register(DynamicIncludeRegistry dynamicIncludeRegistry) {
-		dynamicIncludeRegistry.register(
-			"/html/common/themes/top_head.jsp#post");
-	}
-
 	@Activate
-	@Modified
 	protected void activate(BundleContext bundleContext) {
 		_bundle = bundleContext.getBundle();
 	}

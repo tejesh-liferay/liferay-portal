@@ -339,41 +339,11 @@ public class AccountGroupLocalServiceWrapper
 
 	@Override
 	public java.util.List<com.liferay.account.model.AccountGroup>
-		getAccountGroups(
-			long companyId, int start, int end,
-			com.liferay.portal.kernel.util.OrderByComparator
-				<com.liferay.account.model.AccountGroup> orderByComparator) {
-
-		return _accountGroupLocalService.getAccountGroups(
-			companyId, start, end, orderByComparator);
-	}
-
-	@Override
-	public java.util.List<com.liferay.account.model.AccountGroup>
-		getAccountGroups(
-			long companyId, String name, int start, int end,
-			com.liferay.portal.kernel.util.OrderByComparator
-				<com.liferay.account.model.AccountGroup> orderByComparator) {
-
-		return _accountGroupLocalService.getAccountGroups(
-			companyId, name, start, end, orderByComparator);
-	}
-
-	@Override
-	public java.util.List<com.liferay.account.model.AccountGroup>
 		getAccountGroupsByAccountEntryId(
 			long accountEntryId, int start, int end) {
 
 		return _accountGroupLocalService.getAccountGroupsByAccountEntryId(
 			accountEntryId, start, end);
-	}
-
-	@Override
-	public java.util.List<com.liferay.account.model.AccountGroup>
-		getAccountGroupsByAccountGroupId(long[] accountGroupIds) {
-
-		return _accountGroupLocalService.getAccountGroupsByAccountGroupId(
-			accountGroupIds);
 	}
 
 	/**
@@ -387,34 +357,10 @@ public class AccountGroupLocalServiceWrapper
 	}
 
 	@Override
-	public int getAccountGroupsCount(long companyId) {
-		return _accountGroupLocalService.getAccountGroupsCount(companyId);
-	}
-
-	@Override
-	public long getAccountGroupsCount(long companyId, String name) {
-		return _accountGroupLocalService.getAccountGroupsCount(companyId, name);
-	}
-
-	@Override
-	public int getAccountGroupsCountByAccountEntryId(long accountEntryId) {
-		return _accountGroupLocalService.getAccountGroupsCountByAccountEntryId(
-			accountEntryId);
-	}
-
-	@Override
 	public com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery
 		getActionableDynamicQuery() {
 
 		return _accountGroupLocalService.getActionableDynamicQuery();
-	}
-
-	@Override
-	public com.liferay.account.model.AccountGroup getDefaultAccountGroup(
-			long companyId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _accountGroupLocalService.getDefaultAccountGroup(companyId);
 	}
 
 	@Override
@@ -468,17 +414,6 @@ public class AccountGroupLocalServiceWrapper
 	@Override
 	public boolean hasDefaultAccountGroup(long companyId) {
 		return _accountGroupLocalService.hasDefaultAccountGroup(companyId);
-	}
-
-	@Override
-	public com.liferay.portal.kernel.search.BaseModelSearchResult
-		<com.liferay.account.model.AccountGroup> searchAccountGroups(
-			long companyId, String keywords, int start, int end,
-			com.liferay.portal.kernel.util.OrderByComparator
-				<com.liferay.account.model.AccountGroup> orderByComparator) {
-
-		return _accountGroupLocalService.searchAccountGroups(
-			companyId, keywords, start, end, orderByComparator);
 	}
 
 	@Override
@@ -561,4 +496,4 @@ public class AccountGroupLocalServiceWrapper
 	private AccountGroupLocalService _accountGroupLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:82523321
+// LIFERAY-SERVICE-BUILDER-HASH:275962868

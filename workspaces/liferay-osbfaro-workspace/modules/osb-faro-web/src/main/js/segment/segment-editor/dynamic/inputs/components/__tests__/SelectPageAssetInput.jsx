@@ -1,4 +1,8 @@
-import 'test/mock-modal';
+import {
+	getModalProps,
+	isModalOpen,
+	resetModalProps
+} from 'test/mock-searchable-table-modal';
 
 import * as API from 'shared/api';
 import mockStore from 'test/mock-store';
@@ -8,12 +12,9 @@ import SelectPageAssetInput, {
 	getCompatibleAssetTypes
 } from '../SelectPageAssetInput';
 import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react';
-import {close, open} from 'shared/actions/modals';
 import {OrderedMap} from 'immutable';
 import {Provider} from 'react-redux';
 import {useLDPEnabled} from 'shared/hooks/useLDPEnabled';
-
-jest.unmock('react-dom');
 
 jest.mock('shared/api', () => ({
 	activities: {
@@ -68,6 +69,15 @@ describe('getAssetTypeLabel', () => {
 			'CMSBasicDocument'
 		);
 		expect(getAssetTypeLabel('C_MyNewStructure')).toBe('C_MyNewStructure');
+	});
+
+	it('should return the object definition label for non-predefined types when it is known', () => {
+		expect(
+			getAssetTypeLabel('CMSBasicWebContent', 'Basic Web Content')
+		).toBe('Basic Web Content');
+		expect(getAssetTypeLabel('C_ProductSheet', 'Product Sheet')).toBe(
+			'Product Sheet'
+		);
 	});
 });
 
@@ -126,13 +136,11 @@ describe('getCompatibleAssetTypes (asset types the picker offers)', () => {
 
 describe('SelectPageAssetInput', () => {
 	beforeAll(() => {
-		close.mockReturnValue({type: 'close'});
 	});
 
 	afterEach(() => {
 		cleanup();
-		open.mockClear();
-		close.mockClear();
+		resetModalProps();
 		API.activities.searchAssets.mockClear();
 		API.assets.searchTypes.mockClear();
 		useLDPEnabled.mockReturnValue(true);
@@ -152,12 +160,12 @@ describe('SelectPageAssetInput', () => {
 
 			await waitFor(() =>
 				expect(
-					getByRole('combobox', {name: 'Asset Type'})
+					getByRole('combobox', {name: /^asset type$/i})
 				).toBeEnabled()
 			);
 
 			expect(getAllByRole('combobox')).toHaveLength(2);
-			expect(getByText('Select a Type')).toBeTruthy();
+			expect(getByText(/^select a type$/i)).toBeTruthy();
 			expect(getByRole('button', {name: /add assets/i})).toBeDisabled();
 		});
 
@@ -187,7 +195,7 @@ describe('SelectPageAssetInput', () => {
 			);
 
 			openPicker(getByRole, 'Page or Asset Type');
-			fireEvent.click(getByText('Page'));
+			fireEvent.click(getByText(/^page$/i));
 
 			expect(getByText(/add pages/i)).toBeTruthy();
 			expect(onSelectionsChange).toHaveBeenCalledWith({
@@ -197,22 +205,22 @@ describe('SelectPageAssetInput', () => {
 			});
 		});
 
-		it('should open the modal with the select-page config', () => {
+		it('should open the modal with the add-page config', () => {
 			const {getByRole, getByText} = render(
 				<DefaultComponent action='view' />
 			);
 
 			openPicker(getByRole, 'Page or Asset Type');
-			fireEvent.click(getByText('Page'));
+			fireEvent.click(getByText(/^page$/i));
 			fireEvent.click(getByText(/add pages/i));
 
-			expect(open).toHaveBeenCalled();
+			expect(isModalOpen()).toBe(true);
 
-			const config = open.mock.calls[0][1];
+			const config = getModalProps();
 
-			expect(config.title).toBe('Select Page');
+			expect(config.title).toBe('Add Page');
 			expect(config.rowIdentifier).toBe('id');
-			expect(config.submitMessage).toBe('Select');
+			expect(config.submitMessage).toBe('Add');
 			expect(typeof config.dataSourceFn).toBe('function');
 		});
 	});
@@ -232,12 +240,12 @@ describe('SelectPageAssetInput', () => {
 
 			await waitFor(() =>
 				expect(
-					getByRole('combobox', {name: 'Asset Type'})
+					getByRole('combobox', {name: /^asset type$/i})
 				).toBeEnabled()
 			);
 
 			openPicker(getByRole, 'Asset Type');
-			fireEvent.click(getByText('Web Content'));
+			fireEvent.click(getByText(/^web content$/i));
 
 			expect(getByRole('button', {name: /add assets/i})).toBeEnabled();
 			expect(onSelectionsChange).toHaveBeenCalledWith({
@@ -247,7 +255,7 @@ describe('SelectPageAssetInput', () => {
 			});
 		});
 
-		it('should open the modal with the select-asset config', async () => {
+		it('should open the modal with the add-asset config', async () => {
 			const {getByRole, getByText} = render(
 				<DefaultComponent action='view' />
 			);
@@ -256,20 +264,20 @@ describe('SelectPageAssetInput', () => {
 
 			await waitFor(() =>
 				expect(
-					getByRole('combobox', {name: 'Asset Type'})
+					getByRole('combobox', {name: /^asset type$/i})
 				).toBeEnabled()
 			);
 
 			openPicker(getByRole, 'Asset Type');
-			fireEvent.click(getByText('Web Content'));
+			fireEvent.click(getByText(/^web content$/i));
 
 			fireEvent.click(getByRole('button', {name: /add assets/i}));
 
-			const config = open.mock.calls[0][1];
+			const config = getModalProps();
 
-			expect(config.title).toBe('Select Asset');
+			expect(config.title).toBe('Add Asset');
 			expect(config.rowIdentifier).toBe('id');
-			expect(config.submitMessage).toBe('Select');
+			expect(config.submitMessage).toBe('Add');
 			expect(typeof config.dataSourceFn).toBe('function');
 			expect(config.columns.length).toBeGreaterThan(0);
 		});
@@ -287,11 +295,36 @@ describe('SelectPageAssetInput', () => {
 				/>
 			);
 
-			expect(getByText('Home')).toBeTruthy();
-			expect(getByText('About')).toBeTruthy();
+			expect(getByText(/^home$/i)).toBeTruthy();
+			expect(getByText(/^about$/i)).toBeTruthy();
 		});
 
-		it('should emit every selected item as a selection on modal submit', () => {
+		it('should keep the add asset copy on the button once assets are selected', () => {
+			const {getByRole} = render(
+				<DefaultComponent
+					action='download'
+					selectedItems={[{id: 'a-1', name: 'Asset'}]}
+				/>
+			);
+
+			expect(getByRole('button', {name: '+ Add Asset'})).toBeTruthy();
+		});
+
+		it('should keep the add page copy on the button once pages are selected', () => {
+			const {getByRole, getByText} = render(
+				<DefaultComponent
+					action='view'
+					selectedItems={[{id: 'p-1', name: 'Home'}]}
+				/>
+			);
+
+			openPicker(getByRole, 'Page or Asset Type');
+			fireEvent.click(getByText(/^page$/i));
+
+			expect(getByRole('button', {name: '+ Add Page'})).toBeTruthy();
+		});
+
+		it('should emit every selected item as a selection on modal submit', async () => {
 			const onSelectionsChange = jest.fn();
 
 			const {getByRole, getByText} = render(
@@ -302,10 +335,10 @@ describe('SelectPageAssetInput', () => {
 			);
 
 			openPicker(getByRole, 'Page or Asset Type');
-			fireEvent.click(getByText('Page'));
+			fireEvent.click(getByText(/^page$/i));
 			fireEvent.click(getByText(/add pages/i));
 
-			const {onSubmit} = open.mock.calls[0][1];
+			const {onSubmit} = getModalProps();
 
 			act(() => {
 				onSubmit(
@@ -332,7 +365,7 @@ describe('SelectPageAssetInput', () => {
 					}
 				]
 			});
-			expect(close).toHaveBeenCalled();
+			await waitFor(() => expect(isModalOpen()).toBe(false));
 		});
 
 		it('should emit the remaining selections when a chip is removed', () => {
@@ -358,7 +391,7 @@ describe('SelectPageAssetInput', () => {
 				/>
 			);
 
-			fireEvent.click(getAllByLabelText('Close')[0]);
+			fireEvent.click(getAllByLabelText(/^close$/i)[0]);
 
 			// The removed chip drops out; the surviving selection keeps its
 			// already-built activityKey.
@@ -388,7 +421,7 @@ describe('SelectPageAssetInput', () => {
 			);
 
 			openPicker(getByRole, 'Page or Asset Type');
-			fireEvent.click(getByText('Page'));
+			fireEvent.click(getByText(/^page$/i));
 
 			expect(onSelectionsChange).toHaveBeenCalledWith(
 				expect.objectContaining({selections: []})
@@ -405,7 +438,7 @@ describe('SelectPageAssetInput', () => {
 			// Asset-only actions show the "Asset Type" label as static text and
 			// offer no page option; only the asset-type picker is a dropdown.
 
-			expect(getByText('Asset Type')).toBeTruthy();
+			expect(getByText(/^asset type$/i)).toBeTruthy();
 			expect(queryByText(/add pages/i)).toBeNull();
 			expect(getAllByRole('combobox')).toHaveLength(1);
 		});
@@ -420,11 +453,11 @@ describe('SelectPageAssetInput', () => {
 
 			await waitFor(() =>
 				expect(
-					getByRole('combobox', {name: 'Asset Type'})
+					getByRole('combobox', {name: /^asset type$/i})
 				).toBeEnabled()
 			);
 
-			expect(getByText('Select a Type')).toBeTruthy();
+			expect(getByText(/^select a type$/i)).toBeTruthy();
 			expect(getByRole('button', {name: /add assets/i})).toBeDisabled();
 		});
 
@@ -442,16 +475,16 @@ describe('SelectPageAssetInput', () => {
 
 			await waitFor(() =>
 				expect(
-					getByRole('combobox', {name: 'Asset Type'})
+					getByRole('combobox', {name: /^asset type$/i})
 				).toBeEnabled()
 			);
 
 			openPicker(getByRole, 'Asset Type');
-			fireEvent.click(getByText('Blogs'));
+			fireEvent.click(getByText(/^blogs$/i));
 
 			fireEvent.click(getByRole('button', {name: /add assets/i}));
 
-			const {onSubmit} = open.mock.calls[0][1];
+			const {onSubmit} = getModalProps();
 
 			act(() => {
 				onSubmit(
@@ -484,12 +517,12 @@ describe('SelectPageAssetInput', () => {
 
 			await waitFor(() =>
 				expect(
-					getByRole('combobox', {name: 'Asset Type'})
+					getByRole('combobox', {name: /^asset type$/i})
 				).toBeEnabled()
 			);
 
 			expect(getAllByRole('combobox')).toHaveLength(2);
-			expect(getByText('Select a Type')).toBeTruthy();
+			expect(getByText(/^select a type$/i)).toBeTruthy();
 		});
 
 		it('should use the page selector for a Page applicationId', () => {
@@ -528,7 +561,7 @@ describe('SelectPageAssetInput', () => {
 
 			fireEvent.click(getByRole('button', {name: /add assets/i}));
 
-			const {dataSourceFn} = open.mock.calls[0][1];
+			const {dataSourceFn} = getModalProps();
 
 			await dataSourceFn({delta: 20, page: 1, query: ''});
 
@@ -564,7 +597,7 @@ describe('SelectPageAssetInput', () => {
 
 			fireEvent.click(getByText(/add assets/i));
 
-			const {dataSourceFn} = open.mock.calls[0][1];
+			const {dataSourceFn} = getModalProps();
 
 			await dataSourceFn({delta: 20, page: 1, query: ''});
 
@@ -602,7 +635,7 @@ describe('SelectPageAssetInput', () => {
 
 			fireEvent.click(getByRole('button', {name: /add assets/i}));
 
-			const {onSubmit} = open.mock.calls[0][1];
+			const {onSubmit} = getModalProps();
 
 			act(() => {
 				onSubmit(
@@ -700,10 +733,10 @@ describe('SelectPageAssetInput', () => {
 			// While loading: the picker is present but disabled, showing the
 			// placeholder and a spinner inside (all-or-nothing, no partial list).
 
-			const trigger = getByRole('combobox', {name: 'Asset Type'});
+			const trigger = getByRole('combobox', {name: /^asset type$/i});
 
 			expect(trigger).toBeDisabled();
-			expect(trigger).toHaveTextContent('Select a Type');
+			expect(trigger).toHaveTextContent(/select a type/i);
 			expect(container.querySelector('.loading-root')).toBeTruthy();
 
 			// Flush the request (debounce timer + resolved-promise microtask).
@@ -714,7 +747,7 @@ describe('SelectPageAssetInput', () => {
 
 			// Once it resolves, the picker is enabled and the spinner clears.
 
-			expect(getByRole('combobox', {name: 'Asset Type'})).toBeEnabled();
+			expect(getByRole('combobox', {name: /^asset type$/i})).toBeEnabled();
 			expect(container.querySelector('.loading-root')).toBeNull();
 		});
 
@@ -729,7 +762,7 @@ describe('SelectPageAssetInput', () => {
 			// are available at once.
 
 			expect(container.querySelector('.loading-root')).toBeNull();
-			expect(getByRole('combobox', {name: 'Asset Type'})).toBeTruthy();
+			expect(getByRole('combobox', {name: /^asset type$/i})).toBeTruthy();
 		});
 	});
 
@@ -738,10 +771,10 @@ describe('SelectPageAssetInput', () => {
 			const {getByRole, getByText} = render(<DefaultComponent />);
 
 			openPicker(getByRole, 'Page or Asset Type');
-			fireEvent.click(getByText('Page'));
+			fireEvent.click(getByText(/^page$/i));
 			fireEvent.click(getByText(/add pages/i));
 
-			const config = open.mock.calls[0][1];
+			const config = getModalProps();
 			const byAccessor = Object.fromEntries(
 				config.columns.map(column => [column.accessor, column])
 			);
@@ -766,10 +799,10 @@ describe('SelectPageAssetInput', () => {
 			);
 
 			openPicker(getByRole, 'Page or Asset Type');
-			fireEvent.click(getByText('Page'));
+			fireEvent.click(getByText(/^page$/i));
 			fireEvent.click(getByText(/add pages/i));
 
-			const config = open.mock.calls[0][1];
+			const config = getModalProps();
 			const countColumn = config.columns.find(
 				(column) => column.accessor === 'count'
 			);
@@ -795,10 +828,10 @@ describe('SelectPageAssetInput', () => {
 			const {getByRole, getByText} = render(<DefaultComponent />);
 
 			openPicker(getByRole, 'Page or Asset Type');
-			fireEvent.click(getByText('Page'));
+			fireEvent.click(getByText(/^page$/i));
 			fireEvent.click(getByText(/add pages/i));
 
-			const {dataSourceFn} = open.mock.calls[0][1];
+			const {dataSourceFn} = getModalProps();
 
 			const {items, total} = await dataSourceFn({
 				delta: 10,

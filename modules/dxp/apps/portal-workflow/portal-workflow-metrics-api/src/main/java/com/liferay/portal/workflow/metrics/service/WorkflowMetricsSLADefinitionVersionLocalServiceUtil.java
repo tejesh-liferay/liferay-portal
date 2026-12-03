@@ -340,23 +340,6 @@ public class WorkflowMetricsSLADefinitionVersionLocalServiceUtil {
 
 	public static List<WorkflowMetricsSLADefinitionVersion>
 		getWorkflowMetricsSLADefinitionVersions(
-			long workflowMetricsSLADefinitionId) {
-
-		return getService().getWorkflowMetricsSLADefinitionVersions(
-			workflowMetricsSLADefinitionId);
-	}
-
-	public static List<WorkflowMetricsSLADefinitionVersion>
-		getWorkflowMetricsSLADefinitionVersions(
-			long companyId, java.util.Date createDate, Long processId,
-			int status) {
-
-		return getService().getWorkflowMetricsSLADefinitionVersions(
-			companyId, createDate, processId, status);
-	}
-
-	public static List<WorkflowMetricsSLADefinitionVersion>
-		getWorkflowMetricsSLADefinitionVersions(
 			long workflowMetricsSLADefinitionId,
 			OrderByComparator<WorkflowMetricsSLADefinitionVersion>
 				orderByComparator) {
@@ -441,4 +424,4 @@ public class WorkflowMetricsSLADefinitionVersionLocalServiceUtil {
 				WorkflowMetricsSLADefinitionVersionLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:378178727
+// LIFERAY-SERVICE-BUILDER-HASH:-1841594504

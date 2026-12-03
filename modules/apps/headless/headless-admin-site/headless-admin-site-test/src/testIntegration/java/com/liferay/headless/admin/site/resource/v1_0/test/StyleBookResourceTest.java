@@ -6,49 +6,82 @@
 package com.liferay.headless.admin.site.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
-import com.liferay.depot.constants.DepotConstants;
-import com.liferay.depot.model.DepotEntry;
-import com.liferay.depot.service.DepotEntryGroupRelLocalService;
-import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.headless.admin.site.client.dto.v1_0.StyleBook;
+import com.liferay.headless.admin.site.client.dto.v1_0.ThumbnailURLReference;
 import com.liferay.headless.admin.site.client.pagination.Page;
 import com.liferay.headless.admin.site.client.pagination.Pagination;
-import com.liferay.headless.admin.site.client.problem.Problem;
 import com.liferay.headless.admin.site.client.resource.v1_0.StyleBookResource;
 import com.liferay.headless.admin.site.client.scope.Scope;
+import com.liferay.headless.admin.site.resource.v1_0.test.util.FileEntryTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.LayoutPageTemplateEntryTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.LayoutUtilityPageEntryTestUtil;
+import com.liferay.headless.admin.site.resource.v1_0.test.util.ProblemExceptionTestUtil;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
+import com.liferay.layout.test.util.DesignLibraryTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
+import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.dao.jdbc.DataAccess;
+import com.liferay.portal.kernel.dao.orm.EntityCacheUtil;
+import com.liferay.portal.kernel.dao.orm.FinderCacheUtil;
+import com.liferay.portal.kernel.json.JSONArray;
+import com.liferay.portal.kernel.json.JSONFactoryUtil;
+import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.model.Repository;
 import com.liferay.portal.kernel.model.Theme;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
+import com.liferay.portal.kernel.portletfilerepository.PortletFileRepository;
+import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
+import com.liferay.portal.kernel.repository.model.FileEntry;
+import com.liferay.portal.kernel.search.Indexer;
+import com.liferay.portal.kernel.search.IndexerRegistryUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.test.TestInfo;
+import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
+import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
+import com.liferay.portal.kernel.util.Base64;
+import com.liferay.portal.kernel.util.ContentTypes;
+import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.PropsValues;
+import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
+import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
+import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
+import com.liferay.style.book.constants.StyleBookConstants;
+import com.liferay.style.book.constants.StyleBookPortletKeys;
 import com.liferay.style.book.model.StyleBookEntry;
 import com.liferay.style.book.service.StyleBookEntryLocalService;
+import com.liferay.style.book.test.util.FrontendTokenDefinitionTestUtil;
 import com.liferay.style.book.util.StyleBookUtil;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 
 import org.junit.Assert;
+import org.junit.Before;
+import org.junit.ClassRule;
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -60,23 +93,41 @@ import org.junit.runner.RunWith;
 @RunWith(Arquillian.class)
 public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 
+	@ClassRule
+	@Rule
+	public static final AggregateTestRule aggregateTestRule =
+		new AggregateTestRule(
+			new LiferayIntegrationTestRule(),
+			PermissionCheckerMethodTestRule.INSTANCE);
+
+	@Before
+	@Override
+	public void setUp() throws Exception {
+		super.setUp();
+
+		FeatureFlagTestUtil.invokeFeatureFlagListeners(
+			TestPropsValues.getCompanyId(), true, "LPD-57283");
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-117347")
+	public void testDeleteSiteStyleBook() throws Exception {
+		super.testDeleteSiteStyleBook();
+
+		_testDeleteSiteStyleBookForNonexistingStyleBook();
+		_testDeleteSiteStyleBookWithDesignLibraryExternalReferenceCode();
+		_testDeleteSiteStyleBookWithStagedSite();
+		_testDeleteSiteStyleBookWithThumbnailURLReference();
+	}
+
 	@Override
 	@Test
 	public void testGetDesignLibraryStyleBooksPage() throws Exception {
 		super.testGetDesignLibraryStyleBooksPage();
 
-		try {
-			styleBookResource.getDesignLibraryStyleBooksPage(
-				testGroup.getExternalReferenceCode(), null, null, null,
-				Pagination.of(1, 10), null);
-
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Problem problem = problemException.getProblem();
-
-			Assert.assertEquals("NOT_FOUND", problem.getStatus());
-		}
+		_testGetDesignLibraryStyleBooksPageWithSiteExternalReferenceCode();
+		_testGetDesignLibraryStyleBooksPageWithSortName();
 	}
 
 	@Override
@@ -96,21 +147,28 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 
 	@Override
 	@Test
+	@TestInfo("LPD-117347")
 	public void testGetSiteStyleBook() throws Exception {
 		super.testGetSiteStyleBook();
 
-		try {
-			styleBookResource.getSiteStyleBook(
-				testGetSiteStyleBook_getSiteExternalReferenceCode(),
-				RandomTestUtil.randomString());
+		_testGetSiteStyleBookForNonexistingStyleBook();
+		_testGetSiteStyleBookWithDeletedPreviewFileEntry();
+		_testGetSiteStyleBookWithDesignLibraryExternalReferenceCode();
+		_testGetSiteStyleBookWithIrrelevantPreviewFileEntry();
+		_testGetSiteStyleBookWithStagedSite();
+	}
 
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Problem problem = problemException.getProblem();
+	@Override
+	@Test
+	@TestInfo("LPD-117347")
+	public void testGetSiteStyleBooksPage() throws Exception {
+		super.testGetSiteStyleBooksPage();
 
-			Assert.assertEquals("NOT_FOUND", problem.getStatus());
-		}
+		_testGetSiteStyleBooksPageWithDefaultSort();
+		_testGetSiteStyleBooksPageWithDesignLibraryExternalReferenceCode();
+		_testGetSiteStyleBooksPageWithSearch();
+		_testGetSiteStyleBooksPageWithSortName();
+		_testGetSiteStyleBooksPageWithStaleDocument();
 	}
 
 	@Override
@@ -118,41 +176,95 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 	public void testPatchDesignLibraryStyleBook() throws Exception {
 		_testPatchDesignLibraryStyleBook();
 		_testPatchDesignLibraryStyleBookForNonexistingStyleBook();
+		_testPatchDesignLibraryStyleBookWithThumbnailURLReference();
+		_testPatchDesignLibraryStyleBookWithoutFrontendTokenDefinition();
 	}
 
 	@Override
 	@Test
+	@TestInfo("LPD-117347")
 	public void testPatchSiteStyleBook() throws Exception {
 		_testPatchSiteStyleBook();
 		_testPatchSiteStyleBookForNonexistingStyleBook();
+		_testPatchSiteStyleBookWithDesignLibraryExternalReferenceCode();
+		_testPatchSiteStyleBookWithThumbnailURLReference();
+		_testPatchSiteStyleBookWithoutFrontendTokenDefinition();
 	}
 
 	@Override
 	@Test
+	public void testPostDesignLibraryStyleBook() throws Exception {
+		super.testPostDesignLibraryStyleBook();
+
+		_testPostDesignLibraryStyleBookWithThumbnailURLReference();
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-117347")
 	public void testPostSiteStyleBook() throws Exception {
 		super.testPostSiteStyleBook();
 
 		_testPostSiteStyleBookWithBlankThemeId();
+		_testPostSiteStyleBookWithDesignLibraryExternalReferenceCode();
 		_testPostSiteStyleBookWithDuplicateExternalReferenceCode();
+		_testPostSiteStyleBookWithDuplicateFrontendToken();
 		_testPostSiteStyleBookWithDuplicateKey();
+		_testPostSiteStyleBookWithDuplicateName();
+		_testPostSiteStyleBookWithFrontendTokenDefinition();
+		_testPostSiteStyleBookWithInvalidFrontendTokenDefinition();
+		_testPostSiteStyleBookWithInvalidFrontendTokensValues();
+		_testPostSiteStyleBookWithMalformedFrontendTokensValues();
 		_testPostSiteStyleBookWithNullDefaultStyleBook();
+		_testPostSiteStyleBookWithStagedSite();
+		_testPostSiteStyleBookWithThumbnailURLReference();
+		_testPostSiteStyleBookWithUnavailableThumbnailURLReference();
 	}
 
 	@Override
 	@Test
+	public void testPutDesignLibraryStyleBook() throws Exception {
+		super.testPutDesignLibraryStyleBook();
+
+		_testPutDesignLibraryStyleBookWithFrontendTokenDefinition();
+		_testPutDesignLibraryStyleBookWithThumbnailURLReference();
+		_testPutDesignLibraryStyleBookWithoutFrontendTokenDefinition();
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-117347")
 	public void testPutSiteStyleBook() throws Exception {
 		super.testPutSiteStyleBook();
 
+		_testPutSiteStyleBookWithDesignLibraryExternalReferenceCode();
+		_testPutSiteStyleBookWithFrontendTokenDefinition();
+		_testPutSiteStyleBookWithInvalidFrontendTokenDefinition();
 		_testPutSiteStyleBookWithNullDefaultStyleBook();
+		_testPutSiteStyleBookWithStagedSite();
+		_testPutSiteStyleBookWithThumbnailURLReference();
+		_testPutSiteStyleBookWithoutFrontendTokenDefinition();
+	}
+
+	@Override
+	protected String[] getAdditionalAssertFieldNames() {
+		return new String[] {
+			"frontendTokenDefinition", "key", "name", "themeId"
+		};
 	}
 
 	@Override
 	protected StyleBook randomStyleBook() throws Exception {
 		StyleBook styleBook = super.randomStyleBook();
 
+		String frontendTokenName = RandomTestUtil.randomString();
+
+		styleBook.setFrontendTokenDefinition(
+			FrontendTokenDefinitionTestUtil.getFrontendTokenDefinition(
+				frontendTokenName));
 		styleBook.setFrontendTokensValues(
 			JSONUtil.put(
-				RandomTestUtil.randomString(),
+				frontendTokenName,
 				JSONUtil.put("value", RandomTestUtil.randomString())
 			).toString());
 
@@ -279,29 +391,12 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 		return _getDesignLibraryExternalReferenceCode();
 	}
 
-	private Group _addConnectedDesignLibraryGroup() throws Exception {
-		Group group = _addDesignLibraryGroup();
+	private Group _addStagedGroup() throws Exception {
+		Group group = GroupTestUtil.addGroup();
 
-		_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
-			group.getClassPK(), testGroup.getGroupId());
+		GroupTestUtil.enableLocalStaging(group);
 
 		return group;
-	}
-
-	private Group _addDesignLibraryGroup() throws Exception {
-		FeatureFlagTestUtil.invokeFeatureFlagListeners(
-			TestPropsValues.getCompanyId(), true, "LPD-57283");
-
-		DepotEntry depotEntry = _depotEntryLocalService.addDepotEntry(
-			Collections.singletonMap(
-				LocaleUtil.getDefault(), RandomTestUtil.randomString()),
-			Collections.singletonMap(
-				LocaleUtil.getDefault(), RandomTestUtil.randomString()),
-			DepotConstants.TYPE_DESIGN_LIBRARY,
-			ServiceContextTestUtil.getServiceContext(
-				testGroup.getGroupId(), TestPropsValues.getUserId()));
-
-		return depotEntry.getGroup();
 	}
 
 	private StyleBookEntry _addStyleBookEntry(
@@ -315,9 +410,86 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 				groupId, TestPropsValues.getUserId()));
 	}
 
+	private void _assertFrontendTokens(
+			StyleBook actualStyleBook, StyleBook expectedStyleBook)
+		throws Exception {
+
+		Assert.assertEquals(
+			expectedStyleBook.getFrontendTokenDefinition(),
+			actualStyleBook.getFrontendTokenDefinition());
+
+		JSONObject actualFrontendTokensValuesJSONObject =
+			JSONFactoryUtil.createJSONObject(
+				actualStyleBook.getFrontendTokensValues());
+		JSONObject expectedFrontendTokensValuesJSONObject =
+			JSONFactoryUtil.createJSONObject(
+				expectedStyleBook.getFrontendTokensValues());
+
+		for (String key : expectedFrontendTokensValuesJSONObject.keySet()) {
+			if (!key.startsWith(
+					StyleBookConstants.FRONTEND_TOKEN_DEFINITION_ID_CUSTOM)) {
+
+				key =
+					StyleBookConstants.FRONTEND_TOKEN_DEFINITION_ID_CUSTOM +
+						StringPool.COLON + key;
+			}
+
+			Assert.assertTrue(actualFrontendTokensValuesJSONObject.has(key));
+		}
+	}
+
+	private void _assertNames(
+		List<String> expectedNames, Page<StyleBook> page) {
+
+		List<String> actualNames = TransformUtil.transform(
+			page.getItems(),
+			styleBook -> {
+				if (!expectedNames.contains(styleBook.getName())) {
+					return null;
+				}
+
+				return styleBook.getName();
+			});
+
+		Assert.assertEquals(expectedNames, actualNames);
+	}
+
+	private void _assertThumbnailURLReference(
+			String expectedExternalReferenceCode, long groupId,
+			StyleBook styleBook)
+		throws Exception {
+
+		ThumbnailURLReference thumbnailURLReference =
+			styleBook.getThumbnailURLReference();
+
+		Assert.assertEquals(
+			expectedExternalReferenceCode,
+			thumbnailURLReference.getExternalReferenceCode());
+
+		FileEntry fileEntry =
+			PortletFileRepositoryUtil.
+				getPortletFileEntryByExternalReferenceCode(
+					expectedExternalReferenceCode, groupId);
+		StyleBookEntry styleBookEntry =
+			_styleBookEntryLocalService.
+				getStyleBookEntryByExternalReferenceCode(
+					styleBook.getExternalReferenceCode(), groupId);
+
+		Assert.assertEquals(
+			fileEntry.getFileEntryId(), styleBookEntry.getPreviewFileEntryId());
+	}
+
+	private void _assertTotalCount(
+		String externalReferenceCode, Page<StyleBook> page, long totalCount) {
+
+		Assert.assertEquals(
+			externalReferenceCode, totalCount, page.getTotalCount());
+	}
+
 	private String _getDesignLibraryExternalReferenceCode() throws Exception {
 		if (_designLibraryGroup == null) {
-			_designLibraryGroup = _addDesignLibraryGroup();
+			_designLibraryGroup = DesignLibraryTestUtil.addDesignLibraryGroup(
+				testGroup.getGroupId(), false);
 		}
 
 		return _designLibraryGroup.getExternalReferenceCode();
@@ -327,7 +499,9 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 		throws Exception {
 
 		if (_irrelevantDesignLibraryGroup == null) {
-			_irrelevantDesignLibraryGroup = _addDesignLibraryGroup();
+			_irrelevantDesignLibraryGroup =
+				DesignLibraryTestUtil.addDesignLibraryGroup(
+					testGroup.getGroupId(), false);
 		}
 
 		return _irrelevantDesignLibraryGroup.getExternalReferenceCode();
@@ -350,6 +524,145 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 		return theme.getThemeId();
 	}
 
+	private StyleBookResource _getStyleBookResource() throws Exception {
+		User user = UserTestUtil.getAdminUser(testCompany.getCompanyId());
+
+		return StyleBookResource.builder(
+		).authentication(
+			user.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).parameters(
+			"nestedFields", "thumbnailURLReference"
+		).build();
+	}
+
+	private ThumbnailURLReference _randomThumbnailURLReference()
+		throws Exception {
+
+		ThumbnailURLReference thumbnailURLReference =
+			new ThumbnailURLReference();
+
+		thumbnailURLReference.setExternalReferenceCode(
+			RandomTestUtil.randomString());
+		thumbnailURLReference.setFileBase64(
+			Base64.encode(
+				FileUtil.getBytes(getClass(), "dependencies/thumbnail_1.png")));
+
+		return thumbnailURLReference;
+	}
+
+	private void _testDeleteSiteStyleBookForNonexistingStyleBook()
+		throws Exception {
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() -> styleBookResource.deleteSiteStyleBook(
+				testGroup.getExternalReferenceCode(),
+				RandomTestUtil.randomString()));
+	}
+
+	private void _testDeleteSiteStyleBookWithDesignLibraryExternalReferenceCode()
+		throws Exception {
+
+		StyleBook styleBook = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), randomStyleBook());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
+			() -> styleBookResource.deleteSiteStyleBook(
+				_getDesignLibraryExternalReferenceCode(),
+				styleBook.getExternalReferenceCode()));
+
+		assertEquals(
+			styleBook,
+			styleBookResource.getDesignLibraryStyleBook(
+				_getDesignLibraryExternalReferenceCode(),
+				styleBook.getExternalReferenceCode()));
+	}
+
+	private void _testDeleteSiteStyleBookWithStagedSite() throws Exception {
+		Group group = _addStagedGroup();
+
+		StyleBook styleBook = styleBookResource.postSiteStyleBook(
+			group.getExternalReferenceCode(), randomStyleBook());
+
+		styleBookResource.deleteSiteStyleBook(
+			group.getExternalReferenceCode(),
+			styleBook.getExternalReferenceCode());
+
+		Assert.assertNull(
+			_styleBookEntryLocalService.
+				fetchStyleBookEntryByExternalReferenceCode(
+					styleBook.getExternalReferenceCode(), group.getGroupId()));
+	}
+
+	private void _testDeleteSiteStyleBookWithThumbnailURLReference()
+		throws Exception {
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference =
+			_randomThumbnailURLReference();
+
+		randomStyleBook.setThumbnailURLReference(thumbnailURLReference);
+
+		StyleBook styleBook = styleBookResource.postSiteStyleBook(
+			testGroup.getExternalReferenceCode(), randomStyleBook);
+
+		styleBookResource.deleteSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			styleBook.getExternalReferenceCode());
+
+		Assert.assertNull(
+			PortletFileRepositoryUtil.
+				fetchPortletFileEntryByExternalReferenceCode(
+					thumbnailURLReference.getExternalReferenceCode(),
+					testGroup.getGroupId()));
+	}
+
+	private void _testGetDesignLibraryStyleBooksPageWithSiteExternalReferenceCode()
+		throws Exception {
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() -> styleBookResource.getDesignLibraryStyleBooksPage(
+				testGroup.getExternalReferenceCode(), null, null, null,
+				Pagination.of(1, 10), null));
+	}
+
+	private void _testGetDesignLibraryStyleBooksPageWithSortName()
+		throws Exception {
+
+		StyleBook styleBook1 = randomStyleBook();
+
+		styleBook1.setName("aaa" + RandomTestUtil.randomString());
+
+		styleBook1 = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), styleBook1);
+
+		StyleBook styleBook2 = randomStyleBook();
+
+		styleBook2.setName("bbb" + RandomTestUtil.randomString());
+
+		styleBook2 = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), styleBook2);
+
+		_assertNames(
+			Arrays.asList(styleBook1.getName(), styleBook2.getName()),
+			styleBookResource.getDesignLibraryStyleBooksPage(
+				_getDesignLibraryExternalReferenceCode(), null, null, null,
+				Pagination.of(1, 100), "name:asc"));
+		_assertNames(
+			Arrays.asList(styleBook2.getName(), styleBook1.getName()),
+			styleBookResource.getDesignLibraryStyleBooksPage(
+				_getDesignLibraryExternalReferenceCode(), null, null, null,
+				Pagination.of(1, 100), "name:desc"));
+	}
+
 	private void _testGetSitePageSpecificationStyleBooksPage()
 		throws Exception {
 
@@ -362,7 +675,8 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 		StyleBookEntry siteStyleBookEntry = _addStyleBookEntry(
 			testGroup.getGroupId(), themeId, "Site Style Book");
 
-		Group designLibraryGroup = _addConnectedDesignLibraryGroup();
+		Group designLibraryGroup = DesignLibraryTestUtil.addDesignLibraryGroup(
+			testGroup.getGroupId(), true);
 
 		StyleBookEntry designLibraryStyleBookEntry = _addStyleBookEntry(
 			designLibraryGroup.getGroupId(), themeId,
@@ -375,6 +689,9 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 		StyleBookResource styleBookResource = StyleBookResource.builder(
 		).authentication(
 			"test@liferay.com", PropsValues.DEFAULT_ADMIN_PASSWORD
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
 		).locale(
 			LocaleUtil.getDefault()
 		).parameters(
@@ -449,7 +766,8 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 	private void _testGetSitePageSpecificationStyleBooksPageWithLayoutTypes()
 		throws Exception {
 
-		Group designLibraryGroup = _addConnectedDesignLibraryGroup();
+		Group designLibraryGroup = DesignLibraryTestUtil.addDesignLibraryGroup(
+			testGroup.getGroupId(), true);
 
 		String themeId = _getPageSpecificationThemeId();
 
@@ -574,18 +892,11 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 	private void _testGetSitePageSpecificationStyleBooksPageWithUnknownPageSpecification()
 		throws Exception {
 
-		try {
-			styleBookResource.getSitePageSpecificationStyleBooksPage(
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() -> styleBookResource.getSitePageSpecificationStyleBooksPage(
 				testGroup.getExternalReferenceCode(),
-				RandomTestUtil.randomString(), null, Pagination.of(1, 10));
-
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Problem problem = problemException.getProblem();
-
-			Assert.assertEquals("NOT_FOUND", problem.getStatus());
-		}
+				RandomTestUtil.randomString(), null, Pagination.of(1, 10)));
 	}
 
 	private void _testGetSitePageSpecificationStyleBooksPageWithoutPermission()
@@ -611,18 +922,232 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 
 		Layout layout = LayoutTestUtil.addTypeContentLayout(testGroup);
 
-		try {
-			styleBookResource.getSitePageSpecificationStyleBooksPage(
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() -> styleBookResource.getSitePageSpecificationStyleBooksPage(
 				testGroup.getExternalReferenceCode(),
-				layout.getExternalReferenceCode(), null, Pagination.of(1, 10));
+				layout.getExternalReferenceCode(), null, Pagination.of(1, 10)));
+	}
 
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Problem problem = problemException.getProblem();
+	private void _testGetSiteStyleBookForNonexistingStyleBook()
+		throws Exception {
 
-			Assert.assertEquals("NOT_FOUND", problem.getStatus());
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() -> styleBookResource.getSiteStyleBook(
+				testGetSiteStyleBook_getSiteExternalReferenceCode(),
+				RandomTestUtil.randomString()));
+	}
+
+	private void _testGetSiteStyleBookWithDeletedPreviewFileEntry()
+		throws Exception {
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		randomStyleBook.setThumbnailURLReference(
+			_randomThumbnailURLReference());
+
+		StyleBookResource styleBookResource = _getStyleBookResource();
+
+		StyleBook postStyleBook = styleBookResource.postSiteStyleBook(
+			testGroup.getExternalReferenceCode(), randomStyleBook);
+
+		StyleBookEntry styleBookEntry =
+			_styleBookEntryLocalService.getStyleBookEntry(
+				postStyleBook.getId());
+
+		PortletFileRepositoryUtil.deletePortletFileEntry(
+			styleBookEntry.getPreviewFileEntryId());
+
+		StyleBook getStyleBook = styleBookResource.getSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode());
+
+		Assert.assertNull(getStyleBook.getThumbnailURLReference());
+	}
+
+	private void _testGetSiteStyleBookWithDesignLibraryExternalReferenceCode()
+		throws Exception {
+
+		StyleBook styleBook = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), randomStyleBook());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
+			() -> styleBookResource.getSiteStyleBook(
+				_getDesignLibraryExternalReferenceCode(),
+				styleBook.getExternalReferenceCode()));
+	}
+
+	private void _testGetSiteStyleBookWithIrrelevantPreviewFileEntry()
+		throws Exception {
+
+		StyleBookEntry styleBookEntry = _addStyleBookEntry(
+			testGroup.getGroupId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString());
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				testGroup.getGroupId(), TestPropsValues.getUserId());
+
+		PortletFileRepositoryUtil.addPortletRepository(
+			testGroup.getGroupId(), StyleBookPortletKeys.STYLE_BOOK,
+			serviceContext);
+
+		String portletId = RandomTestUtil.randomString();
+
+		Repository repository = PortletFileRepositoryUtil.addPortletRepository(
+			testGroup.getGroupId(), portletId, serviceContext);
+
+		FileEntry fileEntry = PortletFileRepositoryUtil.addPortletFileEntry(
+			testGroup.getGroupId(), TestPropsValues.getUserId(),
+			StyleBookEntry.class.getName(),
+			styleBookEntry.getStyleBookEntryId(), portletId,
+			repository.getDlFolderId(), RandomTestUtil.randomBytes(),
+			RandomTestUtil.randomString() + ".png", ContentTypes.IMAGE_PNG,
+			false);
+
+		try (Connection connection = DataAccess.getConnection();
+
+			PreparedStatement preparedStatement = connection.prepareStatement(
+				"update StyleBookEntry set previewFileEntryId = ? where " +
+					"styleBookEntryId = ?")) {
+
+			preparedStatement.setLong(1, fileEntry.getFileEntryId());
+			preparedStatement.setLong(2, styleBookEntry.getStyleBookEntryId());
+
+			preparedStatement.executeUpdate();
 		}
+
+		EntityCacheUtil.clearCache();
+		FinderCacheUtil.clearCache();
+
+		StyleBookResource styleBookResource = _getStyleBookResource();
+
+		StyleBook styleBook = styleBookResource.getSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			styleBookEntry.getExternalReferenceCode());
+
+		Assert.assertNull(styleBook.getThumbnailURLReference());
+	}
+
+	private void _testGetSiteStyleBookWithStagedSite() throws Exception {
+		Group group = _addStagedGroup();
+
+		StyleBook styleBook = styleBookResource.postSiteStyleBook(
+			group.getExternalReferenceCode(), randomStyleBook());
+
+		Group stagingGroup = group.getStagingGroup();
+
+		assertEquals(
+			styleBook,
+			styleBookResource.getSiteStyleBook(
+				stagingGroup.getExternalReferenceCode(),
+				styleBook.getExternalReferenceCode()));
+	}
+
+	private void _testGetSiteStyleBooksPageWithDefaultSort() throws Exception {
+		StyleBook styleBook1 = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook());
+		StyleBook styleBook2 = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook());
+
+		_assertNames(
+			Arrays.asList(styleBook2.getName(), styleBook1.getName()),
+			styleBookResource.getSiteStyleBooksPage(
+				testGroup.getExternalReferenceCode(), null, null, null,
+				Pagination.of(1, 100), null));
+	}
+
+	private void _testGetSiteStyleBooksPageWithDesignLibraryExternalReferenceCode()
+		throws Exception {
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
+			() -> styleBookResource.getSiteStyleBooksPage(
+				_getDesignLibraryExternalReferenceCode(), null, null, null,
+				Pagination.of(1, 10), null));
+	}
+
+	private void _testGetSiteStyleBooksPageWithSearch() throws Exception {
+		StyleBook styleBook = randomStyleBook();
+
+		String prefix = StringUtil.toLowerCase(RandomTestUtil.randomString());
+
+		styleBook.setName(prefix + " " + RandomTestUtil.randomString());
+
+		styleBook = testPostSiteStyleBook_addStyleBook(styleBook);
+
+		String filterString =
+			"externalReferenceCode eq '" +
+				styleBook.getExternalReferenceCode() + "'";
+
+		_assertTotalCount(
+			styleBook.getExternalReferenceCode(),
+			styleBookResource.getSiteStyleBooksPage(
+				testGroup.getExternalReferenceCode(), prefix.substring(0, 4),
+				null, filterString, Pagination.of(1, 10), null),
+			1);
+		_assertTotalCount(
+			styleBook.getExternalReferenceCode(),
+			styleBookResource.getSiteStyleBooksPage(
+				testGroup.getExternalReferenceCode(), prefix.substring(4), null,
+				filterString, Pagination.of(1, 10), null),
+			0);
+	}
+
+	private void _testGetSiteStyleBooksPageWithSortName() throws Exception {
+		StyleBook styleBook1 = randomStyleBook();
+
+		styleBook1.setName("aaa" + RandomTestUtil.randomString());
+
+		styleBook1 = testPostSiteStyleBook_addStyleBook(styleBook1);
+
+		StyleBook styleBook2 = randomStyleBook();
+
+		styleBook2.setName("bbb" + RandomTestUtil.randomString());
+
+		styleBook2 = testPostSiteStyleBook_addStyleBook(styleBook2);
+
+		_assertNames(
+			Arrays.asList(styleBook1.getName(), styleBook2.getName()),
+			styleBookResource.getSiteStyleBooksPage(
+				testGroup.getExternalReferenceCode(), null, null, null,
+				Pagination.of(1, 100), "name:asc"));
+		_assertNames(
+			Arrays.asList(styleBook2.getName(), styleBook1.getName()),
+			styleBookResource.getSiteStyleBooksPage(
+				testGroup.getExternalReferenceCode(), null, null, null,
+				Pagination.of(1, 100), "name:desc"));
+	}
+
+	private void _testGetSiteStyleBooksPageWithStaleDocument()
+		throws Exception {
+
+		StyleBook styleBook = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook());
+
+		StyleBookEntry styleBookEntry =
+			_styleBookEntryLocalService.getStyleBookEntry(styleBook.getId());
+
+		_styleBookEntryLocalService.deleteStyleBookEntry(styleBookEntry);
+
+		Indexer<StyleBookEntry> indexer =
+			IndexerRegistryUtil.nullSafeGetIndexer(StyleBookEntry.class);
+
+		indexer.reindex(styleBookEntry);
+
+		Page<StyleBook> page = styleBookResource.getSiteStyleBooksPage(
+			testGroup.getExternalReferenceCode(), null, null,
+			"externalReferenceCode eq '" +
+				styleBook.getExternalReferenceCode() + "'",
+			Pagination.of(1, 10), null);
+
+		Assert.assertEquals(1, page.getTotalCount());
+
+		Collection<StyleBook> styleBooks = page.getItems();
+
+		Assert.assertEquals(styleBooks.toString(), 0, styleBooks.size());
 	}
 
 	private void _testPatchDesignLibraryStyleBook() throws Exception {
@@ -652,18 +1177,78 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 	private void _testPatchDesignLibraryStyleBookForNonexistingStyleBook()
 		throws Exception {
 
-		try {
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() -> styleBookResource.patchDesignLibraryStyleBook(
+				_getDesignLibraryExternalReferenceCode(),
+				RandomTestUtil.randomString(), randomPatchStyleBook()));
+	}
+
+	private void _testPatchDesignLibraryStyleBookWithThumbnailURLReference()
+		throws Exception {
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference1 =
+			_randomThumbnailURLReference();
+
+		randomStyleBook.setThumbnailURLReference(thumbnailURLReference1);
+
+		StyleBookResource styleBookResource = _getStyleBookResource();
+
+		StyleBook postStyleBook = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), randomStyleBook);
+
+		StyleBook patchStyleBook =
 			styleBookResource.patchDesignLibraryStyleBook(
 				_getDesignLibraryExternalReferenceCode(),
-				RandomTestUtil.randomString(), randomPatchStyleBook());
+				postStyleBook.getExternalReferenceCode(),
+				randomPatchStyleBook());
 
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Problem problem = problemException.getProblem();
+		_assertThumbnailURLReference(
+			thumbnailURLReference1.getExternalReferenceCode(),
+			_designLibraryGroup.getGroupId(), patchStyleBook);
 
-			Assert.assertEquals("NOT_FOUND", problem.getStatus());
-		}
+		StyleBook randomPatchStyleBook = randomPatchStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference2 =
+			_randomThumbnailURLReference();
+
+		randomPatchStyleBook.setThumbnailURLReference(thumbnailURLReference2);
+
+		patchStyleBook = styleBookResource.patchDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomPatchStyleBook);
+
+		_assertThumbnailURLReference(
+			thumbnailURLReference2.getExternalReferenceCode(),
+			_designLibraryGroup.getGroupId(), patchStyleBook);
+
+		Assert.assertNull(
+			PortletFileRepositoryUtil.
+				fetchPortletFileEntryByExternalReferenceCode(
+					thumbnailURLReference1.getExternalReferenceCode(),
+					_designLibraryGroup.getGroupId()));
+	}
+
+	private void _testPatchDesignLibraryStyleBookWithoutFrontendTokenDefinition()
+		throws Exception {
+
+		StyleBook postStyleBook = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), randomStyleBook());
+
+		StyleBook randomPatchStyleBook = randomPatchStyleBook();
+
+		randomPatchStyleBook.setFrontendTokenDefinition(() -> null);
+
+		StyleBook patchStyleBook =
+			styleBookResource.patchDesignLibraryStyleBook(
+				_getDesignLibraryExternalReferenceCode(),
+				postStyleBook.getExternalReferenceCode(), randomPatchStyleBook);
+
+		Assert.assertEquals(
+			postStyleBook.getFrontendTokenDefinition(),
+			patchStyleBook.getFrontendTokenDefinition());
 	}
 
 	private void _testPatchSiteStyleBook() throws Exception {
@@ -691,86 +1276,285 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 	private void _testPatchSiteStyleBookForNonexistingStyleBook()
 		throws Exception {
 
-		try {
-			styleBookResource.patchSiteStyleBook(
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() -> styleBookResource.patchSiteStyleBook(
 				testGroup.getExternalReferenceCode(),
-				RandomTestUtil.randomString(), randomPatchStyleBook());
+				RandomTestUtil.randomString(), randomPatchStyleBook()));
+	}
 
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Problem problem = problemException.getProblem();
+	private void _testPatchSiteStyleBookWithDesignLibraryExternalReferenceCode()
+		throws Exception {
 
-			Assert.assertEquals("NOT_FOUND", problem.getStatus());
-		}
+		StyleBook styleBook = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), randomStyleBook());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
+			() -> styleBookResource.patchSiteStyleBook(
+				_getDesignLibraryExternalReferenceCode(),
+				styleBook.getExternalReferenceCode(), randomPatchStyleBook()));
+	}
+
+	private void _testPatchSiteStyleBookWithThumbnailURLReference()
+		throws Exception {
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference1 =
+			_randomThumbnailURLReference();
+
+		randomStyleBook.setThumbnailURLReference(thumbnailURLReference1);
+
+		StyleBookResource styleBookResource = _getStyleBookResource();
+
+		StyleBook postStyleBook = styleBookResource.postSiteStyleBook(
+			testGroup.getExternalReferenceCode(), randomStyleBook);
+
+		StyleBook patchStyleBook = styleBookResource.patchSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomPatchStyleBook());
+
+		_assertThumbnailURLReference(
+			thumbnailURLReference1.getExternalReferenceCode(),
+			testGroup.getGroupId(), patchStyleBook);
+
+		StyleBook randomPatchStyleBook = randomPatchStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference2 =
+			_randomThumbnailURLReference();
+
+		randomPatchStyleBook.setThumbnailURLReference(thumbnailURLReference2);
+
+		patchStyleBook = styleBookResource.patchSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomPatchStyleBook);
+
+		_assertThumbnailURLReference(
+			thumbnailURLReference2.getExternalReferenceCode(),
+			testGroup.getGroupId(), patchStyleBook);
+
+		Assert.assertNull(
+			PortletFileRepositoryUtil.
+				fetchPortletFileEntryByExternalReferenceCode(
+					thumbnailURLReference1.getExternalReferenceCode(),
+					testGroup.getGroupId()));
+	}
+
+	private void _testPatchSiteStyleBookWithoutFrontendTokenDefinition()
+		throws Exception {
+
+		StyleBook postStyleBook = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook());
+
+		StyleBook randomPatchStyleBook = randomPatchStyleBook();
+
+		randomPatchStyleBook.setFrontendTokenDefinition(() -> null);
+
+		StyleBook patchStyleBook = styleBookResource.patchSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomPatchStyleBook);
+
+		Assert.assertEquals(
+			postStyleBook.getFrontendTokenDefinition(),
+			patchStyleBook.getFrontendTokenDefinition());
+	}
+
+	private void _testPostDesignLibraryStyleBookWithThumbnailURLReference()
+		throws Exception {
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference =
+			_randomThumbnailURLReference();
+
+		randomStyleBook.setThumbnailURLReference(thumbnailURLReference);
+
+		StyleBookResource styleBookResource = _getStyleBookResource();
+
+		StyleBook postStyleBook = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), randomStyleBook);
+
+		_assertThumbnailURLReference(
+			thumbnailURLReference.getExternalReferenceCode(),
+			_designLibraryGroup.getGroupId(), postStyleBook);
+		_assertThumbnailURLReference(
+			thumbnailURLReference.getExternalReferenceCode(),
+			_designLibraryGroup.getGroupId(),
+			styleBookResource.getDesignLibraryStyleBook(
+				_getDesignLibraryExternalReferenceCode(),
+				postStyleBook.getExternalReferenceCode()));
 	}
 
 	private void _testPostSiteStyleBookWithBlankThemeId() throws Exception {
-		try {
-			StyleBook randomStyleBook = randomStyleBook();
+		StyleBook randomStyleBook = randomStyleBook();
 
-			randomStyleBook.setThemeId(StringPool.BLANK);
+		randomStyleBook.setThemeId(StringPool.BLANK);
 
-			testPostSiteStyleBook_addStyleBook(randomStyleBook);
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "Theme ID must not be null",
+			() -> testPostSiteStyleBook_addStyleBook(randomStyleBook));
+	}
 
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Assert.assertEquals(
-				"Theme ID must not be null", problemException.getMessage());
-		}
+	private void _testPostSiteStyleBookWithDesignLibraryExternalReferenceCode()
+		throws Exception {
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
+			() -> styleBookResource.postSiteStyleBook(
+				_getDesignLibraryExternalReferenceCode(), randomStyleBook()));
 	}
 
 	private void _testPostSiteStyleBookWithDuplicateExternalReferenceCode()
 		throws Exception {
 
-		try {
-			StyleBook randomStyleBook1 = randomStyleBook();
+		StyleBook postStyleBook = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook());
 
-			randomStyleBook1 = testPostSiteStyleBook_addStyleBook(
-				randomStyleBook1);
+		StyleBook randomStyleBook = randomStyleBook();
 
-			StyleBook randomStyleBook2 = randomStyleBook();
+		randomStyleBook.setExternalReferenceCode(
+			postStyleBook.getExternalReferenceCode());
 
-			randomStyleBook2.setExternalReferenceCode(
-				randomStyleBook1.getExternalReferenceCode());
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			_language.get(
+				LocaleUtil.getDefault(),
+				"this-external-reference-code-is-already-in-use"),
+			() -> testPostSiteStyleBook_addStyleBook(randomStyleBook));
+	}
 
-			testPostSiteStyleBook_addStyleBook(randomStyleBook2);
+	private void _testPostSiteStyleBookWithDuplicateFrontendToken()
+		throws Exception {
 
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Problem problem = problemException.getProblem();
+		String frontendTokenName = RandomTestUtil.randomString();
 
-			Assert.assertEquals("BAD_REQUEST", problem.getStatus());
-			Assert.assertEquals(
-				_language.get(
-					LocaleUtil.getDefault(),
-					"this-external-reference-code-is-already-in-use"),
-				problem.getTitle());
-		}
+		JSONObject frontendTokenDefinitionJSONObject =
+			JSONFactoryUtil.createJSONObject(
+				FrontendTokenDefinitionTestUtil.getFrontendTokenDefinition(
+					frontendTokenName));
+
+		JSONArray frontendTokenCategoriesJSONArray =
+			frontendTokenDefinitionJSONObject.getJSONArray(
+				"frontendTokenCategories");
+
+		frontendTokenCategoriesJSONArray.put(
+			frontendTokenCategoriesJSONArray.getJSONObject(0));
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		randomStyleBook.setFrontendTokenDefinition(
+			frontendTokenDefinitionJSONObject.toString());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"Frontend token \"" + frontendTokenName +
+				"\" is defined more than once",
+			() -> testPostSiteStyleBook_addStyleBook(randomStyleBook));
 	}
 
 	private void _testPostSiteStyleBookWithDuplicateKey() throws Exception {
-		try {
-			StyleBook randomStyleBook1 = randomStyleBook();
+		StyleBook postStyleBook = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook());
 
-			randomStyleBook1 = testPostSiteStyleBook_addStyleBook(
-				randomStyleBook1);
+		StyleBook randomStyleBook = randomStyleBook();
 
-			StyleBook randomStyleBook2 = randomStyleBook();
+		randomStyleBook.setKey(postStyleBook.getKey());
 
-			randomStyleBook2.setKey(randomStyleBook1.getKey());
+		ProblemExceptionTestUtil.assertProblemException(
+			"CONFLICT", "A style book with the same key already exists",
+			() -> testPostSiteStyleBook_addStyleBook(randomStyleBook));
+	}
 
-			testPostSiteStyleBook_addStyleBook(randomStyleBook2);
+	private void _testPostSiteStyleBookWithDuplicateName() throws Exception {
+		StyleBook postStyleBook = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook());
 
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Assert.assertEquals(
-				"A style book with the same key already exists",
-				problemException.getMessage());
-		}
+		StyleBook randomStyleBook = randomStyleBook();
+
+		randomStyleBook.setName(postStyleBook.getName());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"CONFLICT", "A style book with the same name already exists",
+			() -> testPostSiteStyleBook_addStyleBook(randomStyleBook));
+	}
+
+	private void _testPostSiteStyleBookWithFrontendTokenDefinition()
+		throws Exception {
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		StyleBook postStyleBook = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook);
+
+		_assertFrontendTokens(postStyleBook, randomStyleBook);
+
+		StyleBook getStyleBook = styleBookResource.getSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode());
+
+		_assertFrontendTokens(getStyleBook, randomStyleBook);
+
+		StyleBook postDesignLibraryStyleBook =
+			styleBookResource.postDesignLibraryStyleBook(
+				_getDesignLibraryExternalReferenceCode(), getStyleBook);
+
+		_assertFrontendTokens(postDesignLibraryStyleBook, randomStyleBook);
+
+		Assert.assertEquals(
+			getStyleBook.getFrontendTokensValues(),
+			postDesignLibraryStyleBook.getFrontendTokensValues());
+	}
+
+	private void _testPostSiteStyleBookWithInvalidFrontendTokenDefinition()
+		throws Exception {
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		randomStyleBook.setFrontendTokenDefinition(
+			JSONUtil.put(
+				"frontendTokenCategories", RandomTestUtil.randomString()
+			).toString());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "Unable to parse frontend token definition",
+			() -> testPostSiteStyleBook_addStyleBook(randomStyleBook));
+	}
+
+	private void _testPostSiteStyleBookWithInvalidFrontendTokensValues()
+		throws Exception {
+
+		String frontendTokenName = RandomTestUtil.randomString();
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		randomStyleBook.setFrontendTokensValues(
+			JSONUtil.put(
+				frontendTokenName,
+				JSONUtil.put(
+					"value",
+					StringPool.LESS_THAN + RandomTestUtil.randomString())
+			).toString());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			StringBundler.concat(
+				"Frontend token value \"", randomStyleBook.getThemeId(),
+				StringPool.COLON, frontendTokenName,
+				"\" contains invalid characters"),
+			() -> testPostSiteStyleBook_addStyleBook(randomStyleBook));
+	}
+
+	private void _testPostSiteStyleBookWithMalformedFrontendTokensValues()
+		throws Exception {
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		randomStyleBook.setFrontendTokensValues(RandomTestUtil.randomString());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "Unable to parse frontend tokens values",
+			() -> testPostSiteStyleBook_addStyleBook(randomStyleBook));
 	}
 
 	private void _testPostSiteStyleBookWithNullDefaultStyleBook()
@@ -784,6 +1568,260 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 			randomStyleBook);
 
 		Assert.assertFalse(postStyleBook.getDefaultStyleBook());
+	}
+
+	private void _testPostSiteStyleBookWithStagedSite() throws Exception {
+		Group group = _addStagedGroup();
+
+		StyleBook styleBook1 = styleBookResource.postSiteStyleBook(
+			group.getExternalReferenceCode(), randomStyleBook());
+
+		Assert.assertNotNull(
+			_styleBookEntryLocalService.
+				fetchStyleBookEntryByExternalReferenceCode(
+					styleBook1.getExternalReferenceCode(), group.getGroupId()));
+
+		Group stagingGroup = group.getStagingGroup();
+
+		StyleBook styleBook2 = styleBookResource.postSiteStyleBook(
+			stagingGroup.getExternalReferenceCode(), randomStyleBook());
+
+		Assert.assertNotNull(
+			_styleBookEntryLocalService.
+				fetchStyleBookEntryByExternalReferenceCode(
+					styleBook2.getExternalReferenceCode(), group.getGroupId()));
+
+		Assert.assertEquals(
+			0,
+			_styleBookEntryLocalService.getStyleBookEntriesCount(
+				stagingGroup.getGroupId()));
+	}
+
+	private void _testPostSiteStyleBookWithThumbnailURLReference()
+		throws Exception {
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference =
+			_randomThumbnailURLReference();
+
+		randomStyleBook.setThumbnailURLReference(thumbnailURLReference);
+
+		StyleBookResource styleBookResource = _getStyleBookResource();
+
+		StyleBook postStyleBook = styleBookResource.postSiteStyleBook(
+			testGroup.getExternalReferenceCode(), randomStyleBook);
+
+		_assertThumbnailURLReference(
+			thumbnailURLReference.getExternalReferenceCode(),
+			testGroup.getGroupId(), postStyleBook);
+		_assertThumbnailURLReference(
+			thumbnailURLReference.getExternalReferenceCode(),
+			testGroup.getGroupId(),
+			styleBookResource.getSiteStyleBook(
+				testGroup.getExternalReferenceCode(),
+				postStyleBook.getExternalReferenceCode()));
+	}
+
+	private void _testPostSiteStyleBookWithUnavailableThumbnailURLReference()
+		throws Exception {
+
+		FileEntry fileEntry = FileEntryTestUtil.addPreviewFileEntry(
+			testGroup, _portletFileRepository, getClass());
+
+		StyleBook randomStyleBook1 = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference1 =
+			new ThumbnailURLReference();
+
+		thumbnailURLReference1.setExternalReferenceCode(
+			fileEntry.getExternalReferenceCode());
+
+		randomStyleBook1.setThumbnailURLReference(thumbnailURLReference1);
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"Unable to use file " + fileEntry.getExternalReferenceCode() +
+				" as a style book preview",
+			() -> testPostSiteStyleBook_addStyleBook(randomStyleBook1));
+
+		StyleBook randomStyleBook2 = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference2 =
+			_randomThumbnailURLReference();
+
+		randomStyleBook2.setThumbnailURLReference(thumbnailURLReference2);
+
+		testPostSiteStyleBook_addStyleBook(randomStyleBook2);
+
+		StyleBook randomStyleBook3 = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference3 =
+			new ThumbnailURLReference();
+
+		thumbnailURLReference3.setExternalReferenceCode(
+			thumbnailURLReference2.getExternalReferenceCode());
+
+		randomStyleBook3.setThumbnailURLReference(thumbnailURLReference3);
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"Unable to use file " +
+				thumbnailURLReference2.getExternalReferenceCode() +
+					" as a style book preview",
+			() -> testPostSiteStyleBook_addStyleBook(randomStyleBook3));
+	}
+
+	private void _testPutDesignLibraryStyleBookWithFrontendTokenDefinition()
+		throws Exception {
+
+		StyleBook postStyleBook = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), randomStyleBook());
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		StyleBook putStyleBook = styleBookResource.putDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomStyleBook);
+
+		_assertFrontendTokens(putStyleBook, randomStyleBook);
+		_assertFrontendTokens(
+			styleBookResource.getDesignLibraryStyleBook(
+				_getDesignLibraryExternalReferenceCode(),
+				putStyleBook.getExternalReferenceCode()),
+			randomStyleBook);
+	}
+
+	private void _testPutDesignLibraryStyleBookWithThumbnailURLReference()
+		throws Exception {
+
+		StyleBook randomStyleBook1 = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference1 =
+			_randomThumbnailURLReference();
+
+		randomStyleBook1.setThumbnailURLReference(thumbnailURLReference1);
+
+		StyleBookResource styleBookResource = _getStyleBookResource();
+
+		StyleBook postStyleBook = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), randomStyleBook1);
+
+		StyleBook putStyleBook = styleBookResource.putDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomStyleBook());
+
+		_assertThumbnailURLReference(
+			thumbnailURLReference1.getExternalReferenceCode(),
+			_designLibraryGroup.getGroupId(), putStyleBook);
+
+		StyleBook randomStyleBook2 = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference2 =
+			_randomThumbnailURLReference();
+
+		randomStyleBook2.setThumbnailURLReference(thumbnailURLReference2);
+
+		putStyleBook = styleBookResource.putDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomStyleBook2);
+
+		_assertThumbnailURLReference(
+			thumbnailURLReference2.getExternalReferenceCode(),
+			_designLibraryGroup.getGroupId(), putStyleBook);
+
+		Assert.assertNull(
+			PortletFileRepositoryUtil.
+				fetchPortletFileEntryByExternalReferenceCode(
+					thumbnailURLReference1.getExternalReferenceCode(),
+					_designLibraryGroup.getGroupId()));
+
+		StyleBook randomStyleBook3 = randomStyleBook();
+
+		randomStyleBook3.setThumbnailURLReference(new ThumbnailURLReference());
+
+		putStyleBook = styleBookResource.putDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomStyleBook3);
+
+		Assert.assertNull(putStyleBook.getThumbnailURLReference());
+
+		Assert.assertNull(
+			PortletFileRepositoryUtil.
+				fetchPortletFileEntryByExternalReferenceCode(
+					thumbnailURLReference2.getExternalReferenceCode(),
+					_designLibraryGroup.getGroupId()));
+	}
+
+	private void _testPutDesignLibraryStyleBookWithoutFrontendTokenDefinition()
+		throws Exception {
+
+		StyleBook postStyleBook = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), randomStyleBook());
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		randomStyleBook.setFrontendTokenDefinition(() -> null);
+
+		StyleBook putStyleBook = styleBookResource.putDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomStyleBook);
+
+		Assert.assertTrue(
+			Validator.isNull(putStyleBook.getFrontendTokenDefinition()));
+	}
+
+	private void _testPutSiteStyleBookWithDesignLibraryExternalReferenceCode()
+		throws Exception {
+
+		StyleBook styleBook = styleBookResource.postDesignLibraryStyleBook(
+			_getDesignLibraryExternalReferenceCode(), randomStyleBook());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
+			() -> styleBookResource.putSiteStyleBook(
+				_getDesignLibraryExternalReferenceCode(),
+				styleBook.getExternalReferenceCode(), randomStyleBook()));
+	}
+
+	private void _testPutSiteStyleBookWithFrontendTokenDefinition()
+		throws Exception {
+
+		StyleBook postStyleBook = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook());
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		StyleBook putStyleBook = styleBookResource.putSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomStyleBook);
+
+		_assertFrontendTokens(putStyleBook, randomStyleBook);
+		_assertFrontendTokens(
+			styleBookResource.getSiteStyleBook(
+				testGroup.getExternalReferenceCode(),
+				putStyleBook.getExternalReferenceCode()),
+			randomStyleBook);
+	}
+
+	private void _testPutSiteStyleBookWithInvalidFrontendTokenDefinition()
+		throws Exception {
+
+		StyleBook postStyleBook = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook());
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		randomStyleBook.setFrontendTokenDefinition(
+			JSONUtil.put(
+				"frontendTokenCategories", RandomTestUtil.randomString()
+			).toString());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "Unable to parse frontend token definition",
+			() -> styleBookResource.putSiteStyleBook(
+				testGroup.getExternalReferenceCode(),
+				postStyleBook.getExternalReferenceCode(), randomStyleBook));
 	}
 
 	private void _testPutSiteStyleBookWithNullDefaultStyleBook()
@@ -807,11 +1845,105 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 		Assert.assertFalse(putStyleBook.getDefaultStyleBook());
 	}
 
-	@Inject
-	private DepotEntryGroupRelLocalService _depotEntryGroupRelLocalService;
+	private void _testPutSiteStyleBookWithStagedSite() throws Exception {
+		Group group = _addStagedGroup();
 
-	@Inject
-	private DepotEntryLocalService _depotEntryLocalService;
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		styleBookResource.putSiteStyleBook(
+			group.getExternalReferenceCode(), externalReferenceCode,
+			randomStyleBook());
+
+		StyleBook styleBook = styleBookResource.putSiteStyleBook(
+			group.getExternalReferenceCode(), externalReferenceCode,
+			randomStyleBook());
+
+		StyleBookEntry styleBookEntry =
+			_styleBookEntryLocalService.
+				getStyleBookEntryByExternalReferenceCode(
+					externalReferenceCode, group.getGroupId());
+
+		Assert.assertEquals(styleBook.getName(), styleBookEntry.getName());
+	}
+
+	private void _testPutSiteStyleBookWithThumbnailURLReference()
+		throws Exception {
+
+		StyleBook randomStyleBook1 = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference1 =
+			_randomThumbnailURLReference();
+
+		randomStyleBook1.setThumbnailURLReference(thumbnailURLReference1);
+
+		StyleBookResource styleBookResource = _getStyleBookResource();
+
+		StyleBook postStyleBook = styleBookResource.postSiteStyleBook(
+			testGroup.getExternalReferenceCode(), randomStyleBook1);
+
+		StyleBook putStyleBook = styleBookResource.putSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomStyleBook());
+
+		_assertThumbnailURLReference(
+			thumbnailURLReference1.getExternalReferenceCode(),
+			testGroup.getGroupId(), putStyleBook);
+
+		StyleBook randomStyleBook2 = randomStyleBook();
+
+		ThumbnailURLReference thumbnailURLReference2 =
+			_randomThumbnailURLReference();
+
+		randomStyleBook2.setThumbnailURLReference(thumbnailURLReference2);
+
+		putStyleBook = styleBookResource.putSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomStyleBook2);
+
+		_assertThumbnailURLReference(
+			thumbnailURLReference2.getExternalReferenceCode(),
+			testGroup.getGroupId(), putStyleBook);
+
+		Assert.assertNull(
+			PortletFileRepositoryUtil.
+				fetchPortletFileEntryByExternalReferenceCode(
+					thumbnailURLReference1.getExternalReferenceCode(),
+					testGroup.getGroupId()));
+
+		StyleBook randomStyleBook3 = randomStyleBook();
+
+		randomStyleBook3.setThumbnailURLReference(new ThumbnailURLReference());
+
+		putStyleBook = styleBookResource.putSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomStyleBook3);
+
+		Assert.assertNull(putStyleBook.getThumbnailURLReference());
+
+		Assert.assertNull(
+			PortletFileRepositoryUtil.
+				fetchPortletFileEntryByExternalReferenceCode(
+					thumbnailURLReference2.getExternalReferenceCode(),
+					testGroup.getGroupId()));
+	}
+
+	private void _testPutSiteStyleBookWithoutFrontendTokenDefinition()
+		throws Exception {
+
+		StyleBook postStyleBook = testPostSiteStyleBook_addStyleBook(
+			randomStyleBook());
+
+		StyleBook randomStyleBook = randomStyleBook();
+
+		randomStyleBook.setFrontendTokenDefinition(() -> null);
+
+		StyleBook putStyleBook = styleBookResource.putSiteStyleBook(
+			testGroup.getExternalReferenceCode(),
+			postStyleBook.getExternalReferenceCode(), randomStyleBook);
+
+		Assert.assertTrue(
+			Validator.isNull(putStyleBook.getFrontendTokenDefinition()));
+	}
 
 	private Group _designLibraryGroup;
 	private Group _irrelevantDesignLibraryGroup;
@@ -820,6 +1952,9 @@ public class StyleBookResourceTest extends BaseStyleBookResourceTestCase {
 	private Language _language;
 
 	private Layout _pageSpecificationLayout;
+
+	@Inject
+	private PortletFileRepository _portletFileRepository;
 
 	@Inject
 	private StyleBookEntryLocalService _styleBookEntryLocalService;

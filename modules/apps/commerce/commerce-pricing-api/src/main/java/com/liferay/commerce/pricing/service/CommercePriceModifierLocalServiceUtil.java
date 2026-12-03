@@ -162,12 +162,6 @@ public class CommercePriceModifierLocalServiceUtil {
 			commercePriceModifierId);
 	}
 
-	public static void deleteCommercePriceModifiers(long companyId)
-		throws PortalException {
-
-		getService().deleteCommercePriceModifiers(companyId);
-	}
-
 	public static void deleteCommercePriceModifiersByCommercePriceListId(
 			long commercePriceListId)
 		throws PortalException {
@@ -361,26 +355,6 @@ public class CommercePriceModifierLocalServiceUtil {
 		return getService().getCommercePriceModifiers(start, end);
 	}
 
-	public static List<CommercePriceModifier> getCommercePriceModifiers(
-		long commercePriceListId) {
-
-		return getService().getCommercePriceModifiers(commercePriceListId);
-	}
-
-	public static List<CommercePriceModifier> getCommercePriceModifiers(
-		long commercePriceListId, int start, int end,
-		OrderByComparator<CommercePriceModifier> orderByComparator) {
-
-		return getService().getCommercePriceModifiers(
-			commercePriceListId, start, end, orderByComparator);
-	}
-
-	public static List<CommercePriceModifier> getCommercePriceModifiers(
-		long companyId, String target) {
-
-		return getService().getCommercePriceModifiers(companyId, target);
-	}
-
 	/**
 	 * Returns all the commerce price modifiers matching the UUID and company.
 	 *
@@ -422,10 +396,6 @@ public class CommercePriceModifierLocalServiceUtil {
 	 */
 	public static int getCommercePriceModifiersCount() {
 		return getService().getCommercePriceModifiersCount();
-	}
-
-	public static int getCommercePriceModifiersCount(long commercePriceListId) {
-		return getService().getCommercePriceModifiersCount(commercePriceListId);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
@@ -528,4 +498,4 @@ public class CommercePriceModifierLocalServiceUtil {
 			CommercePriceModifierLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-567262027
+// LIFERAY-SERVICE-BUILDER-HASH:-479334449

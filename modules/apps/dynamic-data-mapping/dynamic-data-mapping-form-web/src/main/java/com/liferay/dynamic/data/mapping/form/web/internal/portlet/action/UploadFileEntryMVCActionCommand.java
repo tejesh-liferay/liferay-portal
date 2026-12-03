@@ -20,6 +20,7 @@ import com.liferay.dynamic.data.mapping.form.web.internal.portlet.action.util.Fi
 import com.liferay.dynamic.data.mapping.form.web.internal.security.permission.resource.DDMFormInstancePermission;
 import com.liferay.dynamic.data.mapping.form.web.internal.upload.DDMFormUploadValidator;
 import com.liferay.dynamic.data.mapping.model.DDMFormInstance;
+import com.liferay.dynamic.data.mapping.service.DDMFormInstanceLocalService;
 import com.liferay.dynamic.data.mapping.util.DDMFormUtil;
 import com.liferay.object.exception.ObjectEntryValuesException;
 import com.liferay.object.model.ObjectFieldSetting;
@@ -39,10 +40,8 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.bridges.mvc.BaseMVCActionCommand;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
-import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
-import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
@@ -52,6 +51,7 @@ import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.MimeTypesUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.TempFileEntryUtil;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.upload.UploadFileEntryHandler;
 import com.liferay.upload.UploadHandler;
@@ -86,7 +86,7 @@ public class UploadFileEntryMVCActionCommand extends BaseMVCActionCommand {
 			ActionRequest actionRequest, ActionResponse actionResponse)
 		throws Exception {
 
-		FileEntryMVCActionCommandUtil.deleteFileEntry(
+		FileEntryMVCActionCommandUtil.deleteTempFileEntry(
 			ParamUtil.getLong(actionRequest, "oldFileEntryId"),
 			(ThemeDisplay)actionRequest.getAttribute(WebKeys.THEME_DISPLAY));
 
@@ -98,10 +98,10 @@ public class UploadFileEntryMVCActionCommand extends BaseMVCActionCommand {
 	}
 
 	@Reference
-	private CompanyLocalService _companyLocalService;
+	private ConfigurationProvider _configurationProvider;
 
 	@Reference
-	private ConfigurationProvider _configurationProvider;
+	private DDMFormInstanceLocalService _ddmFormInstanceLocalService;
 
 	private final DDMFormUploadFileEntryHandler _ddmFormUploadFileEntryHandler =
 		new DDMFormUploadFileEntryHandler();
@@ -171,10 +171,9 @@ public class UploadFileEntryMVCActionCommand extends BaseMVCActionCommand {
 				DDMFormUploadValidator.validateFileExtension(fileName);
 
 				return addFileEntry(
+					file, fileName,
 					ParamUtil.getLong(uploadPortletRequest, "formInstanceId"),
-					ParamUtil.getLong(uploadPortletRequest, "groupId"),
-					ParamUtil.getLong(uploadPortletRequest, "folderId"), file,
-					fileName, mimeType, themeDisplay);
+					mimeType, themeDisplay);
 			}
 			finally {
 				FileUtil.delete(file);
@@ -182,12 +181,15 @@ public class UploadFileEntryMVCActionCommand extends BaseMVCActionCommand {
 		}
 
 		protected FileEntry addFileEntry(
-				long formInstanceId, long groupId, long folderId, File file,
-				String fileName, String mimeType, ThemeDisplay themeDisplay)
+				File file, String fileName, long formInstanceId,
+				String mimeType, ThemeDisplay themeDisplay)
 			throws PortalException {
 
+			DDMFormInstance ddmFormInstance =
+				_ddmFormInstanceLocalService.getFormInstance(formInstanceId);
+
 			if (!DDMFormInstancePermission.contains(
-					themeDisplay.getPermissionChecker(), formInstanceId,
+					themeDisplay.getPermissionChecker(), ddmFormInstance,
 					DDMActionKeys.ADD_FORM_INSTANCE_RECORD)) {
 
 				throw new PrincipalException.MustHavePermission(
@@ -199,14 +201,10 @@ public class UploadFileEntryMVCActionCommand extends BaseMVCActionCommand {
 			User user = DDMFormUtil.getDDMFormDefaultUser(
 				themeDisplay.getCompanyId());
 
-			String uniqueFileName = PortletFileRepositoryUtil.getUniqueFileName(
-				groupId, folderId, fileName);
-
-			FileEntry fileEntry = PortletFileRepositoryUtil.addPortletFileEntry(
-				null, groupId, user.getUserId(),
-				DDMFormInstance.class.getName(), 0,
-				DDMFormConstants.SERVICE_NAME, folderId, file, uniqueFileName,
-				mimeType, true);
+			FileEntry fileEntry = TempFileEntryUtil.addTempFileEntry(
+				ddmFormInstance.getGroupId(), user.getUserId(),
+				DDMFormConstants.TEMP_FOLDER_NAME,
+				TempFileEntryUtil.getTempFileName(fileName), file, mimeType);
 
 			Role role = _roleLocalService.getRole(
 				themeDisplay.getCompanyId(), RoleConstants.GUEST);
@@ -324,8 +322,17 @@ public class UploadFileEntryMVCActionCommand extends BaseMVCActionCommand {
 				UploadPortletRequest uploadPortletRequest, FileEntry fileEntry)
 			throws PortalException {
 
-			return _defaultUploadResponseHandler.onSuccess(
+			JSONObject jsonObject = _defaultUploadResponseHandler.onSuccess(
 				uploadPortletRequest, fileEntry);
+
+			JSONObject fileJSONObject = jsonObject.getJSONObject("file");
+
+			fileJSONObject.put(
+				"title",
+				TempFileEntryUtil.getOriginalTempFileName(
+					fileEntry.getFileName()));
+
+			return jsonObject;
 		}
 
 		private final Log _log = LogFactoryUtil.getLog(

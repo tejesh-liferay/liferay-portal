@@ -12,6 +12,7 @@ import com.liferay.asset.display.page.service.AssetDisplayPageEntryLocalServiceU
 import com.liferay.depot.model.DepotEntryGroupRel;
 import com.liferay.depot.service.DepotEntryGroupRelLocalService;
 import com.liferay.depot.service.DepotEntryLocalService;
+import com.liferay.design.library.util.DesignLibraryUtil;
 import com.liferay.document.library.kernel.service.DLAppLocalServiceUtil;
 import com.liferay.dynamic.data.mapping.form.renderer.constants.DDMFormRendererConstants;
 import com.liferay.dynamic.data.mapping.form.values.factory.DDMFormValuesFactory;
@@ -48,7 +49,7 @@ import com.liferay.journal.web.internal.util.RecentGroupManagerUtil;
 import com.liferay.layout.item.selector.LayoutItemSelectorCriterion;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalServiceUtil;
-import com.liferay.layout.page.template.service.LayoutPageTemplateEntryServiceUtil;
+import com.liferay.layout.page.template.util.LayoutPageTemplateEntryUtil;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -457,7 +458,8 @@ public class JournalEditArticleDisplayContext {
 		}
 
 		_classNameId = BeanParamUtil.getLong(
-			_article, _httpServletRequest, "classNameId");
+			_article, _httpServletRequest, "classNameId",
+			JournalArticle::getClassNameId);
 
 		return _classNameId;
 	}
@@ -468,7 +470,8 @@ public class JournalEditArticleDisplayContext {
 		}
 
 		_classPK = BeanParamUtil.getLong(
-			_article, _httpServletRequest, "classPK");
+			_article, _httpServletRequest, "classPK",
+			JournalArticle::getClassPK);
 
 		return _classPK;
 	}
@@ -731,6 +734,7 @@ public class JournalEditArticleDisplayContext {
 
 		_folderId = BeanParamUtil.getLong(
 			_article, _httpServletRequest, "folderId",
+			JournalArticle::getFolderId,
 			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
 
 		return _folderId;
@@ -833,13 +837,15 @@ public class JournalEditArticleDisplayContext {
 						_themeDisplay.getCompanyId(), key),
 					excludedGroupIds));
 
-			if (!groupIds.isEmpty() &&
-				((groupIds.size() > 1) ||
-				 !Objects.equals(
+			if (groupIds.isEmpty() ||
+				((groupIds.size() <= 1) &&
+				 Objects.equals(
 					 groupIds.get(0), _themeDisplay.getScopeGroupId()))) {
 
-				friendlyURLDuplicatedLocales.add(entry.getKey());
+				continue;
 			}
+
+			friendlyURLDuplicatedLocales.add(entry.getKey());
 		}
 
 		if (friendlyURLDuplicatedLocales.isEmpty()) {
@@ -919,7 +925,7 @@ public class JournalEditArticleDisplayContext {
 
 		_groupId = BeanParamUtil.getLong(
 			_article, _httpServletRequest, "groupId",
-			_themeDisplay.getScopeGroupId());
+			JournalArticle::getGroupId, _themeDisplay.getScopeGroupId());
 
 		return _groupId;
 	}
@@ -1372,6 +1378,7 @@ public class JournalEditArticleDisplayContext {
 
 		_version = BeanParamUtil.getDouble(
 			_article, _httpServletRequest, "version",
+			JournalArticle::getVersion,
 			JournalArticleConstants.VERSION_DEFAULT);
 
 		return _version;
@@ -1613,11 +1620,12 @@ public class JournalEditArticleDisplayContext {
 		}
 
 		_defaultLayoutPageTemplateEntry =
-			LayoutPageTemplateEntryServiceUtil.
-				fetchDefaultLayoutPageTemplateEntry(
-					getGroupId(),
-					PortalUtil.getClassNameId(JournalArticle.class),
-					getDDMStructureId());
+			LayoutPageTemplateEntryUtil.fetchDefaultLayoutPageTemplateEntry(
+				PortalUtil.getClassNameId(JournalArticle.class),
+				getDDMStructureId(),
+				DesignLibraryUtil.fetchConnectedDesignLibraryGroupIds(
+					getGroupId()),
+				getGroupId());
 
 		return _defaultLayoutPageTemplateEntry;
 	}
@@ -1638,7 +1646,8 @@ public class JournalEditArticleDisplayContext {
 
 	private String _getLayoutUuid() {
 		return BeanParamUtil.getString(
-			_article, _httpServletRequest, "layoutUuid", null);
+			_article, _httpServletRequest, "layoutUuid",
+			JournalArticle::getLayoutUuid, null);
 	}
 
 	private String _getLocaleDisplayNames(Locale locale, Locale... locales) {

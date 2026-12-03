@@ -19,6 +19,7 @@ import com.google.common.collect.Sets;
 
 import com.liferay.gradle.plugins.workspace.configurator.ClientExtensionProjectConfigurator;
 import com.liferay.gradle.plugins.workspace.internal.client.extension.ClientExtension;
+import com.liferay.gradle.plugins.workspace.internal.client.extension.ClientExtensionDescriptor;
 import com.liferay.gradle.plugins.workspace.internal.util.GradleUtil;
 import com.liferay.gradle.plugins.workspace.internal.util.JsonNodeUtil;
 import com.liferay.gradle.plugins.workspace.internal.util.StringUtil;
@@ -62,6 +63,7 @@ import org.gradle.api.provider.Provider;
 import org.gradle.api.provider.ProviderFactory;
 import org.gradle.api.tasks.Input;
 import org.gradle.api.tasks.InputFiles;
+import org.gradle.api.tasks.Internal;
 import org.gradle.api.tasks.Optional;
 import org.gradle.api.tasks.OutputFile;
 import org.gradle.api.tasks.TaskAction;
@@ -226,9 +228,37 @@ public class CreateClientExtensionConfigTask extends DefaultTask {
 		_createClientExtensionConfigFile(jsonMap);
 	}
 
+	@Internal
+	public String getBatchOAuthApplicationHeadlessServerERC() {
+		for (ClientExtension clientExtension : _clientExtensions) {
+			if (!Objects.equals(clientExtension.getClassification(), "batch")) {
+				continue;
+			}
+
+			Object oAuthApplicationHeadlessServer =
+				clientExtension.typeSettings.get(
+					"oAuthApplicationHeadlessServer");
+
+			if (oAuthApplicationHeadlessServer != null) {
+				return String.valueOf(oAuthApplicationHeadlessServer);
+			}
+		}
+
+		return null;
+	}
+
 	@OutputFile
 	public File getClientExtensionConfigFile() {
 		return GradleUtil.toFile(_project, _clientExtensionConfigFile);
+	}
+
+	@Internal
+	public String getDescriptorType() {
+		File inputDockerfileFile = getInputDockerfileFile();
+
+		return ClientExtensionDescriptor.getType(
+			_validateAndGetClassificationGrouping(_clientExtensions),
+			inputDockerfileFile.exists());
 	}
 
 	@OutputFile
@@ -371,9 +401,11 @@ public class CreateClientExtensionConfigTask extends DefaultTask {
 					_typeSettingsToSiteInitializerJsonKeyMap.get(
 						entry.getKey());
 
-				if (jsonMapKey != null) {
-					jsonMap.put(jsonMapKey, entry.getValue());
+				if (jsonMapKey == null) {
+					continue;
 				}
+
+				jsonMap.put(jsonMapKey, entry.getValue());
 			}
 
 			ObjectMapper objectMapper = new ObjectMapper();
@@ -421,20 +453,22 @@ public class CreateClientExtensionConfigTask extends DefaultTask {
 				}
 			}
 
-			if (currentValue instanceof List) {
-				List<String> values = new ArrayList<>();
-
-				for (String value : (List<String>)currentValue) {
-					if (key.contains("url") && _isWildcardValue(value)) {
-						values.addAll(_getMatchingPaths(staticDirPath, value));
-					}
-					else {
-						values.add(value);
-					}
-				}
-
-				entry.setValue(values);
+			if (!(currentValue instanceof List)) {
+				continue;
 			}
+
+			List<String> values = new ArrayList<>();
+
+			for (String value : (List<String>)currentValue) {
+				if (key.contains("url") && _isWildcardValue(value)) {
+					values.addAll(_getMatchingPaths(staticDirPath, value));
+				}
+				else {
+					values.add(value);
+				}
+			}
+
+			entry.setValue(values);
 		}
 	}
 

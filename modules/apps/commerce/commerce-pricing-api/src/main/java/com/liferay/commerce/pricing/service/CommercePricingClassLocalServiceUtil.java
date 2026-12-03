@@ -76,18 +76,6 @@ public class CommercePricingClassLocalServiceUtil {
 			serviceContext);
 	}
 
-	public static CommercePricingClass addOrUpdateCommercePricingClass(
-			String externalReferenceCode, long commercePricingClassId,
-			long userId, Map<java.util.Locale, String> titleMap,
-			Map<java.util.Locale, String> descriptionMap,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws PortalException {
-
-		return getService().addOrUpdateCommercePricingClass(
-			externalReferenceCode, commercePricingClassId, userId, titleMap,
-			descriptionMap, serviceContext);
-	}
-
 	/**
 	 * Creates a new commerce pricing class with the primary key. Does not add the commerce pricing class to the database.
 	 *
@@ -329,13 +317,6 @@ public class CommercePricingClassLocalServiceUtil {
 			uuid, companyId);
 	}
 
-	public static int getCommercePricingClassCountByCPDefinitionId(
-		long cpDefinitionId, String title) {
-
-		return getService().getCommercePricingClassCountByCPDefinitionId(
-			cpDefinitionId, title);
-	}
-
 	/**
 	 * Returns a range of all the commerce pricing classes.
 	 *
@@ -353,14 +334,6 @@ public class CommercePricingClassLocalServiceUtil {
 		return getService().getCommercePricingClasses(start, end);
 	}
 
-	public static List<CommercePricingClass> getCommercePricingClasses(
-		long companyId, int start, int end,
-		OrderByComparator<CommercePricingClass> orderByComparator) {
-
-		return getService().getCommercePricingClasses(
-			companyId, start, end, orderByComparator);
-	}
-
 	/**
 	 * Returns the number of commerce pricing classes.
 	 *
@@ -372,13 +345,6 @@ public class CommercePricingClassLocalServiceUtil {
 
 	public static int getCommercePricingClassesCount(long companyId) {
 		return getService().getCommercePricingClassesCount(companyId);
-	}
-
-	public static int getCommercePricingClassesCount(
-		long cpDefinitionId, String title) {
-
-		return getService().getCommercePricingClassesCount(
-			cpDefinitionId, title);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
@@ -420,13 +386,6 @@ public class CommercePricingClassLocalServiceUtil {
 		throws PortalException {
 
 		return getService().getPersistedModel(primaryKeyObj);
-	}
-
-	public static List<CommercePricingClass> searchByCPDefinitionId(
-		long cpDefinitionId, String title, int start, int end) {
-
-		return getService().searchByCPDefinitionId(
-			cpDefinitionId, title, start, end);
 	}
 
 	public static com.liferay.portal.kernel.search.BaseModelSearchResult
@@ -486,4 +445,4 @@ public class CommercePricingClassLocalServiceUtil {
 			CommercePricingClassLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1773621989
+// LIFERAY-SERVICE-BUILDER-HASH:-622244871

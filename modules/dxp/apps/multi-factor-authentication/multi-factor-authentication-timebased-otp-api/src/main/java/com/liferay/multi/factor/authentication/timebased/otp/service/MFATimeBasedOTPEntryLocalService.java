@@ -68,7 +68,7 @@ public interface MFATimeBasedOTPEntryLocalService
 		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry);
 
 	public MFATimeBasedOTPEntry addTimeBasedOTPEntry(
-			long userId, String sharedSecret)
+			long userId, String algorithm, String sharedSecret)
 		throws PortalException;
 
 	/**
@@ -264,7 +264,7 @@ public interface MFATimeBasedOTPEntryLocalService
 			MFATimeBasedOTPEntry mfaTimeBasedOTPEntry)
 		throws PortalException;
 
-	public MFATimeBasedOTPEntry resetFailedAttempts(long userId)
+	public MFATimeBasedOTPEntry updateAlgorithm(long userId, String algorithm)
 		throws PortalException;
 
 	public MFATimeBasedOTPEntry updateAttempts(
@@ -290,4 +290,4 @@ public interface MFATimeBasedOTPEntryLocalService
 		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1090469820
+// LIFERAY-SERVICE-BUILDER-HASH:89834677

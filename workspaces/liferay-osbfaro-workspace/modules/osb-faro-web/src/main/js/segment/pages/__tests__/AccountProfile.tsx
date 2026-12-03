@@ -1,3 +1,4 @@
+import * as API from 'shared/api';
 import AccountProfile from '../AccountProfile';
 import DataSourcesProvider from 'shared/context/dataSources';
 import mockStore from 'test/mock-store';
@@ -10,8 +11,6 @@ import {Provider} from 'react-redux';
 import {Segment} from 'shared/util/records';
 import {SegmentCategories, SegmentStates} from 'shared/util/constants';
 import {MemoryRouter} from 'react-router';
-
-jest.unmock('react-dom');
 
 type FakeFilter = {
 	id: string;
@@ -89,7 +88,7 @@ describe('AccountProfile', () => {
 		renderAccountProfile();
 
 		expect(screen.getByRole('heading', {name: 'Seattle0'})).toBeTruthy();
-		expect(screen.getByText('Account Batch Segment')).toBeTruthy();
+		expect(screen.getByText(/^account batch segment$/i)).toBeTruthy();
 		expect(screen.getByText('ERC: my-erc')).toBeTruthy();
 	});
 
@@ -98,7 +97,7 @@ describe('AccountProfile', () => {
 
 		expect(
 			screen.getByText(
-				'Segment data is processing, please check back later.'
+				/^segment data is processing, please check back later\.$/i
 			)
 		).toBeTruthy();
 	});
@@ -108,7 +107,7 @@ describe('AccountProfile', () => {
 
 		expect(
 			screen.getByText(
-				'This segment is disabled because some criteria has been affected by removal of a data source. To continue using this segment please update the criteria.'
+				/^this segment is disabled because some criteria has been affected by removal of a data source\. to continue using this segment please update the criteria\.$/i
 			)
 		).toBeTruthy();
 	});
@@ -122,17 +121,19 @@ describe('AccountProfile', () => {
 	it('should link to the segment editor', () => {
 		renderAccountProfile();
 
-		fireEvent.click(screen.getByRole('button', {name: 'Menu'}));
+		fireEvent.click(screen.getByRole('button', {name: /^menu$/i}));
 
 		expect(
 			screen
-				.getByRole('menuitem', {name: 'Edit Segment'})
+				.getByRole('menuitem', {name: /^edit segment$/i})
 				.getAttribute('href')
 		).toMatch(/\/segments\/0\/edit$/);
 	});
 
-	it('should list the accounts matching the segment', () => {
+	it('should list the accounts matching the segment', async () => {
 		renderAccountProfile();
+
+		await screen.findByTestId('fds-component');
 
 		expect(screen.getByText('SEGMENT MEMBERSHIP')).toBeTruthy();
 		expect(lastApiURL).toBe(
@@ -141,8 +142,29 @@ describe('AccountProfile', () => {
 		expect(lastDataSetId).toBe('segment-accounts-dataset');
 	});
 
-	it('should list the accounts matching the segment without any filter applied', () => {
+	it('should send the default lifecycle to the accounts endpoint', async () => {
+		(API.lifecycle.fetchLifecycles as jest.Mock).mockResolvedValueOnce([
+			{id: '55'},
+		]);
+
 		renderAccountProfile();
+
+		await screen.findByTestId('fds-component');
+
+		expect(API.lifecycle.fetchLifecycles).toHaveBeenCalledWith({
+			channelId: '123',
+			defaultAccountLifecycle: true,
+			groupId: '23',
+		});
+		expect(lastApiURL).toBe(
+			'/o/faro/contacts/23/account/search?accountLifecycleId=55&channelId=123&segmentId=0'
+		);
+	});
+
+	it('should list the accounts matching the segment without any filter applied', async () => {
+		renderAccountProfile();
+
+		await screen.findByTestId('fds-component');
 
 		const preloadedFilters = lastFilters?.filter(
 			({preloadedData}) => preloadedData
@@ -154,10 +176,10 @@ describe('AccountProfile', () => {
 	it('should offer the segment membership as a CSV download', () => {
 		renderAccountProfile();
 
-		fireEvent.click(screen.getByRole('button', {name: 'Menu'}));
+		fireEvent.click(screen.getByRole('button', {name: /^menu$/i}));
 
 		expect(
-			screen.getByRole('menuitem', {name: 'Download CSV'})
+			screen.getByRole('menuitem', {name: /^download csv$/i})
 		).toBeTruthy();
 	});
 
@@ -167,8 +189,27 @@ describe('AccountProfile', () => {
 				"accounts.filter(filter='industry eq ''Technology''')",
 		});
 
-		expect(screen.getByText('Industry')).toBeTruthy();
-		expect(screen.getByText('Segment Criteria')).toBeTruthy();
+		expect(screen.getByText(/^industry$/i)).toBeTruthy();
+		expect(screen.getByText(/^segment criteria$/i)).toBeTruthy();
 		expect(screen.getByText('"Technology"')).toBeTruthy();
+	});
+
+	it('should open the manage notifications modal with the workspace and segment IDs', async () => {
+		renderAccountProfile({id: '456'});
+
+		fireEvent.click(screen.getByRole('button', {name: /^menu$/i}));
+
+		fireEvent.click(
+			screen.getByRole('menuitem', {name: /^manage notifications$/i})
+		);
+
+		expect(
+			await screen.findByText(/^manage segment notifications$/i)
+		).toBeInTheDocument();
+
+		expect(API.preferences.fetchSegmentNotifications).toHaveBeenCalledWith({
+			groupId: '23',
+			segmentId: '456',
+		});
 	});
 });

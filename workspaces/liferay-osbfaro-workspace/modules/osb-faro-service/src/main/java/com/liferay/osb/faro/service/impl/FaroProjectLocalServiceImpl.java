@@ -16,6 +16,7 @@ import com.liferay.osb.faro.service.FaroUserLocalService;
 import com.liferay.osb.faro.service.base.FaroProjectLocalServiceBaseImpl;
 import com.liferay.osb.faro.util.EmailUtil;
 import com.liferay.osb.faro.util.FaroEmailSender;
+import com.liferay.osb.faro.util.FaroProjectUtil;
 import com.liferay.osb.faro.util.FaroPropsValues;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.sql.dsl.query.DSLQuery;
@@ -68,9 +69,9 @@ public class FaroProjectLocalServiceImpl
 			long userId, String name, String accountKey, String accountName,
 			String corpProjectName, String corpProjectUuid,
 			List<String> emailAddressDomains, String friendlyURL,
-			String incidentReportEmailAddresses, String serverLocation,
-			String services, String state, String subscription,
-			String timeZoneId, String weDeployKey)
+			String incidentReportEmailAddresses, String salesforceAccountId,
+			String serverLocation, String services, String state,
+			String subscription, String timeZoneId, String weDeployKey)
 		throws PortalException {
 
 		long faroProjectId = counterLocalService.increment();
@@ -84,12 +85,12 @@ public class FaroProjectLocalServiceImpl
 			false, true, null);
 
 		// friendlyURL will be derived from the group name if empty, so it has
-		// to be removed after creation
+		// to be replaced after creation
 
 		if ((friendlyURL == null) || Validator.isBlank(friendlyURL.trim())) {
-			group.setFriendlyURL(null);
-
-			group = _groupLocalService.updateGroup(group);
+			group = _groupLocalService.updateFriendlyURL(
+				group.getGroupId(),
+				FaroProjectUtil.getDefaultFriendlyURL(group.getGroupId()));
 		}
 
 		long groupId = group.getGroupId();
@@ -111,6 +112,7 @@ public class FaroProjectLocalServiceImpl
 		faroProject.setCorpProjectUuid(corpProjectUuid);
 		faroProject.setIncidentReportEmailAddresses(
 			incidentReportEmailAddresses);
+		faroProject.setSalesforceAccountId(salesforceAccountId);
 		faroProject.setServerLocation(serverLocation);
 		faroProject.setServices(services);
 		faroProject.setState(state);
@@ -159,6 +161,14 @@ public class FaroProjectLocalServiceImpl
 	@Override
 	public FaroProject fetchFaroProjectByGroupId(long groupId) {
 		return faroProjectPersistence.fetchByGroupId(groupId);
+	}
+
+	@Override
+	public FaroProject fetchFaroProjectBySalesforceAccountId(
+		String salesforceAccountId) {
+
+		return faroProjectPersistence.fetchBySalesforceAccountId_First(
+			salesforceAccountId, null);
 	}
 
 	@Override
@@ -270,6 +280,23 @@ public class FaroProjectLocalServiceImpl
 				"Created workspace email notification sent to " +
 					faroUser.getEmailAddress());
 		}
+	}
+
+	@Indexable(type = IndexableType.REINDEX)
+	@Override
+	public FaroProject updateSalesforceAccountId(
+		long faroProjectId, String salesforceAccountId) {
+
+		FaroProject faroProject = faroProjectPersistence.fetchByPrimaryKey(
+			faroProjectId);
+
+		if (faroProject == null) {
+			return null;
+		}
+
+		faroProject.setSalesforceAccountId(salesforceAccountId);
+
+		return faroProjectPersistence.update(faroProject);
 	}
 
 	@Indexable(type = IndexableType.REINDEX)

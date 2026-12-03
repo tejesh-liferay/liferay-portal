@@ -1,6 +1,6 @@
 import Checkbox from 'shared/components/Checkbox';
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import Constants from 'shared/util/constants';
 import FilterAndOrder, {
 	getFilterAndOrderLabel,
@@ -18,7 +18,7 @@ import {getPluralMessage} from 'shared/util/lang';
 import {Map, OrderedMap, Set} from 'immutable';
 import {noop} from 'lodash';
 import {OrderParams} from 'shared/util/records';
-import {setUriFilterValues, setUriQueryValues} from 'shared/util/router';
+import {setUriFilterValues, setUriQueryValues} from 'shared/util/url';
 import {toLocale} from 'shared/util/numbers';
 import {useHistoryAdapter} from 'shared/hooks/useHistoryAdapter';
 
@@ -287,7 +287,7 @@ const SearchToolbar: React.FC<ISearchToolbarProps> = ({
 					expand
 					managementBar
 				>
-					<Nav className="front-nav">
+					<Nav className="front-nav mr-auto">
 						{showCheckbox && (
 							<Nav.Item>
 								<Checkbox

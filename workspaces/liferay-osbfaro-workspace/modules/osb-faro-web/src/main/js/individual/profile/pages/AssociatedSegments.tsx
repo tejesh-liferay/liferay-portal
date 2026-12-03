@@ -1,6 +1,6 @@
 import * as API from 'shared/api';
 import AssociatedSegmentsList from 'contacts/components/AssociatedSegmentsList';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import NoResultsDisplay from 'shared/components/NoResultsDisplay';
 import React, {useState} from 'react';
@@ -11,9 +11,9 @@ import {
 	getDefaultSortOrder,
 	NAME,
 } from 'shared/util/pagination';
-import {EntityTypes, Sizes} from 'shared/util/constants';
+import {EntityTypes, Sizes, SEGMENTS} from 'shared/util/constants';
 import {RootState} from 'shared/store';
-import {Routes, SEGMENTS, toRoute} from 'shared/util/router';
+import {Routes, toRoute} from 'shared/util/router';
 import {useQueryPagination} from 'shared/hooks/useQueryPagination';
 
 interface IFetchAssociatedSegmentsArgs {

@@ -73,10 +73,12 @@ import com.liferay.object.field.util.ObjectFieldUtil;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectField;
 import com.liferay.object.service.ObjectDefinitionLocalService;
+import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.lang.CentralizedThreadLocal;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.configuration.test.util.CompanyConfigurationTemporarySwapper;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -85,6 +87,9 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.SystemEvent;
 import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.repository.model.FileEntry;
+import com.liferay.portal.kernel.repository.model.FileVersion;
+import com.liferay.portal.kernel.search.IndexStatusManagerThreadLocal;
 import com.liferay.portal.kernel.search.Indexer;
 import com.liferay.portal.kernel.search.IndexerRegistryUtil;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
@@ -105,23 +110,34 @@ import com.liferay.portal.kernel.util.Base64;
 import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.vulcan.util.LocalizedMapUtil;
 
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.core.Application;
+import jakarta.ws.rs.core.MediaType;
+
 import java.math.BigDecimal;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 
 import org.junit.After;
@@ -130,6 +146,11 @@ import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import org.osgi.framework.Bundle;
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.FrameworkUtil;
+import org.osgi.framework.ServiceRegistration;
 
 /**
  * @author Zoltán Takács
@@ -272,6 +293,7 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 		_testGetProductsPageWithChannelFilter();
 		_testGetProductsPageWithFilter();
 		_testGetProductsPageWithSearch();
+		_testGetProductsPageWithStaleDocument();
 	}
 
 	@Ignore
@@ -397,6 +419,7 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 		Assert.assertEquals(
 			getProduct.getExpirationDate(), postProduct.getExpirationDate());
 
+		_testPatchProductWithInvalidCommerceCatalog();
 		_testPatchProductWithNegativeValue("cost");
 		_testPatchProductWithNegativeValue("depth");
 		_testPatchProductWithNegativeValue("height");
@@ -413,6 +436,7 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 		super.testPatchProductByExternalReferenceCode();
 
 		_testPatchProductByExternalReferenceCodeBatch();
+		_testPatchProductByExternalReferenceCodeWithOptionExternalReferenceCode();
 	}
 
 	@Override
@@ -449,6 +473,8 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 		_testPostProductWithCreator();
 		_testPostProductWithDiagramImageExternalReferenceCode();
 		_testPostProductWithGroupedProducts();
+		_testPostProductWithImagesByURL();
+		_testPostProductWithImagesWhenProductStatusIsDraft();
 		_testPostProductWithLazyReferencedEntryProduct();
 		_testPostProductWithLazyReferencingDisabled();
 		_testPostProductWithLazyReferencingEnabled();
@@ -466,6 +492,7 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 		_testPutProductByExternalReferenceCodeBatch();
 		_testPutProductByExternalReferenceCodeWithFutureDisplayDate();
 		_testPutProductByExternalReferenceCodeWithGroupedProducts();
+		_testPutProductByExternalReferenceCodeWithInvalidCommerceCatalog();
 
 		_testPutProductByExternalReferenceCodeWithURLsWhenImportInProcess();
 	}
@@ -474,6 +501,30 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 	@Override
 	@Test
 	public void testVulcanCRUDItemDelegateGetItem() throws Exception {
+	}
+
+	public static class TestApplication extends Application {
+
+		public int getCount() {
+			return _count.get();
+		}
+
+		@GET
+		@Path("/image.png")
+		@Produces(MediaType.APPLICATION_OCTET_STREAM)
+		public byte[] getImage() {
+			_count.incrementAndGet();
+
+			return RandomTestUtil.randomBytes();
+		}
+
+		@Override
+		public Set<Object> getSingletons() {
+			return Collections.singleton(this);
+		}
+
+		private final AtomicInteger _count = new AtomicInteger();
+
 	}
 
 	@Override
@@ -573,20 +624,54 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 		return productResource.postProduct(product);
 	}
 
-	private ProductVirtualSettings _postProductWithTermsOfUse(
-			String groupExternalReferenceCode, JournalArticle journalArticle)
+	private CommerceCatalog _addCommerceCatalog() throws Exception {
+		CommerceCatalog commerceCatalog =
+			CommerceCatalogLocalServiceUtil.addCommerceCatalog(
+				RandomTestUtil.randomString(), 0, RandomTestUtil.randomString(),
+				"USD", LocaleUtil.toLanguageId(LocaleUtil.US), false,
+				ServiceContextTestUtil.getServiceContext(
+					testCompany.getGroupId()));
+
+		_commerceCatalogs.add(commerceCatalog);
+
+		return commerceCatalog;
+	}
+
+	private void _assertProblemException(
+			String expectedStatus, Product product,
+			UnsafeConsumer<Product, Exception> unsafeConsumer)
+		throws Exception {
+
+		Problem.ProblemException problemException = Assert.assertThrows(
+			Problem.ProblemException.class,
+			() -> unsafeConsumer.accept(product));
+
+		Problem problem = problemException.getProblem();
+
+		Assert.assertEquals(expectedStatus, problem.getStatus());
+	}
+
+	private ProductResource _getProductResource(String nestedFields)
 		throws Exception {
 
 		User adminUser = UserTestUtil.getAdminUser(testCompany.getCompanyId());
 
-		ProductResource productResource = ProductResource.builder(
+		return ProductResource.builder(
 		).authentication(
 			adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
 		).locale(
 			LocaleUtil.getDefault()
 		).parameters(
-			"nestedFields", "productVirtualSettings"
+			"nestedFields", nestedFields
 		).build();
+	}
+
+	private ProductVirtualSettings _postProductWithTermsOfUse(
+			String groupExternalReferenceCode, JournalArticle journalArticle)
+		throws Exception {
+
+		ProductResource productResource = _getProductResource(
+			"productVirtualSettings");
 
 		Product product = productResource.postProduct(
 			new Product() {
@@ -782,6 +867,29 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 		};
 	}
 
+	private ServiceRegistration<Application> _registerTestApplication(
+		TestApplication testApplication) {
+
+		Bundle bundle = FrameworkUtil.getBundle(ProductResourceTest.class);
+
+		BundleContext bundleContext = bundle.getBundleContext();
+
+		return bundleContext.registerService(
+			Application.class, testApplication,
+			HashMapDictionaryBuilder.<String, Object>put(
+				"liferay.access.control.disable", true
+			).put(
+				"liferay.auth.verifier", false
+			).put(
+				"liferay.oauth2", false
+			).put(
+				"osgi.jaxrs.application.base", "/test-product"
+			).put(
+				"osgi.jaxrs.name",
+				"Liferay.Headless.Commerce.Admin.Catalog.Product.Test"
+			).build());
+	}
+
 	private SafeCloseable _setPortletImportInProcessWithSafeCloseable(
 		boolean portletImportInProcess) {
 
@@ -845,13 +953,13 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 				0, _classNameLocalService.getClassNameId(CProduct.class),
 				product.getProductId(), SystemEventConstants.TYPE_DELETE);
 
-		Assert.assertEquals(systemEvents.toString(), 1, systemEvents.size());
-
 		SystemEvent systemEvent = systemEvents.get(0);
 
 		Assert.assertEquals(
 			product.getExternalReferenceCode(),
 			systemEvent.getClassExternalReferenceCode());
+
+		Assert.assertEquals(systemEvents.toString(), 1, systemEvents.size());
 	}
 
 	private void _testGetProductByExternalReferenceCodeWithNestedProductOptionValues()
@@ -889,36 +997,28 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 				}
 			});
 
-		User adminUser = UserTestUtil.getAdminUser(testCompany.getCompanyId());
-
-		ProductResource nestedFieldsProductResource = ProductResource.builder(
-		).authentication(
-			adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
-		).locale(
-			LocaleUtil.getDefault()
-		).parameters(
-			"nestedFields", "productOptions,productOptions.productOptionValues"
-		).build();
+		ProductResource productResource = _getProductResource(
+			"productOptions,productOptions.productOptionValues");
 
 		Product postProduct = productResource.postProduct(randomProduct);
 
-		Product product =
-			nestedFieldsProductResource.getProductByExternalReferenceCode(
-				postProduct.getExternalReferenceCode());
+		Product product = productResource.getProductByExternalReferenceCode(
+			postProduct.getExternalReferenceCode());
 
 		ProductOption[] productOptions = product.getProductOptions();
-
-		Assert.assertEquals(
-			Arrays.toString(productOptions), 1, productOptions.length);
 
 		ProductOptionValue[] productOptionValues =
 			productOptions[0].getProductOptionValues();
 
 		Assert.assertEquals(
+			productOptionValueKey, productOptionValues[0].getKey());
+
+		Assert.assertEquals(
 			Arrays.toString(productOptionValues), 1,
 			productOptionValues.length);
+
 		Assert.assertEquals(
-			productOptionValueKey, productOptionValues[0].getKey());
+			Arrays.toString(productOptions), 1, productOptions.length);
 	}
 
 	private void _testGetProductsPage() throws Exception {
@@ -1146,6 +1246,42 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 		productResource.deleteProduct(product2.getProductId());
 	}
 
+	private void _testGetProductsPageWithStaleDocument() throws Exception {
+		Product product = testGetProductsPage_addProduct(randomProduct());
+
+		CPDefinition cpDefinition =
+			_cpDefinitionLocalService.fetchCPDefinitionByCProductId(
+				product.getProductId(), false);
+
+		boolean indexReadOnly = IndexStatusManagerThreadLocal.isIndexReadOnly();
+
+		IndexStatusManagerThreadLocal.setIndexReadOnly(true);
+
+		try {
+			_cpDefinitionLocalService.deleteCPDefinition(cpDefinition);
+		}
+		finally {
+			IndexStatusManagerThreadLocal.setIndexReadOnly(indexReadOnly);
+		}
+
+		Page<Product> page = productResource.getProductsPage(
+			null,
+			"externalReferenceCode eq '" + product.getExternalReferenceCode() +
+				"'",
+			Pagination.of(1, 10), null);
+
+		Assert.assertEquals(1, page.getTotalCount());
+
+		Collection<Product> products = page.getItems();
+
+		Assert.assertEquals(products.toString(), 0, products.size());
+
+		Indexer<CPDefinition> indexer = IndexerRegistryUtil.nullSafeGetIndexer(
+			CPDefinition.class);
+
+		indexer.delete(cpDefinition);
+	}
+
 	private Product _testPatchProduct_addProduct() throws Exception {
 		return productResource.postProduct(randomProduct());
 	}
@@ -1227,6 +1363,100 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 			Http.Method.GET);
 
 		Assert.assertEquals(value, jsonObject.getString(objectField.getName()));
+	}
+
+	private void _testPatchProductByExternalReferenceCodeWithOptionExternalReferenceCode()
+		throws Exception {
+
+		Product randomProduct = randomProduct();
+
+		CPOption cpOption = CPTestUtil.addCPOption(
+			testGroup.getGroupId(), true);
+
+		ProductOption productOption1 = new ProductOption() {
+			{
+				fieldType = CPConstants.PRODUCT_OPTION_SELECT_KEY;
+				key = cpOption.getKey();
+				name = LanguageUtils.getLanguageIdMap(
+					RandomTestUtil.randomLocaleStringMap());
+				optionExternalReferenceCode =
+					cpOption.getExternalReferenceCode();
+				optionId = 0L;
+			}
+		};
+
+		randomProduct.setProductOptions(new ProductOption[] {productOption1});
+
+		ProductResource productResource = _getProductResource("productOptions");
+
+		Product postProduct = productResource.postProduct(randomProduct);
+
+		productOption1.setOptionId((Long)null);
+
+		productResource.patchProductByExternalReferenceCode(
+			postProduct.getExternalReferenceCode(),
+			new Product() {
+				{
+					productOptions = new ProductOption[] {productOption1};
+				}
+			});
+
+		Product product = productResource.getProductByExternalReferenceCode(
+			postProduct.getExternalReferenceCode());
+
+		ProductOption[] productOptions = product.getProductOptions();
+
+		ProductOption productOption2 = productOptions[0];
+
+		Assert.assertEquals(
+			Long.valueOf(cpOption.getCPOptionId()),
+			productOption2.getOptionId());
+
+		Assert.assertEquals(
+			Arrays.toString(productOptions), 1, productOptions.length);
+	}
+
+	private void _testPatchProductWithInvalidCommerceCatalog()
+		throws Exception {
+
+		CommerceCatalog commerceCatalog = _addCommerceCatalog();
+		Product product = productResource.postProduct(randomProduct());
+
+		_assertProblemException(
+			"BAD_REQUEST",
+			new Product() {
+				{
+					setCatalogExternalReferenceCode(
+						commerceCatalog.getExternalReferenceCode());
+				}
+			},
+			patchProduct -> productResource.patchProduct(
+				product.getProductId(), patchProduct));
+		_assertProblemException(
+			"BAD_REQUEST",
+			new Product() {
+				{
+					setCatalogId(commerceCatalog.getCommerceCatalogId());
+				}
+			},
+			patchProduct -> productResource.patchProduct(
+				product.getProductId(), patchProduct));
+		_assertProblemException(
+			"NOT_FOUND",
+			new Product() {
+				{
+					setCatalogExternalReferenceCode(
+						RandomTestUtil.randomString());
+				}
+			},
+			patchProduct -> productResource.patchProduct(
+				product.getProductId(), patchProduct));
+
+		Product getProduct = productResource.getProduct(product.getProductId());
+
+		Assert.assertEquals(
+			_commerceCatalog.getCommerceCatalogId(),
+			GetterUtil.getLong(getProduct.getCatalogId()));
 	}
 
 	private void _testPatchProductWithNegativeValue(String fieldName)
@@ -1386,16 +1616,8 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 	}
 
 	private void _testPostProductVirtual() throws Exception {
-		User adminUser = UserTestUtil.getAdminUser(testCompany.getCompanyId());
-
-		ProductResource productResource = ProductResource.builder(
-		).authentication(
-			adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
-		).locale(
-			LocaleUtil.getDefault()
-		).parameters(
-			"nestedFields", "productVirtualSettings"
-		).build();
+		ProductResource productResource = _getProductResource(
+			"productVirtualSettings");
 
 		Product randomVirtualProduct = productResource.postProduct(
 			new Product() {
@@ -1468,16 +1690,8 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 				}
 			});
 
-		User adminUser = UserTestUtil.getAdminUser(testCompany.getCompanyId());
-
-		ProductResource productResource = ProductResource.builder(
-		).authentication(
-			adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
-		).locale(
-			LocaleUtil.getDefault()
-		).parameters(
-			"nestedFields", "productVirtualSettings"
-		).build();
+		ProductResource productResource = _getProductResource(
+			"productVirtualSettings");
 
 		try (SafeCloseable safeCloseable =
 				LazyReferencingTestUtil.setLazyReferencingWithSafeCloseable(
@@ -1560,16 +1774,7 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 	private void _testPostProductWithDiagramImageExternalReferenceCode()
 		throws Exception {
 
-		User adminUser = UserTestUtil.getAdminUser(testCompany.getCompanyId());
-
-		ProductResource productResource = ProductResource.builder(
-		).authentication(
-			adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
-		).locale(
-			LocaleUtil.getDefault()
-		).parameters(
-			"nestedFields", "diagram,images"
-		).build();
+		ProductResource productResource = _getProductResource("diagram,images");
 
 		String attachmentExternalReferenceCode = StringUtil.toLowerCase(
 			RandomTestUtil.randomString());
@@ -1635,16 +1840,8 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 
 		randomProduct.setProductType(GroupedCPTypeConstants.NAME);
 
-		User adminUser = UserTestUtil.getAdminUser(testCompany.getCompanyId());
-
-		ProductResource productResource = ProductResource.builder(
-		).authentication(
-			adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
-		).locale(
-			LocaleUtil.getDefault()
-		).parameters(
-			"nestedFields", "groupedProducts"
-		).build();
+		ProductResource productResource = _getProductResource(
+			"groupedProducts");
 
 		Product postProduct = productResource.postProduct(randomProduct);
 
@@ -1679,6 +1876,110 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 
 			Assert.assertEquals("BAD_REQUEST", problem.getStatus());
 		}
+	}
+
+	private void _testPostProductWithImagesByURL() throws Exception {
+		String attachmentExternalReferenceCode = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
+
+		Product randomProduct = randomProduct();
+
+		randomProduct.setImages(
+			new Attachment[] {
+				new Attachment() {
+					{
+						externalReferenceCode = attachmentExternalReferenceCode;
+						src = StringBundler.concat(
+							"http://localhost:",
+							PortalUtil.getPortalServerPort(false),
+							"/o/test-product/image.png");
+						title = LanguageUtils.getLanguageIdMap(
+							RandomTestUtil.randomLocaleStringMap());
+					}
+				}
+			});
+
+		TestApplication testApplication = new TestApplication();
+
+		ServiceRegistration<Application> serviceRegistration =
+			_registerTestApplication(testApplication);
+
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					new CompanyConfigurationTemporarySwapper(
+						testCompany.getCompanyId(),
+						"com.liferay.portal.security.configuration." +
+							"URLFetchSecurityCompanyConfiguration",
+						HashMapDictionaryBuilder.<String, Object>put(
+							"urlLocalNetworkAccessEnabled", true
+						).build())) {
+
+			productResource.postProduct(randomProduct);
+
+			Assert.assertEquals(1, testApplication.getCount());
+		}
+		finally {
+			serviceRegistration.unregister();
+		}
+
+		CPAttachmentFileEntry cpAttachmentFileEntry =
+			_cpAttachmentFileEntryLocalService.
+				getCPAttachmentFileEntryByExternalReferenceCode(
+					attachmentExternalReferenceCode,
+					testCompany.getCompanyId());
+
+		Assert.assertNotNull(cpAttachmentFileEntry.fetchFileEntry());
+	}
+
+	private void _testPostProductWithImagesWhenProductStatusIsDraft()
+		throws Exception {
+
+		String attachmentExternalReferenceCode = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
+
+		Product randomProduct = randomProduct();
+
+		randomProduct.setImages(
+			new Attachment[] {
+				new Attachment() {
+					{
+						attachment = Base64.encode(
+							FileUtil.getBytes(
+								ProductResourceTest.class,
+								"dependencies/image.jpg"));
+						externalReferenceCode = attachmentExternalReferenceCode;
+						neverExpire = true;
+						title = LanguageUtils.getLanguageIdMap(
+							RandomTestUtil.randomLocaleStringMap());
+					}
+				}
+			});
+		randomProduct.setProductStatus(WorkflowConstants.STATUS_DRAFT);
+
+		Product postProduct = productResource.postProduct(randomProduct);
+
+		CPDefinition cpDefinition = _cpDefinitionLocalService.getCPDefinition(
+			postProduct.getId());
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_DRAFT, cpDefinition.getStatus());
+
+		CPAttachmentFileEntry cpAttachmentFileEntry =
+			_cpAttachmentFileEntryLocalService.
+				getCPAttachmentFileEntryByExternalReferenceCode(
+					attachmentExternalReferenceCode,
+					testCompany.getCompanyId());
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED,
+			cpAttachmentFileEntry.getStatus());
+
+		FileEntry fileEntry = cpAttachmentFileEntry.fetchFileEntry();
+
+		FileVersion fileVersion = fileEntry.getFileVersion();
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, fileVersion.getStatus());
 	}
 
 	private void _testPostProductWithLazyReferencedEntryProduct()
@@ -1761,16 +2062,8 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 	private void _testPostProductWithProductAccountGroupExternalReferenceCode()
 		throws Exception {
 
-		User adminUser = UserTestUtil.getAdminUser(testCompany.getCompanyId());
-
-		ProductResource productResource = ProductResource.builder(
-		).authentication(
-			adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
-		).locale(
-			LocaleUtil.getDefault()
-		).parameters(
-			"nestedFields", "productAccountGroups"
-		).build();
+		ProductResource productResource = _getProductResource(
+			"productAccountGroups");
 
 		Product randomProduct = _randomProductWithSku();
 
@@ -1801,16 +2094,8 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 	private void _testPostProductWithProductChannelExternalReferenceCode()
 		throws Exception {
 
-		User adminUser = UserTestUtil.getAdminUser(testCompany.getCompanyId());
-
-		ProductResource productResource = ProductResource.builder(
-		).authentication(
-			adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
-		).locale(
-			LocaleUtil.getDefault()
-		).parameters(
-			"nestedFields", "productChannels"
-		).build();
+		ProductResource productResource = _getProductResource(
+			"productChannels");
 
 		Product randomProduct = _randomProductWithSku();
 
@@ -1839,16 +2124,7 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 	private void _testPostProductWithProductGroupExternalReferenceCode()
 		throws Exception {
 
-		User adminUser = UserTestUtil.getAdminUser(testCompany.getCompanyId());
-
-		ProductResource productResource = ProductResource.builder(
-		).authentication(
-			adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
-		).locale(
-			LocaleUtil.getDefault()
-		).parameters(
-			"nestedFields", "productGroups"
-		).build();
+		ProductResource productResource = _getProductResource("productGroups");
 
 		Product randomProduct = _randomProductWithSku();
 
@@ -2044,16 +2320,8 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 
 		randomProduct.setProductType(GroupedCPTypeConstants.NAME);
 
-		User adminUser = UserTestUtil.getAdminUser(testCompany.getCompanyId());
-
-		ProductResource productResource = ProductResource.builder(
-		).authentication(
-			adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
-		).locale(
-			LocaleUtil.getDefault()
-		).parameters(
-			"nestedFields", "groupedProducts"
-		).build();
+		ProductResource productResource = _getProductResource(
+			"groupedProducts");
 
 		productResource.putProductByExternalReferenceCode(
 			randomProduct.getExternalReferenceCode(), randomProduct);
@@ -2066,13 +2334,35 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 
 		GroupedProduct[] putGroupedProducts = putProduct.getGroupedProducts();
 
-		Assert.assertEquals(
-			Arrays.toString(putGroupedProducts), 1, putGroupedProducts.length);
-
 		GroupedProduct putGroupedProduct = putGroupedProducts[0];
 
 		Assert.assertEquals(
 			groupedProduct.getQuantity(), putGroupedProduct.getQuantity());
+
+		Assert.assertEquals(
+			Arrays.toString(putGroupedProducts), 1, putGroupedProducts.length);
+	}
+
+	private void _testPutProductByExternalReferenceCodeWithInvalidCommerceCatalog()
+		throws Exception {
+
+		CommerceCatalog commerceCatalog = _addCommerceCatalog();
+		Product product = productResource.postProduct(randomProduct());
+
+		product.setCatalogExternalReferenceCode(
+			commerceCatalog.getExternalReferenceCode());
+
+		_assertProblemException(
+			"BAD_REQUEST", product,
+			putProduct -> productResource.putProductByExternalReferenceCode(
+				putProduct.getExternalReferenceCode(), putProduct));
+
+		Product getProduct = productResource.getProductByExternalReferenceCode(
+			product.getExternalReferenceCode());
+
+		Assert.assertEquals(
+			_commerceCatalog.getCommerceCatalogId(),
+			GetterUtil.getLong(getProduct.getCatalogId()));
 	}
 
 	private void _testPutProductByExternalReferenceCodeWithURLsWhenImportInProcess()
@@ -2150,6 +2440,9 @@ public class ProductResourceTest extends BaseProductResourceTestCase {
 
 	@DeleteAfterTestRun
 	private CommerceCatalog _commerceCatalog;
+
+	@DeleteAfterTestRun
+	private List<CommerceCatalog> _commerceCatalogs = new ArrayList<>();
 
 	@DeleteAfterTestRun
 	private CommerceChannel _commerceChannel;

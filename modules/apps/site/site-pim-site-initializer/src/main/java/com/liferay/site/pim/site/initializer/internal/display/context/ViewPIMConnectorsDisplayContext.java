@@ -67,6 +67,8 @@ public class ViewPIMConnectorsDisplayContext {
 				_httpServletRequest,
 				"create-a-connector-to-link-the-pim-to-a-shopping-experience")
 		).put(
+			"symbol", "connectors"
+		).put(
 			"title", LanguageUtil.get(_httpServletRequest, "no-connectors-yet")
 		).build();
 	}
@@ -117,6 +119,8 @@ public class ViewPIMConnectorsDisplayContext {
 			).setVisibilityFilters(
 				HashMapBuilder.<String, Object>put(
 					"active", Boolean.TRUE
+				).put(
+					"mappingStatus", "complete"
 				).build()
 			).build(
 				"execute"

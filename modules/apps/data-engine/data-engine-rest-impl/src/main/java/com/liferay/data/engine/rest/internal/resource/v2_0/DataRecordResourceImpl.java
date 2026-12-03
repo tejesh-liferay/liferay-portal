@@ -5,13 +5,18 @@
 
 package com.liferay.data.engine.rest.internal.resource.v2_0;
 
+import com.liferay.counter.kernel.service.CounterLocalService;
 import com.liferay.data.engine.constants.DataActionKeys;
 import com.liferay.data.engine.model.DEDataListView;
+import com.liferay.data.engine.rest.dto.v2_0.DataDefinition;
 import com.liferay.data.engine.rest.dto.v2_0.DataRecord;
+import com.liferay.data.engine.rest.internal.dto.v2_0.util.DataDefinitionUtil;
 import com.liferay.data.engine.rest.internal.odata.entity.v2_0.DataRecordEntityModel;
 import com.liferay.data.engine.rest.internal.security.permission.resource.util.DataRecordCollectionPermissionUtil;
 import com.liferay.data.engine.rest.internal.security.permission.resource.util.DataRecordPermissionUtil;
-import com.liferay.data.engine.rest.internal.storage.DataRecordExporter;
+import com.liferay.data.engine.rest.internal.storage.DefaultDataStorage;
+import com.liferay.data.engine.rest.internal.storage.JSONDataStorage;
+import com.liferay.data.engine.rest.internal.storage.util.DataStorageUtil;
 import com.liferay.data.engine.rest.resource.v2_0.DataRecordResource;
 import com.liferay.data.engine.service.DEDataListViewLocalService;
 import com.liferay.data.engine.storage.DataStorage;
@@ -23,13 +28,12 @@ import com.liferay.dynamic.data.lists.service.DDLRecordSetLocalService;
 import com.liferay.dynamic.data.mapping.form.field.type.DDMFormFieldTypeServicesRegistry;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
 import com.liferay.dynamic.data.mapping.model.DDMStructureVersion;
+import com.liferay.dynamic.data.mapping.service.DDMFieldLocalService;
 import com.liferay.dynamic.data.mapping.service.DDMStorageLinkLocalService;
 import com.liferay.dynamic.data.mapping.service.DDMStructureLayoutLocalService;
 import com.liferay.dynamic.data.mapping.service.DDMStructureLocalService;
 import com.liferay.dynamic.data.mapping.spi.converter.SPIDDMFormRuleConverter;
 import com.liferay.dynamic.data.mapping.util.DDMIndexer;
-import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
-import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.change.tracking.CTAware;
@@ -39,6 +43,8 @@ import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.Language;
+import com.liferay.portal.kernel.log.Log;
+import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.search.BooleanClauseOccur;
 import com.liferay.portal.kernel.search.BooleanQuery;
 import com.liferay.portal.kernel.search.Field;
@@ -49,6 +55,8 @@ import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
@@ -66,13 +74,12 @@ import jakarta.validation.ValidationException;
 import jakarta.ws.rs.core.MultivaluedMap;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ServiceScope;
 
@@ -141,12 +148,7 @@ public class DataRecordResourceImpl extends BaseDataRecordResourceImpl {
 			_ddlRecordSetLocalService.getDDLRecordSet(dataRecordCollectionId),
 			DataActionKeys.EXPORT_DATA_RECORDS);
 
-		DataRecordExporter dataRecordExporter = new DataRecordExporter(
-			_ddlRecordSetLocalService, _ddmFormFieldTypeServicesRegistry,
-			_ddmStructureLayoutLocalService, _ddmStructureLocalService,
-			_spiDDMFormRuleConverter);
-
-		return dataRecordExporter.export(
+		return _export(
 			transform(
 				_ddlRecordLocalService.getRecords(
 					dataRecordCollectionId, pagination.getStartPosition(),
@@ -357,14 +359,16 @@ public class DataRecordResourceImpl extends BaseDataRecordResourceImpl {
 	}
 
 	@Activate
-	protected void activate(BundleContext bundleContext) {
-		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
-			bundleContext, DataStorage.class, "data.storage.type");
-	}
+	protected void activate() {
+		DataStorage dataStorage = new DefaultDataStorage(
+			_counterLocalService, _ddlRecordSetLocalService,
+			_ddmFieldLocalService, _ddmStructureLocalService);
 
-	@Deactivate
-	protected void deactivate() {
-		_serviceTrackerMap.close();
+		_dataStorages = HashMapBuilder.<String, DataStorage>put(
+			"default", dataStorage
+		).put(
+			"json", new JSONDataStorage(dataStorage)
+		).build();
 	}
 
 	@Override
@@ -387,6 +391,30 @@ public class DataRecordResourceImpl extends BaseDataRecordResourceImpl {
 
 				return dataRecordValues;
 			});
+	}
+
+	private String _export(List<DataRecord> dataRecords) throws Exception {
+		if (ListUtil.isEmpty(dataRecords)) {
+			return StringPool.BLANK;
+		}
+
+		DataRecord dataRecord = dataRecords.get(0);
+
+		DDLRecordSet ddlRecordSet = _ddlRecordSetLocalService.getRecordSet(
+			dataRecord.getDataRecordCollectionId());
+
+		DataDefinition dataDefinition = DataDefinitionUtil.toDataDefinition(
+			_ddmFormFieldTypeServicesRegistry, ddlRecordSet.getDDMStructure(),
+			_ddmStructureLayoutLocalService, _ddmStructureLocalService, null,
+			_spiDDMFormRuleConverter);
+
+		JSONArray jsonArray = _jsonFactory.createJSONArray();
+
+		for (DataRecord record : dataRecords) {
+			jsonArray.put(_toJSON(dataDefinition, record));
+		}
+
+		return jsonArray.toString();
 	}
 
 	private BooleanFilter _getBooleanFilter(
@@ -448,8 +476,7 @@ public class DataRecordResourceImpl extends BaseDataRecordResourceImpl {
 			throw new ValidationException("Data storage type is null");
 		}
 
-		DataStorage dataStorage = _serviceTrackerMap.getService(
-			dataStorageType);
+		DataStorage dataStorage = _dataStorages.get(dataStorageType);
 
 		if (dataStorage == null) {
 			throw new ValidationException(
@@ -516,11 +543,38 @@ public class DataRecordResourceImpl extends BaseDataRecordResourceImpl {
 		};
 	}
 
+	private String _toJSON(
+		DataDefinition dataDefinition, DataRecord dataRecord) {
+
+		try {
+			return DataStorageUtil.toJSON(
+				dataDefinition, dataRecord.getDataRecordValues());
+		}
+		catch (Exception exception) {
+			if (_log.isDebugEnabled()) {
+				_log.debug(exception);
+			}
+
+			return StringPool.BLANK;
+		}
+	}
+
+	private static final Log _log = LogFactoryUtil.getLog(
+		DataRecordResourceImpl.class);
+
+	@Reference
+	private CounterLocalService _counterLocalService;
+
+	private Map<String, DataStorage> _dataStorages;
+
 	@Reference
 	private DDLRecordLocalService _ddlRecordLocalService;
 
 	@Reference
 	private DDLRecordSetLocalService _ddlRecordSetLocalService;
+
+	@Reference
+	private DDMFieldLocalService _ddmFieldLocalService;
 
 	@Reference
 	private DDMFormFieldTypeServicesRegistry _ddmFormFieldTypeServicesRegistry;
@@ -551,8 +605,6 @@ public class DataRecordResourceImpl extends BaseDataRecordResourceImpl {
 
 	@Reference
 	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
-
-	private ServiceTrackerMap<String, DataStorage> _serviceTrackerMap;
 
 	@Reference
 	private SPIDDMFormRuleConverter _spiDDMFormRuleConverter;

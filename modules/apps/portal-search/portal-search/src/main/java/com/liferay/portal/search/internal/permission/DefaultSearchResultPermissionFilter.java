@@ -27,7 +27,6 @@ import com.liferay.portal.kernel.search.RelatedEntryIndexerRegistry;
 import com.liferay.portal.kernel.search.SearchContext;
 import com.liferay.portal.kernel.search.SearchResultPermissionFilter;
 import com.liferay.portal.kernel.search.facet.Facet;
-import com.liferay.portal.kernel.search.facet.FacetPostProcessor;
 import com.liferay.portal.kernel.search.facet.RangeFacet;
 import com.liferay.portal.kernel.search.facet.collector.DefaultTermCollector;
 import com.liferay.portal.kernel.search.facet.collector.FacetCollector;
@@ -50,14 +49,14 @@ import com.liferay.portal.search.facet.nested.NestedFacet;
 import com.liferay.portal.search.hits.SearchHit;
 import com.liferay.portal.search.hits.SearchHits;
 import com.liferay.portal.search.hits.SearchHitsBuilder;
+import com.liferay.portal.search.internal.facet.FacetDiscounter;
 import com.liferay.portal.search.internal.facet.FacetImpl;
 import com.liferay.portal.search.internal.facet.NestedFacetImpl;
 import com.liferay.portal.search.internal.facet.SimpleFacetCollector;
 import com.liferay.portal.search.internal.searcher.SearchResponseImpl;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
-import com.liferay.portal.search.searcher.SearchRequestBuilder;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -77,21 +76,17 @@ public class DefaultSearchResultPermissionFilter
 	public DefaultSearchResultPermissionFilter(
 		DefaultSearchResultPermissionFilterConfiguration
 			defaultSearchResultPermissionFilterConfiguration,
-		FacetPostProcessor facetPostProcessor, IndexerRegistry indexerRegistry,
-		PermissionChecker permissionChecker,
+		IndexerRegistry indexerRegistry, PermissionChecker permissionChecker,
 		RelatedEntryIndexerRegistry relatedEntryIndexerRegistry,
 		Function<SearchContext, Hits> searchFunction,
-		SearchRequestBuilderFactory searchRequestBuilderFactory,
 		ServiceTrackerMap
 			<String, ModelResourcePermission<? extends ClassedModel>>
 				serviceTrackerMap) {
 
-		_facetPostProcessor = facetPostProcessor;
 		_indexerRegistry = indexerRegistry;
 		_permissionChecker = permissionChecker;
 		_relatedEntryIndexerRegistry = relatedEntryIndexerRegistry;
 		_searchFunction = searchFunction;
-		_searchRequestBuilderFactory = searchRequestBuilderFactory;
 		_serviceTrackerMap = serviceTrackerMap;
 
 		_accurateCountThreshold =
@@ -129,6 +124,10 @@ public class DefaultSearchResultPermissionFilter
 			return hits;
 		}
 
+		if (start == QueryUtil.ALL_POS) {
+			start = 0;
+		}
+
 		if ((start < 0) || (start > end) ||
 			(start >= PropsValues.INDEX_SEARCH_LIMIT)) {
 
@@ -139,8 +138,6 @@ public class DefaultSearchResultPermissionFilter
 			end = PropsValues.INDEX_SEARCH_LIMIT;
 
 			searchContext.setEnd(end);
-
-			_setSearchRequestFromAndSize(searchContext);
 		}
 
 		if (_isGroupAdmin(searchContext)) {
@@ -150,7 +147,23 @@ public class DefaultSearchResultPermissionFilter
 		SlidingWindowSearcher slidingWindowSearcher =
 			new SlidingWindowSearcher();
 
-		return slidingWindowSearcher.search(start, end, searchContext);
+		try {
+			return slidingWindowSearcher.search(start, end, searchContext);
+		}
+		finally {
+			searchContext.setEnd(end);
+			searchContext.setStart(start);
+		}
+	}
+
+	private void _exclude(Collection<Document> documents, Facet facet) {
+		if (facet.getFacetCollector() == null) {
+			return;
+		}
+
+		FacetDiscounter facetDiscounter = new FacetDiscounter(facet);
+
+		facetDiscounter.discount(documents);
 	}
 
 	private int _filterHits(
@@ -191,7 +204,7 @@ public class DefaultSearchResultPermissionFilter
 			}
 
 			for (Facet facet : facets.values()) {
-				_facetPostProcessor.exclude(excludeDocs, facet);
+				_exclude(excludeDocs, facet);
 			}
 		}
 
@@ -362,15 +375,6 @@ public class DefaultSearchResultPermissionFilter
 		return false;
 	}
 
-	private void _setSearchRequestFromAndSize(SearchContext searchContext) {
-		SearchRequestBuilder searchRequestBuilder =
-			_searchRequestBuilderFactory.builder(searchContext);
-
-		searchRequestBuilder.from(searchContext.getStart());
-		searchRequestBuilder.size(
-			searchContext.getEnd() - searchContext.getStart());
-	}
-
 	private void _updateSearchHits(Hits hits, SearchContext searchContext) {
 		SearchResponseImpl searchResponseImpl =
 			(SearchResponseImpl)searchContext.getAttribute("search.response");
@@ -408,6 +412,7 @@ public class DefaultSearchResultPermissionFilter
 		searchHitsBuilder.maxScore(searchHits.getMaxScore());
 		searchHitsBuilder.searchTime(searchHits.getSearchTime());
 		searchHitsBuilder.totalHits(hits.getLength());
+		searchHitsBuilder.totalHitsRelation(searchHits.getTotalHitsRelation());
 
 		searchResponseImpl.setSearchHits(searchHitsBuilder.build());
 	}
@@ -421,13 +426,11 @@ public class DefaultSearchResultPermissionFilter
 		DefaultSearchResultPermissionFilter.class);
 
 	private final int _accurateCountThreshold;
-	private final FacetPostProcessor _facetPostProcessor;
 	private final IndexerRegistry _indexerRegistry;
 	private final PermissionChecker _permissionChecker;
 	private final RelatedEntryIndexerRegistry _relatedEntryIndexerRegistry;
 	private final Function<SearchContext, Hits> _searchFunction;
 	private final int _searchQueryResultWindowLimit;
-	private final SearchRequestBuilderFactory _searchRequestBuilderFactory;
 	private volatile ServiceTrackerMap
 		<String, ModelResourcePermission<? extends ClassedModel>>
 			_serviceTrackerMap;
@@ -518,8 +521,6 @@ public class DefaultSearchResultPermissionFilter
 				searchContext.setEnd(slidingWindowEnd);
 
 				searchContext.setStart(slidingWindowStart);
-
-				_setSearchRequestFromAndSize(searchContext);
 
 				Hits hits = _getHits(searchContext);
 
@@ -696,10 +697,12 @@ public class DefaultSearchResultPermissionFilter
 
 					int frequency = helperTermCollector.getFrequency();
 
-					if (frequency >= 0) {
-						newTermCollectors.add(
-							new DefaultTermCollector(term, frequency));
+					if (frequency < 0) {
+						continue;
 					}
+
+					newTermCollectors.add(
+						new DefaultTermCollector(term, frequency));
 				}
 
 				facet.setFacetCollector(

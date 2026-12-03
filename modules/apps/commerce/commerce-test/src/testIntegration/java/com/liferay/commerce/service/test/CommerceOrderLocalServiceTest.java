@@ -30,6 +30,7 @@ import com.liferay.commerce.product.model.CommerceCatalog;
 import com.liferay.commerce.product.model.CommerceChannel;
 import com.liferay.commerce.product.service.CPConfigurationEntryLocalService;
 import com.liferay.commerce.product.service.CommerceChannelAccountEntryRelLocalService;
+import com.liferay.commerce.product.service.CommerceChannelRelLocalService;
 import com.liferay.commerce.product.test.util.CPTestUtil;
 import com.liferay.commerce.service.CommerceAddressLocalService;
 import com.liferay.commerce.service.CommerceOrderItemLocalService;
@@ -44,6 +45,9 @@ import com.liferay.commerce.term.service.CommerceTermEntryLocalService;
 import com.liferay.commerce.test.util.CommerceInventoryTestUtil;
 import com.liferay.commerce.test.util.CommerceTestUtil;
 import com.liferay.commerce.test.util.context.TestCommerceContext;
+import com.liferay.document.library.kernel.exception.NoSuchFileEntryException;
+import com.liferay.document.library.kernel.model.DLFolderConstants;
+import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.model.Address;
@@ -57,12 +61,15 @@ import com.liferay.portal.kernel.repository.model.Folder;
 import com.liferay.portal.kernel.search.Field;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.test.AssertUtils;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.BigDecimalUtil;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.Time;
@@ -160,35 +167,10 @@ public class CommerceOrderLocalServiceTest {
 			RandomTestUtil.randomString(), new long[] {_user.getUserId()}, null,
 			_serviceContext);
 
-		Country country = CommerceInventoryTestUtil.addCountry(_serviceContext);
+		CommerceAddress commerceAddress = _addCommerceAddress();
 
-		Region region = CommerceInventoryTestUtil.addRegion(
-			country.getCountryId(), _serviceContext);
-
-		CommerceAddress commerceAddress =
-			_commerceAddressLocalService.addCommerceAddress(
-				StringPool.BLANK, AccountEntry.class.getName(),
-				_accountEntry.getAccountEntryId(), country.getCountryId(),
-				region.getRegionId(), RandomTestUtil.randomString(),
-				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-				StringPool.BLANK,
-				CommerceAddressConstants.ADDRESS_TYPE_BILLING_AND_SHIPPING,
-				String.valueOf(30133), _serviceContext);
-
-		_commerceChannelAccountEntryRelLocalService.
-			addCommerceChannelAccountEntryRel(
-				_user.getUserId(), _accountEntry.getAccountEntryId(),
-				Address.class.getName(), commerceAddress.getCommerceAddressId(),
-				_commerceChannel.getCommerceChannelId(), true, 0,
-				CommerceChannelAccountEntryRelConstants.TYPE_BILLING_ADDRESS);
-		_commerceChannelAccountEntryRelLocalService.
-			addCommerceChannelAccountEntryRel(
-				_user.getUserId(), _accountEntry.getAccountEntryId(),
-				Address.class.getName(), commerceAddress.getCommerceAddressId(),
-				_commerceChannel.getCommerceChannelId(), true, 0,
-				CommerceChannelAccountEntryRelConstants.TYPE_SHIPPING_ADDRESS);
+		_addCommerceChannelAccountEntryRels(
+			commerceAddress, _commerceChannel.getCommerceChannelId());
 
 		CommercePaymentMethodGroupRel commercePaymentMethodGroupRel =
 			_commercePaymentMethodGroupRelLocalService.
@@ -360,9 +342,6 @@ public class CommerceOrderLocalServiceTest {
 			commerceOrder.getAttachmentFileEntries(
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			attachmentFileEntries.toString(), 1, attachmentFileEntries.size());
-
 		FileEntry fileEntry2 = attachmentFileEntries.get(0);
 
 		Assert.assertEquals(
@@ -371,6 +350,9 @@ public class CommerceOrderLocalServiceTest {
 		Assert.assertEquals(
 			fileEntry1.getFileEntryId(), fileEntry2.getFileEntryId());
 		Assert.assertEquals(folder.getFolderId(), fileEntry2.getFolderId());
+
+		Assert.assertEquals(
+			attachmentFileEntries.toString(), 1, attachmentFileEntries.size());
 	}
 
 	@Test
@@ -399,6 +381,15 @@ public class CommerceOrderLocalServiceTest {
 				BigDecimalUtil.eq(
 					commerceOrderItem.getQuantity(), BigDecimal.ONE));
 		}
+	}
+
+	@Test
+	public void testAddCommerceOrderWhenDefaultAddressIsNotEligible()
+		throws Exception {
+
+		_testAddCommerceOrderWhenDefaultAddressIsNotEligible(0);
+		_testAddCommerceOrderWhenDefaultAddressIsNotEligible(
+			_commerceChannel.getCommerceChannelId());
 	}
 
 	@Test
@@ -465,26 +456,27 @@ public class CommerceOrderLocalServiceTest {
 				_commerceOrder.getCommerceOrderId(), QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			commerceOrderItems.toString(), 1, commerceOrderItems.size());
-
 		CommerceOrderItem commerceOrderItem = commerceOrderItems.get(0);
 
 		Assert.assertTrue(
 			BigDecimalUtil.eq(
 				commerceOrderItem.getQuantity(), BigDecimal.valueOf(2)));
+
+		Assert.assertEquals(
+			commerceOrderItems.toString(), 1, commerceOrderItems.size());
 	}
 
 	@Test
+	@TestInfo("LPD-115724")
 	public void testDeleteCommerceOrderAttachment() throws Exception {
 		frutillaRule.scenario(
 			"Delete an attachment from an order"
 		).given(
 			"An order with an attachment"
 		).when(
-			"I delete the attachment"
+			"I delete file entries through the order"
 		).then(
-			"The file entry does not exist anymore"
+			"Only the attachment of the order is deleted"
 		);
 
 		_accountEntry = CommerceAccountTestUtil.addPersonAccountEntry(
@@ -492,26 +484,58 @@ public class CommerceOrderLocalServiceTest {
 			ServiceContextTestUtil.getServiceContext(
 				_group.getGroupId(), _user.getUserId()));
 
-		CommerceOrder commerceOrder =
+		CommerceOrder commerceOrder1 =
 			_commerceOrderLocalService.addCommerceOrder(
 				_user.getUserId(), _commerceChannel.getGroupId(),
 				_accountEntry.getAccountEntryId(), _commerceCurrency.getCode(),
 				0);
 
-		FileEntry fileEntry = _commerceOrderLocalService.addAttachmentFileEntry(
-			RandomTestUtil.randomString(), _user.getUserId(),
-			commerceOrder.getCommerceOrderId(), RandomTestUtil.randomString(),
-			new ByteArrayInputStream("Liferay".getBytes()));
-
-		LocalRepository localRepository = commerceOrder.getLocalRepository();
+		LocalRepository localRepository = commerceOrder1.getLocalRepository();
 
 		Assert.assertNotNull(localRepository);
 
+		long fileEntryId = RandomTestUtil.nextLong();
+
+		AssertUtils.assertFailure(
+			NoSuchFileEntryException.class,
+			"No DLFileEntry exists with the primary key " + fileEntryId,
+			() -> _commerceOrderLocalService.deleteAttachmentFileEntry(
+				fileEntryId, commerceOrder1.getCommerceOrderId()));
+
+		Group group = GroupTestUtil.addGroup();
+
+		FileEntry fileEntry1 = _dlAppLocalService.addFileEntry(
+			null, _user.getUserId(), group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString(), ContentTypes.TEXT_PLAIN,
+			RandomTestUtil.randomString(), StringPool.BLANK, StringPool.BLANK,
+			StringPool.BLANK, RandomTestUtil.randomBytes(), null, null, null,
+			ServiceContextTestUtil.getServiceContext(
+				group.getGroupId(), _user.getUserId()));
+
+		AssertUtils.assertFailure(
+			NoSuchFileEntryException.class,
+			"No DLFileEntry exists with the primary key " +
+				fileEntry1.getFileEntryId(),
+			() -> _commerceOrderLocalService.deleteAttachmentFileEntry(
+				fileEntry1.getFileEntryId(),
+				commerceOrder1.getCommerceOrderId()));
+
+		Assert.assertNotNull(
+			_dlAppLocalService.fetchFileEntry(fileEntry1.getFileEntryId()));
+
+		FileEntry fileEntry2 =
+			_commerceOrderLocalService.addAttachmentFileEntry(
+				RandomTestUtil.randomString(), _user.getUserId(),
+				commerceOrder1.getCommerceOrderId(),
+				RandomTestUtil.randomString(),
+				new ByteArrayInputStream("Liferay".getBytes()));
+
 		_commerceOrderLocalService.deleteAttachmentFileEntry(
-			fileEntry.getFileEntryId(), commerceOrder.getCommerceOrderId());
+			fileEntry2.getFileEntryId(), commerceOrder1.getCommerceOrderId());
 
 		List<FileEntry> attachmentFileEntries =
-			commerceOrder.getAttachmentFileEntries(
+			commerceOrder1.getAttachmentFileEntries(
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
 		Assert.assertEquals(
@@ -519,7 +543,31 @@ public class CommerceOrderLocalServiceTest {
 
 		Assert.assertNull(
 			localRepository.fetchFileEntryByExternalReferenceCode(
-				fileEntry.getExternalReferenceCode()));
+				fileEntry2.getExternalReferenceCode()));
+
+		CommerceOrder commerceOrder2 =
+			_commerceOrderLocalService.addCommerceOrder(
+				_user.getUserId(), _commerceChannel.getGroupId(),
+				_accountEntry.getAccountEntryId(), _commerceCurrency.getCode(),
+				0);
+
+		FileEntry fileEntry3 =
+			_commerceOrderLocalService.addAttachmentFileEntry(
+				RandomTestUtil.randomString(), _user.getUserId(),
+				commerceOrder2.getCommerceOrderId(),
+				RandomTestUtil.randomString(),
+				new ByteArrayInputStream(RandomTestUtil.randomBytes()));
+
+		AssertUtils.assertFailure(
+			NoSuchFileEntryException.class,
+			"No DLFileEntry exists with the primary key " +
+				fileEntry3.getFileEntryId(),
+			() -> _commerceOrderLocalService.deleteAttachmentFileEntry(
+				fileEntry3.getFileEntryId(),
+				commerceOrder1.getCommerceOrderId()));
+
+		Assert.assertNotNull(
+			_dlAppLocalService.fetchFileEntry(fileEntry3.getFileEntryId()));
 	}
 
 	@Test
@@ -620,8 +668,134 @@ public class CommerceOrderLocalServiceTest {
 			commerceOrders.toString(), commerceOrder2, commerceOrders.get(1));
 	}
 
+	@Test
+	public void testReorderCommerceOrder() throws Exception {
+		_accountEntry = CommerceAccountTestUtil.addBusinessAccountEntry(
+			_user.getUserId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString() + "@liferay.com",
+			RandomTestUtil.randomString(), new long[] {_user.getUserId()}, null,
+			_serviceContext);
+
+		CommerceAddress commerceAddress = _addCommerceAddress();
+
+		_addCommerceChannelAccountEntryRels(
+			commerceAddress, _commerceChannel.getCommerceChannelId());
+
+		CommerceOrder commerceOrder1 = CommerceTestUtil.addB2BCommerceOrder(
+			_group.getGroupId(), _user.getUserId(),
+			_accountEntry.getAccountEntryId(),
+			_commerceCurrency.getCommerceCurrencyId());
+
+		Assert.assertEquals(
+			commerceAddress.getCommerceAddressId(),
+			commerceOrder1.getBillingAddressId());
+		Assert.assertEquals(
+			commerceAddress.getCommerceAddressId(),
+			commerceOrder1.getShippingAddressId());
+
+		_addCommerceChannelRel(commerceAddress);
+
+		CommerceOrder commerceOrder2 =
+			_commerceOrderLocalService.reorderCommerceOrder(
+				_user.getUserId(), commerceOrder1.getCommerceOrderId(),
+				_commerceContext);
+
+		CommerceAddress billingAddress = commerceOrder2.getBillingAddress();
+
+		Assert.assertEquals(
+			_portal.getClassNameId(CommerceOrder.class),
+			billingAddress.getClassNameId());
+		Assert.assertEquals(
+			billingAddress.getCommerceAddressId(),
+			commerceOrder2.getShippingAddressId());
+	}
+
 	@Rule
 	public FrutillaRule frutillaRule = new FrutillaRule();
+
+	private CommerceAddress _addCommerceAddress() throws Exception {
+		Country country = CommerceInventoryTestUtil.addCountry(_serviceContext);
+
+		Region region = CommerceInventoryTestUtil.addRegion(
+			country.getCountryId(), _serviceContext);
+
+		return _commerceAddressLocalService.addCommerceAddress(
+			StringPool.BLANK, AccountEntry.class.getName(),
+			_accountEntry.getAccountEntryId(), country.getCountryId(),
+			region.getRegionId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			StringPool.BLANK,
+			CommerceAddressConstants.ADDRESS_TYPE_BILLING_AND_SHIPPING,
+			RandomTestUtil.randomString(), _serviceContext);
+	}
+
+	private void _addCommerceChannelAccountEntryRels(
+			CommerceAddress commerceAddress, long commerceChannelId)
+		throws Exception {
+
+		_commerceChannelAccountEntryRelLocalService.
+			addCommerceChannelAccountEntryRel(
+				_user.getUserId(), _accountEntry.getAccountEntryId(),
+				Address.class.getName(), commerceAddress.getCommerceAddressId(),
+				commerceChannelId, true, 0,
+				CommerceChannelAccountEntryRelConstants.TYPE_BILLING_ADDRESS);
+		_commerceChannelAccountEntryRelLocalService.
+			addCommerceChannelAccountEntryRel(
+				_user.getUserId(), _accountEntry.getAccountEntryId(),
+				Address.class.getName(), commerceAddress.getCommerceAddressId(),
+				commerceChannelId, true, 0,
+				CommerceChannelAccountEntryRelConstants.TYPE_SHIPPING_ADDRESS);
+	}
+
+	private void _addCommerceChannelRel(CommerceAddress commerceAddress)
+		throws Exception {
+
+		CommerceChannel commerceChannel = CommerceTestUtil.addCommerceChannel(
+			_commerceCurrency.getCode());
+
+		_commerceChannelRelLocalService.addCommerceChannelRel(
+			Address.class.getName(), commerceAddress.getCommerceAddressId(),
+			commerceChannel.getCommerceChannelId(), _serviceContext);
+	}
+
+	private void _testAddCommerceOrderWhenDefaultAddressIsNotEligible(
+			long commerceChannelId)
+		throws Exception {
+
+		_accountEntry = CommerceAccountTestUtil.addBusinessAccountEntry(
+			_user.getUserId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString() + "@liferay.com",
+			RandomTestUtil.randomString(), new long[] {_user.getUserId()}, null,
+			_serviceContext);
+
+		CommerceAddress commerceAddress = _addCommerceAddress();
+
+		_addCommerceChannelAccountEntryRels(commerceAddress, commerceChannelId);
+
+		CommerceOrder commerceOrder = CommerceTestUtil.addB2BCommerceOrder(
+			_group.getGroupId(), _user.getUserId(),
+			_accountEntry.getAccountEntryId(),
+			_commerceCurrency.getCommerceCurrencyId());
+
+		Assert.assertEquals(
+			commerceAddress.getCommerceAddressId(),
+			commerceOrder.getBillingAddressId());
+		Assert.assertEquals(
+			commerceAddress.getCommerceAddressId(),
+			commerceOrder.getShippingAddressId());
+
+		_addCommerceChannelRel(commerceAddress);
+
+		commerceOrder = CommerceTestUtil.addB2BCommerceOrder(
+			_group.getGroupId(), _user.getUserId(),
+			_accountEntry.getAccountEntryId(),
+			_commerceCurrency.getCommerceCurrencyId());
+
+		Assert.assertEquals(0, commerceOrder.getBillingAddressId());
+		Assert.assertEquals(0, commerceOrder.getShippingAddressId());
+	}
 
 	private AccountEntry _accountEntry;
 
@@ -633,6 +807,9 @@ public class CommerceOrderLocalServiceTest {
 	@Inject
 	private CommerceChannelAccountEntryRelLocalService
 		_commerceChannelAccountEntryRelLocalService;
+
+	@Inject
+	private CommerceChannelRelLocalService _commerceChannelRelLocalService;
 
 	private CommerceContext _commerceContext;
 	private CommerceCurrency _commerceCurrency;
@@ -667,6 +844,10 @@ public class CommerceOrderLocalServiceTest {
 	private CPConfigurationEntryLocalService _cpConfigurationEntryLocalService;
 
 	private CPInstance _cpInstance;
+
+	@Inject
+	private DLAppLocalService _dlAppLocalService;
+
 	private Group _group;
 
 	@Inject

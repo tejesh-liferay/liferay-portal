@@ -1,7 +1,7 @@
 import * as API from 'shared/api';
 import AccountMembership from '../components/AccountMembership';
 import Card from 'shared/components/Card';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import EngagementSummary from '../components/EngagementSummary';
 import IndividualAttributesCDP from '../components/IndividualAttributesCDP';
@@ -54,7 +54,9 @@ const ProfileCDPEmptyState: React.FC<IProfileCDPEmptyStateProps> = ({
 						: Liferay.Language.get(
 								'contact-an-administrator-to-connect-a-data-source-containing-account-data'
 							),
-					title: Liferay.Language.get('no-account-data-synced'),
+					title: Liferay.Language.get(
+						'no-account-data-has-been-synced'
+					),
 				};
 			}
 
@@ -66,7 +68,9 @@ const ProfileCDPEmptyState: React.FC<IProfileCDPEmptyStateProps> = ({
 					: Liferay.Language.get(
 							'contact-an-administrator-to-connect-a-data-source-containing-individuals-data'
 						),
-				title: Liferay.Language.get('no-individuals-data-synced'),
+				title: Liferay.Language.get(
+					'no-individuals-data-has-been-synced'
+				),
 			};
 		};
 

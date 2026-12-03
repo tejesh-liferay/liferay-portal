@@ -13,14 +13,15 @@ import React from 'react';
 import '@testing-library/jest-dom';
 
 import {NewExport} from '../../../../../src/main/resources/META-INF/resources/revamp/js/pages/export/NewExport';
-import {Preview} from '../../../../../src/main/resources/META-INF/resources/revamp/js/types/exportImportPreview';
-import {LAYOUT_SET_LAYOUTS_PORTLET_DATA_KEY} from '../../../../../src/main/resources/META-INF/resources/revamp/js/utils/contentSelection';
-import {mockPageTreeItems} from '../../mocks/mockPageTreeItems';
+import {toMockPortletDataHandlers} from '../../mocks/mockPortletDataHandlerSections';
 import {mockPreview} from '../../mocks/mockPreview';
-
-jest.mock('staging-taglib', () => ({
-	PagesTree: require('../../mocks/MockPagesTree').MockPagesTree,
-}));
+import {
+	toMockLayoutSetPortletDataHandler,
+	toMockLayoutSetPreviewPortletDataHandler,
+	toMockLookAndFeelPortletDataHandler,
+	toMockLookAndFeelPreviewPortletDataHandler,
+	toMockSiteBuilderPreview,
+} from '../../mocks/mockSiteBuilderPreview';
 
 const expandSection = async (label: string) => {
 	const sectionLabel = screen.getByText(label, {selector: 'label'});
@@ -31,6 +32,17 @@ const expandSection = async (label: string) => {
 	});
 
 	await userEvent.click(button);
+};
+
+const fillNameAndClearSections = async () => {
+	await userEvent.type(
+		await screen.findByRole('textbox', {name: /^name/i}),
+		'test-file'
+	);
+
+	for (const name of ['Design', 'Site Builder', 'Content & Data']) {
+		await userEvent.click(screen.getByRole('checkbox', {name}));
+	}
 };
 
 const getExportCall = () =>
@@ -49,16 +61,47 @@ const DEFAULT_PROPS = {
 	pageTreeModalConfiguration: {
 		groupId: 20121,
 		pageSize: 20,
-		privateLayoutsAvailable: false,
+		siteExternalReferenceCode: 'site-erc',
 	},
 	timeZoneId: 'UTC',
 };
 
 const INSTANCE_PROPS = {
-	exportPreviewSitesAPIURL:
-		'/o/export-import/v1.0/export-preview/preview-sites',
+	exportPreviewSitesAPIURL: '/o/export-import/v1.0/export-preview/sites',
 	siteSelectionEnabled: true,
 };
+
+const SPACES_PROPS = {
+	exportPreviewSpacesAPIURL:
+		"/o/export-import/v1.0/export-preview/asset-libraries?filter=type+eq+'Space'",
+	spaceSelectionEnabled: true,
+};
+
+const toPage = (items: object[]) =>
+	JSON.stringify({
+		items,
+		lastPage: 1,
+		page: 1,
+		pageSize: 20,
+		totalCount: items.length,
+	});
+
+const SITES_PAGE = toPage([
+	{
+		childSitesCount: 0,
+		descriptiveName: 'Support',
+		externalReferenceCode: 'erc-support',
+		path: 'Global / Support',
+	},
+]);
+
+const SPACES_PAGE = toPage([
+	{
+		descriptiveName: 'Book',
+		externalReferenceCode: 'erc-book',
+		type: 'Space',
+	},
+]);
 
 const renderComponent = (
 	props: Partial<React.ComponentProps<typeof NewExport>> = {}
@@ -133,11 +176,11 @@ describe('NewExport', () => {
 		renderComponent({
 			exportPreview: {
 				...mockPreview,
-				previewPortletDataHandlerSections: [
+				portletDataHandlers: toMockPortletDataHandlers([
 					{
+						key: 'category.site_administration.content',
 						label: 'Content & Data',
-						name: 'category.site_administration.content',
-						previewPortletDataHandlers: [
+						portletDataHandlers: [
 							{
 								description: 'Child 1, Child 2',
 								label: 'Root Handler',
@@ -146,7 +189,7 @@ describe('NewExport', () => {
 							},
 						],
 					},
-				],
+				]),
 			},
 		});
 
@@ -165,6 +208,43 @@ describe('NewExport', () => {
 		renderComponent();
 
 		expect(await screen.findByText('boom')).toBeInTheDocument();
+	});
+
+	describe('when the export process fails', () => {
+		beforeEach(() => {
+			jest.clearAllMocks();
+		});
+
+		it('keeps the user on the form and enables Export again', async () => {
+			renderComponent({exportPreview: mockPreview});
+
+			await userEvent.type(
+				screen.getByRole('textbox', {name: /^name/i}),
+				'test-file'
+			);
+
+			const exportButton = screen.getByRole('button', {
+				name: /^export$/i,
+			});
+
+			await waitFor(() => expect(exportButton).toBeEnabled());
+
+			fetch.mockResponseOnce(JSON.stringify({title: 'boom'}), {
+				status: 500,
+			});
+
+			await userEvent.click(exportButton);
+
+			await waitFor(() =>
+				expect(Liferay.Util.openToast).toHaveBeenCalledWith(
+					expect.objectContaining({type: 'danger'})
+				)
+			);
+
+			await waitFor(() => expect(exportButton).toBeEnabled());
+
+			expect(Liferay.Util.navigate).not.toHaveBeenCalled();
+		});
 	});
 
 	it('shows a required error on name when blurred empty', async () => {
@@ -195,22 +275,11 @@ describe('NewExport', () => {
 	it('shows and clears the selection error as contentSelection toggles', async () => {
 		renderComponent();
 
-		const nameInput = await screen.findByRole('textbox', {
-			name: /^name/i,
-		});
-		await userEvent.type(nameInput, 'test-file');
+		await fillNameAndClearSections();
 
 		const dataSelectionGroup = screen.getByRole('group', {
 			name: 'data-selection',
 		});
-
-		await userEvent.click(screen.getByRole('checkbox', {name: 'Design'}));
-		await userEvent.click(
-			screen.getByRole('checkbox', {name: 'Site Builder'})
-		);
-		await userEvent.click(
-			screen.getByRole('checkbox', {name: 'Content & Data'})
-		);
 
 		await screen.findByText(
 			'please-select-at-least-one-entity-type-to-continue'
@@ -229,55 +298,63 @@ describe('NewExport', () => {
 		expect(dataSelectionGroup).not.toHaveAttribute('aria-invalid');
 	});
 
-	it('asks for an entity type or a site below both, where sites are on offer', async () => {
+	it.each([
+		[
+			'sites',
+			INSTANCE_PROPS,
+			'please-select-at-least-one-entity-type-or-site-to-continue',
+		],
+		[
+			'spaces',
+			SPACES_PROPS,
+			'please-select-at-least-one-entity-type-or-space-to-continue',
+		],
+		[
+			'sites and spaces',
+			{...INSTANCE_PROPS, ...SPACES_PROPS},
+			'please-select-at-least-one-entity-type,-site,-or-space-to-continue',
+		],
+	])(
+		'asks for an entity type or a group where %s are on offer',
+		async (_offer, props, message) => {
+			renderComponent(props);
+
+			await fillNameAndClearSections();
+
+			expect(await screen.findByText(message)).toBeInTheDocument();
+		}
+	);
+
+	it('places the selection alert below the scope and the data selection', async () => {
 		renderComponent(INSTANCE_PROPS);
 
-		const nameInput = await screen.findByRole('textbox', {
-			name: /^name/i,
-		});
-		await userEvent.type(nameInput, 'test-file');
-
-		await userEvent.click(screen.getByRole('checkbox', {name: 'Design'}));
-		await userEvent.click(
-			screen.getByRole('checkbox', {name: 'Site Builder'})
-		);
-		await userEvent.click(
-			screen.getByRole('checkbox', {name: 'Content & Data'})
-		);
+		await fillNameAndClearSections();
 
 		const alert = await screen.findByText(
 			'please-select-at-least-one-entity-type-or-site-to-continue'
 		);
 
-		expect(
-			screen.getByRole('group', {name: 'data-selection'})
-		).not.toHaveAttribute('aria-invalid');
+		const dataSelectionGroup = screen.getByRole('group', {
+			name: 'data-selection',
+		});
 
-		const sitesHeading = screen.getByText('sites');
+		expect(dataSelectionGroup).not.toHaveAttribute('aria-invalid');
 
-		expect(
-			sitesHeading.compareDocumentPosition(alert) &
-				Node.DOCUMENT_POSITION_FOLLOWING
-		).toBeTruthy();
+		for (const group of [
+			screen.getByRole('group', {name: 'scope'}),
+			dataSelectionGroup,
+		]) {
+			expect(
+				group.compareDocumentPosition(alert) &
+					Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
+		}
 	});
 
 	it('keeps the entity types deselected after exporting only sites', async () => {
 		fetch.mockResponse(async (request) => {
-			if (request.url.includes('preview-sites')) {
-				return JSON.stringify({
-					items: [
-						{
-							childSitesCount: 0,
-							descriptiveName: 'Support',
-							externalReferenceCode: 'erc-support',
-							path: 'Global / Support',
-						},
-					],
-					lastPage: 1,
-					page: 1,
-					pageSize: 20,
-					totalCount: 1,
-				});
+			if (request.url.includes('/export-preview/sites')) {
+				return SITES_PAGE;
 			}
 
 			if (request.method === 'POST') {
@@ -289,14 +366,7 @@ describe('NewExport', () => {
 
 		renderComponent(INSTANCE_PROPS);
 
-		await userEvent.type(
-			await screen.findByRole('textbox', {name: /^name/i}),
-			'test-file'
-		);
-
-		for (const name of ['Design', 'Site Builder', 'Content & Data']) {
-			await userEvent.click(screen.getByRole('checkbox', {name}));
-		}
+		await fillNameAndClearSections();
 
 		await userEvent.click(
 			screen.getByRole('button', {name: 'select-sites'})
@@ -327,9 +397,96 @@ describe('NewExport', () => {
 			screen.getByRole('checkbox', {name: 'Content & Data'})
 		).not.toBeChecked();
 
+		const body = JSON.parse(String(getExportCall()?.[1]?.body));
+
+		expect(body).toMatchObject({
+			portletDataHandlers: [],
+			sites: [{externalReferenceCode: 'erc-support'}],
+		});
+		expect(body).not.toHaveProperty('assetLibraries');
+	});
+
+	it('describes the scope after what is on offer', async () => {
+		const {rerender} = renderComponent(INSTANCE_PROPS);
+
+		expect(
+			await screen.findByText(
+				'export-complete-sites,-including-all-their-pages,-content,-and-settings'
+			)
+		).toBeInTheDocument();
+
+		rerender(<NewExport {...DEFAULT_PROPS} {...SPACES_PROPS} />);
+
+		expect(
+			screen.getByText(
+				'export-complete-spaces,-including-all-their-content'
+			)
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole('button', {name: 'select-sites'})
+		).not.toBeInTheDocument();
+
+		rerender(
+			<NewExport
+				{...DEFAULT_PROPS}
+				{...INSTANCE_PROPS}
+				{...SPACES_PROPS}
+			/>
+		);
+
+		expect(
+			screen.getByText(
+				'export-complete-sites-and-spaces,-including-all-their-pages,-content,-and-settings'
+			)
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole('button', {name: 'select-sites'})
+		).toBeInTheDocument();
+		expect(
+			screen.getByRole('button', {name: 'select-spaces'})
+		).toBeInTheDocument();
+	});
+
+	it('exports the picked spaces as asset libraries', async () => {
+		fetch.mockResponse(async (request) => {
+			if (request.url.includes('/export-preview/asset-libraries')) {
+				return SPACES_PAGE;
+			}
+
+			if (request.method === 'POST') {
+				return JSON.stringify({exportImportConfigurationId: 1});
+			}
+
+			return JSON.stringify(mockPreview);
+		});
+
+		renderComponent({...INSTANCE_PROPS, ...SPACES_PROPS});
+
+		await fillNameAndClearSections();
+
+		await userEvent.click(
+			screen.getByRole('button', {name: 'select-spaces'})
+		);
+
+		const row = await screen.findByText('Book');
+
+		await userEvent.click(
+			within(row.closest('tr') as HTMLElement).getByRole('checkbox')
+		);
+		await userEvent.click(screen.getByRole('button', {name: 'select'}));
+
+		const exportButton = screen.getByRole('button', {name: /^export$/i});
+
+		await waitFor(() => expect(exportButton).toBeEnabled());
+
+		await userEvent.click(exportButton);
+
+		await waitFor(() => expect(getExportCall()).toBeDefined());
+
 		expect(JSON.parse(String(getExportCall()?.[1]?.body))).toMatchObject({
-			requestPortletDataHandlers: [],
-			siteExternalReferenceCodes: ['erc-support'],
+			assetLibraries: [{externalReferenceCode: 'erc-book'}],
+			portletDataHandlers: [],
+			sites: [],
 		});
 	});
 
@@ -406,7 +563,7 @@ describe('NewExport', () => {
 						resolve(
 							JSON.stringify({
 								...mockPreview,
-								previewPortletDataHandlerSections: [],
+								portletDataHandlers: [],
 							})
 						);
 				})
@@ -434,14 +591,7 @@ describe('NewExport', () => {
 		expect(screen.getByText('loaded')).toBeInTheDocument();
 	});
 
-	it('exports the last range start date resolved at apply, not at submit', async () => {
-		const HOUR = 60 * 60 * 1000;
-		const applyTime = Date.UTC(2026, 0, 1, 12, 0, 0);
-
-		let now = applyTime;
-
-		jest.spyOn(Date, 'now').mockImplementation(() => now);
-
+	it('exports the modified last range as its hours', async () => {
 		renderComponent();
 
 		await screen.findByText('loaded');
@@ -460,8 +610,6 @@ describe('NewExport', () => {
 			screen.getByRole('button', {name: /show-results/i})
 		);
 
-		now = applyTime + 5 * HOUR;
-
 		fetch.mockResponseOnce(JSON.stringify({}));
 
 		await userEvent.click(screen.getByRole('button', {name: /^export$/i}));
@@ -471,11 +619,7 @@ describe('NewExport', () => {
 
 			const body = JSON.parse(exportCall![1]!.body as string);
 
-			expect(body.dateRangeType).toBe('LAST');
-			expect(body.startDate).toBe(
-				new Date(applyTime - 12 * HOUR).toISOString()
-			);
-			expect(body.endDate).toBeUndefined();
+			expect(body.dateFilter).toEqual({hours: 12, type: 'LastHours'});
 		});
 	});
 
@@ -521,9 +665,10 @@ describe('NewExport', () => {
 		await waitFor(() => {
 			const body = JSON.parse(getExportCall()![1]!.body as string);
 
-			expect(body.dateRangeType).toBe('DATE_RANGE');
-			expect(body.endDate).toBeUndefined();
-			expect(body.startDate).toBe('2026-01-01T07:00:00.000Z');
+			expect(body.dateFilter).toEqual({
+				startDate: '2026-01-01T07:00:00.000Z',
+				type: 'DateRange',
+			});
 		});
 	});
 
@@ -584,27 +729,15 @@ describe('NewExport', () => {
 	});
 
 	describe('page selection', () => {
-		const previewWithPagePicker: Preview = {
-			additionCount: 1,
-			deletionCount: 0,
-			previewPortletDataHandlerSections: [
-				{
-					label: 'Site Builder',
-					name: 'category.site_administration.build',
-					previewPortletDataHandlers: [
-						{
-							label: 'Pages',
-							name: LAYOUT_SET_LAYOUTS_PORTLET_DATA_KEY,
-						},
-					],
-				},
-			],
-		};
+		const toPreviewWithPages = (choiceNames: string[]) =>
+			toMockSiteBuilderPreview([
+				toMockLayoutSetPreviewPortletDataHandler(choiceNames),
+			]);
 
-		const privatePageTreeModalConfiguration = {
-			...DEFAULT_PROPS.pageTreeModalConfiguration,
-			privateLayoutsAvailable: true,
-		};
+		const previewWithPages = toPreviewWithPages([
+			'public-pages',
+			'private-pages',
+		]);
 
 		const getExportRequest = () =>
 			JSON.parse(String(getExportCall()?.[1]?.body));
@@ -633,17 +766,27 @@ describe('NewExport', () => {
 
 			fetch.resetMocks();
 			fetch.mockResponse(async (request) => {
-				if (request.url.includes('get_layouts_tree')) {
-					return JSON.stringify({
-						hasMoreElements: false,
-						items: mockPageTreeItems,
-					});
+				const url = new URL(request.url, window.location.origin);
+
+				if (/\/site-pages\/[^/]+\/site-pages$/.test(url.pathname)) {
+					return JSON.stringify({items: [], totalCount: 0});
 				}
 
-				if (request.url.includes('session_tree_js_click')) {
-					return (await request.text()).includes('cmd=layoutCheck')
-						? JSON.stringify([1, 2])
-						: '[]';
+				if (url.pathname.endsWith('/site-pages')) {
+					return JSON.stringify({
+						items: [
+							{
+								externalReferenceCode: 'page-1-erc',
+								name_i18n: {'en-US': 'page-1'},
+							},
+							{
+								externalReferenceCode: 'page-2-erc',
+								name_i18n: {'en-US': 'page-2'},
+							},
+						],
+						lastPage: 1,
+						totalCount: 2,
+					});
 				}
 
 				return JSON.stringify({exportImportConfigurationId: 1});
@@ -651,20 +794,15 @@ describe('NewExport', () => {
 		});
 
 		it('exports all public pages selected by default', async () => {
-			renderComponent({exportPreview: previewWithPagePicker});
+			renderComponent({exportPreview: previewWithPages});
 
 			await typeFileName();
 
 			await submitExport();
 
 			await waitFor(() =>
-				expect(getExportRequest().requestPortletDataHandlers).toEqual([
-					{
-						name: LAYOUT_SET_LAYOUTS_PORTLET_DATA_KEY,
-						requestPortletDataHandlerControls: [
-							{name: 'publicLayoutPages'},
-						],
-					},
+				expect(getExportRequest().portletDataHandlers).toEqual([
+					toMockLayoutSetPortletDataHandler('public-pages'),
 				])
 			);
 
@@ -673,10 +811,36 @@ describe('NewExport', () => {
 					'/some/back/url'
 				)
 			);
+
+			expect(Liferay.Util.openToast).toHaveBeenCalledWith({
+				message: 'the-process-has-started',
+				type: 'success',
+			});
+			expect(
+				screen.getByRole('button', {name: /^export$/i})
+			).toBeDisabled();
 		});
 
-		it('hides the visibility radios and exports a public page subset through the modal', async () => {
-			renderComponent({exportPreview: previewWithPagePicker});
+		it('exports all private pages when only private pages are available', async () => {
+			renderComponent({
+				exportPreview: toPreviewWithPages(['private-pages']),
+			});
+
+			await typeFileName();
+
+			await submitExport();
+
+			await waitFor(() =>
+				expect(getExportRequest().portletDataHandlers).toEqual([
+					toMockLayoutSetPortletDataHandler('private-pages'),
+				])
+			);
+		});
+
+		it('hides the visibility radios and excludes a page deselected in the modal', async () => {
+			renderComponent({
+				exportPreview: toPreviewWithPages(['public-pages']),
+			});
 
 			await typeFileName();
 			await expandSection();
@@ -684,33 +848,43 @@ describe('NewExport', () => {
 			expect(screen.queryAllByRole('radio')).toHaveLength(0);
 
 			await userEvent.click(
-				screen.getByRole('button', {name: 'select-x'})
+				screen.getByRole('button', {name: 'select-layouts'})
 			);
 
-			expect(await screen.findByLabelText('page-1')).toBeChecked();
-			expect(screen.getByLabelText('page-2')).toBeChecked();
+			expect(
+				await screen.findByText('pages-to-export')
+			).toBeInTheDocument();
+			expect(
+				await screen.findByRole('checkbox', {name: 'pages'})
+			).toBeInTheDocument();
 
-			await userEvent.click(screen.getByLabelText('page-2'));
+			expect(
+				await screen.findByRole('checkbox', {name: 'page-1'})
+			).toBeChecked();
+			expect(
+				screen.getByRole('checkbox', {name: 'page-2'})
+			).toBeChecked();
+
+			await userEvent.click(
+				screen.getByRole('checkbox', {name: 'page-2'})
+			);
 			await userEvent.click(screen.getByRole('button', {name: 'select'}));
 
 			await submitExport();
 
 			await waitFor(() =>
-				expect(getExportRequest().requestPortletDataHandlers).toEqual([
-					{
-						name: LAYOUT_SET_LAYOUTS_PORTLET_DATA_KEY,
-						requestPortletDataHandlerControls: [
-							{name: 'publicLayoutPages', values: ['1']},
-						],
-					},
+				expect(getExportRequest().portletDataHandlers).toEqual([
+					toMockLayoutSetPortletDataHandler('public-pages', {
+						excludedItemExternalReferenceCodes: ['page-2-erc'],
+						selectAll: true,
+					}),
 				])
 			);
 		});
 
 		it('shows the visibility radios and exports all private pages', async () => {
 			renderComponent({
-				exportPreview: previewWithPagePicker,
-				pageTreeModalConfiguration: privatePageTreeModalConfiguration,
+				exportPreview: previewWithPages,
 			});
 
 			await typeFileName();
@@ -729,21 +903,15 @@ describe('NewExport', () => {
 			await submitExport();
 
 			await waitFor(() =>
-				expect(getExportRequest().requestPortletDataHandlers).toEqual([
-					{
-						name: LAYOUT_SET_LAYOUTS_PORTLET_DATA_KEY,
-						requestPortletDataHandlerControls: [
-							{name: 'privateLayoutPages'},
-						],
-					},
+				expect(getExportRequest().portletDataHandlers).toEqual([
+					toMockLayoutSetPortletDataHandler('private-pages'),
 				])
 			);
 		});
 
 		it('resets the selection to public when the public radio is selected', async () => {
 			renderComponent({
-				exportPreview: previewWithPagePicker,
-				pageTreeModalConfiguration: privatePageTreeModalConfiguration,
+				exportPreview: previewWithPages,
 			});
 
 			await expandSection();
@@ -760,8 +928,7 @@ describe('NewExport', () => {
 
 		it('clears the page selection when the main checkbox is toggled off', async () => {
 			renderComponent({
-				exportPreview: previewWithPagePicker,
-				pageTreeModalConfiguration: privatePageTreeModalConfiguration,
+				exportPreview: previewWithPages,
 			});
 
 			await expandSection();
@@ -779,10 +946,9 @@ describe('NewExport', () => {
 			).not.toBeChecked();
 		});
 
-		it('exports a private page subset selected through the modal', async () => {
+		it('excludes a private page deselected in the modal', async () => {
 			renderComponent({
-				exportPreview: previewWithPagePicker,
-				pageTreeModalConfiguration: privatePageTreeModalConfiguration,
+				exportPreview: previewWithPages,
 			});
 
 			await typeFileName();
@@ -793,93 +959,90 @@ describe('NewExport', () => {
 				screen.getByRole('button', {name: 'select-x'})
 			);
 
-			expect(await screen.findByLabelText('page-1')).toBeChecked();
-			expect(screen.getByLabelText('page-2')).toBeChecked();
+			expect(
+				await screen.findByRole('checkbox', {name: 'page-1'})
+			).toBeChecked();
+			expect(
+				screen.getByRole('checkbox', {name: 'page-2'})
+			).toBeChecked();
 
-			await userEvent.click(screen.getByLabelText('page-2'));
+			await userEvent.click(
+				screen.getByRole('checkbox', {name: 'page-2'})
+			);
 			await userEvent.click(screen.getByRole('button', {name: 'select'}));
 
 			await submitExport();
 
 			await waitFor(() =>
-				expect(getExportRequest().requestPortletDataHandlers).toEqual([
-					{
-						name: LAYOUT_SET_LAYOUTS_PORTLET_DATA_KEY,
-						requestPortletDataHandlerControls: [
-							{name: 'privateLayoutPages', values: ['1']},
-						],
-					},
+				expect(getExportRequest().portletDataHandlers).toEqual([
+					toMockLayoutSetPortletDataHandler('private-pages', {
+						excludedItemExternalReferenceCodes: ['page-2-erc'],
+						selectAll: true,
+					}),
 				])
 			);
 		});
 	});
 
-	it('submits the checked Look and Feel entries as request flags', async () => {
-		renderComponent({lookAndFeelEnabled: true});
+	describe('look and feel', () => {
+		const lookAndFeelControlNames = [
+			'THEME_REFERENCE',
+			'LOGO',
+			'LAYOUT_SET_SETTINGS',
+			'LAYOUT_SET_PROTOTYPE_SETTINGS',
+		];
 
-		await screen.findByText('loaded');
+		const previewWithLookAndFeel = toMockSiteBuilderPreview([
+			toMockLookAndFeelPreviewPortletDataHandler(lookAndFeelControlNames),
+		]);
 
-		const nameInput = await screen.findByRole('textbox', {
-			name: /^name/i,
-		});
-		await userEvent.type(nameInput, 'test-file');
-
-		await expandSection('Site Builder');
-
-		await userEvent.click(screen.getByLabelText('logo'));
-		await userEvent.click(screen.getByLabelText('site-template-settings'));
-
-		fetch.mockResponseOnce(JSON.stringify({}));
-
-		await userEvent.click(screen.getByRole('button', {name: /^export$/i}));
-
-		await waitFor(() => {
-			const exportCall = getExportCall();
-
-			expect(exportCall).toBeDefined();
-
-			const body = JSON.parse(exportCall![1]!.body as string);
-
-			expect(body.themeSettings).toBe(true);
-			expect(body.sitePagesSettings).toBe(true);
-			expect(body.logo).toBe(false);
-			expect(body.siteTemplateSettings).toBe(false);
-
-			const handlerNames = body.requestPortletDataHandlers.map(
-				(previewPortletDataHandler: {name: string}) =>
-					previewPortletDataHandler.name
+		const submitExport = async () => {
+			await userEvent.type(
+				screen.getByRole('textbox', {name: /^name/i}),
+				'test-file'
 			);
 
-			expect(handlerNames).not.toContain('lookAndFeel');
-			expect(handlerNames).not.toContain('logo');
+			fetch.mockResponseOnce(JSON.stringify({}));
+
+			await userEvent.click(
+				screen.getByRole('button', {name: /^export$/i})
+			);
+
+			await waitFor(() => expect(getExportCall()).toBeDefined());
+
+			return JSON.parse(String(getExportCall()?.[1]?.body));
+		};
+
+		it('sends the look and feel settings as handler controls', async () => {
+			renderComponent({exportPreview: previewWithLookAndFeel});
+
+			await expandSection('Site Builder');
+
+			await userEvent.click(screen.getByLabelText('Logo'));
+			await userEvent.click(
+				screen.getByLabelText('Site Template Settings')
+			);
+
+			const body = await submitExport();
+
+			expect(body.portletDataHandlers).toEqual([
+				toMockLookAndFeelPortletDataHandler(lookAndFeelControlNames, [
+					'LOGO',
+					'LAYOUT_SET_PROTOTYPE_SETTINGS',
+				]),
+			]);
+			expect(body).not.toHaveProperty('logo');
+			expect(body).not.toHaveProperty('themeSettings');
 		});
-	});
 
-	it('checks every look and feel option by default', async () => {
-		renderComponent({lookAndFeelEnabled: true});
+		it('selects every look and feel setting by default', async () => {
+			renderComponent({exportPreview: previewWithLookAndFeel});
 
-		await screen.findByText('loaded');
+			const body = await submitExport();
 
-		const nameInput = await screen.findByRole('textbox', {
-			name: /^name/i,
-		});
-		await userEvent.type(nameInput, 'test-file');
-
-		fetch.mockResponseOnce(JSON.stringify({}));
-
-		await userEvent.click(screen.getByRole('button', {name: /^export$/i}));
-
-		await waitFor(() => {
-			const exportCall = getExportCall();
-
-			expect(exportCall).toBeDefined();
-
-			const body = JSON.parse(exportCall![1]!.body as string);
-
-			expect(body.themeSettings).toBe(true);
-			expect(body.logo).toBe(true);
-			expect(body.sitePagesSettings).toBe(true);
-			expect(body.siteTemplateSettings).toBe(true);
+			expect(body.portletDataHandlers).toEqual([
+				toMockLookAndFeelPortletDataHandler(lookAndFeelControlNames),
+			]);
 		});
 	});
 
@@ -965,14 +1128,13 @@ describe('NewExport', () => {
 			expect(body.comments).toBe(true);
 			expect(body.ratings).toBe(false);
 
-			const handlerNames = body.requestPortletDataHandlers.map(
-				(previewPortletDataHandler: {name: string}) =>
-					previewPortletDataHandler.name
+			const portletDataHandlerNames = body.portletDataHandlers.map(
+				(portletDataHandler: {name: string}) => portletDataHandler.name
 			);
 
-			expect(handlerNames).not.toContain('commentsAndRatings');
-			expect(handlerNames).not.toContain('comments');
-			expect(handlerNames).not.toContain('COMMENTS');
+			expect(portletDataHandlerNames).not.toContain('commentsAndRatings');
+			expect(portletDataHandlerNames).not.toContain('comments');
+			expect(portletDataHandlerNames).not.toContain('COMMENTS');
 		});
 	});
 

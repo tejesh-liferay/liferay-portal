@@ -20,9 +20,11 @@ portletDisplay.setShowBackIcon(true);
 portletDisplay.setURLBack(redirect);
 
 renderResponse.setTitle(assetListDisplayContext.getAssetListEntryTitle());
+
+boolean audienceVariationsEnabled = FeatureFlagManagerUtil.isEnabled(company.getCompanyId(), "LPD-109242") && !FeatureFlagManagerUtil.isEnabled(CompanyConstants.SYSTEM, "LPD-78863");
 %>
 
-<c:if test="<%= !editAssetListDisplayContext.isSegmentationEnabled(company.getCompanyId()) %>">
+<c:if test="<%= !audienceVariationsEnabled && !editAssetListDisplayContext.isSegmentationEnabled(company.getCompanyId()) %>">
 	<clay:stripe
 		defaultTitleDisabled="<%= true %>"
 		dismissible="<%= true %>"
@@ -63,10 +65,20 @@ renderResponse.setTitle(assetListDisplayContext.getAssetListEntryTitle());
 			<div>
 				<span aria-hidden="true" class="loading-animation loading-animation-sm mt-4"></span>
 
-				<react:component
-					module="{VariationsNav} from asset-list-web"
-					props="<%= editAssetListDisplayContext.getData() %>"
-				/>
+				<c:choose>
+					<c:when test="<%= audienceVariationsEnabled %>">
+						<react:component
+							module="{AudienceVariationsNav} from asset-list-web"
+							props="<%= editAssetListDisplayContext.getAudienceVariationsData() %>"
+						/>
+					</c:when>
+					<c:otherwise>
+						<react:component
+							module="{VariationsNav} from asset-list-web"
+							props="<%= editAssetListDisplayContext.getData() %>"
+						/>
+					</c:otherwise>
+				</c:choose>
 			</div>
 		</clay:col>
 

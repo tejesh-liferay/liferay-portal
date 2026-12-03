@@ -10,18 +10,32 @@ import com.liferay.asset.kernel.model.AssetCategory;
 import com.liferay.asset.kernel.model.AssetEntry;
 import com.liferay.asset.kernel.model.AssetVocabulary;
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
+import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.asset.list.constants.AssetListConstants;
 import com.liferay.asset.list.constants.AssetListEntryTypeConstants;
+import com.liferay.asset.list.constants.AssetListPortletKeys;
 import com.liferay.asset.list.model.AssetListEntry;
+import com.liferay.asset.list.model.AssetListEntryAssetEntryRel;
+import com.liferay.asset.list.model.AssetListEntryAudienceEntryRel;
 import com.liferay.asset.list.model.AssetListEntrySegmentsEntryRel;
+import com.liferay.asset.list.service.AssetListEntryAssetEntryRelLocalService;
+import com.liferay.asset.list.service.AssetListEntryAudienceEntryRelLocalService;
 import com.liferay.asset.list.service.AssetListEntryLocalService;
 import com.liferay.asset.list.service.AssetListEntrySegmentsEntryRelLocalService;
 import com.liferay.asset.list.test.util.AssetListTestUtil;
 import com.liferay.asset.test.util.AssetTestUtil;
+import com.liferay.audiences.model.AudiencesEntry;
+import com.liferay.audiences.service.AudiencesEntryLocalService;
+import com.liferay.dynamic.data.mapping.model.DDMStructure;
+import com.liferay.dynamic.data.mapping.test.util.DDMStructureTestUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.exportimport.kernel.lar.StagedModelDataHandlerUtil;
 import com.liferay.exportimport.test.util.lar.BaseStagedModelDataHandlerTestCase;
+import com.liferay.journal.constants.JournalFolderConstants;
+import com.liferay.journal.model.JournalArticle;
+import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
@@ -30,11 +44,13 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.StagedModel;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
+import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
@@ -72,10 +88,16 @@ public class AssetListEntryStagedModelDataHandlerTest
 
 	@Test
 	@TestInfo(
-		{"LPD-86116", "LPD-86506", "LPD-102486", "LPD-103053", "LPD-106171"}
+		{
+			"LPD-86116", "LPD-86506", "LPD-102486", "LPD-103053", "LPD-106171",
+			"LPD-106967", "LPD-109902"
+		}
 	)
 	public void testExportImportAssetListEntry() throws Exception {
+		_testExportImportAssetListEntryWithAnyClassType();
 		_testExportImportAssetListEntryWithAssetCategoryFilters();
+		_testExportImportAssetListEntryWithAudienceVariationAssetEntries();
+		_testExportImportAssetListEntryWithAudienceVariations();
 		_testExportImportAssetListEntryWithLegacyQueryRules();
 		_testExportImportAssetListEntryWithNonexistentClassName();
 		_testExportImportAssetListEntryWithNonexistentClassNames();
@@ -101,6 +123,8 @@ public class AssetListEntryStagedModelDataHandlerTest
 	@Override
 	protected void exportStagedModel(StagedModel stagedModel) throws Exception {
 		initExport();
+
+		portletDataContext.setPortletId(AssetListPortletKeys.ASSET_LIST);
 
 		try {
 			ExportImportThreadLocal.setPortletExportInProcess(true);
@@ -145,6 +169,27 @@ public class AssetListEntryStagedModelDataHandlerTest
 		};
 	}
 
+	private AssetListEntry _addAssetListEntry(String typeSettings)
+		throws Exception {
+
+		AssetListEntry assetListEntry = (AssetListEntry)addStagedModel(
+			stagingGroup, Collections.emptyMap());
+
+		_assetListEntrySegmentsEntryRelLocalService.
+			updateAssetListEntrySegmentsEntryRelTypeSettings(
+				assetListEntry.getAssetListEntryId(),
+				SegmentsEntryConstants.ID_DEFAULT, typeSettings);
+
+		return assetListEntry;
+	}
+
+	private AudiencesEntry _addAudiencesEntry() throws Exception {
+		return _audiencesEntryLocalService.addAudiencesEntry(
+			RandomTestUtil.randomString(), TestPropsValues.getUserId(),
+			"{\"conjunction\": \"AND\", \"rules\": []}",
+			RandomTestUtil.randomString(), null);
+	}
+
 	private SegmentsEntry _addSegmentsEntryByFirstName(
 			String firstName, long groupId)
 		throws Exception {
@@ -157,6 +202,29 @@ public class AssetListEntryStagedModelDataHandlerTest
 
 		return SegmentsTestUtil.addSegmentsEntry(
 			groupId, CriteriaSerializer.serialize(criteria));
+	}
+
+	private void _assertAssetListEntryAudienceEntryRel(
+		String anyAssetType, AssetListEntry assetListEntry,
+		String audienceEntryERC, int priority) {
+
+		AssetListEntryAudienceEntryRel assetListEntryAudienceEntryRel =
+			_assetListEntryAudienceEntryRelLocalService.
+				fetchAssetListEntryAudienceEntryRel(
+					assetListEntry.getAssetListEntryId(), audienceEntryERC);
+
+		Assert.assertEquals(
+			liveGroup.getGroupId(),
+			assetListEntryAudienceEntryRel.getGroupId());
+		Assert.assertEquals(
+			priority, assetListEntryAudienceEntryRel.getPriority());
+
+		UnicodeProperties unicodeProperties = UnicodePropertiesBuilder.load(
+			assetListEntryAudienceEntryRel.getTypeSettings()
+		).build();
+
+		Assert.assertEquals(
+			anyAssetType, unicodeProperties.getProperty("anyAssetType"));
 	}
 
 	private void _assertEquals(
@@ -187,28 +255,86 @@ public class AssetListEntryStagedModelDataHandlerTest
 	private UnicodeProperties _exportImportAssetListEntry(String typeSettings)
 		throws Exception {
 
-		AssetListEntry assetListEntry = (AssetListEntry)addStagedModel(
-			stagingGroup, Collections.emptyMap());
-
-		_assetListEntrySegmentsEntryRelLocalService.
-			updateAssetListEntrySegmentsEntryRelTypeSettings(
-				assetListEntry.getAssetListEntryId(),
-				SegmentsEntryConstants.ID_DEFAULT, typeSettings);
+		AssetListEntry assetListEntry = _addAssetListEntry(typeSettings);
 
 		exportImportStagedModel(assetListEntry);
+
+		return _getImportedTypeSettingsUnicodeProperties(assetListEntry);
+	}
+
+	private UnicodeProperties _getImportedTypeSettingsUnicodeProperties(
+			AssetListEntry assetListEntry)
+		throws Exception {
 
 		AssetListEntry importedAssetListEntry = (AssetListEntry)getStagedModel(
 			assetListEntry.getUuid(), liveGroup);
 
-		AssetListEntrySegmentsEntryRel importedAssetListEntrySegmentsEntryRel =
+		AssetListEntrySegmentsEntryRel assetListEntrySegmentsEntryRel =
 			_assetListEntrySegmentsEntryRelLocalService.
 				fetchAssetListEntrySegmentsEntryRel(
 					importedAssetListEntry.getAssetListEntryId(),
 					SegmentsEntryConstants.ID_DEFAULT);
 
 		return UnicodePropertiesBuilder.load(
-			importedAssetListEntrySegmentsEntryRel.getTypeSettings()
+			assetListEntrySegmentsEntryRel.getTypeSettings()
 		).build();
+	}
+
+	private void _testExportImportAssetListEntryWithAnyClassType()
+		throws Exception {
+
+		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
+			stagingGroup.getGroupId(), JournalArticle.class.getName());
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(liveGroup.getGroupId());
+
+		serviceContext.setUuid(ddmStructure.getUuid());
+
+		DDMStructure importedDDMStructure = DDMStructureTestUtil.addStructure(
+			liveGroup.getGroupId(), JournalArticle.class.getName(), 0,
+			ddmStructure.getDDMForm(), LocaleUtil.getSiteDefault(),
+			serviceContext);
+
+		Assert.assertNotEquals(
+			ddmStructure.getStructureId(),
+			importedDDMStructure.getStructureId());
+
+		AssetListEntry assetListEntry = _addAssetListEntry(
+			UnicodePropertiesBuilder.put(
+				"anyAssetType",
+				String.valueOf(
+					_classNameLocalService.getClassNameId(
+						JournalArticle.class.getName()))
+			).put(
+				"anyClassTypeJournalArticleAssetRendererFactory",
+				String.valueOf(ddmStructure.getStructureId())
+			).buildString());
+
+		exportStagedModel(assetListEntry);
+
+		try (SafeCloseable safeCloseable = initImportWithSafeCloseable(
+				stagingGroup, liveGroup)) {
+
+			Map<Long, Long> ddmStructureIds =
+				(Map<Long, Long>)portletDataContext.getNewPrimaryKeysMap(
+					DDMStructure.class);
+
+			ddmStructureIds.put(
+				ddmStructure.getStructureId(),
+				importedDDMStructure.getStructureId());
+
+			StagedModelDataHandlerUtil.importStagedModel(
+				portletDataContext, readExportedStagedModel(assetListEntry));
+		}
+
+		UnicodeProperties unicodeProperties =
+			_getImportedTypeSettingsUnicodeProperties(assetListEntry);
+
+		Assert.assertEquals(
+			String.valueOf(importedDDMStructure.getStructureId()),
+			unicodeProperties.getProperty(
+				"anyClassTypeJournalArticleAssetRendererFactory"));
 	}
 
 	private void _testExportImportAssetListEntryWithAssetCategoryFilters()
@@ -255,6 +381,149 @@ public class AssetListEntryStagedModelDataHandlerTest
 			JSONUtil.getValueAsString(
 				filtersJSONArray, "JSONObject/0", "JSONArray/value",
 				"JSONObject/0", "Object/value"));
+	}
+
+	private void _testExportImportAssetListEntryWithAudienceVariationAssetEntries()
+		throws Exception {
+
+		AssetListEntry assetListEntry = AssetListTestUtil.addAssetListEntry(
+			stagingGroup.getGroupId());
+
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(stagingGroup.getGroupId());
+
+		_assetListEntryAudienceEntryRelLocalService.
+			addAssetListEntryAudienceEntryRel(
+				TestPropsValues.getUserId(), stagingGroup.getGroupId(),
+				assetListEntry.getAssetListEntryId(), audienceEntryERC, null,
+				serviceContext);
+
+		JournalArticle journalArticle = JournalTestUtil.addArticle(
+			stagingGroup.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		AssetEntry assetEntry = _assetEntryLocalService.getEntry(
+			JournalArticle.class.getName(),
+			journalArticle.getResourcePrimKey());
+
+		_assetListEntryLocalService.addAssetEntrySelections(
+			assetListEntry.getAssetListEntryId(),
+			new long[] {assetEntry.getEntryId()}, audienceEntryERC,
+			serviceContext);
+
+		exportImportStagedModel(assetListEntry);
+
+		AssetListEntry importedAssetListEntry = (AssetListEntry)getStagedModel(
+			assetListEntry.getUuid(), liveGroup);
+
+		Assert.assertEquals(
+			1,
+			_assetListEntryAssetEntryRelLocalService.
+				getAssetListEntryAssetEntryRelsCount(
+					importedAssetListEntry.getAssetListEntryId()));
+
+		List<AssetListEntryAssetEntryRel> assetListEntryAssetEntryRels =
+			_assetListEntryAssetEntryRelLocalService.
+				getAssetListEntryAssetEntryRels(
+					importedAssetListEntry.getAssetListEntryId(),
+					audienceEntryERC, SegmentsEntryConstants.ID_DEFAULT,
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS);
+
+		AssetListEntryAssetEntryRel assetListEntryAssetEntryRel =
+			assetListEntryAssetEntryRels.get(0);
+
+		AssetEntry importedAssetEntry = _assetEntryLocalService.getEntry(
+			assetListEntryAssetEntryRel.getAssetEntryId());
+
+		Assert.assertEquals(
+			assetEntry.getClassUuid(), importedAssetEntry.getClassUuid());
+		Assert.assertEquals(
+			liveGroup.getGroupId(), importedAssetEntry.getGroupId());
+
+		Assert.assertEquals(
+			assetListEntryAssetEntryRels.toString(), 1,
+			assetListEntryAssetEntryRels.size());
+	}
+
+	private void _testExportImportAssetListEntryWithAudienceVariations()
+		throws Exception {
+
+		AssetListEntry assetListEntry = (AssetListEntry)addStagedModel(
+			stagingGroup, Collections.emptyMap());
+
+		AudiencesEntry audiencesEntry1 = _addAudiencesEntry();
+
+		String audienceEntryERC1 = audiencesEntry1.getExternalReferenceCode();
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(stagingGroup.getGroupId());
+
+		AssetListEntryAudienceEntryRel assetListEntryAudienceEntryRel1 =
+			_assetListEntryAudienceEntryRelLocalService.
+				addAssetListEntryAudienceEntryRel(
+					TestPropsValues.getUserId(), stagingGroup.getGroupId(),
+					assetListEntry.getAssetListEntryId(), audienceEntryERC1, 0,
+					UnicodePropertiesBuilder.put(
+						"anyAssetType", Boolean.FALSE.toString()
+					).buildString(),
+					serviceContext);
+
+		AudiencesEntry audiencesEntry2 = _addAudiencesEntry();
+
+		String audienceEntryERC2 = audiencesEntry2.getExternalReferenceCode();
+
+		long journalArticleClassNameId = _classNameLocalService.getClassNameId(
+			JournalArticle.class.getName());
+
+		AssetListEntryAudienceEntryRel assetListEntryAudienceEntryRel2 =
+			_assetListEntryAudienceEntryRelLocalService.
+				addAssetListEntryAudienceEntryRel(
+					TestPropsValues.getUserId(), stagingGroup.getGroupId(),
+					assetListEntry.getAssetListEntryId(), audienceEntryERC2, 1,
+					UnicodePropertiesBuilder.put(
+						"anyAssetType",
+						String.valueOf(journalArticleClassNameId)
+					).buildString(),
+					serviceContext);
+
+		exportImportStagedModel(assetListEntry);
+
+		AssetListEntry importedAssetListEntry = (AssetListEntry)getStagedModel(
+			assetListEntry.getUuid(), liveGroup);
+
+		_assertAssetListEntryAudienceEntryRel(
+			Boolean.FALSE.toString(), importedAssetListEntry, audienceEntryERC1,
+			0);
+		_assertAssetListEntryAudienceEntryRel(
+			String.valueOf(journalArticleClassNameId), importedAssetListEntry,
+			audienceEntryERC2, 1);
+
+		_assetListEntryAudienceEntryRelLocalService.updatePriorities(
+			new long[] {
+				assetListEntryAudienceEntryRel2.
+					getAssetListEntryAudienceEntryRelId(),
+				assetListEntryAudienceEntryRel1.
+					getAssetListEntryAudienceEntryRelId()
+			});
+
+		exportImportStagedModel(assetListEntry);
+
+		Assert.assertEquals(
+			2,
+			_assetListEntryAudienceEntryRelLocalService.
+				getAssetListEntryAudienceEntryRelsCount(
+					importedAssetListEntry.getAssetListEntryId()));
+
+		_assertAssetListEntryAudienceEntryRel(
+			Boolean.FALSE.toString(), importedAssetListEntry, audienceEntryERC1,
+			1);
+		_assertAssetListEntryAudienceEntryRel(
+			String.valueOf(journalArticleClassNameId), importedAssetListEntry,
+			audienceEntryERC2, 0);
 	}
 
 	private void _testExportImportAssetListEntryWithLegacyQueryRules()
@@ -438,11 +707,25 @@ public class AssetListEntryStagedModelDataHandlerTest
 	private AssetCategoryLocalService _assetCategoryLocalService;
 
 	@Inject
+	private AssetEntryLocalService _assetEntryLocalService;
+
+	@Inject
+	private AssetListEntryAssetEntryRelLocalService
+		_assetListEntryAssetEntryRelLocalService;
+
+	@Inject
+	private AssetListEntryAudienceEntryRelLocalService
+		_assetListEntryAudienceEntryRelLocalService;
+
+	@Inject
 	private AssetListEntryLocalService _assetListEntryLocalService;
 
 	@Inject
 	private AssetListEntrySegmentsEntryRelLocalService
 		_assetListEntrySegmentsEntryRelLocalService;
+
+	@Inject
+	private AudiencesEntryLocalService _audiencesEntryLocalService;
 
 	@Inject
 	private ClassNameLocalService _classNameLocalService;

@@ -12,6 +12,7 @@ import com.liferay.commerce.pricing.model.CommercePricingClass;
 import com.liferay.commerce.pricing.model.CommercePricingClassCPDefinitionRel;
 import com.liferay.commerce.pricing.service.CommercePricingClassCPDefinitionRelLocalService;
 import com.liferay.commerce.pricing.service.CommercePricingClassLocalService;
+import com.liferay.commerce.pricing.test.util.CommercePricingClassCPDefinitionRelTestUtil;
 import com.liferay.commerce.product.model.CPDefinition;
 import com.liferay.commerce.product.model.CPInstance;
 import com.liferay.commerce.product.model.CommerceCatalog;
@@ -116,13 +117,9 @@ public class CommercePricingClassLocalServiceTest {
 
 		List<CommercePricingClassCPDefinitionRel>
 			commercePricingClassCPDefinitionRels =
-				_commercePricingClassCPDefinitionRelLocalService.
+				CommercePricingClassCPDefinitionRelTestUtil.
 					getCommercePricingClassCPDefinitionRels(
 						commercePricingClass.getCommercePricingClassId());
-
-		Assert.assertEquals(
-			commercePricingClassCPDefinitionRels.toString(), 1,
-			commercePricingClassCPDefinitionRels.size());
 
 		CommercePricingClassCPDefinitionRel
 			commercePricingClassCPDefinitionRel =
@@ -131,6 +128,10 @@ public class CommercePricingClassLocalServiceTest {
 		Assert.assertEquals(
 			cpDefinition.getCPDefinitionId(),
 			commercePricingClassCPDefinitionRel.getCPDefinitionId());
+
+		Assert.assertEquals(
+			commercePricingClassCPDefinitionRels.toString(), 1,
+			commercePricingClassCPDefinitionRels.size());
 	}
 
 	@Test
@@ -232,7 +233,7 @@ public class CommercePricingClassLocalServiceTest {
 				cpDefinition.getCPDefinitionId(), _serviceContext);
 
 		int commercePricingClassRelsCount =
-			_commercePricingClassCPDefinitionRelLocalService.
+			CommercePricingClassCPDefinitionRelTestUtil.
 				getCommercePricingClassCPDefinitionRelsCount(
 					commercePricingClass.getCommercePricingClassId());
 
@@ -242,7 +243,7 @@ public class CommercePricingClassLocalServiceTest {
 			commercePricingClass.getCommercePricingClassId());
 
 		commercePricingClassRelsCount =
-			_commercePricingClassCPDefinitionRelLocalService.
+			CommercePricingClassCPDefinitionRelTestUtil.
 				getCommercePricingClassCPDefinitionRelsCount(
 					commercePricingClass.getCommercePricingClassId());
 

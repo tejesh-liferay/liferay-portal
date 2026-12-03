@@ -66,9 +66,11 @@ public class RangeWebServerTest extends BaseWebServerTestCase {
 		for (int i = 0; i < ranges.length; i++) {
 			rangeHeader += ranges[i];
 
-			if (i != (ranges.length - 1)) {
-				rangeHeader += StringPool.COMMA;
+			if (i == (ranges.length - 1)) {
+				continue;
 			}
+
+			rangeHeader += StringPool.COMMA;
 		}
 
 		MockHttpServletResponse mockHttpServletResponse = testRange(
@@ -90,9 +92,6 @@ public class RangeWebServerTest extends BaseWebServerTestCase {
 
 		String[] responseBodies = StringUtil.split(responseBody, boundary);
 
-		Assert.assertEquals(
-			Arrays.toString(responseBodies), ranges.length + 2,
-			responseBodies.length);
 		Assert.assertEquals(StringPool.DOUBLE_DASH, responseBodies[0]);
 		Assert.assertEquals(
 			StringPool.DOUBLE_DASH, responseBodies[ranges.length + 1]);
@@ -118,6 +117,10 @@ public class RangeWebServerTest extends BaseWebServerTestCase {
 
 			Assert.assertEquals(StringPool.DOUBLE_DASH, lines[4]);
 		}
+
+		Assert.assertEquals(
+			Arrays.toString(responseBodies), ranges.length + 2,
+			responseBodies.length);
 	}
 
 	@Test

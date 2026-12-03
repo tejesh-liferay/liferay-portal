@@ -103,19 +103,21 @@ public class JavaComponentAnnotationsCheck extends JavaAnnotationsCheck {
 		Matcher matcher = _attributePattern.matcher(annotation);
 
 		while (matcher.find()) {
-			if (!ToolsUtil.isInsideQuotes(annotation, matcher.end(1)) &&
-				(getLevel(annotation.substring(0, matcher.end()), "{", "}") ==
+			if (ToolsUtil.isInsideQuotes(annotation, matcher.end(1)) ||
+				(getLevel(annotation.substring(0, matcher.end()), "{", "}") !=
 					0)) {
 
-				String curAttributeName = matcher.group(1);
+				continue;
+			}
 
-				if (curAttributeName.compareTo(attributeName) > 0) {
-					return StringUtil.insert(
-						annotation,
-						StringBundler.concat(
-							attributeName, " = ", attributeValue, ", "),
-						matcher.start(1));
-				}
+			String curAttributeName = matcher.group(1);
+
+			if (curAttributeName.compareTo(attributeName) > 0) {
+				return StringUtil.insert(
+					annotation,
+					StringBundler.concat(
+						attributeName, " = ", attributeValue, ", "),
+					matcher.start(1));
 			}
 		}
 
@@ -519,14 +521,16 @@ public class JavaComponentAnnotationsCheck extends JavaAnnotationsCheck {
 				configurationClass, _getRootDirName(absolutePath),
 				getBundleSymbolicNamesMap(absolutePath));
 
-			if (javaFile == null) {
-				String message = StringBundler.concat(
-					"Remove \"", configurationClass,
-					"\" from \"configurationPid\" as the configuration class ",
-					"does not exist");
-
-				addMessage(fileName, message);
+			if (javaFile != null) {
+				continue;
 			}
+
+			String message = StringBundler.concat(
+				"Remove \"", configurationClass,
+				"\" from \"configurationPid\" as the configuration class does ",
+				"not exist");
+
+			addMessage(fileName, message);
 		}
 
 		return annotation;
@@ -538,14 +542,14 @@ public class JavaComponentAnnotationsCheck extends JavaAnnotationsCheck {
 		if (absolutePath.contains("-test/") ||
 			absolutePath.contains("-test-util/")) {
 
-			return annotation;
+			return _removeEnabledAttribute(annotation);
 		}
 
 		List<String> enterpriseAppModulePathNames = getAttributeValues(
 			_ENTERPRISE_APP_MODULE_PATH_NAMES_KEY, absolutePath);
 
 		if (enterpriseAppModulePathNames.isEmpty()) {
-			return annotation;
+			return _removeEnabledAttribute(annotation);
 		}
 
 		for (String enterpriseAppModulePathName :
@@ -561,9 +565,11 @@ public class JavaComponentAnnotationsCheck extends JavaAnnotationsCheck {
 			if (enabledAttributeValue == null) {
 				return _addAttribute(annotation, "enabled", "false");
 			}
+
+			return annotation;
 		}
 
-		return annotation;
+		return _removeEnabledAttribute(annotation);
 	}
 
 	private String _formatMVCPortletPropertyAttribute(
@@ -876,21 +882,41 @@ public class JavaComponentAnnotationsCheck extends JavaAnnotationsCheck {
 				break;
 			}
 
-			if (exportPackageName.endsWith(StringPool.STAR)) {
-				exportPackageName = exportPackageName.substring(
-					0, exportPackageName.length() - 1);
+			if (!exportPackageName.endsWith(StringPool.STAR)) {
+				continue;
+			}
 
-				if (packageName.startsWith(exportPackageName)) {
-					if (negation) {
-						break;
-					}
+			exportPackageName = exportPackageName.substring(
+				0, exportPackageName.length() - 1);
 
-					return false;
+			if (packageName.startsWith(exportPackageName)) {
+				if (negation) {
+					break;
 				}
+
+				return false;
 			}
 		}
 
 		return true;
+	}
+
+	private String _removeEnabledAttribute(String annotation) {
+		Matcher matcher = _enabledTrueAttributePattern.matcher(annotation);
+
+		if (!matcher.find()) {
+			return annotation;
+		}
+
+		if (Objects.equals(matcher.group(1), StringPool.COMMA)) {
+			return matcher.replaceFirst("$2");
+		}
+
+		if (Objects.equals(matcher.group(2), StringPool.COMMA)) {
+			return matcher.replaceFirst("$1");
+		}
+
+		return matcher.replaceFirst(StringPool.BLANK);
 	}
 
 	private String _removePropertyAttribute(String annotation) {
@@ -973,6 +999,8 @@ public class JavaComponentAnnotationsCheck extends JavaAnnotationsCheck {
 		Pattern.compile("\\s(\\w+) = \\{");
 	private static final Pattern _attributePattern = Pattern.compile(
 		"\\W(\\w+)\\s*=");
+	private static final Pattern _enabledTrueAttributePattern = Pattern.compile(
+		"(\\(|,)\\s*enabled = true\\s*(\\)|,)");
 
 	private String _rootDirName;
 

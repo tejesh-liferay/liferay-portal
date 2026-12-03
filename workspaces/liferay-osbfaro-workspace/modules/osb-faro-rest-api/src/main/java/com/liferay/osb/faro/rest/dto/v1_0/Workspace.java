@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import com.liferay.petra.function.UnsafeSupplier;
 import com.liferay.petra.string.StringBundler;
+import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.vulcan.graphql.annotation.GraphQLField;
 import com.liferay.portal.vulcan.graphql.annotation.GraphQLName;
@@ -22,6 +23,8 @@ import jakarta.xml.bind.annotation.XmlRootElement;
 
 import java.io.Serializable;
 
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
@@ -34,11 +37,11 @@ import java.util.function.Supplier;
  */
 @Generated("")
 @GraphQLName(
-	description = "An Analytics Cloud workspace synced from a Liferay site. Each workspace owns its own channels, individuals, accounts, segments, and asset analytics. Workspaces are scoped to the Liferay group identified by `groupId`.",
+	description = "An LDP workspace synced from a Liferay site. Each workspace owns its own channels, individuals, accounts, segments, and asset analytics. Workspaces are scoped to the Liferay group identified by `groupId`.",
 	value = "Workspace"
 )
 @io.swagger.v3.oas.annotations.media.Schema(
-	description = "An Analytics Cloud workspace synced from a Liferay site. Each workspace owns its own channels, individuals, accounts, segments, and asset analytics. Workspaces are scoped to the Liferay group identified by `groupId`."
+	description = "An LDP workspace synced from a Liferay site. Each workspace owns its own channels, individuals, accounts, segments, and asset analytics. Workspaces are scoped to the Liferay group identified by `groupId`."
 )
 @JsonFilter("Liferay.Vulcan")
 @XmlRootElement(name = "Workspace")
@@ -53,9 +56,9 @@ public class Workspace implements Serializable {
 	}
 
 	@io.swagger.v3.oas.annotations.media.Schema(
-		description = "ID of the Liferay site that owns the Analytics Cloud workspace. Use this with other endpoints to scope requests to this workspace."
+		description = "ID of the Liferay site that owns the LDP workspace. Use this with other endpoints to scope requests to this workspace."
 	)
-	public Long getGroupId() {
+	public String getGroupId() {
 		if (_groupIdSupplier != null) {
 			groupId = _groupIdSupplier.get();
 
@@ -65,7 +68,7 @@ public class Workspace implements Serializable {
 		return groupId;
 	}
 
-	public void setGroupId(Long groupId) {
+	public void setGroupId(String groupId) {
 		this.groupId = groupId;
 
 		_groupIdSupplier = null;
@@ -73,7 +76,7 @@ public class Workspace implements Serializable {
 
 	@JsonIgnore
 	public void setGroupId(
-		UnsafeSupplier<Long, Exception> groupIdUnsafeSupplier) {
+		UnsafeSupplier<String, Exception> groupIdUnsafeSupplier) {
 
 		_groupIdSupplier = () -> {
 			try {
@@ -89,13 +92,13 @@ public class Workspace implements Serializable {
 	}
 
 	@GraphQLField(
-		description = "ID of the Liferay site that owns the Analytics Cloud workspace. Use this with other endpoints to scope requests to this workspace."
+		description = "ID of the Liferay site that owns the LDP workspace. Use this with other endpoints to scope requests to this workspace."
 	)
 	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
-	protected Long groupId;
+	protected String groupId;
 
 	@JsonIgnore
-	private Supplier<Long> _groupIdSupplier;
+	private Supplier<String> _groupIdSupplier;
 
 	@io.swagger.v3.oas.annotations.media.Schema(
 		description = "Display name of the workspace."
@@ -165,7 +168,7 @@ public class Workspace implements Serializable {
 
 		sb.append("{");
 
-		Long groupId = getGroupId();
+		String groupId = getGroupId();
 
 		if (groupId != null) {
 			if (sb.length() > 1) {
@@ -174,7 +177,11 @@ public class Workspace implements Serializable {
 
 			sb.append("\"groupId\": ");
 
-			sb.append(groupId);
+			sb.append("\"");
+
+			sb.append(_escape(groupId));
+
+			sb.append("\"");
 		}
 
 		String name = getName();
@@ -286,6 +293,27 @@ public class Workspace implements Serializable {
 		return sb.toString();
 	}
 
+	private static String _toJSON(Object value) {
+		if (value instanceof Collection) {
+			return String.valueOf(
+				JSONFactoryUtil.createJSONArray((Collection<?>)value));
+		}
+		else if (value instanceof Map) {
+			return String.valueOf(
+				JSONFactoryUtil.createJSONObject((Map<?, ?>)value));
+		}
+		else if (value instanceof Object[]) {
+			return String.valueOf(
+				JSONFactoryUtil.createJSONArray(
+					Arrays.asList((Object[])value)));
+		}
+		else if (value instanceof String) {
+			return StringBundler.concat("\"", _escape(value), "\"");
+		}
+
+		return String.valueOf(value);
+	}
+
 	private static final String[][] _JSON_ESCAPE_STRINGS = {
 		{"\\", "\"", "\b", "\f", "\n", "\r", "\t"},
 		{"\\\\", "\\\"", "\\b", "\\f", "\\n", "\\r", "\\t"}
@@ -294,4 +322,4 @@ public class Workspace implements Serializable {
 	private Map<String, Serializable> _extendedProperties;
 
 }
-// LIFERAY-REST-BUILDER-HASH:932538794
+// LIFERAY-REST-BUILDER-HASH:-832268145

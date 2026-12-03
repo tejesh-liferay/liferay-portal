@@ -29,8 +29,10 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.StagedModel;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
+import com.liferay.portal.kernel.service.GroupLocalServiceUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalServiceUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.CompanyTestUtil;
@@ -43,8 +45,10 @@ import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -187,6 +191,104 @@ public class DLFileEntryTypeStagedModelDataHandlerTest
 		}
 	}
 
+	@Test
+	@TestInfo({"LPD-113633", "LPS-119234"})
+	public void testImportDLFileEntryTypeWithAutoDataDefinition()
+		throws Exception {
+
+		DDMForm ddmForm = DDMStructureTestUtil.getSampleDDMForm();
+
+		DDMStructure ddmStructure = DDMStructureLocalServiceUtil.addStructure(
+			null, TestPropsValues.getUserId(), stagingGroup.getGroupId(),
+			DDMStructureConstants.DEFAULT_PARENT_STRUCTURE_ID,
+			PortalUtil.getClassNameId(DLFileEntryMetadata.class.getName()),
+			null,
+			Collections.singletonMap(
+				LocaleUtil.US, RandomTestUtil.randomString()),
+			null, ddmForm, DDMUtil.getDefaultDDMFormLayout(ddmForm),
+			StorageType.DEFAULT.toString(), DDMStructureConstants.TYPE_AUTO,
+			ServiceContextTestUtil.getServiceContext(
+				stagingGroup.getGroupId(), TestPropsValues.getUserId()));
+
+		_exportImportFileEntryType(_addFileEntryType(ddmStructure));
+
+		DDMStructure importedDDMStructure =
+			DDMStructureLocalServiceUtil.getDDMStructureByUuidAndGroupId(
+				ddmStructure.getUuid(), liveGroup.getGroupId());
+
+		Assert.assertEquals(
+			DDMStructureConstants.TYPE_AUTO, importedDDMStructure.getType());
+	}
+
+	@Test
+	@TestInfo("LPD-110143")
+	public void testImportDLFileEntryTypeWithDeletedDataDefinition()
+		throws Exception {
+
+		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
+			stagingGroup.getGroupId(), DLFileEntryMetadata.class.getName());
+
+		DLFileEntryType dlFileEntryType = _addFileEntryType(ddmStructure);
+
+		DDMStructure metadataSetDDMStructure =
+			DDMStructureTestUtil.addStructure(
+				stagingGroup.getGroupId(), DLFileEntryMetadata.class.getName());
+
+		DLFileEntryTypeLocalServiceUtil.addDDMStructureLinks(
+			dlFileEntryType.getFileEntryTypeId(),
+			Collections.singleton(metadataSetDDMStructure.getStructureId()));
+
+		DDMStructureLocalServiceUtil.deleteStructure(
+			ddmStructure.getStructureId());
+
+		DLFileEntryType importedDLFileEntryType = _exportImportFileEntryType(
+			dlFileEntryType);
+
+		DDMStructure importedDDMStructure =
+			DDMStructureLocalServiceUtil.getDDMStructureByUuidAndGroupId(
+				metadataSetDDMStructure.getUuid(), liveGroup.getGroupId());
+
+		Assert.assertEquals(
+			importedDDMStructure.getStructureId(),
+			importedDLFileEntryType.getDataDefinitionId());
+	}
+
+	@Test
+	@TestInfo("LPD-110143")
+	public void testImportDLFileEntryTypeWithMetadataSetOfAnotherGroup()
+		throws Exception {
+
+		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
+			stagingGroup.getGroupId(), DLFileEntryMetadata.class.getName());
+
+		DLFileEntryType dlFileEntryType = _addFileEntryType(ddmStructure);
+
+		Group companyGroup = GroupLocalServiceUtil.getCompanyGroup(
+			stagingGroup.getCompanyId());
+
+		DDMStructure companyGroupDDMStructure =
+			DDMStructureTestUtil.addStructure(
+				companyGroup.getGroupId(), DLFileEntryMetadata.class.getName());
+
+		DLFileEntryTypeLocalServiceUtil.addDDMStructureLinks(
+			dlFileEntryType.getFileEntryTypeId(),
+			new LinkedHashSet<>(
+				Arrays.asList(
+					companyGroupDDMStructure.getStructureId(),
+					ddmStructure.getStructureId())));
+
+		DLFileEntryType importedDLFileEntryType = _exportImportFileEntryType(
+			dlFileEntryType);
+
+		DDMStructure importedDDMStructure =
+			DDMStructureLocalServiceUtil.getDDMStructureByUuidAndGroupId(
+				ddmStructure.getUuid(), liveGroup.getGroupId());
+
+		Assert.assertEquals(
+			importedDDMStructure.getStructureId(),
+			importedDLFileEntryType.getDataDefinitionId());
+	}
+
 	@Override
 	protected Map<String, List<StagedModel>> addDependentStagedModelsMap(
 			Group group)
@@ -247,13 +349,13 @@ public class DLFileEntryTypeStagedModelDataHandlerTest
 		List<StagedModel> dependentStagedModels = dependentStagedModelsMap.get(
 			DDMStructure.class.getSimpleName());
 
-		Assert.assertEquals(
-			dependentStagedModels.toString(), 1, dependentStagedModels.size());
-
 		DDMStructure ddmStructure = (DDMStructure)dependentStagedModels.get(0);
 
 		DDMStructureLocalServiceUtil.getDDMStructureByUuidAndGroupId(
 			ddmStructure.getUuid(), group.getGroupId());
+
+		Assert.assertEquals(
+			dependentStagedModels.toString(), 1, dependentStagedModels.size());
 	}
 
 	@Override
@@ -272,6 +374,21 @@ public class DLFileEntryTypeStagedModelDataHandlerTest
 		Assert.assertEquals(
 			dlFileEntryType.getDescription(),
 			importedDLFileEntryType.getDescription());
+	}
+
+	private DLFileEntryType _addFileEntryType(DDMStructure ddmStructure)
+		throws Exception {
+
+		return DLFileEntryTypeLocalServiceUtil.addFileEntryType(
+			null, TestPropsValues.getUserId(), stagingGroup.getGroupId(),
+			ddmStructure.getStructureId(), null,
+			Collections.singletonMap(
+				LocaleUtil.US, RandomTestUtil.randomString()),
+			Collections.singletonMap(
+				LocaleUtil.US, RandomTestUtil.randomString()),
+			DLFileEntryTypeConstants.FILE_ENTRY_TYPE_SCOPE_DEFAULT,
+			ServiceContextTestUtil.getServiceContext(
+				stagingGroup.getGroupId(), TestPropsValues.getUserId()));
 	}
 
 	private DLFileEntryType _addSystemFileEntryType(
@@ -299,6 +416,46 @@ public class DLFileEntryTypeStagedModelDataHandlerTest
 			Collections.singletonMap(LocaleUtil.US, name),
 			DLFileEntryTypeConstants.FILE_ENTRY_TYPE_SCOPE_SYSTEM,
 			serviceContext);
+	}
+
+	private DLFileEntryType _exportImportFileEntryType(
+			DLFileEntryType dlFileEntryType)
+		throws Exception {
+
+		initExport();
+
+		try {
+			ExportImportThreadLocal.setPortletExportInProcess(true);
+
+			StagedModelDataHandlerUtil.exportStagedModel(
+				portletDataContext, dlFileEntryType);
+		}
+		finally {
+			ExportImportThreadLocal.setPortletExportInProcess(false);
+		}
+
+		try (SafeCloseable safeCloseable = initImportWithSafeCloseable()) {
+			StagedModel exportedStagedModel = readExportedStagedModel(
+				dlFileEntryType);
+
+			try {
+				ExportImportThreadLocal.setPortletImportInProcess(true);
+
+				StagedModelDataHandlerUtil.importReferenceStagedModels(
+					portletDataContext, exportedStagedModel,
+					DDMStructure.class);
+
+				StagedModelDataHandlerUtil.importStagedModel(
+					portletDataContext, exportedStagedModel);
+			}
+			finally {
+				ExportImportThreadLocal.setPortletImportInProcess(false);
+			}
+		}
+
+		return DLFileEntryTypeLocalServiceUtil.
+			getDLFileEntryTypeByUuidAndGroupId(
+				dlFileEntryType.getUuid(), liveGroup.getGroupId());
 	}
 
 	private StagedModelDataHandler<DLFileEntryType>

@@ -10,8 +10,9 @@ import com.liferay.portal.kernel.audit.AuditRouter;
 import com.liferay.portal.kernel.events.Action;
 import com.liferay.portal.kernel.events.ActionException;
 import com.liferay.portal.kernel.events.LifecycleAction;
-import com.liferay.portal.kernel.json.JSONFactory;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONObject;
+import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ParamUtil;
@@ -42,18 +43,14 @@ public class ImpersonationAction extends Action {
 		throws ActionException {
 
 		try {
-			doRun(httpServletRequest, httpServletResponse);
+			_run(httpServletRequest);
 		}
 		catch (Exception exception) {
 			throw new ActionException(exception);
 		}
 	}
 
-	protected void doRun(
-			HttpServletRequest httpServletRequest,
-			HttpServletResponse httpServletResponse)
-		throws Exception {
-
+	private void _run(HttpServletRequest httpServletRequest) throws Exception {
 		long plid = ParamUtil.getLong(httpServletRequest, "p_l_id");
 
 		if (plid <= 0) {
@@ -78,16 +75,19 @@ public class ImpersonationAction extends Action {
 			if (impersonatingUser == null) {
 				httpSession.setAttribute(_IMPERSONATING_USER, Boolean.TRUE);
 
-				JSONObject additionalInfoJSONObject =
-					_jsonFactory.createJSONObject();
+				JSONObject additionalInfoJSONObject = null;
 
-				additionalInfoJSONObject.put(
-					"userEmailAddress", user.getEmailAddress()
-				).put(
-					"userId", user.getUserId()
-				).put(
-					"userName", user.getFullName()
-				);
+				if (!FeatureFlagManagerUtil.isEnabled(
+						themeDisplay.getCompanyId(), "LPD-96921")) {
+
+					additionalInfoJSONObject = JSONUtil.put(
+						"userEmailAddress", user.getEmailAddress()
+					).put(
+						"userId", user.getUserId()
+					).put(
+						"userName", user.getFullName()
+					);
+				}
 
 				AuditMessage auditMessage = new AuditMessage(
 					themeDisplay.getCompanyId(), realUser.getUserId(),
@@ -108,8 +108,5 @@ public class ImpersonationAction extends Action {
 
 	@Reference
 	private AuditRouter _auditRouter;
-
-	@Reference
-	private JSONFactory _jsonFactory;
 
 }

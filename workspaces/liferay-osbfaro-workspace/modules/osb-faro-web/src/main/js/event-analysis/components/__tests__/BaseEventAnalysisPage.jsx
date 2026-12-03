@@ -13,7 +13,10 @@ jest.mock('shared/components/download-report/DownloadPDFReport', () => ({
 
 jest.mock('shared/components/NavigationWarning', () => () => null);
 
-import * as modalActions from 'shared/actions/modals';
+jest.mock('shared/components/modals/LoadingModal', () => ({title}) => (
+	<div data-testid='loading-modal'>{title}</div>
+));
+
 import BaseEventAnalysisPage from '../BaseEventAnalysisPage';
 import DataSourcesProvider from 'shared/context/dataSources';
 import EventAnalysisEditor from '../event-analysis-editor';
@@ -24,8 +27,6 @@ import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {MemoryRouter, Route, Routes as RouterRoutes} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {Provider} from 'react-redux';
-
-jest.unmock('react-dom');
 
 const EVENT = {displayName: 'Page Viewed', id: '1', name: 'pageViewed'};
 
@@ -73,22 +74,16 @@ describe('BaseEventAnalysisPage', () => {
 	});
 
 	it('shows the creating title while saving a new analysis', async () => {
-		const openSpy = jest.spyOn(modalActions, 'open');
-
 		renderPage();
 
 		fireEvent.change(screen.getByLabelText(/^title/i), {
 			target: {value: 'My Analysis'}
 		});
 
-		fireEvent.click(screen.getByText('Save Analysis'));
+		fireEvent.click(screen.getByText(/^save analysis$/i));
 
-		await waitFor(() =>
-			expect(openSpy).toHaveBeenCalledWith(
-				modalActions.modalTypes.LOADING_MODAL,
-				expect.objectContaining({title: 'Creating...'}),
-				{closeOnBlur: false}
-			)
+		expect(await screen.findByTestId('loading-modal')).toHaveTextContent(
+			/creating\.\.\./i
 		);
 
 		expect(
@@ -121,5 +116,15 @@ describe('BaseEventAnalysisPage', () => {
 		expect(
 			document.querySelector('.page-container .loading-animation')
 		).toBeInTheDocument();
+	});
+
+	it('places the title and the editor in the BaseEditPage main content region', () => {
+		renderPage();
+
+		const main = screen
+			.getByText('event analysis editor')
+			.closest('.base-edit-page-main');
+
+		expect(main).toContainElement(screen.getByLabelText(/^title/i));
 	});
 });

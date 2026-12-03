@@ -11,7 +11,7 @@ import com.liferay.asset.kernel.model.AssetRendererFactory;
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.list.constants.AssetListConstants;
 import com.liferay.asset.list.internal.util.AssetListFiltersUpgradeUtil;
-import com.liferay.asset.util.AssetRendererFactoryClassProvider;
+import com.liferay.asset.util.AssetRendererFactoryClassProviderUtil;
 import com.liferay.document.library.kernel.model.DLFileEntryType;
 import com.liferay.document.library.kernel.service.DLFileEntryTypeLocalService;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
@@ -112,7 +112,7 @@ public class AssetListEntryExportImportContentProcessor
 				assetRendererFactories) {
 
 			Class<? extends AssetRendererFactory<?>> clazz =
-				_assetRendererFactoryClassProvider.getClass(
+				AssetRendererFactoryClassProviderUtil.getClass(
 					assetRendererFactory);
 
 			long[] classTypeIds = GetterUtil.getLongValues(
@@ -140,11 +140,13 @@ public class AssetListEntryExportImportContentProcessor
 					_dlFileEntryTypeLocalService.fetchFileEntryType(
 						classTypeId);
 
-				if (dlFileEntryType != null) {
-					StagedModelDataHandlerUtil.exportReferenceStagedModel(
-						portletDataContext, stagedModel, dlFileEntryType,
-						PortletDataContext.REFERENCE_TYPE_DEPENDENCY);
+				if (dlFileEntryType == null) {
+					continue;
 				}
+
+				StagedModelDataHandlerUtil.exportReferenceStagedModel(
+					portletDataContext, stagedModel, dlFileEntryType,
+					PortletDataContext.REFERENCE_TYPE_DEPENDENCY);
 			}
 		}
 
@@ -267,6 +269,9 @@ public class AssetListEntryExportImportContentProcessor
 		Map<Long, Long> ddmStructureIds =
 			(Map<Long, Long>)portletDataContext.getNewPrimaryKeysMap(
 				DDMStructure.class);
+		Map<Long, Long> dlFileEntryTypeIds =
+			(Map<Long, Long>)portletDataContext.getNewPrimaryKeysMap(
+				DLFileEntryType.class);
 
 		List<AssetRendererFactory<?>> assetRendererFactories =
 			AssetRendererFactoryRegistryUtil.getAssetRendererFactories(
@@ -275,8 +280,21 @@ public class AssetListEntryExportImportContentProcessor
 		for (AssetRendererFactory<?> assetRendererFactory :
 				assetRendererFactories) {
 
-			Class<?> clazz = _assetRendererFactoryClassProvider.getClass(
+			Class<?> clazz = AssetRendererFactoryClassProviderUtil.getClass(
 				assetRendererFactory);
+
+			long anyClassType = GetterUtil.getLong(
+				unicodeProperties.getProperty(
+					"anyClassType" + clazz.getSimpleName()));
+
+			if (anyClassType != 0L) {
+				unicodeProperties.setProperty(
+					"anyClassType" + clazz.getSimpleName(),
+					String.valueOf(
+						_getClassTypeId(
+							anyClassType, ddmStructureIds,
+							dlFileEntryTypeIds)));
+			}
 
 			String[] classTypeIds = StringUtil.split(
 				unicodeProperties.getProperty(
@@ -286,10 +304,6 @@ public class AssetListEntryExportImportContentProcessor
 				continue;
 			}
 
-			Map<Long, Long> dlFileEntryTypeIds =
-				(Map<Long, Long>)portletDataContext.getNewPrimaryKeysMap(
-					DLFileEntryType.class);
-
 			unicodeProperties.setProperty(
 				"classTypeIds" + clazz.getSimpleName(),
 				StringUtil.merge(
@@ -298,21 +312,6 @@ public class AssetListEntryExportImportContentProcessor
 						classTypeId -> _getClassTypeId(
 							GetterUtil.getLong(classTypeId), ddmStructureIds,
 							dlFileEntryTypeIds))));
-
-			long anyClassType = GetterUtil.getLong(
-				unicodeProperties.getProperty(
-					"anyClassType" + clazz.getSimpleName()));
-
-			if (anyClassType == 0L) {
-				continue;
-			}
-
-			long newAnyClassType = _getClassTypeId(
-				anyClassType, ddmStructureIds, dlFileEntryTypeIds);
-
-			unicodeProperties.setProperty(
-				"anyClassType" + clazz.getSimpleName(),
-				String.valueOf(newAnyClassType));
 		}
 
 		JSONArray filtersJSONArray = _toFiltersJSONArray(
@@ -348,24 +347,26 @@ public class AssetListEntryExportImportContentProcessor
 			String key = entry.getKey();
 			String value = entry.getValue();
 
-			if (StringUtil.startsWith(key, "orderByColumn") &&
-				StringUtil.startsWith(value, "ddm__keyword__")) {
+			if (!StringUtil.startsWith(key, "orderByColumn") ||
+				!StringUtil.startsWith(value, "ddm__keyword__")) {
 
-				String[] parts = StringUtil.split(
-					value, StringPool.DOUBLE_UNDERLINE);
-
-				if (parts.length < 4) {
-					continue;
-				}
-
-				Long oldPrimaryKey = Long.valueOf(parts[2]);
-
-				parts[2] = String.valueOf(
-					ddmStructureIds.getOrDefault(oldPrimaryKey, oldPrimaryKey));
-
-				unicodeProperties.setProperty(
-					key, StringUtil.merge(parts, StringPool.DOUBLE_UNDERLINE));
+				continue;
 			}
+
+			String[] parts = StringUtil.split(
+				value, StringPool.DOUBLE_UNDERLINE);
+
+			if (parts.length < 4) {
+				continue;
+			}
+
+			Long oldPrimaryKey = Long.valueOf(parts[2]);
+
+			parts[2] = String.valueOf(
+				ddmStructureIds.getOrDefault(oldPrimaryKey, oldPrimaryKey));
+
+			unicodeProperties.setProperty(
+				key, StringUtil.merge(parts, StringPool.DOUBLE_UNDERLINE));
 		}
 
 		return unicodeProperties.toString();
@@ -455,10 +456,12 @@ public class AssetListEntryExportImportContentProcessor
 				JSONObject assetCategoryValueJSONObject =
 					assetCategoryValueJSONArray.getJSONObject(j);
 
-				if (assetCategoryValueJSONObject != null) {
-					assetCategoryValuesJSONObjects.add(
-						assetCategoryValueJSONObject);
+				if (assetCategoryValueJSONObject == null) {
+					continue;
 				}
+
+				assetCategoryValuesJSONObjects.add(
+					assetCategoryValueJSONObject);
 			}
 		}
 
@@ -500,10 +503,6 @@ public class AssetListEntryExportImportContentProcessor
 
 	@Reference
 	private AssetCategoryLocalService _assetCategoryLocalService;
-
-	@Reference
-	private AssetRendererFactoryClassProvider
-		_assetRendererFactoryClassProvider;
 
 	@Reference
 	private DDMStructureLocalService _ddmStructureLocalService;

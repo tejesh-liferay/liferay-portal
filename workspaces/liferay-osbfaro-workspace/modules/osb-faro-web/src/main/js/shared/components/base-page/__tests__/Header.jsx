@@ -6,7 +6,6 @@ import {cleanup, render} from '@testing-library/react';
 import {Provider} from 'react-redux';
 import {Routes} from 'shared/util/router';
 import {MemoryRouter} from 'react-router';
-jest.unmock('react-dom');
 
 const WrappedComponent = props => (
 	<Provider store={mockStore()}>
@@ -154,6 +153,21 @@ describe('BasePage.Header', () => {
 			);
 
 			expect(container).toMatchSnapshot();
+		});
+
+		it('renders TitleSection w/ a sticker before the title', () => {
+			const {getByTestId, getByText} = render(
+				<Header.TitleSection
+					sticker={<span data-testid='sticker' />}
+					title='Test Title'
+				/>
+			);
+
+			expect(
+				getByTestId('sticker').compareDocumentPosition(
+					getByText('Test Title')
+				) & Node.DOCUMENT_POSITION_FOLLOWING
+			).toBeTruthy();
 		});
 
 		it('renders TitleSection w/ title & no children', () => {

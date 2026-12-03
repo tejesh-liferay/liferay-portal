@@ -19,7 +19,6 @@ import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.segments.model.SegmentsEntry;
 import com.liferay.segments.model.SegmentsEntryRel;
-import com.liferay.segments.service.SegmentsEntryLocalService;
 import com.liferay.segments.service.SegmentsEntryRelLocalService;
 import com.liferay.segments.test.util.SegmentsTestUtil;
 
@@ -91,29 +90,6 @@ public class SegmentsEntryRelLocalServiceTest {
 	}
 
 	@Test
-	public void testDeleteSegmentsEntryRelsByClassNameIdAndClassPK()
-		throws PortalException {
-
-		SegmentsEntry segmentsEntry = SegmentsTestUtil.addSegmentsEntry(
-			_group.getGroupId());
-
-		int classNameId = RandomTestUtil.randomInt();
-		int classPK = RandomTestUtil.randomInt();
-
-		_segmentsEntryRelLocalService.addSegmentsEntryRel(
-			segmentsEntry.getSegmentsEntryId(), classNameId, classPK,
-			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
-
-		_segmentsEntryRelLocalService.deleteSegmentsEntryRels(
-			classNameId, classPK);
-
-		Assert.assertEquals(
-			0,
-			_segmentsEntryRelLocalService.getSegmentsEntryRelsCount(
-				segmentsEntry.getSegmentsEntryId()));
-	}
-
-	@Test
 	public void testDeleteSegmentsEntryRelsBySegmentsEntryId()
 		throws PortalException {
 
@@ -152,6 +128,31 @@ public class SegmentsEntryRelLocalServiceTest {
 	}
 
 	@Test
+	public void testHasSegmentsEntryRelWithAnotherSegmentsEntry()
+		throws PortalException {
+
+		SegmentsEntry segmentsEntry1 = SegmentsTestUtil.addSegmentsEntry(
+			_group.getGroupId());
+		int classNameId = RandomTestUtil.randomInt();
+		int classPK = RandomTestUtil.randomInt();
+
+		_segmentsEntryRelLocalService.addSegmentsEntryRel(
+			segmentsEntry1.getSegmentsEntryId(), classNameId, classPK,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		Assert.assertTrue(
+			_segmentsEntryRelLocalService.hasSegmentsEntryRel(
+				segmentsEntry1.getSegmentsEntryId(), classNameId, classPK));
+
+		SegmentsEntry segmentsEntry2 = SegmentsTestUtil.addSegmentsEntry(
+			_group.getGroupId());
+
+		Assert.assertFalse(
+			_segmentsEntryRelLocalService.hasSegmentsEntryRel(
+				segmentsEntry2.getSegmentsEntryId(), classNameId, classPK));
+	}
+
+	@Test
 	public void testHasSegmentsEntryRelWithNoSegmentsEntryRels()
 		throws PortalException {
 
@@ -166,9 +167,6 @@ public class SegmentsEntryRelLocalServiceTest {
 
 	@DeleteAfterTestRun
 	private Group _group;
-
-	@Inject
-	private SegmentsEntryLocalService _segmentsEntryLocalService;
 
 	@Inject
 	private SegmentsEntryRelLocalService _segmentsEntryRelLocalService;

@@ -14,11 +14,12 @@ import SegmentDropdown from 'shared/components/SegmentDropdown';
 import TextTruncate from 'shared/components/TextTruncate';
 import {CSVType} from 'shared/components/download-report/utils';
 import {DropdownRangeKey} from 'shared/components/dropdown-range-key/DropdownRangeKey';
+import {getAPIRangeParams} from 'shared/hooks/useRangeQueryValues';
 import {getMatchedRoute, Routes} from 'shared/util/router';
 import {getSafeDecodedURIComponent, getSafeTouchpoint} from 'shared/util/util';
 import {pickBy} from 'lodash';
 import {PropTypes} from 'prop-types';
-import {removeUriQueryParam, setUriQueryValues} from 'shared/util/router';
+import {removeUriQueryParam, setUriQueryValues} from 'shared/util/url';
 import {useAccountFilter} from 'shared/hooks/useAccountFilter';
 import {useChannelContext} from 'shared/context/channel';
 import {useDataSources} from 'shared/context/dataSources';
@@ -59,7 +60,7 @@ function TouchpointRoutes({className, router}) {
 	} = router.params;
 	const {accountId, accountName, setAccount} = useAccountFilter();
 	const {segmentId, segmentName, setSegment} = useSegmentFilter();
-	const LDPEnabled = useLDPEnabled({groupId});
+	const ldpEnabled = useLDPEnabled({groupId});
 	const NAV_ITEMS = [
 		{
 			exact: true,
@@ -71,12 +72,12 @@ function TouchpointRoutes({className, router}) {
 			label: Liferay.Language.get('path'),
 			route: Routes.SITES_TOUCHPOINTS_PATH
 		},
-		LDPEnabled && {
+		ldpEnabled && {
 			exact: true,
 			label: Liferay.Language.get('visitors'),
 			route: Routes.SITES_TOUCHPOINTS_ACCOUNTS
 		},
-		!LDPEnabled && {
+		!ldpEnabled && {
 			exact: true,
 			label: Liferay.Language.get('known-individuals'),
 			route: Routes.SITES_TOUCHPOINTS_KNOWN_INDIVIDUALS
@@ -91,17 +92,18 @@ function TouchpointRoutes({className, router}) {
 	const [experienceId, setExperienceId] = useState(experienceIdfromURL);
 	const history = useHistoryAdapter();
 
-	const accountDropdown = LDPEnabled && (
+	const accountDropdown = ldpEnabled && (
 		<AccountDropdown
 			assetType='page'
 			className='mr-3'
 			initialAccountId={accountId}
 			initialAccountName={accountName}
 			onFilterChange={setAccount}
+			rangeQueryValues={getAPIRangeParams(pathRangeSelectors)}
 		/>
 	);
 
-	const segmentDropdown = LDPEnabled && (
+	const segmentDropdown = ldpEnabled && (
 		<SegmentDropdown
 			className='mr-3'
 			initialSegmentId={segmentId}
@@ -179,7 +181,7 @@ function TouchpointRoutes({className, router}) {
 
 					{segmentDropdown}
 
-					{LDPEnabled && (
+					{ldpEnabled && (
 						<ExperienceDropdown
 							groupId={groupId}
 							onChange={experienceId => {

@@ -267,7 +267,9 @@ public class CPDefinitionLocalServiceUtil {
 		getService().deleteCPDefinitions(companyId);
 	}
 
-	public static void deleteCPDefinitions(long cProductId, int status) {
+	public static void deleteCPDefinitions(long cProductId, int status)
+		throws PortalException {
+
 		getService().deleteCPDefinitions(cProductId, status);
 	}
 
@@ -549,12 +551,6 @@ public class CPDefinitionLocalServiceUtil {
 	}
 
 	public static List<CPDefinition> getCPDefinitions(
-		long groupId, boolean subscriptionEnabled) {
-
-		return getService().getCPDefinitions(groupId, subscriptionEnabled);
-	}
-
-	public static List<CPDefinition> getCPDefinitions(
 		long groupId, int status, int start, int end) {
 
 		return getService().getCPDefinitions(groupId, status, start, end);
@@ -618,12 +614,6 @@ public class CPDefinitionLocalServiceUtil {
 		return getService().getCPDefinitionsCount();
 	}
 
-	public static int getCPDefinitionsCount(
-		long groupId, boolean subscriptionEnabled) {
-
-		return getService().getCPDefinitionsCount(groupId, subscriptionEnabled);
-	}
-
 	public static int getCPDefinitionsCount(long groupId, int status) {
 		return getService().getCPDefinitionsCount(groupId, status);
 	}
@@ -639,27 +629,6 @@ public class CPDefinitionLocalServiceUtil {
 		throws PortalException {
 
 		return getService().getCProductCPDefinition(cProductId, version);
-	}
-
-	public static List<CPDefinition> getCProductCPDefinitions(
-		long cProductId, int status, int start, int end) {
-
-		return getService().getCProductCPDefinitions(
-			cProductId, status, start, end);
-	}
-
-	public static List<CPDefinition> getCProductCPDefinitions(
-		long cProductId, int status, int start, int end,
-		OrderByComparator<CPDefinition> orderByComparator) {
-
-		return getService().getCProductCPDefinitions(
-			cProductId, status, start, end, orderByComparator);
-	}
-
-	public static int getCProductCPDefinitionsCount(
-		long cProductId, int status) {
-
-		return getService().getCProductCPDefinitionsCount(cProductId, status);
 	}
 
 	public static com.liferay.commerce.product.model.CPAttachmentFileEntry
@@ -1013,4 +982,4 @@ public class CPDefinitionLocalServiceUtil {
 			CPDefinitionLocalServiceUtil.class, CPDefinitionLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-157006335
+// LIFERAY-SERVICE-BUILDER-HASH:-1829917283

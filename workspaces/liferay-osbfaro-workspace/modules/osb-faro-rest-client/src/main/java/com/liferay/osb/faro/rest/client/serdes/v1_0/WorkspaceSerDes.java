@@ -10,6 +10,7 @@ import com.liferay.osb.faro.rest.client.json.BaseJSONParser;
 
 import jakarta.annotation.Generated;
 
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
@@ -51,7 +52,11 @@ public class WorkspaceSerDes {
 
 			sb.append("\"groupId\": ");
 
-			sb.append(workspace.getGroupId());
+			sb.append("\"");
+
+			sb.append(_escape(workspace.getGroupId()));
+
+			sb.append("\"");
 		}
 
 		if (workspace.getName() != null) {
@@ -134,8 +139,7 @@ public class WorkspaceSerDes {
 
 			if (Objects.equals(jsonParserFieldName, "groupId")) {
 				if (jsonParserFieldValue != null) {
-					workspace.setGroupId(
-						Long.valueOf((String)jsonParserFieldValue));
+					workspace.setGroupId((String)jsonParserFieldValue);
 				}
 			}
 			else if (Objects.equals(jsonParserFieldName, "name")) {
@@ -192,6 +196,12 @@ public class WorkspaceSerDes {
 			return "null";
 		}
 
+		if (value instanceof Collection) {
+			Collection<?> collection = (Collection<?>)value;
+
+			return _toJSON(collection.toArray());
+		}
+
 		if (value instanceof Map) {
 			return _toJSON((Map)value);
 		}
@@ -224,4 +234,4 @@ public class WorkspaceSerDes {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-361685483
+// LIFERAY-REST-BUILDER-HASH:13134358

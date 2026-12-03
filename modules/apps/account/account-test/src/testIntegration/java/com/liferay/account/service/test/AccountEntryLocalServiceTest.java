@@ -416,16 +416,16 @@ public class AccountEntryLocalServiceTest {
 				objectValidationRuleEngineException.
 					getObjectValidationRuleResults();
 
-			Assert.assertEquals(
-				objectValidationRuleResults.toString(), 1,
-				objectValidationRuleResults.size());
-
 			ObjectValidationRuleResult objectValidationRuleResult =
 				objectValidationRuleResults.get(0);
 
 			Assert.assertEquals(
 				"This name is invalid.",
 				objectValidationRuleResult.getErrorMessage());
+
+			Assert.assertEquals(
+				objectValidationRuleResults.toString(), 1,
+				objectValidationRuleResults.size());
 		}
 
 		try {
@@ -448,39 +448,16 @@ public class AccountEntryLocalServiceTest {
 				objectValidationRuleEngineException.
 					getObjectValidationRuleResults();
 
-			Assert.assertEquals(
-				objectValidationRuleResults.toString(), 1,
-				objectValidationRuleResults.size());
-
 			ObjectValidationRuleResult objectValidationRuleResult =
 				objectValidationRuleResults.get(0);
 
 			Assert.assertEquals(
 				"This name is invalid.",
 				objectValidationRuleResult.getErrorMessage());
-		}
-	}
 
-	@Test
-	public void testActivateAccountEntries() throws Exception {
-		List<AccountEntry> accountEntries =
-			AccountEntryTestUtil.addAccountEntries(
-				2, AccountEntryArgs.STATUS_INACTIVE);
-
-		for (AccountEntry accountEntry : accountEntries) {
-			_assertStatus(
-				accountEntry.getAccountEntryId(),
-				WorkflowConstants.STATUS_INACTIVE);
-		}
-
-		_accountEntryLocalService.activateAccountEntries(
-			ListUtil.toLongArray(
-				accountEntries, AccountEntry.ACCOUNT_ENTRY_ID_ACCESSOR));
-
-		for (AccountEntry accountEntry : accountEntries) {
-			_assertStatus(
-				accountEntry.getAccountEntryId(),
-				WorkflowConstants.STATUS_APPROVED);
+			Assert.assertEquals(
+				objectValidationRuleResults.toString(), 1,
+				objectValidationRuleResults.size());
 		}
 	}
 
@@ -625,28 +602,6 @@ public class AccountEntryLocalServiceTest {
 	}
 
 	@Test
-	public void testDeactivateAccountEntries() throws Exception {
-		List<AccountEntry> accountEntries =
-			AccountEntryTestUtil.addAccountEntries(2);
-
-		for (AccountEntry accountEntry : accountEntries) {
-			_assertStatus(
-				accountEntry.getAccountEntryId(),
-				WorkflowConstants.STATUS_APPROVED);
-		}
-
-		_accountEntryLocalService.deactivateAccountEntries(
-			ListUtil.toLongArray(
-				accountEntries, AccountEntry.ACCOUNT_ENTRY_ID_ACCESSOR));
-
-		for (AccountEntry accountEntry : accountEntries) {
-			_assertStatus(
-				accountEntry.getAccountEntryId(),
-				WorkflowConstants.STATUS_INACTIVE);
-		}
-	}
-
-	@Test
 	public void testDeactivateAccountEntryByModel() throws Exception {
 		AccountEntry accountEntry = AccountEntryTestUtil.addAccountEntry();
 
@@ -675,20 +630,6 @@ public class AccountEntryLocalServiceTest {
 		_assertStatus(
 			accountEntry.getAccountEntryId(),
 			WorkflowConstants.STATUS_INACTIVE);
-	}
-
-	@Test
-	public void testDeleteAccountEntries() throws Exception {
-		List<AccountEntry> accountEntries =
-			AccountEntryTestUtil.addAccountEntries(2);
-
-		_accountEntryLocalService.deleteAccountEntries(
-			ListUtil.toLongArray(
-				accountEntries, AccountEntry.ACCOUNT_ENTRY_ID_ACCESSOR));
-
-		for (AccountEntry accountEntry : accountEntries) {
-			_assertDeleted(accountEntry);
-		}
 	}
 
 	@Test
@@ -1293,7 +1234,7 @@ public class AccountEntryLocalServiceTest {
 		AccountEntryTestUtil.addAccountEntry();
 
 		List<AccountEntry> expectedAccountEntries =
-			_accountEntryLocalService.getAccountEntries(
+			AccountEntryTestUtil.getAccountEntries(
 				TestPropsValues.getCompanyId(),
 				WorkflowConstants.STATUS_APPROVED, QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS, null);
@@ -1633,15 +1574,13 @@ public class AccountEntryLocalServiceTest {
 		List<SystemEvent> systemEvents =
 			_systemEventLocalService.getSystemEvents(
 				0, _portal.getClassNameId(accountEntry.getModelClassName()),
-				accountEntry.getPrimaryKey());
+				accountEntry.getPrimaryKey(), SystemEventConstants.TYPE_DELETE);
 
 		SystemEvent systemEvent = systemEvents.get(0);
 
 		Assert.assertEquals(
 			accountEntry.getExternalReferenceCode(),
 			systemEvent.getClassExternalReferenceCode());
-		Assert.assertEquals(
-			SystemEventConstants.TYPE_DELETE, systemEvent.getType());
 	}
 
 	private void _assertGetUserAccountEntriesWithKeywords(
@@ -1655,9 +1594,10 @@ public class AccountEntryLocalServiceTest {
 				new String[] {AccountConstants.ACCOUNT_ENTRY_TYPE_BUSINESS},
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
+		Assert.assertEquals(expectedAccountEntry, accountEntries.get(0));
+
 		Assert.assertEquals(
 			accountEntries.toString(), 1, accountEntries.size());
-		Assert.assertEquals(expectedAccountEntry, accountEntries.get(0));
 	}
 
 	private void _assertKeywordSearch(
@@ -1698,15 +1638,15 @@ public class AccountEntryLocalServiceTest {
 		List<AccountEntry> actualAccountEntries =
 			baseModelSearchResult.getBaseModels();
 
-		Assert.assertEquals(
-			actualAccountEntries.toString(), delta,
-			actualAccountEntries.size());
-
 		for (int i = 0; i < delta; i++) {
 			Assert.assertEquals(
 				expectedAccountEntries.get(start + i),
 				actualAccountEntries.get(i));
 		}
+
+		Assert.assertEquals(
+			actualAccountEntries.toString(), delta,
+			actualAccountEntries.size());
 	}
 
 	private void _assertSearchWithParams(

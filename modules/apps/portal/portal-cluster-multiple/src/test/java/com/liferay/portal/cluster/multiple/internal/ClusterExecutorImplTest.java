@@ -5,6 +5,7 @@
 
 package com.liferay.portal.cluster.multiple.internal;
 
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.cluster.multiple.configuration.ClusterExecutorConfiguration;
 import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
@@ -23,6 +24,9 @@ import com.liferay.portal.kernel.util.MethodKey;
 import com.liferay.portal.kernel.util.ObjectValuePair;
 import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsUtil;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
 import java.io.Serializable;
@@ -55,10 +59,10 @@ public class ClusterExecutorImplTest extends BaseClusterTestCase {
 		List<TestClusterChannel> clusterChannels =
 			TestClusterChannel.getClusterChannels();
 
+		TestClusterChannel clusterChannel = clusterChannels.get(0);
+
 		Assert.assertEquals(
 			clusterChannels.toString(), 1, clusterChannels.size());
-
-		TestClusterChannel clusterChannel = clusterChannels.get(0);
 
 		ExecutorService executorService =
 			clusterExecutorImpl.getExecutorService();
@@ -175,11 +179,11 @@ public class ClusterExecutorImplTest extends BaseClusterTestCase {
 		ClusterExecutorImpl newClusterExecutorImpl = _getClusterExecutorImpl();
 
 		Assert.assertEquals(
-			multicastMessages.toString(), 1, multicastMessages.size());
+			multicastMessages.toString(), 2, multicastMessages.size());
 		Assert.assertTrue(
 			unicastMessages.toString(), unicastMessages.isEmpty());
 
-		Serializable serializable = multicastMessages.get(0);
+		Serializable serializable = multicastMessages.get(1);
 
 		clusterExecutorImpl.handleReceivedClusterRequest(
 			(ClusterRequest)serializable);
@@ -196,13 +200,14 @@ public class ClusterExecutorImplTest extends BaseClusterTestCase {
 
 		Assert.assertTrue(
 			multicastMessages.toString(), multicastMessages.isEmpty());
-		Assert.assertEquals(
-			unicastMessages.toString(), 1, unicastMessages.size());
 
 		ObjectValuePair<Serializable, Address> receivedMessage =
 			unicastMessages.get(0);
 
 		Assert.assertEquals(clusterRequest, receivedMessage.getKey());
+
+		Assert.assertEquals(
+			unicastMessages.toString(), 1, unicastMessages.size());
 	}
 
 	@Test
@@ -266,6 +271,53 @@ public class ClusterExecutorImplTest extends BaseClusterTestCase {
 		Assert.assertFalse((Boolean)clusterNodeResponse.getResult());
 
 		Assert.assertTrue(ClusterInvokeThreadLocal.isEnabled());
+	}
+
+	@Test
+	public void testGetClusterNodes() {
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				ClusterExecutorImpl.class.getName(), LoggerTestUtil.WARN)) {
+
+			// Test 1, statuses match the view
+
+			ClusterExecutorImpl clusterExecutorImpl = _getClusterExecutorImpl();
+
+			List<ClusterNode> clusterNodes =
+				clusterExecutorImpl.getClusterNodes();
+
+			Assert.assertEquals(
+				clusterNodes.toString(), 1, clusterNodes.size());
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			Assert.assertTrue(logEntries.isEmpty());
+
+			// Test 2, view has a node whose status has not arrived
+
+			_getClusterExecutorImpl();
+
+			clusterNodes = clusterExecutorImpl.getClusterNodes();
+
+			Assert.assertEquals(
+				clusterNodes.toString(), 1, clusterNodes.size());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
+
+			ClusterChannel clusterChannel =
+				clusterExecutorImpl.getClusterChannel();
+
+			ClusterReceiver clusterReceiver =
+				clusterChannel.getClusterReceiver();
+
+			LogEntry logEntry = logEntries.get(0);
+
+			Assert.assertEquals(
+				StringBundler.concat(
+					"Cluster node statuses are stored for [",
+					clusterChannel.getLocalAddress(), "] while the view has ",
+					clusterReceiver.getAddresses()),
+				logEntry.getMessage());
+		}
 	}
 
 	private ClusterExecutorImpl _getClusterExecutorImpl() {

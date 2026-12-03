@@ -94,6 +94,11 @@ public class AutocompleteAssigneeMVCResourceCommandTest {
 		_mvcResourceCommand = bundleContext.getService(
 			serviceReferences.get(0));
 
+		for (int i = 0; i < _MAX_EXPANSIONS; i++) {
+			_roles.add(
+				RoleTestUtil.addRole("R" + i, RoleConstants.TYPE_REGULAR));
+		}
+
 		_role = RoleTestUtil.addRole("Custom Role", RoleConstants.TYPE_REGULAR);
 		_user = UserTestUtil.addUser(
 			TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
@@ -123,9 +128,6 @@ public class AutocompleteAssigneeMVCResourceCommandTest {
 
 		JSONArray itemsJSONArray = jsonObject.getJSONArray("items");
 
-		Assert.assertEquals(
-			itemsJSONArray.toString(), 1, itemsJSONArray.length());
-
 		JSONAssert.assertEquals(
 			JSONUtil.put(
 				"externalReferenceCode",
@@ -150,6 +152,9 @@ public class AutocompleteAssigneeMVCResourceCommandTest {
 			).toString(),
 			String.valueOf(itemsJSONArray.getJSONObject(0)),
 			JSONCompareMode.LENIENT);
+
+		Assert.assertEquals(
+			itemsJSONArray.toString(), 1, itemsJSONArray.length());
 	}
 
 	private JSONObject _getJSONObject(String search) throws Exception {
@@ -183,6 +188,10 @@ public class AutocompleteAssigneeMVCResourceCommandTest {
 			byteArrayOutputStream.toString());
 	}
 
+	// See org.apache.lucene.search.FuzzyQuery.defaultMaxExpansions
+
+	private static final int _MAX_EXPANSIONS = 50;
+
 	@Inject
 	private CompanyLocalService _companyLocalService;
 
@@ -193,6 +202,9 @@ public class AutocompleteAssigneeMVCResourceCommandTest {
 
 	@DeleteAfterTestRun
 	private Role _role;
+
+	@DeleteAfterTestRun
+	private final List<Role> _roles = new ArrayList<>();
 
 	@DeleteAfterTestRun
 	private User _user;

@@ -310,7 +310,13 @@ public class CompanyServiceImpl extends CompanyServiceBaseImpl {
 	 * @return the companies
 	 */
 	@Override
-	public List<Company> getCompanies() {
+	public List<Company> getCompanies() throws PortalException {
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		if (!permissionChecker.isOmniadmin()) {
+			throw new PrincipalException.MustBeOmniadmin(permissionChecker);
+		}
+
 		return companyPersistence.findAll();
 	}
 
@@ -322,6 +328,14 @@ public class CompanyServiceImpl extends CompanyServiceBaseImpl {
 	 */
 	@Override
 	public Company getCompanyById(long companyId) throws PortalException {
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		if (!permissionChecker.isOmniadmin() &&
+			(companyId != permissionChecker.getCompanyId())) {
+
+			throw new PrincipalException();
+		}
+
 		return companyPersistence.findByPrimaryKey(companyId);
 	}
 
@@ -344,6 +358,14 @@ public class CompanyServiceImpl extends CompanyServiceBaseImpl {
 					virtualHostname);
 		}
 
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		if (!permissionChecker.isOmniadmin() &&
+			(virtualHost.getCompanyId() != permissionChecker.getCompanyId())) {
+
+			throw new PrincipalException();
+		}
+
 		if (virtualHost.getLayoutSetId() != 0) {
 			throw new CompanyVirtualHostException(
 				"Virtual host is associated with layout set " +
@@ -361,7 +383,17 @@ public class CompanyServiceImpl extends CompanyServiceBaseImpl {
 	 */
 	@Override
 	public Company getCompanyByWebId(String webId) throws PortalException {
-		return companyPersistence.findByWebId(webId);
+		Company company = companyPersistence.findByWebId(webId);
+
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		if (!permissionChecker.isOmniadmin() &&
+			(company.getCompanyId() != permissionChecker.getCompanyId())) {
+
+			throw new PrincipalException();
+		}
+
+		return company;
 	}
 
 	/**
@@ -611,13 +643,21 @@ public class CompanyServiceImpl extends CompanyServiceBaseImpl {
 			long companyId, UnicodeProperties unicodeProperties)
 		throws PortalException {
 
-		if (!(_roleLocalService.hasUserRole(
-				getUserId(), companyId, RoleConstants.ADMINISTRATOR, true) ||
-			  _roleLocalService.hasUserRole(
-				  getUserId(), companyId, RoleConstants.ANALYTICS_ADMINISTRATOR,
-				  true))) {
+		if (!_roleLocalService.hasUserRole(
+				getUserId(), companyId, RoleConstants.ADMINISTRATOR, true)) {
 
-			throw new PrincipalException();
+			if (!_roleLocalService.hasUserRole(
+					getUserId(), companyId,
+					RoleConstants.ANALYTICS_ADMINISTRATOR, true)) {
+
+				throw new PrincipalException();
+			}
+
+			for (String key : unicodeProperties.keySet()) {
+				if (!key.startsWith("liferayAnalytics")) {
+					throw new PrincipalException();
+				}
+			}
 		}
 
 		companyLocalService.updatePreferences(companyId, unicodeProperties);

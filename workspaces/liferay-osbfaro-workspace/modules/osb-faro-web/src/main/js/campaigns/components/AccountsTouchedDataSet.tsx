@@ -1,0 +1,143 @@
+import DataValue from 'shared/components/DataValue';
+import Loading from 'shared/components/Loading';
+import React from 'react';
+import {
+	columns,
+	FrontendDataSet,
+	pagination,
+} from 'shared/components/FrontendDataSet';
+import {
+	isLifecycleStage,
+	lifecycleStagesLabelMap,
+} from 'contacts/pages/account/utils/constants';
+import {pickBy} from 'lodash';
+import {setUriQueryValues} from 'shared/util/url';
+import {Routes} from 'shared/util/router';
+import {toThousands} from 'shared/util/numbers';
+import {useAccountFilter} from 'shared/hooks/useAccountFilter';
+import {useRangeQueryValues} from 'shared/hooks/useRangeQueryValues';
+import {ILifecycleDetail} from 'shared/api/lifecycle';
+
+interface IAccountsTouchedDataSetProps {
+	campaignId: string;
+	channelId: string;
+	groupId: string;
+	lifecycles: ILifecycleDetail[] | null;
+	loading: boolean;
+}
+
+const views = [
+	{
+		contentRenderer: 'table',
+		default: true,
+		label: Liferay.Language.get('default-view'),
+		name: 'table',
+		schema: {
+			fields: [
+				{
+					contentRenderer: 'accountNameRenderer',
+					fieldName: 'accountName',
+					label: Liferay.Language.get('account-name'),
+					sortable: true,
+					truncate: true,
+				},
+				{
+					contentRenderer: 'lifecycleStageRenderer',
+					fieldName: 'lifecycleStage',
+					label: Liferay.Language.get('lifecycle-stage'),
+					sortable: true,
+				},
+				{
+					contentRenderer: 'amountRenderer',
+					fieldName: 'salesforce/openPipelineAmount',
+					label: Liferay.Language.get('pipeline-value'),
+					sortable: true,
+				},
+				{
+					contentRenderer: 'amountRenderer',
+					fieldName: 'salesforce/closedWonAmount',
+					label: Liferay.Language.get('closed-won'),
+					sortable: true,
+				},
+			],
+		},
+		thumbnail: 'table',
+	},
+];
+
+const AccountsTouchedDataSet: React.FC<IAccountsTouchedDataSetProps> = ({
+	campaignId,
+	channelId,
+	groupId,
+	lifecycles,
+	loading,
+}) => {
+	const {accountId} = useAccountFilter();
+	const {apiRangeParams} = useRangeQueryValues();
+
+	if (loading) {
+		return <Loading spacer />;
+	}
+
+	return (
+		<FrontendDataSet
+			apiURL={setUriQueryValues(
+				pickBy({
+					accountIds: accountId,
+					accountLifecycleId: lifecycles?.[0]?.id,
+					channelId,
+					...apiRangeParams,
+				}),
+				`/o/faro/contacts/${groupId}/campaigns/${campaignId}/accounts`
+			)}
+			customDataRenderers={{
+				accountNameRenderer: ({
+					itemData,
+					value,
+				}: {
+					itemData: {id: string};
+					value: string;
+				}) =>
+					columns.nameAndLinkRenderer({
+						channelId,
+						groupId,
+						itemData,
+						route: Routes.CONTACTS_ACCOUNT_OVERVIEW,
+						value,
+					}),
+
+				amountRenderer: ({value}: {value?: number | string | null}) => {
+					const amount =
+						value === '' || value === null || value === undefined
+							? NaN
+							: Number(value);
+
+					return (
+						<div>
+							{Number.isFinite(amount) ? toThousands(amount) : ''}
+						</div>
+					);
+				},
+				lifecycleStageRenderer: ({value}: {value: string}) => (
+					<DataValue
+						format={(stage: string) =>
+							columns.cmsLabelRenderer(
+								isLifecycleStage(stage)
+									? lifecycleStagesLabelMap[stage]
+									: {displayType: 'secondary', label: stage}
+							)
+						}
+						value={value}
+					/>
+				),
+			}}
+			defaultSort={{key: 'salesforce/openPipelineAmount'}}
+			id="campaign-accounts-dataset"
+			pagination={pagination}
+			showPagination
+			views={views}
+		/>
+	);
+};
+
+export default AccountsTouchedDataSet;

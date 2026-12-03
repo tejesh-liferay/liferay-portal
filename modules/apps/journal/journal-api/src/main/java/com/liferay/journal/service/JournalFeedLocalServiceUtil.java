@@ -122,12 +122,6 @@ public class JournalFeedLocalServiceUtil {
 		getService().deleteFeed(feedId);
 	}
 
-	public static void deleteFeed(long groupId, String feedId)
-		throws PortalException {
-
-		getService().deleteFeed(groupId, feedId);
-	}
-
 	/**
 	 * Deletes the journal feed from the database. Also notifies the appropriate model listeners.
 	 *
@@ -299,22 +293,6 @@ public class JournalFeedLocalServiceUtil {
 		return getService().getFeed(groupId, feedId);
 	}
 
-	public static List<JournalFeed> getFeeds() {
-		return getService().getFeeds();
-	}
-
-	public static List<JournalFeed> getFeeds(long groupId) {
-		return getService().getFeeds(groupId);
-	}
-
-	public static List<JournalFeed> getFeeds(long groupId, int start, int end) {
-		return getService().getFeeds(groupId, start, end);
-	}
-
-	public static int getFeedsCount(long groupId) {
-		return getService().getFeedsCount(groupId);
-	}
-
 	public static
 		com.liferay.portal.kernel.dao.orm.IndexableActionableDynamicQuery
 			getIndexableActionableDynamicQuery() {
@@ -475,4 +453,4 @@ public class JournalFeedLocalServiceUtil {
 			JournalFeedLocalServiceUtil.class, JournalFeedLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:760147481
+// LIFERAY-SERVICE-BUILDER-HASH:-1628630075

@@ -6,9 +6,9 @@
 package com.liferay.dynamic.data.mapping.form.values.factory.internal;
 
 import com.liferay.dynamic.data.mapping.form.field.type.DDMFormFieldValueRequestParameterRetriever;
-import com.liferay.dynamic.data.mapping.form.field.type.DefaultDDMFormFieldValueRequestParameterRetriever;
 import com.liferay.dynamic.data.mapping.form.renderer.constants.DDMFormRendererConstants;
 import com.liferay.dynamic.data.mapping.form.values.factory.DDMFormValuesFactory;
+import com.liferay.dynamic.data.mapping.form.values.factory.internal.type.DefaultDDMFormFieldValueRequestParameterRetriever;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
 import com.liferay.dynamic.data.mapping.model.LocalizedValue;
@@ -302,10 +302,11 @@ public class DDMFormValuesFactoryImpl implements DDMFormValuesFactory {
 			String fieldName = ddmFormFieldParameterNameParts
 				[DDMFormFieldParameterNameUtil.DDM_FORM_FIELD_NAME_INDEX];
 
-			if (fieldName.equals(ddmFormField.getName())) {
-				filteredDDMFormFieldParameterNames.add(
-					ddmFormFieldParameterName);
+			if (!fieldName.equals(ddmFormField.getName())) {
+				continue;
 			}
+
+			filteredDDMFormFieldParameterNames.add(ddmFormFieldParameterName);
 		}
 
 		return filteredDDMFormFieldParameterNames;
@@ -386,11 +387,15 @@ public class DDMFormValuesFactoryImpl implements DDMFormValuesFactory {
 	private DDMFormFieldValueRequestParameterRetriever
 		_getDDMFormFieldValueRequestParameterRetriever(String fieldType) {
 
-		if (!_serviceTrackerMap.containsKey(fieldType)) {
+		DDMFormFieldValueRequestParameterRetriever
+			ddmFormFieldValueRequestParameterRetriever =
+				_serviceTrackerMap.getService(fieldType);
+
+		if (ddmFormFieldValueRequestParameterRetriever == null) {
 			return _defaultDDMFormFieldValueRequestParameterRetriever;
 		}
 
-		return _serviceTrackerMap.getService(fieldType);
+		return ddmFormFieldValueRequestParameterRetriever;
 	}
 
 	private List<DDMFormFieldValue> _getDDMFormFieldValues(
@@ -480,20 +485,21 @@ public class DDMFormValuesFactoryImpl implements DDMFormValuesFactory {
 			String parameterValue = httpServletRequest.getParameter(
 				fullDDMFormFieldParameterName);
 
-			if (persistDefaultValues ||
-				(GetterUtil.getBoolean(
+			if (!persistDefaultValues &&
+				(!GetterUtil.getBoolean(
 					httpServletRequest.getParameter(
 						fullDDMFormFieldParameterName + "_edited"),
-					true) &&
-				 (parameterValue != null))) {
+					true) ||
+				 (parameterValue == null))) {
 
-				String ddmFormFieldParameterValue =
-					_getDDMFormFieldParameterValue(
-						predefinedValue.getString(availableLocale), fieldType,
-						fullDDMFormFieldParameterName, httpServletRequest);
-
-				value.addString(availableLocale, ddmFormFieldParameterValue);
+				continue;
 			}
+
+			String ddmFormFieldParameterValue = _getDDMFormFieldParameterValue(
+				predefinedValue.getString(availableLocale), fieldType,
+				fullDDMFormFieldParameterName, httpServletRequest);
+
+			value.addString(availableLocale, ddmFormFieldParameterValue);
 		}
 
 		ddmFormFieldValue.setValue(value);
@@ -546,13 +552,15 @@ public class DDMFormValuesFactoryImpl implements DDMFormValuesFactory {
 				siteAvailableLocales);
 
 			for (String availableLocaleString : availableLocaleStrings) {
-				if (ArrayUtil.contains(
+				if (!ArrayUtil.contains(
 						siteAvailableLocaleStrings, availableLocaleString,
 						false)) {
 
-					ddmFormValues.addAvailableLocale(
-						LocaleUtil.fromLanguageId(availableLocaleString));
+					continue;
 				}
+
+				ddmFormValues.addAvailableLocale(
+					LocaleUtil.fromLanguageId(availableLocaleString));
 			}
 		}
 	}

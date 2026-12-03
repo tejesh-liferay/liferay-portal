@@ -8,6 +8,7 @@ import {Locator, Page, expect} from '@playwright/test';
 import {liferayConfig} from '../../../../liferay.config';
 import POM from '../../../../utils/POM';
 import {clickAndExpectToBeVisible} from '../../../../utils/clickAndExpectToBeVisible';
+import {hoverAndExpectToBeVisible} from '../../../../utils/hoverAndExpectToBeVisible';
 import {waitForAlert} from '../../../../utils/waitForAlert';
 
 const PORTLET_NAME =
@@ -20,24 +21,112 @@ const PORTLET_URL =
 export class DesignLibrariesPage extends POM {
 	readonly emptyStateContainer: Locator;
 	readonly portletName = PORTLET_NAME;
+	readonly resourcesTable: Locator;
 
 	constructor(page: Page) {
 		super(page, PORTLET_URL);
 
 		this.emptyStateContainer = page.locator('.fds .c-empty-state');
+		this.resourcesTable = page.locator(
+			'.design-library-fds-wrapper--resources table'
+		);
 	}
 
-	async clickNewStyleBook() {
-		const newStyleBookMenuItem = this.page.getByRole('menuitem', {
-			name: 'New Style Book',
+	async addDesignLibrary({
+		description,
+		name,
+	}: {
+		description?: string;
+		name: string;
+	}) {
+		await this.goto();
+
+		await this.create({description, name});
+
+		await waitForAlert(
+			this.page,
+			`Success:${name} was created successfully.`
+		);
+
+		await this.assertDesignLibraryBreadcrumb(name);
+	}
+
+	async assertDesignLibraryBreadcrumb(name: string) {
+		const breadcrumb = this.page.getByRole('navigation', {
+			name: 'Breadcrumb',
+		});
+
+		await expect(breadcrumb).toBeVisible();
+
+		const links = breadcrumb.getByRole('link');
+
+		await expect(links).toHaveCount(2);
+
+		await expect(links.first()).toHaveText('Design Libraries');
+		await expect(links.last()).toHaveText(name);
+	}
+
+	async clickAddAssetMenuItem(name: string) {
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: this.page
+				.locator('.dropdown-menu')
+				.getByRole('menuitem', {name}),
+			trigger: this.page.getByRole('button', {name: 'Add Asset'}),
+		});
+	}
+
+	async clickAddAssetSubmenuItem(parentName: string, name: string) {
+		const parentMenuItem = this.page.getByRole('menuitem', {
+			exact: true,
+			name: parentName,
 		});
 
 		await clickAndExpectToBeVisible({
-			target: newStyleBookMenuItem,
+			target: parentMenuItem,
 			trigger: this.page.getByRole('button', {name: 'Add Asset'}),
 		});
 
-		await newStyleBookMenuItem.click();
+		await hoverAndExpectToBeVisible({
+			autoClick: true,
+			target: this.page
+				.locator('.dropdown-menu')
+				.getByRole('menuitem', {name}),
+			trigger: parentMenuItem,
+		});
+	}
+
+	async clickMoreActionsMenuItem(name: string) {
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: this.page
+				.locator('.dropdown-menu')
+				.getByRole('menuitem', {name}),
+			trigger: this.page.getByRole('button', {name: 'More Actions'}),
+		});
+	}
+
+	async clickNewMenuItem(name: string) {
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: this.page
+				.locator('.dropdown-menu')
+				.getByRole('menuitem', {name}),
+			trigger: this.page.getByRole('button', {exact: true, name: 'New'}),
+		});
+	}
+
+	async clickRowActionsMenuItem(designLibraryName: string, name: string) {
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: this.page
+				.locator('.dropdown-menu')
+				.getByRole('menuitem', {exact: true, name}),
+			trigger: this.page
+				.locator('table.table tbody tr', {hasText: designLibraryName})
+				.first()
+				.getByRole('button', {name: 'Actions'}),
+		});
 	}
 
 	async create({
@@ -74,7 +163,7 @@ export class DesignLibrariesPage extends POM {
 	) {
 		await this.goToDesignLibrary(designLibraryName);
 
-		await this.clickNewStyleBook();
+		await this.clickAddAssetMenuItem('New Style Book');
 
 		const modal = this.page.getByRole('dialog');
 
@@ -106,18 +195,7 @@ export class DesignLibrariesPage extends POM {
 	}
 
 	async delete(name: string) {
-		await this.page
-			.locator('table.table tbody tr', {hasText: name})
-			.first()
-			.getByRole('button', {name: 'Actions'})
-			.click();
-
-		await this.page
-			.getByRole('menuitem', {
-				exact: true,
-				name: 'Delete',
-			})
-			.click();
+		await this.clickRowActionsMenuItem(name, 'Delete');
 
 		await this.page.getByRole('button', {name: 'Delete'}).click();
 
@@ -134,6 +212,23 @@ export class DesignLibrariesPage extends POM {
 		await expect(designLibraryLink).toBeVisible();
 
 		await designLibraryLink.click();
+	}
+
+	async goToPageTemplate(
+		designLibraryName: string,
+		pageTemplateCollectionName: string,
+		pageTemplateName: string
+	) {
+		await this.goToPageTemplateCollection(
+			designLibraryName,
+			pageTemplateCollectionName
+		);
+
+		await this.page
+			.locator('.card-type-asset')
+			.filter({hasText: pageTemplateName})
+			.locator('.card-title')
+			.click();
 	}
 
 	async goToPageTemplateCollection(

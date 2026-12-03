@@ -36,7 +36,6 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
-import com.liferay.site.dsr.site.initializer.constants.DSRRoleConstants;
 
 import java.io.ByteArrayOutputStream;
 
@@ -167,12 +166,15 @@ public class GetEmailNotificationRolesMVCResourceCommandTest {
 			).put(
 				"regularRoles",
 				JSONUtil.putAll(
+					JSONUtil.put("name", "CMS Space Administrator"),
+					JSONUtil.put("name", "DSR Seller"),
 					JSONUtil.put(
 						"name",
 						AccountRoleConstants.ROLE_NAME_ORDER_ADMINISTRATOR),
 					JSONUtil.put(
+						"name", AccountRoleConstants.ROLE_NAME_RETURNS_MANAGER),
+					JSONUtil.put(
 						"name", AccountRoleConstants.ROLE_NAME_SUPPLIER),
-					JSONUtil.put("name", DSRRoleConstants.NAME_DSR_SELLER),
 					JSONUtil.put("name", RoleConstants.ADMINISTRATOR),
 					JSONUtil.put("name", RoleConstants.ANALYTICS_ADMINISTRATOR),
 					JSONUtil.put("name", RoleConstants.CMS_ADMINISTRATOR),

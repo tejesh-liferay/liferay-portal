@@ -83,6 +83,8 @@ public class FaroUserLocalServiceImpl extends FaroUserLocalServiceBaseImpl {
 			curFaroUser.setStatus(FaroUserConstants.STATUS_APPROVED);
 
 			updateFaroUser(curFaroUser);
+
+			_groupLocalService.addUserGroup(userId, curFaroUser.getGroupId());
 		}
 
 		return faroUsers;
@@ -172,7 +174,14 @@ public class FaroUserLocalServiceImpl extends FaroUserLocalServiceBaseImpl {
 			liveUserId);
 
 		for (FaroUser faroUser : faroUsers) {
-			deleteFaroUser(faroUser.getFaroUserId());
+			try {
+				deleteFaroUser(faroUser.getFaroUserId());
+			}
+			catch (PortalException portalException) {
+				_log.error(
+					"Unable to delete faro user " + faroUser.getFaroUserId(),
+					portalException);
+			}
 		}
 	}
 

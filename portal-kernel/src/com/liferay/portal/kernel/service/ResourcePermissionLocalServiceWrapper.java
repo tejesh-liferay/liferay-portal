@@ -211,8 +211,7 @@ public class ResourcePermissionLocalServiceWrapper
 
 	@Override
 	public void copyModelResourcePermissions(
-			long companyId, String name, long sourcePrimKey, long targetPrimKey)
-		throws com.liferay.portal.kernel.exception.PortalException {
+		long companyId, String name, long sourcePrimKey, long targetPrimKey) {
 
 		_resourcePermissionLocalService.copyModelResourcePermissions(
 			companyId, name, sourcePrimKey, targetPrimKey);
@@ -296,8 +295,7 @@ public class ResourcePermissionLocalServiceWrapper
 
 	@Override
 	public void deleteResourcePermissions(
-			long companyId, String name, int scope)
-		throws com.liferay.portal.kernel.exception.PortalException {
+		long companyId, String name, int scope) {
 
 		_resourcePermissionLocalService.deleteResourcePermissions(
 			companyId, name, scope);
@@ -686,24 +684,6 @@ public class ResourcePermissionLocalServiceWrapper
 	}
 
 	/**
-	 * Returns the resource permissions that apply to the resource.
-	 *
-	 * @param companyId the primary key of the resource's company
-	 * @param groupId the primary key of the resource's group
-	 * @param name the resource's name, which can be either a class name or a
-	 portlet ID
-	 * @param primKey the primary key of the resource
-	 * @return the resource permissions associated with the resource
-	 */
-	@Override
-	public java.util.List<ResourcePermission> getResourceResourcePermissions(
-		long companyId, long groupId, String name, String primKey) {
-
-		return _resourcePermissionLocalService.getResourceResourcePermissions(
-			companyId, groupId, name, primKey);
-	}
-
-	/**
 	 * Returns all the resource permissions for the role.
 	 *
 	 * @param roleId the primary key of the role
@@ -747,9 +727,8 @@ public class ResourcePermissionLocalServiceWrapper
 
 	@Override
 	public java.util.List<com.liferay.portal.kernel.model.Role> getRoles(
-			long companyId, String name, int scope, String primKey,
-			String actionId)
-		throws com.liferay.portal.kernel.exception.PortalException {
+		long companyId, String name, int scope, String primKey,
+		String actionId) {
 
 		return _resourcePermissionLocalService.getRoles(
 			companyId, name, scope, primKey, actionId);
@@ -1249,4 +1228,4 @@ public class ResourcePermissionLocalServiceWrapper
 	private ResourcePermissionLocalService _resourcePermissionLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:911686229
+// LIFERAY-SERVICE-BUILDER-HASH:11624452

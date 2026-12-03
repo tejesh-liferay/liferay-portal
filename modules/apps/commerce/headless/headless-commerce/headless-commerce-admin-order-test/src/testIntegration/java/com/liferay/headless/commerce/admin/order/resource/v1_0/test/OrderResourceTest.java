@@ -15,6 +15,7 @@ import com.liferay.commerce.account.test.util.CommerceAccountTestUtil;
 import com.liferay.commerce.constants.CommerceAddressConstants;
 import com.liferay.commerce.constants.CommerceOrderActionKeys;
 import com.liferay.commerce.constants.CommerceOrderConstants;
+import com.liferay.commerce.constants.CommerceOrderPaymentConstants;
 import com.liferay.commerce.currency.model.CommerceCurrency;
 import com.liferay.commerce.currency.service.CommerceCurrencyLocalService;
 import com.liferay.commerce.currency.test.util.CommerceCurrencyTestUtil;
@@ -22,6 +23,7 @@ import com.liferay.commerce.model.CommerceAddress;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceOrderItem;
 import com.liferay.commerce.model.CommerceOrderType;
+import com.liferay.commerce.payment.test.util.TestCommercePaymentMethod;
 import com.liferay.commerce.product.constants.CommerceChannelConstants;
 import com.liferay.commerce.product.model.CPInstance;
 import com.liferay.commerce.product.model.CPInstanceUnitOfMeasure;
@@ -40,8 +42,10 @@ import com.liferay.expando.kernel.model.ExpandoColumnConstants;
 import com.liferay.expando.kernel.model.ExpandoTable;
 import com.liferay.expando.kernel.service.ExpandoColumnLocalService;
 import com.liferay.expando.kernel.service.ExpandoTableLocalService;
+import com.liferay.headless.commerce.admin.order.client.dto.v1_0.BillingAddress;
 import com.liferay.headless.commerce.admin.order.client.dto.v1_0.Order;
 import com.liferay.headless.commerce.admin.order.client.dto.v1_0.OrderItem;
+import com.liferay.headless.commerce.admin.order.client.dto.v1_0.ShippingAddress;
 import com.liferay.headless.commerce.admin.order.client.pagination.Page;
 import com.liferay.headless.commerce.admin.order.client.pagination.Pagination;
 import com.liferay.headless.commerce.admin.order.client.problem.Problem;
@@ -77,6 +81,7 @@ import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DataGuard;
+import com.liferay.portal.kernel.test.util.CountryTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -151,10 +156,15 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 			CommerceChannelConstants.CHANNEL_TYPE_SITE, null,
 			_commerceCurrency.getCode(), _serviceContext);
 
+		CommerceTestUtil.addCommercePaymentMethodGroupRel(
+			_user.getUserId(), _commerceChannel.getGroupId());
+
 		_country = _countryLocalService.addCountry(
-			null, "XY", "XYZ", true, true, RandomTestUtil.randomString(),
+			null, CountryTestUtil.randomA2(testCompany.getCompanyId()),
+			CountryTestUtil.randomA3(testCompany.getCompanyId()), true, true,
 			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			RandomTestUtil.nextDouble(), true, true, false, _serviceContext);
+			RandomTestUtil.randomString(), RandomTestUtil.nextDouble(), true,
+			true, false, _serviceContext);
 
 		_region = _regionLocalService.addRegion(
 			null, _country.getCountryId(), true, RandomTestUtil.randomString(),
@@ -205,6 +215,9 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 		OrderResource orderResource = OrderResource.builder(
 		).authentication(
 			omniadminUser.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
 		).locale(
 			LocaleUtil.getDefault()
 		).parameters(
@@ -222,10 +235,11 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 
 		OrderItem[] actualOrderItems = actualOrder.getOrderItems();
 
+		Assert.assertNotNull(actualOrderItems[0].getShippingAddress());
+
 		Assert.assertEquals(
 			Arrays.toString(actualOrderItems), expectedOrderItems.length,
 			actualOrderItems.length);
-		Assert.assertNotNull(actualOrderItems[0].getShippingAddress());
 	}
 
 	@Override
@@ -345,6 +359,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 		super.testPatchOrder();
 
 		_testPatchOrderWithInvalidCommerceAddressIds();
+		_testPatchOrderWithManageCommerceOrderPaymentPermissions();
 		_testPatchOrderWithMoreExternalReferenceCodes();
 	}
 
@@ -361,6 +376,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 	public void testPostOrder() throws Exception {
 		super.testPostOrder();
 
+		_testPostOrderWithBillingAddressAndShippingAddress();
 		_testPostOrderWithDateCustomField();
 		_testPostOrderWithInvalidCommerceAddressIds();
 		_testPostOrderWithMoreExternalReferenceCodes();
@@ -407,8 +423,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 				id = RandomTestUtil.randomLong();
 				modifiedDate = RandomTestUtil.nextDate();
 				name = RandomTestUtil.randomString();
-				paymentMethod = StringUtil.toLowerCase(
-					RandomTestUtil.randomString());
+				paymentMethod = TestCommercePaymentMethod.KEY;
 				printedNote = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
 				purchaseOrderNumber = RandomTestUtil.randomString();
@@ -533,13 +548,13 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 			_commerceOrderItemLocalService.getCommerceOrderItems(
 				commerceOrderId, QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			commerceOrderItems.toString(), 1, commerceOrderItems.size());
-
 		CommerceOrderItem commerceOrderItem = commerceOrderItems.get(0);
 
 		Assert.assertEquals(
 			shippingAddressId, commerceOrderItem.getShippingAddressId());
+
+		Assert.assertEquals(
+			commerceOrderItems.toString(), 1, commerceOrderItems.size());
 	}
 
 	private void _assertProblemException(
@@ -895,7 +910,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 		Order postOrder = orderResource.postOrder(randomOrder());
 
 		_assertProblemException(
-			"FORBIDDEN",
+			"NOT_FOUND",
 			new Order() {
 				{
 					billingAddressId = commerceAddress1.getCommerceAddressId();
@@ -904,7 +919,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 			patchOrder -> orderResource.patchOrder(
 				postOrder.getId(), patchOrder));
 		_assertProblemException(
-			"FORBIDDEN",
+			"NOT_FOUND",
 			new Order() {
 				{
 					billingAddressExternalReferenceCode =
@@ -914,7 +929,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 			patchOrder -> orderResource.patchOrder(
 				postOrder.getId(), patchOrder));
 		_assertProblemException(
-			"FORBIDDEN",
+			"NOT_FOUND",
 			new Order() {
 				{
 					shippingAddressId = commerceAddress1.getCommerceAddressId();
@@ -923,7 +938,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 			patchOrder -> orderResource.patchOrder(
 				postOrder.getId(), patchOrder));
 		_assertProblemException(
-			"FORBIDDEN",
+			"NOT_FOUND",
 			new Order() {
 				{
 					shippingAddressExternalReferenceCode =
@@ -938,7 +953,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 			BigDecimal.valueOf(RandomTestUtil.randomDouble()));
 
 		_assertProblemException(
-			"FORBIDDEN",
+			"NOT_FOUND",
 			new Order() {
 				{
 					orderItems = new OrderItem[] {
@@ -957,7 +972,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 			patchOrder -> orderResource.patchOrder(
 				postOrder.getId(), patchOrder));
 		_assertProblemException(
-			"FORBIDDEN",
+			"NOT_FOUND",
 			new Order() {
 				{
 					orderItems = new OrderItem[] {
@@ -1011,6 +1026,93 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 
 		_assertOrderItemShippingAddressId(
 			postOrder.getId(), commerceAddress2.getCommerceAddressId());
+	}
+
+	private void _testPatchOrderWithManageCommerceOrderPaymentPermissions()
+		throws Exception {
+
+		Order postOrder = orderResource.postOrder(randomOrder());
+
+		_commerceOrderLocalService.updateCommercePaymentMethodKey(
+			postOrder.getId(), StringPool.BLANK);
+
+		OrderResource orderResource = _getOrderResource();
+
+		Role role = _roleLocalService.getRole(
+			testCompany.getCompanyId(),
+			AccountRoleConstants.ROLE_NAME_ORDER_ADMINISTRATOR);
+
+		try {
+			_resourcePermissionLocalService.removeResourcePermission(
+				testCompany.getCompanyId(),
+				CommerceOrderConstants.RESOURCE_NAME,
+				ResourceConstants.SCOPE_COMPANY,
+				String.valueOf(testCompany.getCompanyId()), role.getRoleId(),
+				CommerceOrderActionKeys.MANAGE_COMMERCE_ORDER_PAYMENT_METHODS);
+			_resourcePermissionLocalService.removeResourcePermission(
+				testCompany.getCompanyId(),
+				CommerceOrderConstants.RESOURCE_NAME,
+				ResourceConstants.SCOPE_COMPANY,
+				String.valueOf(testCompany.getCompanyId()), role.getRoleId(),
+				CommerceOrderActionKeys.MANAGE_COMMERCE_ORDER_PAYMENT_STATUSES);
+
+			_assertProblemException(
+				"FORBIDDEN",
+				new Order() {
+					{
+						paymentMethod = TestCommercePaymentMethod.KEY;
+					}
+				},
+				patchOrder -> orderResource.patchOrder(
+					postOrder.getId(), patchOrder));
+			_assertProblemException(
+				"FORBIDDEN",
+				new Order() {
+					{
+						paymentStatus =
+							CommerceOrderPaymentConstants.STATUS_COMPLETED;
+					}
+				},
+				patchOrder -> orderResource.patchOrder(
+					postOrder.getId(), patchOrder));
+
+			CommerceOrder commerceOrder =
+				_commerceOrderLocalService.getCommerceOrder(postOrder.getId());
+
+			Assert.assertEquals(
+				StringPool.BLANK, commerceOrder.getCommercePaymentMethodKey());
+			Assert.assertEquals(
+				postOrder.getPaymentStatus(),
+				Integer.valueOf(commerceOrder.getPaymentStatus()));
+		}
+		finally {
+			_resourcePermissionLocalService.addResourcePermission(
+				testCompany.getCompanyId(),
+				CommerceOrderConstants.RESOURCE_NAME,
+				ResourceConstants.SCOPE_COMPANY,
+				String.valueOf(testCompany.getCompanyId()), role.getRoleId(),
+				CommerceOrderActionKeys.MANAGE_COMMERCE_ORDER_PAYMENT_METHODS);
+			_resourcePermissionLocalService.addResourcePermission(
+				testCompany.getCompanyId(),
+				CommerceOrderConstants.RESOURCE_NAME,
+				ResourceConstants.SCOPE_COMPANY,
+				String.valueOf(testCompany.getCompanyId()), role.getRoleId(),
+				CommerceOrderActionKeys.MANAGE_COMMERCE_ORDER_PAYMENT_STATUSES);
+		}
+
+		Order order = new Order() {
+			{
+				paymentMethod = TestCommercePaymentMethod.KEY;
+				paymentStatus = CommerceOrderPaymentConstants.STATUS_COMPLETED;
+			}
+		};
+
+		Order patchOrder = orderResource.patchOrder(postOrder.getId(), order);
+
+		Assert.assertEquals(
+			order.getPaymentMethod(), patchOrder.getPaymentMethod());
+		Assert.assertEquals(
+			order.getPaymentStatus(), patchOrder.getPaymentStatus());
 	}
 
 	private void _testPatchOrderWithMoreExternalReferenceCodes()
@@ -1082,6 +1184,59 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 			getOrder.getShippingAddressExternalReferenceCode());
 	}
 
+	private void _testPostOrderWithBillingAddressAndShippingAddress()
+		throws Exception {
+
+		Order randomOrder = randomOrder();
+
+		BillingAddress billingAddress = new BillingAddress() {
+			{
+				city = RandomTestUtil.randomString();
+				countryISOCode = _country.getA2();
+				externalReferenceCode = StringUtil.toLowerCase(
+					RandomTestUtil.randomString());
+				name = RandomTestUtil.randomString();
+				regionISOCode = _region.getRegionCode();
+				street1 = RandomTestUtil.randomString();
+				zip = RandomTestUtil.randomString();
+			}
+		};
+
+		randomOrder.setBillingAddress(billingAddress);
+
+		randomOrder.setBillingAddressId(0L);
+
+		ShippingAddress shippingAddress = new ShippingAddress() {
+			{
+				city = RandomTestUtil.randomString();
+				countryISOCode = _country.getA2();
+				externalReferenceCode = StringUtil.toLowerCase(
+					RandomTestUtil.randomString());
+				name = RandomTestUtil.randomString();
+				regionISOCode = _region.getRegionCode();
+				street1 = RandomTestUtil.randomString();
+				zip = RandomTestUtil.randomString();
+			}
+		};
+
+		randomOrder.setShippingAddress(shippingAddress);
+
+		randomOrder.setShippingAddressId(0L);
+
+		Order postOrder = testPostOrder_addOrder(randomOrder);
+
+		Assert.assertEquals(
+			billingAddress.getExternalReferenceCode(),
+			postOrder.getBillingAddressExternalReferenceCode());
+		Assert.assertEquals(
+			shippingAddress.getExternalReferenceCode(),
+			postOrder.getShippingAddressExternalReferenceCode());
+		Assert.assertEquals(
+			2,
+			_commerceAddressLocalService.getCommerceAddressesCount(
+				CommerceOrder.class.getName(), postOrder.getId()));
+	}
+
 	private void _testPostOrderWithDateCustomField() throws Exception {
 		User adminUser = UserTestUtil.getAdminUser(testGroup.getCompanyId());
 
@@ -1132,7 +1287,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 
 		order.setBillingAddressId(commerceAddress1.getCommerceAddressId());
 
-		_assertProblemException("FORBIDDEN", order, orderResource::postOrder);
+		_assertProblemException("NOT_FOUND", order, orderResource::postOrder);
 
 		order = randomOrder();
 
@@ -1140,13 +1295,13 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 			commerceAddress1.getExternalReferenceCode());
 		order.setBillingAddressId(0L);
 
-		_assertProblemException("FORBIDDEN", order, orderResource::postOrder);
+		_assertProblemException("NOT_FOUND", order, orderResource::postOrder);
 
 		order = randomOrder();
 
 		order.setShippingAddressId(commerceAddress1.getCommerceAddressId());
 
-		_assertProblemException("FORBIDDEN", order, orderResource::postOrder);
+		_assertProblemException("NOT_FOUND", order, orderResource::postOrder);
 
 		order = randomOrder();
 
@@ -1154,7 +1309,7 @@ public class OrderResourceTest extends BaseOrderResourceTestCase {
 			commerceAddress1.getExternalReferenceCode());
 		order.setShippingAddressId(0L);
 
-		_assertProblemException("FORBIDDEN", order, orderResource::postOrder);
+		_assertProblemException("NOT_FOUND", order, orderResource::postOrder);
 
 		CommerceAddress commerceAddress2 = _addCommerceAddress(
 			_accountEntry.getAccountEntryId());

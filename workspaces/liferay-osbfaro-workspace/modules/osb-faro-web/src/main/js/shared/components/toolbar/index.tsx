@@ -2,7 +2,7 @@ import * as API from 'shared/api';
 import BaseToolbar from './BaseToolbar';
 import ClayButton from '@clayui/button';
 import ClayDropDown, {Align} from '@clayui/drop-down';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClaySticker from '@clayui/sticker';
 import React, {useRef, useState} from 'react';
 import {collapseSidebar} from 'shared/actions/sidebar';
@@ -10,6 +10,8 @@ import {getLanguageLabel} from 'shared/util/locale';
 import {getInitials} from 'shared/util/util';
 import {Link} from 'react-router-dom';
 import {Routes, toRoute} from 'shared/util/router';
+import {sub} from 'shared/util/lang';
+import {useChannelContext} from 'shared/context/channel';
 import {useCurrentUser} from 'shared/hooks/useCurrentUser';
 import {useDispatch, useSelector} from 'react-redux';
 import {useLDPEnabled} from 'shared/hooks/useLDPEnabled';
@@ -32,7 +34,13 @@ const Toolbar: React.FC<IToolbarProps> = ({className, groupId}) => {
 
 	const triggerElementRef = useRef(null);
 
-	const LDPEnabled = useLDPEnabled({groupId});
+	const ldpEnabled = useLDPEnabled({groupId});
+
+	const {selectedChannel} = useChannelContext();
+
+	const productName = ldpEnabled
+		? Liferay.Language.get('liferay-data-platform')
+		: Liferay.Language.get('analytics-cloud');
 
 	const {emailAddress, languageId} = currentUser;
 
@@ -40,6 +48,7 @@ const Toolbar: React.FC<IToolbarProps> = ({className, groupId}) => {
 		<BaseToolbar className={className}>
 			<BaseToolbar.Item>
 				<ClayButton
+					aria-expanded={!collapsed}
 					aria-label={Liferay.Language.get('menu')}
 					borderless
 					data-tooltip-align="bottom"
@@ -69,17 +78,25 @@ const Toolbar: React.FC<IToolbarProps> = ({className, groupId}) => {
 			<BaseToolbar.Item className="mt-1">
 				<ClayIcon
 					className="icon-root text-6"
-					symbol={LDPEnabled ? 'ldp_logo' : 'ac_logo'}
+					symbol={ldpEnabled ? 'ldp_logo' : 'ac_logo'}
 				/>
 			</BaseToolbar.Item>
 
 			<BaseToolbar.Item className="d-none d-sm-block pl-0">
 				<BaseToolbar.Section>
-					<span className="font-weight-semi-bold text-5 text-dark text-nowrap">
-						{LDPEnabled
-							? Liferay.Language.get('liferay-data-platform')
-							: Liferay.Language.get('analytics-cloud')}
-					</span>
+					<Link
+						aria-label={`${productName}, ${sub(
+							Liferay.Language.get('go-to-x'),
+							[Liferay.Language.get('sites')]
+						)}`}
+						className="font-weight-semi-bold text-5 text-dark text-nowrap"
+						to={toRoute(Routes.SITES, {
+							channelId: selectedChannel?.id,
+							groupId,
+						})}
+					>
+						{productName}
+					</Link>
 				</BaseToolbar.Section>
 			</BaseToolbar.Item>
 

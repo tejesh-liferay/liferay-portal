@@ -482,6 +482,16 @@ public class ThemeDisplay
 		return _getFriendlyURL(layout);
 	}
 
+	public Group getLayoutGroup(Layout layout) {
+		if ((_siteGroup != null) &&
+			(_siteGroup.getGroupId() == layout.getGroupId())) {
+
+			return _siteGroup;
+		}
+
+		return layout.getGroup();
+	}
+
 	/**
 	 * Returns the current layout set, being either a public layout set or a
 	 * private layout set.
@@ -1057,9 +1067,11 @@ public class ThemeDisplay
 				value = themeSetting.getValue();
 			}
 
-			if (value != null) {
-				properties.put(key, value);
+			if (value == null) {
+				continue;
 			}
+
+			properties.put(key, value);
 		}
 
 		return properties;
@@ -1369,7 +1381,7 @@ public class ThemeDisplay
 		_clayCSSURL = clayCSSURL;
 	}
 
-	public void setCompany(Company company) throws PortalException {
+	public void setCompany(Company company) {
 		_company = company;
 		_companyGroupId = company.getGroupId();
 	}
@@ -1460,6 +1472,8 @@ public class ThemeDisplay
 
 	public void setLayout(Layout layout) {
 		_layout = layout;
+
+		_layoutPortletPreferences = null;
 	}
 
 	public void setLayoutSet(LayoutSet layoutSet) {

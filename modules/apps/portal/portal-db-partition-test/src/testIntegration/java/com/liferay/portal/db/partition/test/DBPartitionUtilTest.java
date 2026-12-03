@@ -10,6 +10,7 @@ import com.liferay.petra.function.UnsafeRunnable;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.db.partition.db.DBPartitionDB;
 import com.liferay.portal.db.partition.test.util.BaseDBPartitionTestCase;
 import com.liferay.portal.db.partition.util.DBPartitionUtil;
 import com.liferay.portal.kernel.dao.jdbc.DataAccess;
@@ -28,6 +29,7 @@ import com.liferay.portal.kernel.scheduler.messaging.SchedulerResponse;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.ResourceActionLocalService;
+import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.AssumeTestRule;
@@ -55,7 +57,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import javax.sql.DataSource;
 
@@ -93,12 +102,6 @@ public class DBPartitionUtilTest extends BaseDBPartitionTestCase {
 
 	@Before
 	public void setUp() throws Exception {
-		for (long companyId : COMPANY_IDS) {
-			db.runSQL(
-				dbPartitionDB.getCreatePartitionSQL(
-					connection, getPartitionName(companyId)));
-		}
-
 		_scheduleJob(PortalInstancePool.getDefaultCompanyId(), _JOB_NAME_1);
 		_scheduleJob(PortalInstancePool.getDefaultCompanyId(), _JOB_NAME_2);
 	}
@@ -114,6 +117,10 @@ public class DBPartitionUtilTest extends BaseDBPartitionTestCase {
 	@TestInfo("LPS-198239")
 	public void testAccessCompanyByCompanyThreadLocal() throws Exception {
 		for (long companyId : COMPANY_IDS) {
+			db.runSQL(
+				dbPartitionDB.getCreatePartitionSQL(
+					connection, getPartitionName(companyId)));
+
 			try (SafeCloseable safeCloseable =
 					CompanyThreadLocal.setRawCompanyIdWithSafeCloseable(
 						companyId);
@@ -228,6 +235,84 @@ public class DBPartitionUtilTest extends BaseDBPartitionTestCase {
 	}
 
 	@Test
+	@TestInfo("LPD-110022")
+	public void testAddDBPartitionWhenCallsAreConcurrent() throws Exception {
+		dropSchemas();
+		addDBPartitions();
+
+		long companyId = RandomTestUtil.randomLong();
+		CyclicBarrier cyclicBarrier = new CyclicBarrier(2);
+		ExecutorService executorService = Executors.newFixedThreadPool(2);
+
+		try (AutoCloseable autoCloseable =
+				ReflectionTestUtil.setFieldValueWithAutoCloseable(
+					DBPartitionUtil.class, "_dbPartitionDB",
+					ProxyUtil.newProxyInstance(
+						DBPartitionDB.class.getClassLoader(),
+						new Class<?>[] {DBPartitionDB.class},
+						(proxy, method, args) -> {
+							if (Objects.equals(
+									method.getName(),
+									"getCreatePartitionSQL")) {
+
+								cyclicBarrier.await(
+									30, java.util.concurrent.TimeUnit.SECONDS);
+							}
+
+							return method.invoke(dbPartitionDB, args);
+						}))) {
+
+			Callable<Boolean> callable = () -> DBPartitionUtil.addDBPartition(
+				companyId);
+
+			List<Boolean> results = new ArrayList<>();
+			List<Throwable> throwables = new ArrayList<>();
+
+			for (Future<Boolean> future :
+					executorService.invokeAll(List.of(callable, callable))) {
+
+				try {
+					results.add(future.get());
+				}
+				catch (ExecutionException executionException) {
+					throwables.add(executionException.getCause());
+				}
+			}
+
+			Assert.assertEquals(List.of(true), results);
+
+			Throwable throwable = throwables.get(0);
+
+			Assert.assertTrue(throwable instanceof PortalException);
+
+			throwable = throwable.getCause();
+
+			Assert.assertTrue(throwable instanceof IllegalArgumentException);
+
+			Assert.assertEquals(throwables.toString(), 1, throwables.size());
+
+			String partitionName = getPartitionName(companyId);
+
+			Assert.assertEquals(
+				"Database partition " + partitionName + " already exists",
+				throwable.getMessage());
+
+			Assert.assertTrue(
+				dbPartitionDB.existsPartition(connection, partitionName));
+			Assert.assertEquals(
+				_getTablesCount(getPartitionName(COMPANY_IDS[0])),
+				_getTablesCount(partitionName));
+		}
+		finally {
+			executorService.shutdownNow();
+
+			removeDBPartitions(new long[] {companyId});
+
+			removeDBPartitions();
+		}
+	}
+
+	@Test
 	@TestInfo("LPS-108239")
 	public void testAddDefaultDBPartition() throws PortalException {
 		Assert.assertFalse(
@@ -313,6 +398,89 @@ public class DBPartitionUtilTest extends BaseDBPartitionTestCase {
 			removeDBPartitions(new long[] {companyId});
 
 			deletePartitionRequiredData();
+
+			removeDBPartitions();
+		}
+	}
+
+	@Test
+	@TestInfo("LPD-110022")
+	public void testCopyDBPartitionWhenDBPartitionExists() throws Exception {
+		dropSchemas();
+		addDBPartitions();
+
+		try {
+			String partitionName = getPartitionName(COMPANY_IDS[1]);
+
+			int tablesCount = _getTablesCount(partitionName);
+
+			try {
+				DBPartitionUtil.copyDBPartition(COMPANY_IDS[0], COMPANY_IDS[1]);
+
+				Assert.fail();
+			}
+			catch (PortalException portalException) {
+				Throwable throwable = portalException.getCause();
+
+				Assert.assertTrue(
+					throwable instanceof IllegalArgumentException);
+				Assert.assertEquals(
+					"Database partition " + partitionName + " already exists",
+					throwable.getMessage());
+			}
+
+			Assert.assertTrue(
+				dbPartitionDB.existsPartition(connection, partitionName));
+			Assert.assertEquals(tablesCount, _getTablesCount(partitionName));
+		}
+		finally {
+			removeDBPartitions();
+		}
+	}
+
+	@Test
+	@TestInfo("LPD-110027")
+	public void testCopyDBPartitionWhenSourceIsInUse() throws Exception {
+		dropSchemas();
+		addDBPartitions();
+
+		long companyId = RandomTestUtil.randomLong();
+		String counterName = RandomTestUtil.randomString();
+
+		try (AutoCloseable autoCloseable =
+				ReflectionTestUtil.setFieldValueWithAutoCloseable(
+					DBPartitionUtil.class, "_dbPartitionDB",
+					ProxyUtil.newProxyInstance(
+						DBPartitionDB.class.getClassLoader(),
+						new Class<?>[] {DBPartitionDB.class},
+						(proxy, method, args) -> {
+							if (Objects.equals(
+									method.getName(), "getCreateTableSQL") &&
+								StringUtil.equalsIgnoreCase(
+									(String)args[3], "User_")) {
+
+								db.runSQL(
+									StringBundler.concat(
+										"insert into ",
+										getPartitionName(COMPANY_IDS[0]),
+										".Counter (name, currentId) values ('",
+										counterName, "', ",
+										RandomTestUtil.randomLong(), ")"));
+							}
+
+							return method.invoke(dbPartitionDB, args);
+						}))) {
+
+			Assert.assertTrue(
+				DBPartitionUtil.copyDBPartition(COMPANY_IDS[0], companyId));
+
+			Assert.assertTrue(
+				_hasValue(
+					getPartitionName(companyId), "Counter", "name",
+					counterName));
+		}
+		finally {
+			removeDBPartitions(new long[] {companyId});
 
 			removeDBPartitions();
 		}
@@ -754,17 +922,19 @@ public class DBPartitionUtilTest extends BaseDBPartitionTestCase {
 				InfrastructureUtil.setDataSource(dataSource);
 			}
 
-			Assert.assertEquals(connections.toString(), 1, connections.size());
-
 			Connection connection = connections.get(0);
 
 			Assert.assertTrue(connection.isClosed());
+
+			Assert.assertEquals(connections.toString(), 1, connections.size());
 		}
 		finally {
 			for (Connection connection : connections) {
-				if (!connection.isClosed()) {
-					connection.close();
+				if (connection.isClosed()) {
+					continue;
 				}
+
+				connection.close();
 			}
 
 			db.runSQL(dbPartitionDB.getDropPartitionSQL(partitionName));
@@ -1015,12 +1185,12 @@ public class DBPartitionUtilTest extends BaseDBPartitionTestCase {
 			});
 
 		Assert.assertEquals(
-			companyIds.toString(), _getDefaultSchemaCount("Company"),
-			companyIds.size());
-
-		Assert.assertEquals(
 			companyIds.toString(),
 			(Long)PortalInstancePool.getDefaultCompanyId(), companyIds.get(0));
+
+		Assert.assertEquals(
+			companyIds.toString(), _getDefaultSchemaCount("Company"),
+			companyIds.size());
 	}
 
 	private static final String _JOB_GROUP_NAME = "liferay/test";

@@ -46,9 +46,9 @@ import com.liferay.segments.exception.SegmentsExperiencePriorityException;
 import com.liferay.segments.model.SegmentsEntry;
 import com.liferay.segments.model.SegmentsExperience;
 import com.liferay.segments.model.SegmentsExperiment;
-import com.liferay.segments.service.SegmentsEntryLocalService;
 import com.liferay.segments.service.SegmentsExperienceAudienceEntryRelLocalService;
 import com.liferay.segments.service.base.SegmentsExperienceLocalServiceBaseImpl;
+import com.liferay.segments.service.persistence.SegmentsEntryPersistence;
 import com.liferay.segments.service.persistence.SegmentsExperimentPersistence;
 import com.liferay.segments.service.persistence.SegmentsExperimentRelPersistence;
 import com.liferay.segments.util.comparator.SegmentsExperiencePriorityComparator;
@@ -492,17 +492,6 @@ public class SegmentsExperienceLocalServiceImpl
 
 	@Override
 	public List<SegmentsExperience> getSegmentsExperiences(
-		long groupId, String[] segmentsEntryERCs, String segmentsEntryScopeERC,
-		long plid, boolean active, int start, int end,
-		OrderByComparator<SegmentsExperience> orderByComparator) {
-
-		return segmentsExperiencePersistence.findByG_SEERC_SESERC_P_A(
-			groupId, segmentsEntryERCs, segmentsEntryScopeERC, plid, active,
-			start, end, orderByComparator);
-	}
-
-	@Override
-	public List<SegmentsExperience> getSegmentsExperiences(
 		long[] groupIds, boolean active) {
 
 		return segmentsExperiencePersistence.findByG_A(groupIds, active);
@@ -684,10 +673,12 @@ public class SegmentsExperienceLocalServiceImpl
 			SegmentsExperience curSegmentsExperience = segmentsExperiences.get(
 				i - 1);
 
-			if (curSegmentsExperience.getPriority() != updatedPriority) {
-				_updateSegmentsExperiencePriorityAndFlush(
-					updatedPriority, curSegmentsExperience);
+			if (curSegmentsExperience.getPriority() == updatedPriority) {
+				continue;
 			}
+
+			_updateSegmentsExperiencePriorityAndFlush(
+				updatedPriority, curSegmentsExperience);
 		}
 
 		segmentsExperiences = new ArrayList<>(
@@ -703,10 +694,12 @@ public class SegmentsExperienceLocalServiceImpl
 			SegmentsExperience curSegmentsExperience = segmentsExperiences.get(
 				i);
 
-			if (curSegmentsExperience.getPriority() != updatedPriority) {
-				_updateSegmentsExperiencePriorityAndFlush(
-					updatedPriority, curSegmentsExperience);
+			if (curSegmentsExperience.getPriority() == updatedPriority) {
+				continue;
 			}
+
+			_updateSegmentsExperiencePriorityAndFlush(
+				updatedPriority, curSegmentsExperience);
 		}
 	}
 
@@ -752,15 +745,14 @@ public class SegmentsExperienceLocalServiceImpl
 			return active;
 		}
 
-		SegmentsEntryLocalService segmentsEntryLocalService =
-			_segmentsEntryLocalServiceSnapshot.get();
-
 		SegmentsEntry segmentsEntry =
-			segmentsEntryLocalService.fetchSegmentsEntry(
+			_segmentsEntryPersistence.fetchByPrimaryKey(
 				segmentsExperience.getSegmentsEntryId());
 
 		if ((segmentsEntry == null) ||
 			SegmentsEntryConstants.SOURCE_ASAH_FARO_BACKEND.equals(
+				segmentsEntry.getSource()) ||
+			SegmentsEntryConstants.SOURCE_AUDIENCE.equals(
 				segmentsEntry.getSource())) {
 
 			return active;
@@ -924,10 +916,6 @@ public class SegmentsExperienceLocalServiceImpl
 		_layoutPageTemplateEntryLocalServiceSnapshot = new Snapshot<>(
 			SegmentsExperienceLocalServiceImpl.class,
 			LayoutPageTemplateEntryLocalService.class);
-	private static final Snapshot<SegmentsEntryLocalService>
-		_segmentsEntryLocalServiceSnapshot = new Snapshot<>(
-			SegmentsExperienceLocalServiceImpl.class,
-			SegmentsEntryLocalService.class);
 
 	@Reference
 	private Language _language;
@@ -937,6 +925,9 @@ public class SegmentsExperienceLocalServiceImpl
 
 	@Reference
 	private ResourceLocalService _resourceLocalService;
+
+	@Reference
+	private SegmentsEntryPersistence _segmentsEntryPersistence;
 
 	@Reference
 	private SegmentsExperienceAudienceEntryRelLocalService

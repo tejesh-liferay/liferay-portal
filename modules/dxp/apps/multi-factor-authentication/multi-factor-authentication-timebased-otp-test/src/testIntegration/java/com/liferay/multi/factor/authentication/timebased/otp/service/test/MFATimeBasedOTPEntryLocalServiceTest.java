@@ -12,10 +12,10 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.test.util.ConfigurationTestUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.User;
-import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.BundleContextTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
@@ -26,6 +26,9 @@ import com.liferay.portal.security.key.secret.Secret;
 import com.liferay.portal.security.key.secret.exception.SecretException;
 import com.liferay.portal.security.key.spi.ProviderStatus;
 import com.liferay.portal.security.key.spi.secret.SecretProvider;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 
@@ -60,7 +63,10 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 
 	@Before
 	public void setUp() throws Exception {
-		_serviceRegistration = _bundleContext.registerService(
+		BundleContext bundleContext = BundleContextTestUtil.getBundleContext(
+			MFATimeBasedOTPEntryLocalServiceTest.class);
+
+		_serviceRegistration = bundleContext.registerService(
 			SecretProvider.class, _testSecretProvider,
 			HashMapDictionaryBuilder.<String, Object>put(
 				"secret.provider.id", _PROVIDER_ID
@@ -71,7 +77,7 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 			HashMapDictionaryBuilder.<String, Object>put(
 				"companySecretProviderId", _PROVIDER_ID
 			).put(
-				"systemSecretProviderId", _PROVIDER_ID
+				"systemSecretProviderId", RandomTestUtil.randomString()
 			).build());
 
 		_user = UserTestUtil.addUser();
@@ -95,7 +101,71 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 	}
 
 	@Test
-	public void testAddTimeBasedOTPEntryUsesAPortableSecretIdentifier()
+	public void testAddTimeBasedOTPEntry() throws Exception {
+		_testAddTimeBasedOTPEntry();
+		_testAddTimeBasedOTPEntryUsesAPortableSecretIdentifier();
+		_testAddTimeBasedOTPEntryWhenPutSecretFails();
+		_testAddTimeBasedOTPEntryWhenSecretProviderIsNotConfigured();
+		_testAddTimeBasedOTPEntryWhenSharedSecretIsKeyReference();
+	}
+
+	@Test
+	public void testDeleteMFATimeBasedOTPEntry() throws Exception {
+		_testDeleteMFATimeBasedOTPEntry();
+		_testDeleteMFATimeBasedOTPEntryByPrimaryKey();
+	}
+
+	@Test
+	public void testGetPlaintextSharedSecret() throws Exception {
+		_testGetPlaintextSharedSecret();
+		_testGetPlaintextSharedSecretWhenFIPSIsDisabled();
+		_testGetPlaintextSharedSecretWhenSharedSecretIsPlaintext();
+	}
+
+	@Test
+	public void testUpdateAlgorithm() throws Exception {
+		_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
+			_user.getUserId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString());
+
+		String algorithm = RandomTestUtil.randomString();
+
+		_mfaTimeBasedOTPEntryLocalService.updateAlgorithm(
+			_user.getUserId(), algorithm);
+
+		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
+			_mfaTimeBasedOTPEntryLocalService.fetchMFATimeBasedOTPEntryByUserId(
+				_user.getUserId());
+
+		Assert.assertEquals(algorithm, mfaTimeBasedOTPEntry.getAlgorithm());
+	}
+
+	private String _getSecretIdentifier(
+		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry) {
+
+		KeyReference keyReference = KeyReferenceUtil.toKeyReference(
+			mfaTimeBasedOTPEntry.getSharedSecret());
+
+		return keyReference.getIdentifier();
+	}
+
+	private void _testAddTimeBasedOTPEntry() throws Exception {
+		String algorithm = RandomTestUtil.randomString();
+
+		_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
+			_user.getUserId(), algorithm, RandomTestUtil.randomString());
+
+		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
+			_mfaTimeBasedOTPEntryLocalService.fetchMFATimeBasedOTPEntryByUserId(
+				_user.getUserId());
+
+		Assert.assertEquals(algorithm, mfaTimeBasedOTPEntry.getAlgorithm());
+
+		_mfaTimeBasedOTPEntryLocalService.deleteMFATimeBasedOTPEntry(
+			mfaTimeBasedOTPEntry);
+	}
+
+	private void _testAddTimeBasedOTPEntryUsesAPortableSecretIdentifier()
 		throws Exception {
 
 		try (AutoCloseable autoCloseable =
@@ -104,7 +174,8 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 
 			MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
 				_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
-					_user.getUserId(), RandomTestUtil.randomString());
+					_user.getUserId(), RandomTestUtil.randomString(),
+					RandomTestUtil.randomString());
 
 			String secretIdentifier = _getSecretIdentifier(
 				mfaTimeBasedOTPEntry);
@@ -113,26 +184,48 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 				secretIdentifier);
 
 			Assert.assertTrue(secretIdentifier, matcher.matches());
+
+			_mfaTimeBasedOTPEntryLocalService.deleteMFATimeBasedOTPEntry(
+				mfaTimeBasedOTPEntry);
 		}
 	}
 
-	@Test
-	public void testAddTimeBasedOTPEntryWhenPutSecretFails() throws Exception {
+	private void _testAddTimeBasedOTPEntryWhenPutSecretFails()
+		throws Exception {
+
 		try (AutoCloseable autoCloseable =
 				ReflectionTestUtil.setFieldValueWithAutoCloseable(
-					PropsValues.class, "FIPS_ENABLED", true)) {
+					PropsValues.class, "FIPS_ENABLED", true);
+			LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.security.key.internal.secret." +
+					"SecretManagerImpl",
+				LoggerTestUtil.WARN)) {
 
 			_testSecretProvider.setPutSecretFailure(true);
 
 			try {
 				_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
-					_user.getUserId(), RandomTestUtil.randomString());
+					_user.getUserId(), RandomTestUtil.randomString(),
+					RandomTestUtil.randomString());
 
 				Assert.fail();
 			}
 			catch (SecretException secretException) {
 				Assert.assertEquals(
 					_PUT_SECRET_FAILURE_MESSAGE, secretException.getMessage());
+
+				List<LogEntry> logEntries = logCapture.getLogEntries();
+
+				LogEntry logEntry = logEntries.get(0);
+
+				Assert.assertEquals(
+					"Unable to put secret", logEntry.getMessage());
+				Assert.assertEquals(
+					LoggerTestUtil.WARN, logEntry.getPriority());
+				Assert.assertSame(secretException, logEntry.getThrowable());
+
+				Assert.assertEquals(
+					logEntries.toString(), 1, logEntries.size());
 			}
 
 			Assert.assertNull(
@@ -141,13 +234,37 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 		}
 	}
 
-	@Test
-	public void testAddTimeBasedOTPEntryWhenSharedSecretIsKeyReference()
+	private void _testAddTimeBasedOTPEntryWhenSecretProviderIsNotConfigured()
+		throws Exception {
+
+		ConfigurationTestUtil.deleteConfiguration(
+			_KEY_MANAGER_CUSTOM_PROFILE_CONFIGURATION_PID);
+
+		try (AutoCloseable autoCloseable =
+				ReflectionTestUtil.setFieldValueWithAutoCloseable(
+					PropsValues.class, "FIPS_ENABLED", true)) {
+
+			String sharedSecret = RandomTestUtil.randomString();
+
+			MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
+				_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
+					_user.getUserId(), RandomTestUtil.randomString(),
+					sharedSecret);
+
+			Assert.assertEquals(
+				sharedSecret, mfaTimeBasedOTPEntry.getSharedSecret());
+
+			_mfaTimeBasedOTPEntryLocalService.deleteMFATimeBasedOTPEntry(
+				mfaTimeBasedOTPEntry);
+		}
+	}
+
+	private void _testAddTimeBasedOTPEntryWhenSharedSecretIsKeyReference()
 		throws Exception {
 
 		try {
 			_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
-				_user.getUserId(),
+				_user.getUserId(), RandomTestUtil.randomString(),
 				KeyReferenceUtil.toKeyReferenceString(
 					new KeyReference(
 						RandomTestUtil.randomString(), StringPool.STAR,
@@ -163,15 +280,15 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 		}
 	}
 
-	@Test
-	public void testDeleteMFATimeBasedOTPEntry() throws Exception {
+	private void _testDeleteMFATimeBasedOTPEntry() throws Exception {
 		try (AutoCloseable autoCloseable =
 				ReflectionTestUtil.setFieldValueWithAutoCloseable(
 					PropsValues.class, "FIPS_ENABLED", true)) {
 
 			MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
 				_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
-					_user.getUserId(), RandomTestUtil.randomString());
+					_user.getUserId(), RandomTestUtil.randomString(),
+					RandomTestUtil.randomString());
 
 			long companyId = mfaTimeBasedOTPEntry.getCompanyId();
 			String secretIdentifier = _getSecretIdentifier(
@@ -196,15 +313,17 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 		}
 	}
 
-	@Test
-	public void testDeleteMFATimeBasedOTPEntryByPrimaryKey() throws Exception {
+	private void _testDeleteMFATimeBasedOTPEntryByPrimaryKey()
+		throws Exception {
+
 		try (AutoCloseable autoCloseable =
 				ReflectionTestUtil.setFieldValueWithAutoCloseable(
 					PropsValues.class, "FIPS_ENABLED", true)) {
 
 			MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
 				_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
-					_user.getUserId(), RandomTestUtil.randomString());
+					_user.getUserId(), RandomTestUtil.randomString(),
+					RandomTestUtil.randomString());
 
 			long companyId = mfaTimeBasedOTPEntry.getCompanyId();
 			String secretIdentifier = _getSecretIdentifier(
@@ -222,8 +341,7 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 		}
 	}
 
-	@Test
-	public void testGetPlaintextSharedSecret() throws Exception {
+	private void _testGetPlaintextSharedSecret() throws Exception {
 		try (AutoCloseable autoCloseable =
 				ReflectionTestUtil.setFieldValueWithAutoCloseable(
 					PropsValues.class, "FIPS_ENABLED", true)) {
@@ -232,7 +350,8 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 
 			MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
 				_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
-					_user.getUserId(), sharedSecret);
+					_user.getUserId(), RandomTestUtil.randomString(),
+					sharedSecret);
 
 			Assert.assertEquals(
 				sharedSecret,
@@ -241,18 +360,20 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 			Assert.assertTrue(
 				KeyReferenceUtil.isKeyReference(
 					mfaTimeBasedOTPEntry.getSharedSecret()));
+
+			_mfaTimeBasedOTPEntryLocalService.deleteMFATimeBasedOTPEntry(
+				mfaTimeBasedOTPEntry);
 		}
 	}
 
-	@Test
-	public void testGetPlaintextSharedSecretWhenFIPSIsDisabled()
+	private void _testGetPlaintextSharedSecretWhenFIPSIsDisabled()
 		throws Exception {
 
 		String sharedSecret = RandomTestUtil.randomString();
 
 		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
 			_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
-				_user.getUserId(), sharedSecret);
+				_user.getUserId(), RandomTestUtil.randomString(), sharedSecret);
 
 		Assert.assertEquals(
 			sharedSecret, mfaTimeBasedOTPEntry.getSharedSecret());
@@ -260,17 +381,19 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 			sharedSecret,
 			_mfaTimeBasedOTPEntryLocalService.getPlaintextSharedSecret(
 				mfaTimeBasedOTPEntry));
+
+		_mfaTimeBasedOTPEntryLocalService.deleteMFATimeBasedOTPEntry(
+			mfaTimeBasedOTPEntry);
 	}
 
-	@Test
-	public void testGetPlaintextSharedSecretWhenSharedSecretIsPlaintext()
+	private void _testGetPlaintextSharedSecretWhenSharedSecretIsPlaintext()
 		throws Exception {
 
 		String sharedSecret = RandomTestUtil.randomString();
 
 		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry =
 			_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
-				_user.getUserId(), sharedSecret);
+				_user.getUserId(), RandomTestUtil.randomString(), sharedSecret);
 
 		try (AutoCloseable autoCloseable =
 				ReflectionTestUtil.setFieldValueWithAutoCloseable(
@@ -281,15 +404,6 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 				_mfaTimeBasedOTPEntryLocalService.getPlaintextSharedSecret(
 					mfaTimeBasedOTPEntry));
 		}
-	}
-
-	private String _getSecretIdentifier(
-		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry) {
-
-		KeyReference keyReference = KeyReferenceUtil.toKeyReference(
-			mfaTimeBasedOTPEntry.getSharedSecret());
-
-		return keyReference.getIdentifier();
 	}
 
 	private static final String _KEY_MANAGER_CUSTOM_PROFILE_CONFIGURATION_PID =
@@ -301,8 +415,6 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 	private static final String _PUT_SECRET_FAILURE_MESSAGE =
 		"Unable to put secret";
 
-	private static final BundleContext _bundleContext =
-		SystemBundleUtil.getBundleContext();
 	private static final Pattern _portableSecretIdentifierPattern =
 		Pattern.compile("[\\p{Alnum}\\-/_+=.@]+");
 
@@ -353,9 +465,11 @@ public class MFATimeBasedOTPEntryLocalServiceTest {
 			String prefix = companyId + StringPool.SLASH;
 
 			for (String key : _secrets.keySet()) {
-				if (key.startsWith(prefix)) {
-					secretIdentifiers.add(key.substring(prefix.length()));
+				if (!key.startsWith(prefix)) {
+					continue;
 				}
+
+				secretIdentifiers.add(key.substring(prefix.length()));
 			}
 
 			return secretIdentifiers;

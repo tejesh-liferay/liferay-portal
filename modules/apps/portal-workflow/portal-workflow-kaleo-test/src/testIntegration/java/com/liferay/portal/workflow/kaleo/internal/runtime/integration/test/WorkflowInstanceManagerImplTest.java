@@ -15,6 +15,7 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.WorkflowInstanceLink;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.AssertUtils;
+import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -99,9 +100,6 @@ public class WorkflowInstanceManagerImplTest
 				BlogsEntry.class.getName(), blogsEntry.getEntryId(), true,
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
 
-		Assert.assertEquals(
-			workflowInstances.toString(), 1, workflowInstances.size());
-
 		WorkflowInstance workflowInstance = workflowInstances.get(0);
 
 		Assert.assertEquals(
@@ -114,6 +112,9 @@ public class WorkflowInstanceManagerImplTest
 						add(WorkflowLog.INSTANCE_FAIL);
 					}
 				}));
+
+		Assert.assertEquals(
+			workflowInstances.toString(), 1, workflowInstances.size());
 
 		workflowDefinitionLinkLocalService.updateWorkflowDefinitionLink(
 			TestPropsValues.getUserId(), TestPropsValues.getCompanyId(), 0,
@@ -235,6 +236,29 @@ public class WorkflowInstanceManagerImplTest
 				() -> workflowInstanceManager.getWorkflowInstance(
 					RandomTestUtil.randomLong(),
 					workflowInstanceLink.getWorkflowInstanceId()));
+		}
+	}
+
+	@Test
+	public void testLiberalStartWorkflowInstance() throws Exception {
+		try (ServiceRegistrationHolder serviceRegistrationHolder =
+				registryWorkflowHandler()) {
+
+			User user = UserTestUtil.addUser(TestPropsValues.getCompanyId());
+
+			Class<?> clazz = getClass();
+
+			try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+					user)) {
+
+				WorkflowHandlerRegistryUtil.startWorkflowInstance(
+					TestPropsValues.getCompanyId(), 0, user.getUserId(),
+					clazz.getName(), 1, null, new ServiceContext());
+			}
+
+			Assert.assertNotNull(
+				workflowInstanceLinkLocalService.getWorkflowInstanceLink(
+					TestPropsValues.getCompanyId(), 0, clazz.getName(), 1));
 		}
 	}
 
@@ -372,14 +396,14 @@ public class WorkflowInstanceManagerImplTest
 			List<WorkflowInstance> workflowInstances =
 				workflowModelSearchResult.getWorkflowModels();
 
-			Assert.assertEquals(
-				workflowInstances.toString(), 1, workflowInstances.size());
-
 			WorkflowInstance workflowInstance = workflowInstances.get(0);
 
 			workflowInstanceManager.updateActive(
 				TestPropsValues.getUserId(), TestPropsValues.getCompanyId(),
 				workflowInstance.getWorkflowInstanceId(), false);
+
+			Assert.assertEquals(
+				workflowInstances.toString(), 1, workflowInstances.size());
 
 			workflowModelSearchResult =
 				workflowInstanceManager.searchWorkflowInstances(

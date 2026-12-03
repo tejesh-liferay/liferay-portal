@@ -1,4 +1,4 @@
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayList from '@clayui/list';
 import ClaySticker from '@clayui/sticker';
 import Label from '@clayui/label';
@@ -31,6 +31,7 @@ const MarketoCampaignEntities: React.FC<IMarketoCampaignEntitiesProps> = ({
 				<ClayList.Item flex>
 					<ClayList.ItemField>
 						<ClayCheckbox
+							aria-label={Liferay.Language.get('individuals')}
 							checked={enabledIndividuals}
 							disabled={disabled}
 							onChange={onIndividualsChange}
@@ -74,6 +75,7 @@ const MarketoCampaignEntities: React.FC<IMarketoCampaignEntitiesProps> = ({
 					<ClayList.ItemField className="justify-content-center">
 						<Label
 							displayType={configured ? 'success' : 'secondary'}
+							inverse
 						>
 							{configured
 								? Liferay.Language.get('configured')

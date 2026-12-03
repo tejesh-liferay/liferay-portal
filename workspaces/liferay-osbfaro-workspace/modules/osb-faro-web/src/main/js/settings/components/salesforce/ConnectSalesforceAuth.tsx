@@ -1,11 +1,12 @@
 import ClayAlert from '@clayui/alert';
 import ClayButton from '@clayui/button';
 import ClayForm, {ClayInput} from '@clayui/form';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import Clipboard from 'clipboard';
 import Form from 'shared/components/form';
 import getCN from 'classnames';
 import React, {useEffect, useRef, useState} from 'react';
+import {addAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
 import {createSalesforce, updateSalesforce} from 'shared/api/data-source';
 import {DataSource} from 'shared/util/records';
@@ -17,7 +18,6 @@ import {
 } from 'shared/util/oauth';
 import {FormikProps} from 'formik';
 import {OAUTH_CALLBACK_URL} from 'shared/util/oauth';
-import {Routes} from 'shared/util/router';
 import {sequence} from 'shared/util/promise';
 import {sub} from 'shared/util/lang';
 import {Text} from '@clayui/core';
@@ -100,7 +100,6 @@ interface IConnectSalesforceAuthProps {
 	 * read-only and without any buttons.
 	 */
 	disabled?: boolean;
-	addAlert: any;
 	dataSource?: DataSource;
 	onCancel?: () => void;
 	onSubmit: (dataSource: DataSource) => void;
@@ -110,7 +109,6 @@ interface IConnectSalesforceAuthProps {
 }
 
 const ConnectSalesforceAuth: React.FC<IConnectSalesforceAuthProps> = ({
-	addAlert,
 	buttonProps,
 	dataSource,
 	disabled,
@@ -163,7 +161,7 @@ const ConnectSalesforceAuth: React.FC<IConnectSalesforceAuthProps> = ({
 				const {setSubmitting} = _formRef.current!;
 
 				const authWindow = open(
-					Routes.LOADING,
+					'about:blank',
 					'authorizeWindow',
 					'width=400,height=500'
 				);

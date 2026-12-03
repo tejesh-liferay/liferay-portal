@@ -16,6 +16,7 @@ import com.liferay.blogs.attachments.test.BlogsEntryAttachmentFileEntryHelperTes
 import com.liferay.blogs.constants.BlogsConstants;
 import com.liferay.blogs.exception.EntryContentException;
 import com.liferay.blogs.exception.EntrySmallImageNameException;
+import com.liferay.blogs.exception.EntrySmallImageScaleException;
 import com.liferay.blogs.exception.EntryTitleException;
 import com.liferay.blogs.exception.EntryUrlTitleException;
 import com.liferay.blogs.exception.NoSuchEntryException;
@@ -25,6 +26,7 @@ import com.liferay.blogs.test.util.BlogsTestUtil;
 import com.liferay.document.library.kernel.exception.NoSuchFileEntryException;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.friendly.url.exception.DuplicateFriendlyURLEntryException;
+import com.liferay.image.ImageMagick;
 import com.liferay.message.boards.constants.MBMessageConstants;
 import com.liferay.message.boards.model.MBMessage;
 import com.liferay.message.boards.model.MBMessageDisplay;
@@ -42,21 +44,25 @@ import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.ModelHintsUtil;
-import com.liferay.portal.kernel.model.Organization;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.module.util.BundleUtil;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.repository.model.Folder;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
+import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.service.IdentityServiceContextFunction;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.service.ServiceWrapper;
+import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.servlet.taglib.ui.ImageSelector;
+import com.liferay.portal.kernel.test.ReflectionTestUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.constants.TestDataConstants;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
-import com.liferay.portal.kernel.test.util.OrganizationTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -69,10 +75,15 @@ import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MimeTypesUtil;
+import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.TempFileEntryUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.spring.aop.AopInvocationHandler;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.mail.MailServiceTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
@@ -81,6 +92,7 @@ import com.liferay.portlet.asset.util.AssetVocabularySettingsHelper;
 import com.liferay.subscription.service.SubscriptionLocalServiceUtil;
 
 import java.io.InputStream;
+import java.io.Serializable;
 
 import java.lang.reflect.Method;
 
@@ -88,7 +100,9 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.Dictionary;
+import java.util.HashMap;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -135,6 +149,36 @@ public class BlogsEntryLocalServiceTest {
 		_user = TestPropsValues.getUser();
 
 		UserTestUtil.setUser(TestPropsValues.getUser());
+	}
+
+	@Test
+	@TestInfo("LPD-116068")
+	public void testAddAttachmentFileEntryToDraftEntry() throws Exception {
+		_creatorUser = UserTestUtil.addUser(_group.getGroupId());
+		_groupUser = UserTestUtil.addUser(_group.getGroupId());
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group, _creatorUser.getUserId());
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		BlogsEntry entry = BlogsTestUtil.addEntry(
+			_creatorUser.getUserId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), serviceContext);
+
+		FileEntry fileEntry = _addAttachmentFileEntry(entry);
+
+		Assert.assertTrue(_hasViewPermission(fileEntry, _creatorUser));
+		Assert.assertFalse(_hasViewPermission(fileEntry, _groupUser));
+		Assert.assertFalse(_hasGuestViewPermission(fileEntry));
+
+		_blogsEntryLocalService.updateStatus(
+			_creatorUser.getUserId(), entry.getEntryId(),
+			WorkflowConstants.STATUS_APPROVED, serviceContext,
+			new HashMap<String, Serializable>());
+
+		Assert.assertTrue(_hasGuestViewPermission(fileEntry));
 	}
 
 	@Test
@@ -227,7 +271,7 @@ public class BlogsEntryLocalServiceTest {
 
 		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
 
-		_blogsEntryLocalService.addEntry(
+		BlogsTestUtil.addEntry(
 			_user.getUserId(), StringPool.BLANK, RandomTestUtil.randomString(),
 			serviceContext);
 
@@ -273,7 +317,7 @@ public class BlogsEntryLocalServiceTest {
 
 		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
 
-		_blogsEntryLocalService.addEntry(
+		BlogsTestUtil.addEntry(
 			_user.getUserId(), null, RandomTestUtil.randomString(),
 			serviceContext);
 
@@ -365,7 +409,7 @@ public class BlogsEntryLocalServiceTest {
 					ServiceContextTestUtil.getServiceContext(
 						_group.getGroupId(), _creatorUser.getUserId());
 
-				BlogsEntry entry = _blogsEntryLocalService.addEntry(
+				BlogsEntry entry = BlogsTestUtil.addEntry(
 					_creatorUser.getUserId(), RandomTestUtil.randomString(),
 					RandomTestUtil.randomString(), serviceContext);
 
@@ -547,7 +591,7 @@ public class BlogsEntryLocalServiceTest {
 
 		String content = _repeat("0", maxLength + 1);
 
-		_blogsEntryLocalService.addEntry(
+		BlogsTestUtil.addEntry(
 			_user.getUserId(), RandomTestUtil.randomString(), content,
 			ServiceContextTestUtil.getServiceContext(
 				_group, _user.getUserId()));
@@ -560,7 +604,7 @@ public class BlogsEntryLocalServiceTest {
 
 		String title = _repeat("0", maxLength + 1);
 
-		_blogsEntryLocalService.addEntry(
+		BlogsTestUtil.addEntry(
 			_user.getUserId(), title, RandomTestUtil.randomString(),
 			ServiceContextTestUtil.getServiceContext(
 				_group, _user.getUserId()));
@@ -596,7 +640,7 @@ public class BlogsEntryLocalServiceTest {
 
 	@Test
 	public void testAddOriginalImageInVisibleImageFolder() throws Exception {
-		BlogsEntry entry = _blogsEntryLocalService.addEntry(
+		BlogsEntry entry = BlogsTestUtil.addEntry(
 			_user.getUserId(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(),
 			ServiceContextTestUtil.getServiceContext(
@@ -621,12 +665,91 @@ public class BlogsEntryLocalServiceTest {
 
 		DLFileEntry dlFileEntry = (DLFileEntry)portletFileEntry.getModel();
 
-		Assert.assertEquals(StringPool.BLANK, dlFileEntry.getClassName());
-		Assert.assertEquals(0, dlFileEntry.getClassPK());
+		Assert.assertEquals(
+			BlogsEntry.class.getName(), dlFileEntry.getClassName());
+		Assert.assertEquals(entry.getEntryId(), dlFileEntry.getClassPK());
 
 		Folder folder = portletFileEntry.getFolder();
 
 		Assert.assertEquals(BlogsConstants.SERVICE_NAME, folder.getName());
+	}
+
+	@Test
+	@TestInfo("LPD-117735")
+	public void testAddSmallImageWithInvalidContent() throws Exception {
+		AopInvocationHandler aopInvocationHandler =
+			ProxyUtil.fetchInvocationHandler(
+				_blogsEntryLocalService, AopInvocationHandler.class);
+
+		Object blogsEntryLocalServiceImpl = aopInvocationHandler.getTarget();
+
+		while (blogsEntryLocalServiceImpl instanceof ServiceWrapper) {
+			ServiceWrapper<?> serviceWrapper =
+				(ServiceWrapper<?>)blogsEntryLocalServiceImpl;
+
+			blogsEntryLocalServiceImpl = serviceWrapper.getWrappedService();
+		}
+
+		ImageMagick imageMagick = ReflectionTestUtil.getFieldValue(
+			blogsEntryLocalServiceImpl, "_imageMagick");
+
+		AtomicBoolean scaled = new AtomicBoolean();
+
+		ReflectionTestUtil.setFieldValue(
+			blogsEntryLocalServiceImpl, "_imageMagick",
+			ProxyUtil.newProxyInstance(
+				ImageMagick.class.getClassLoader(),
+				new Class<?>[] {ImageMagick.class},
+				(proxy, method, args) -> {
+					String methodName = method.getName();
+
+					if (methodName.equals("isEnabled")) {
+						return true;
+					}
+
+					if (methodName.equals("scale")) {
+						scaled.set(true);
+					}
+
+					return null;
+				}));
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.blogs.service.impl.BlogsEntryLocalServiceImpl",
+				LoggerTestUtil.WARN)) {
+
+			String content = RandomTestUtil.randomString();
+			BlogsEntry entry = addEntry(false);
+
+			try {
+				_blogsEntryLocalService.addSmallImage(
+					entry.getEntryId(),
+					new ImageSelector(
+						content.getBytes(),
+						RandomTestUtil.randomString() + ".gif",
+						ContentTypes.IMAGE_GIF, StringPool.BLANK));
+
+				Assert.fail();
+			}
+			catch (EntrySmallImageScaleException
+						entrySmallImageScaleException) {
+
+				Assert.assertFalse(scaled.get());
+			}
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			LogEntry logEntry = logEntries.get(0);
+
+			Assert.assertEquals(
+				"Unsupported image type", logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
+		}
+		finally {
+			ReflectionTestUtil.setFieldValue(
+				blogsEntryLocalServiceImpl, "_imageMagick", imageMagick);
+		}
 	}
 
 	@Test(expected = EntrySmallImageNameException.class)
@@ -726,6 +849,52 @@ public class BlogsEntryLocalServiceTest {
 	}
 
 	@Test
+	@TestInfo("LPD-116068")
+	public void testDeleteEntryWithAttachmentFileEntry() throws Exception {
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(_group, _user.getUserId());
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		BlogsEntry entry = BlogsTestUtil.addEntry(
+			_user.getUserId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), serviceContext);
+
+		FileEntry fileEntry = _addAttachmentFileEntry(entry);
+
+		BlogsEntry otherEntry = BlogsTestUtil.addEntry(
+			_user.getUserId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), serviceContext);
+
+		FileEntry otherFileEntry = _addAttachmentFileEntry(otherEntry);
+
+		_blogsEntryLocalService.deleteEntry(entry);
+
+		FileEntry portletFileEntry =
+			PortletFileRepositoryUtil.getPortletFileEntry(
+				fileEntry.getFileEntryId());
+
+		DLFileEntry dlFileEntry = (DLFileEntry)portletFileEntry.getModel();
+
+		Assert.assertEquals(0, dlFileEntry.getClassNameId());
+		Assert.assertEquals(0, dlFileEntry.getClassPK());
+
+		Assert.assertTrue(_hasGuestViewPermission(portletFileEntry));
+
+		FileEntry otherPortletFileEntry =
+			PortletFileRepositoryUtil.getPortletFileEntry(
+				otherFileEntry.getFileEntryId());
+
+		DLFileEntry otherDLFileEntry =
+			(DLFileEntry)otherPortletFileEntry.getModel();
+
+		Assert.assertEquals(
+			otherEntry.getEntryId(), otherDLFileEntry.getClassPK());
+
+		Assert.assertFalse(_hasGuestViewPermission(otherPortletFileEntry));
+	}
+
+	@Test
 	public void testFetchNotNullAttachmentsFolder() throws Exception {
 		BlogsEntry entry = addEntry(false);
 
@@ -787,16 +956,6 @@ public class BlogsEntryLocalServiceTest {
 	}
 
 	@Test
-	public void testGetCompanyEntriesCountInTrash() throws Exception {
-		testGetCompanyEntriesCount(true);
-	}
-
-	@Test
-	public void testGetCompanyEntriesCountNotInTrash() throws Exception {
-		testGetCompanyEntriesCount(false);
-	}
-
-	@Test
 	public void testGetCompanyEntriesInTrash() throws Exception {
 		testGetCompanyEntries(true);
 	}
@@ -813,182 +972,6 @@ public class BlogsEntryLocalServiceTest {
 		MBMessageLocalServiceUtil.getDiscussionMessageDisplay(
 			_user.getUserId(), _group.getGroupId(), BlogsEntry.class.getName(),
 			entry.getEntryId(), WorkflowConstants.STATUS_ANY);
-	}
-
-	@Test
-	public void testGetEntriesPrevAndNextByDisplayDate() throws Exception {
-		BlogsEntry firstEntry = addEntry(false, 1);
-
-		BlogsEntry thirdEntry = addEntry(false, 3);
-
-		BlogsEntry secondEntry = addEntry(false, 2);
-
-		BlogsEntry[] entries = _blogsEntryLocalService.getEntriesPrevAndNext(
-			secondEntry.getEntryId());
-
-		Assert.assertNotNull(
-			StringBundler.concat(
-				"The previous entry relative to entry ",
-				secondEntry.getEntryId(), " should be ",
-				firstEntry.getEntryId(), " but is null"),
-			entries[0]);
-		Assert.assertNotNull(
-			StringBundler.concat(
-				"The current entry relative to entry ",
-				secondEntry.getEntryId(), " should be ",
-				secondEntry.getEntryId(), " but is null"),
-			entries[1]);
-		Assert.assertNotNull(
-			StringBundler.concat(
-				"The next entry relative to entry ", secondEntry.getEntryId(),
-				" should be ", thirdEntry.getEntryId(), " but is null"),
-			entries[2]);
-		Assert.assertEquals(
-			StringBundler.concat(
-				"The previous entry relative to entry ",
-				secondEntry.getEntryId(), " should be ",
-				firstEntry.getEntryId()),
-			entries[0].getEntryId(), firstEntry.getEntryId());
-		Assert.assertEquals(
-			StringBundler.concat(
-				"The current entry relative to entry ",
-				secondEntry.getEntryId(), " should be ",
-				secondEntry.getEntryId()),
-			entries[1].getEntryId(), secondEntry.getEntryId());
-		Assert.assertEquals(
-			StringBundler.concat(
-				"The next entry relative to entry ", secondEntry.getEntryId(),
-				" should be ", thirdEntry.getEntryId()),
-			entries[2].getEntryId(), thirdEntry.getEntryId());
-	}
-
-	@Test
-	public void testGetEntriesPrevAndNextRelativeToCurrentEntry()
-		throws Exception {
-
-		BlogsEntry previousEntry = addEntry(false);
-
-		BlogsEntry currentEntry = addEntry(false);
-
-		BlogsEntry nextEntry = addEntry(false);
-
-		BlogsEntry[] entries = _blogsEntryLocalService.getEntriesPrevAndNext(
-			currentEntry.getEntryId());
-
-		Assert.assertNotNull(
-			StringBundler.concat(
-				"The previous entry relative to entry ",
-				currentEntry.getEntryId(), " should be ",
-				previousEntry.getEntryId(), " but is null"),
-			entries[0]);
-		Assert.assertNotNull(
-			StringBundler.concat(
-				"The current entry relative to entry ",
-				currentEntry.getEntryId(), " should be ",
-				currentEntry.getEntryId(), " but is null"),
-			entries[1]);
-		Assert.assertNotNull(
-			StringBundler.concat(
-				"The next entry relative to entry ", currentEntry.getEntryId(),
-				" should be ", nextEntry.getEntryId(), " but is null"),
-			entries[2]);
-		Assert.assertEquals(
-			StringBundler.concat(
-				"The previous entry relative to entry",
-				currentEntry.getEntryId(), " should be ",
-				previousEntry.getEntryId()),
-			entries[0].getEntryId(), previousEntry.getEntryId());
-		Assert.assertEquals(
-			StringBundler.concat(
-				"The current entry relative to entry ",
-				currentEntry.getEntryId(), " should be ",
-				currentEntry.getEntryId()),
-			entries[1].getEntryId(), currentEntry.getEntryId());
-		Assert.assertEquals(
-			StringBundler.concat(
-				"The next entry relative to entry ", currentEntry.getEntryId(),
-				" should be ", nextEntry.getEntryId()),
-			entries[2].getEntryId(), nextEntry.getEntryId());
-	}
-
-	@Test
-	public void testGetEntriesPrevAndNextRelativeToNextEntry()
-		throws Exception {
-
-		addEntry(false);
-
-		BlogsEntry currentEntry = addEntry(false);
-
-		BlogsEntry nextEntry = addEntry(false);
-
-		BlogsEntry[] entries = _blogsEntryLocalService.getEntriesPrevAndNext(
-			nextEntry.getEntryId());
-
-		Assert.assertNull(
-			"The next entry relative to entry " + nextEntry.getEntryId() +
-				" should be null",
-			entries[2]);
-		Assert.assertNotNull(
-			StringBundler.concat(
-				"The current entry relative to entry ", nextEntry.getEntryId(),
-				" should be ", nextEntry.getEntryId(), " but is null"),
-			entries[1]);
-		Assert.assertNotNull(
-			StringBundler.concat(
-				"The previous entry relative to entry ", nextEntry.getEntryId(),
-				" should be ", currentEntry.getEntryId(), " but is null"),
-			entries[0]);
-		Assert.assertEquals(
-			StringBundler.concat(
-				"The previous entry relative to entry ", nextEntry.getEntryId(),
-				" should be ", currentEntry.getEntryId()),
-			entries[0].getEntryId(), currentEntry.getEntryId());
-		Assert.assertEquals(
-			StringBundler.concat(
-				"The current entry relative to entry", nextEntry.getEntryId(),
-				" should be ", nextEntry.getEntryId()),
-			entries[1].getEntryId(), nextEntry.getEntryId());
-	}
-
-	@Test
-	public void testGetEntriesPrevAndNextRelativeToPreviousEntry()
-		throws Exception {
-
-		BlogsEntry previousEntry = addEntry(false);
-
-		BlogsEntry currentEntry = addEntry(false);
-
-		addEntry(false);
-
-		BlogsEntry[] entries = _blogsEntryLocalService.getEntriesPrevAndNext(
-			previousEntry.getEntryId());
-
-		Assert.assertNull(
-			"The previous entry relative to entry " +
-				previousEntry.getEntryId() + " should be null",
-			entries[0]);
-		Assert.assertNotNull(
-			StringBundler.concat(
-				"The current entry relative to entry ",
-				previousEntry.getEntryId(), " should be ",
-				previousEntry.getEntryId(), " but is null"),
-			entries[1]);
-		Assert.assertNotNull(
-			StringBundler.concat(
-				"The next entry relative to entry ", previousEntry.getEntryId(),
-				" should be ", currentEntry.getEntryId(), " but is null"),
-			entries[2]);
-		Assert.assertEquals(
-			StringBundler.concat(
-				"The current entry relative to entry ",
-				previousEntry.getEntryId(), " should be ",
-				previousEntry.getEntryId()),
-			entries[1].getEntryId(), previousEntry.getEntryId());
-		Assert.assertEquals(
-			StringBundler.concat(
-				"The next entry relative to entry ", previousEntry.getEntryId(),
-				" should be ", currentEntry.getEntryId()),
-			entries[2].getEntryId(), currentEntry.getEntryId());
 	}
 
 	@Test
@@ -1085,26 +1068,6 @@ public class BlogsEntryLocalServiceTest {
 	}
 
 	@Test
-	public void testGetGroupUserEntriesCountInTrash() throws Exception {
-		testGetGroupUserEntriesCount(true);
-	}
-
-	@Test
-	public void testGetGroupUserEntriesCountNotInTrash() throws Exception {
-		testGetGroupUserEntriesCount(false);
-	}
-
-	@Test
-	public void testGetGroupUserEntriesInTrash() throws Exception {
-		testGetGroupUserEntries(true);
-	}
-
-	@Test
-	public void testGetGroupUserEntriesNotInTrash() throws Exception {
-		testGetGroupUserEntries(false);
-	}
-
-	@Test
 	public void testGetGroupsEntries() throws Exception {
 		List<BlogsEntry> initialBlogsEntries =
 			_blogsEntryLocalService.getGroupsEntries(
@@ -1139,29 +1102,9 @@ public class BlogsEntryLocalServiceTest {
 		}
 	}
 
-	@Test
-	public void testGetOrganizationEntriesCountInTrash() throws Exception {
-		testGetOrganizationEntriesCount(true);
-	}
-
-	@Test
-	public void testGetOrganizationEntriesCountNotInTrash() throws Exception {
-		testGetOrganizationEntriesCount(false);
-	}
-
-	@Test
-	public void testGetOrganizationEntriesInTrash() throws Exception {
-		testGetOrganizationEntries(true);
-	}
-
-	@Test
-	public void testGetOrganizationEntriesNotInTrash() throws Exception {
-		testGetOrganizationEntries(false);
-	}
-
 	@Test(expected = EntryTitleException.class)
 	public void testPublishWithBlankTitle() throws Exception {
-		_blogsEntryLocalService.addEntry(
+		BlogsTestUtil.addEntry(
 			_user.getUserId(), StringPool.BLANK, RandomTestUtil.randomString(),
 			ServiceContextTestUtil.getServiceContext(
 				_group, _user.getUserId()));
@@ -1169,7 +1112,7 @@ public class BlogsEntryLocalServiceTest {
 
 	@Test(expected = EntryTitleException.class)
 	public void testPublishWithNullTitle() throws Exception {
-		_blogsEntryLocalService.addEntry(
+		BlogsTestUtil.addEntry(
 			_user.getUserId(), null, RandomTestUtil.randomString(),
 			ServiceContextTestUtil.getServiceContext(
 				_group, _user.getUserId()));
@@ -1177,7 +1120,7 @@ public class BlogsEntryLocalServiceTest {
 
 	@Test(expected = EntryTitleException.class)
 	public void testPublishWithoutTitle() throws Exception {
-		_blogsEntryLocalService.addEntry(
+		BlogsTestUtil.addEntry(
 			_user.getUserId(), StringPool.BLANK, RandomTestUtil.randomString(),
 			ServiceContextTestUtil.getServiceContext(
 				_group, _user.getUserId()));
@@ -1206,7 +1149,7 @@ public class BlogsEntryLocalServiceTest {
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(_group, _user.getUserId());
 
-		BlogsEntry entry = _blogsEntryLocalService.addEntry(
+		BlogsEntry entry = BlogsTestUtil.addEntry(
 			_user.getUserId(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(), serviceContext);
 
@@ -1227,7 +1170,7 @@ public class BlogsEntryLocalServiceTest {
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(_group, _user.getUserId());
 
-		BlogsEntry entry = _blogsEntryLocalService.addEntry(
+		BlogsEntry entry = BlogsTestUtil.addEntry(
 			_user.getUserId(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(), serviceContext);
 
@@ -1247,7 +1190,7 @@ public class BlogsEntryLocalServiceTest {
 	public void testURLTitleIsSavedWhenAddingApprovedEntry() throws Exception {
 		String title = RandomTestUtil.randomString();
 
-		BlogsEntry entry = _blogsEntryLocalService.addEntry(
+		BlogsEntry entry = BlogsTestUtil.addEntry(
 			_user.getUserId(), title, RandomTestUtil.randomString(),
 			ServiceContextTestUtil.getServiceContext(
 				_group, _user.getUserId()));
@@ -1280,7 +1223,7 @@ public class BlogsEntryLocalServiceTest {
 
 		serviceContext.setWorkflowAction(WorkflowConstants.STATUS_DRAFT);
 
-		BlogsEntry entry = _blogsEntryLocalService.addEntry(
+		BlogsEntry entry = BlogsTestUtil.addEntry(
 			_user.getUserId(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(), serviceContext);
 
@@ -1350,14 +1293,6 @@ public class BlogsEntryLocalServiceTest {
 		Assert.assertNotEquals(urlTitle, entry.getUrlTitle());
 	}
 
-	@Test
-	public void testUpdateEntryResources() throws Exception {
-		BlogsEntry entry = addEntry(false);
-
-		_blogsEntryLocalService.updateEntryResources(
-			entry, new String[] {ActionKeys.ADD_DISCUSSION}, null);
-	}
-
 	@Test(expected = AssetCategoryException.class)
 	public void testUpdateEntryWithAssetCategoriesFromNonmultiValuedAssetVocabulary()
 		throws Exception {
@@ -1421,7 +1356,7 @@ public class BlogsEntryLocalServiceTest {
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(_group, _user.getUserId());
 
-		BlogsEntry entry = _blogsEntryLocalService.addEntry(
+		BlogsEntry entry = BlogsTestUtil.addEntry(
 			_user.getUserId(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(), serviceContext);
 
@@ -1440,12 +1375,6 @@ public class BlogsEntryLocalServiceTest {
 
 	protected BlogsEntry addEntry(boolean statusInTrash) throws Exception {
 		return addEntry(_user.getUserId(), statusInTrash);
-	}
-
-	protected BlogsEntry addEntry(boolean statusInTrash, int date)
-		throws Exception {
-
-		return addEntry(_user.getUserId(), statusInTrash, date);
 	}
 
 	protected BlogsEntry addEntry(long userId, boolean statusInTrash)
@@ -1541,28 +1470,6 @@ public class BlogsEntryLocalServiceTest {
 		assertBlogsEntriesStatus(actualBlogsEntries, statusInTrash);
 	}
 
-	protected void testGetCompanyEntriesCount(boolean statusInTrash)
-		throws Exception {
-
-		QueryDefinition<BlogsEntry> queryDefinition =
-			_statusInTrashQueryDefinition;
-
-		if (!statusInTrash) {
-			queryDefinition = _statusAnyQueryDefinition;
-		}
-
-		int initialCount = _blogsEntryLocalService.getCompanyEntriesCount(
-			_user.getCompanyId(), new Date(), queryDefinition);
-
-		addEntry(false);
-		addEntry(true);
-
-		int actualCount = _blogsEntryLocalService.getCompanyEntriesCount(
-			_user.getCompanyId(), new Date(), queryDefinition);
-
-		Assert.assertEquals(initialCount + 1, actualCount);
-	}
-
 	protected void testGetGroupEntries(
 			boolean statusInTrash, boolean displayDate)
 		throws Exception {
@@ -1647,122 +1554,14 @@ public class BlogsEntryLocalServiceTest {
 		Assert.assertEquals(initialCount + 1, actualCount);
 	}
 
-	protected void testGetGroupUserEntries(boolean statusInTrash)
+	private FileEntry _addAttachmentFileEntry(BlogsEntry entry)
 		throws Exception {
 
-		QueryDefinition<BlogsEntry> queryDefinition =
-			_statusInTrashQueryDefinition;
-
-		if (!statusInTrash) {
-			queryDefinition = _statusAnyQueryDefinition;
-		}
-
-		List<BlogsEntry> initialBlogsEntries =
-			_blogsEntryLocalService.getGroupUserEntries(
-				_group.getGroupId(), _user.getUserId(), new Date(),
-				queryDefinition);
-
-		int initialCount = initialBlogsEntries.size();
-
-		addEntry(false);
-		addEntry(true);
-
-		List<BlogsEntry> actualBlogsEntries =
-			_blogsEntryLocalService.getGroupUserEntries(
-				_group.getGroupId(), _user.getUserId(), new Date(),
-				queryDefinition);
-
-		Assert.assertEquals(
-			actualBlogsEntries.toString(), initialCount + 1,
-			actualBlogsEntries.size());
-
-		assertBlogsEntriesStatus(actualBlogsEntries, statusInTrash);
-	}
-
-	protected void testGetGroupUserEntriesCount(boolean statusInTrash)
-		throws Exception {
-
-		QueryDefinition<BlogsEntry> queryDefinition =
-			_statusInTrashQueryDefinition;
-
-		if (!statusInTrash) {
-			queryDefinition = _statusAnyQueryDefinition;
-		}
-
-		int initialCount = _blogsEntryLocalService.getGroupUserEntriesCount(
-			_group.getGroupId(), _user.getUserId(), new Date(),
-			queryDefinition);
-
-		addEntry(false);
-		addEntry(true);
-
-		int actualCount = _blogsEntryLocalService.getGroupUserEntriesCount(
-			_group.getGroupId(), _user.getUserId(), new Date(),
-			queryDefinition);
-
-		Assert.assertEquals(initialCount + 1, actualCount);
-	}
-
-	protected void testGetOrganizationEntries(boolean statusInTrash)
-		throws Exception {
-
-		QueryDefinition<BlogsEntry> queryDefinition =
-			_statusInTrashQueryDefinition;
-
-		if (!statusInTrash) {
-			queryDefinition = _statusAnyQueryDefinition;
-		}
-
-		_organization = OrganizationTestUtil.addOrganization();
-
-		_organizationUser = UserTestUtil.addOrganizationOwnerUser(
-			_organization);
-
-		List<BlogsEntry> initialBlogsEntries =
-			_blogsEntryLocalService.getOrganizationEntries(
-				_organization.getOrganizationId(), new Date(), queryDefinition);
-
-		int initialCount = initialBlogsEntries.size();
-
-		addEntry(_organizationUser.getUserId(), false);
-		addEntry(_organizationUser.getUserId(), true);
-
-		List<BlogsEntry> actualBlogsEntries =
-			_blogsEntryLocalService.getOrganizationEntries(
-				_organization.getOrganizationId(), new Date(), queryDefinition);
-
-		Assert.assertEquals(
-			actualBlogsEntries.toString(), initialCount + 1,
-			actualBlogsEntries.size());
-
-		assertBlogsEntriesStatus(actualBlogsEntries, statusInTrash);
-	}
-
-	protected void testGetOrganizationEntriesCount(boolean statusInTrash)
-		throws Exception {
-
-		QueryDefinition<BlogsEntry> queryDefinition =
-			_statusInTrashQueryDefinition;
-
-		if (!statusInTrash) {
-			queryDefinition = _statusAnyQueryDefinition;
-		}
-
-		_organization = OrganizationTestUtil.addOrganization();
-
-		_organizationUser = UserTestUtil.addOrganizationOwnerUser(
-			_organization);
-
-		int initialCount = _blogsEntryLocalService.getOrganizationEntriesCount(
-			_organization.getOrganizationId(), new Date(), queryDefinition);
-
-		addEntry(_organizationUser.getUserId(), false);
-		addEntry(_organizationUser.getUserId(), true);
-
-		int actualCount = _blogsEntryLocalService.getOrganizationEntriesCount(
-			_organization.getOrganizationId(), new Date(), queryDefinition);
-
-		Assert.assertEquals(initialCount + 1, actualCount);
+		return _blogsEntryLocalService.addAttachmentFileEntry(
+			null, entry.getUserId(), entry.getGroupId(), entry.getEntryId(),
+			RandomTestUtil.randomString(),
+			ContentTypes.APPLICATION_OCTET_STREAM,
+			new UnsyncByteArrayInputStream(new byte[0]));
 	}
 
 	private FileEntry _addAttachmentFileEntry(
@@ -1770,7 +1569,7 @@ public class BlogsEntryLocalServiceTest {
 		throws Exception {
 
 		return _blogsEntryLocalService.addAttachmentFileEntry(
-			externalReferenceCode, _user.getUserId(), _group.getGroupId(),
+			externalReferenceCode, _user.getUserId(), _group.getGroupId(), 0,
 			fileName, ContentTypes.APPLICATION_OCTET_STREAM,
 			new UnsyncByteArrayInputStream(new byte[0]));
 	}
@@ -1811,6 +1610,21 @@ public class BlogsEntryLocalServiceTest {
 		assetVocabularySettingsHelper.setMultiValued(multiValued);
 
 		return assetVocabularySettingsHelper;
+	}
+
+	private boolean _hasGuestViewPermission(FileEntry fileEntry)
+		throws Exception {
+
+		return _hasViewPermission(
+			fileEntry, _userLocalService.getGuestUser(_group.getCompanyId()));
+	}
+
+	private boolean _hasViewPermission(FileEntry fileEntry, User user)
+		throws Exception {
+
+		return _fileEntryModelResourcePermission.contains(
+			PermissionCheckerFactoryUtil.create(user),
+			fileEntry.getFileEntryId(), ActionKeys.VIEW);
 	}
 
 	private String _repeat(String string, int times) {
@@ -1859,14 +1673,17 @@ public class BlogsEntryLocalServiceTest {
 	@DeleteAfterTestRun
 	private User _creatorUser;
 
+	@Inject(
+		filter = "model.class.name=com.liferay.portal.kernel.repository.model.FileEntry"
+	)
+	private ModelResourcePermission<FileEntry>
+		_fileEntryModelResourcePermission;
+
 	@DeleteAfterTestRun
 	private Group _group;
 
 	@DeleteAfterTestRun
-	private Organization _organization;
-
-	@DeleteAfterTestRun
-	private User _organizationUser;
+	private User _groupUser;
 
 	private final QueryDefinition<BlogsEntry> _statusAnyQueryDefinition =
 		new QueryDefinition<>(
@@ -1881,5 +1698,8 @@ public class BlogsEntryLocalServiceTest {
 			WorkflowConstants.STATUS_IN_TRASH, QueryUtil.ALL_POS,
 			QueryUtil.ALL_POS, null);
 	private User _user;
+
+	@Inject
+	private UserLocalService _userLocalService;
 
 }

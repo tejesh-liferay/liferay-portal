@@ -21,7 +21,6 @@ import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutConstants;
 import com.liferay.portal.kernel.model.LayoutFriendlyURL;
 import com.liferay.portal.kernel.model.LayoutSet;
-import com.liferay.portal.kernel.model.LayoutSetPrototype;
 import com.liferay.portal.kernel.model.LayoutType;
 import com.liferay.portal.kernel.model.LayoutTypeController;
 import com.liferay.portal.kernel.model.ModelHintsUtil;
@@ -156,13 +155,15 @@ public class LayoutLocalServiceHelper implements IdentifiableOSGiService {
 		for (Locale locale : LanguageUtil.getAvailableLocales(groupId)) {
 			String friendlyURL = friendlyURLMap.get(locale);
 
-			if (Validator.isNotNull(friendlyURL)) {
-				friendlyURL = getFriendlyURL(
-					groupId, privateLayout, layoutId, name, friendlyURL,
-					locale.toString());
-
-				newFriendlyURLMap.put(locale, friendlyURL);
+			if (Validator.isNull(friendlyURL)) {
+				continue;
 			}
+
+			friendlyURL = getFriendlyURL(
+				groupId, privateLayout, layoutId, name, friendlyURL,
+				locale.toString());
+
+			newFriendlyURLMap.put(locale, friendlyURL);
 		}
 
 		Locale siteDefaultLocale = LocaleUtil.getSiteDefault();
@@ -244,20 +245,6 @@ public class LayoutLocalServiceHelper implements IdentifiableOSGiService {
 		}
 
 		return plid;
-	}
-
-	public boolean hasLayoutSetPrototypeLayout(
-			LayoutSetPrototype layoutSetPrototype, String layoutUuid)
-		throws PortalException {
-
-		Layout layout = layoutPersistence.fetchByUUID_G_P(
-			layoutUuid, layoutSetPrototype.getGroupId(), true);
-
-		if (layout != null) {
-			return true;
-		}
-
-		return false;
 	}
 
 	public void validate(

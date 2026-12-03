@@ -1,7 +1,5 @@
 mock_provider "google" {}
 mock_provider "google-beta" {}
-mock_provider "helm" {}
-mock_provider "kubernetes" {}
 mock_provider "null" {}
 mock_provider "time" {}
 override_data {
@@ -43,6 +41,17 @@ run "should_derive_cluster_name_from_deployment_name" {
 	}
 	command=plan
 }
+run "should_disable_control_plane_logging_by_default" {
+	assert {
+		condition=!contains(google_container_cluster.primary.logging_config[0].enable_components, "APISERVER") && !contains(google_container_cluster.primary.logging_config[0].enable_components, "CONTROLLER_MANAGER") && !contains(google_container_cluster.primary.logging_config[0].enable_components, "SCHEDULER")
+		error_message="Control plane logging must be off unless it is turned on"
+	}
+	assert {
+		condition=contains(google_container_cluster.primary.logging_config[0].enable_components, "SYSTEM_COMPONENTS") && contains(google_container_cluster.primary.logging_config[0].enable_components, "WORKLOADS") && length(google_container_cluster.primary.logging_config[0].enable_components) == 2
+		error_message="Leaving control plane logging off must keep the components GKE enables by default"
+	}
+	command=plan
+}
 run "should_enable_authenticator_groups_with_a_security_group" {
 	assert {
 		condition=google_container_cluster.primary.authenticator_groups_config[0].security_group == "gke-security-groups@example.com"
@@ -57,19 +66,36 @@ run "should_enable_authenticator_groups_with_a_security_group" {
 		gke_security_group="gke-security-groups@example.com"
 	}
 }
-run "should_locate_a_regional_cluster_in_the_region" {
+run "should_enable_control_plane_logging_when_turned_on" {
+	assert {
+		condition=contains(google_container_cluster.primary.logging_config[0].enable_components, "APISERVER") && contains(google_container_cluster.primary.logging_config[0].enable_components, "CONTROLLER_MANAGER") && contains(google_container_cluster.primary.logging_config[0].enable_components, "SCHEDULER")
+		error_message="Turning control plane logging on must add APISERVER, CONTROLLER_MANAGER and SCHEDULER"
+	}
+	assert {
+		condition=contains(google_container_cluster.primary.logging_config[0].enable_components, "SYSTEM_COMPONENTS") && contains(google_container_cluster.primary.logging_config[0].enable_components, "WORKLOADS") && length(google_container_cluster.primary.logging_config[0].enable_components) == 5
+		error_message="Turning control plane logging on must not switch off the components GKE enables by default"
+	}
+	command=plan
+	variables {
+		control_plane_logging_config={
+			enabled=true
+		}
+	}
+}
+run "should_locate_the_cluster_in_the_region" {
 	assert {
 		condition=google_container_cluster.primary.location == "us-central1"
-		error_message="A regional cluster must be located in the region, not a zone"
+		error_message="The cluster must be regional, so its control plane spans the region's zones"
 	}
 	assert {
 		condition=google_container_node_pool.general_purpose.location == "us-central1"
 		error_message="The node pool must follow the cluster's regional location"
 	}
-	command=plan
-	variables {
-		regional_cluster=true
+	assert {
+		condition=length(google_container_cluster.primary.authenticator_groups_config) == 0
+		error_message="No authenticator groups config should be present by default"
 	}
+	command=plan
 }
 run "should_make_nodes_preemptible_with_spot_instances" {
 	assert {
@@ -95,21 +121,10 @@ run "should_not_accept_uppercase_deployment_name" {
 		deployment_name="Liferay-Test"
 	}
 }
-run "should_pin_a_non_regional_cluster_to_the_first_zone" {
-	assert {
-		condition=google_container_cluster.primary.location == "us-central1-a"
-		error_message="A nonregional cluster must be pinned to the first available zone"
-	}
-	assert {
-		condition=length(google_container_cluster.primary.authenticator_groups_config) == 0
-		error_message="No authenticator groups config should be present by default"
-	}
-	command=plan
-}
 run "should_set_node_autoscaling_bounds" {
 	assert {
-		condition=google_container_node_pool.general_purpose.autoscaling[0].max_node_count == 8 && google_container_node_pool.general_purpose.autoscaling[0].min_node_count == 2
-		error_message="Node pool autoscaling bounds must follow max_node_count/min_node_count"
+		condition=google_container_node_pool.general_purpose.autoscaling[0].total_max_node_count == 8 && google_container_node_pool.general_purpose.autoscaling[0].total_min_node_count == 2
+		error_message="Node pool autoscaling bounds must count nodes across all zones, following \"max_node_count\"/\"min_node_count\""
 	}
 	command=plan
 	variables {
@@ -118,8 +133,8 @@ run "should_set_node_autoscaling_bounds" {
 	}
 }
 variables {
+	database_engine="postgresql"
 	deployment_name="liferay-test"
-	envoy_gateway_helm_chart_version="1.6.3"
 	project_id="liferay-test-project"
 	region="us-central1"
 }

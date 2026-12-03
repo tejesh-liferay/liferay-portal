@@ -24,10 +24,10 @@ import com.liferay.exportimport.kernel.lar.StagedModelType;
 import com.liferay.exportimport.kernel.staging.LayoutStagingUtil;
 import com.liferay.exportimport.kernel.staging.MergeLayoutPrototypesThreadLocal;
 import com.liferay.exportimport.kernel.staging.Staging;
-import com.liferay.exportimport.lar.ThemeExporter;
 import com.liferay.exportimport.lar.ThemeImporter;
 import com.liferay.exportimport.staged.model.repository.StagedModelRepository;
 import com.liferay.layout.internal.exportimport.staged.model.repository.StagedLayoutSetStagedModelRepositoryUtil;
+import com.liferay.layout.internal.util.ThemeExporterUtil;
 import com.liferay.layout.set.model.adapter.StagedLayoutSet;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -246,8 +246,13 @@ public class StagedLayoutSetStagedModelDataHandler
 
 		_checkLayoutSetPrototypeLayouts(portletDataContext);
 
-		_updateLayoutSetSettingsProperties(
-			portletDataContext, importedStagedLayoutSet);
+		if (MapUtil.getBoolean(
+				portletDataContext.getParameterMap(),
+				PortletDataHandlerKeys.LAYOUT_SET_SETTINGS)) {
+
+			_updateLayoutSetSettingsProperties(
+				portletDataContext, importedStagedLayoutSet);
+		}
 
 		_importFaviconFileEntry(
 			portletDataContext, stagedLayoutSet, stagedLayoutSetElement);
@@ -359,6 +364,19 @@ public class StagedLayoutSetStagedModelDataHandler
 				continue;
 			}
 
+			if (portletDataContext.getSourceGroupId() !=
+					portletDataContext.getGroupId()) {
+
+				Layout sourceLayout =
+					_layoutLocalService.fetchLayoutByUuidAndGroupId(
+						layout.getUuid(), portletDataContext.getSourceGroupId(),
+						layout.isPrivateLayout());
+
+				if (sourceLayout != null) {
+					continue;
+				}
+			}
+
 			try {
 				_layoutLocalService.deleteLayout(layout, serviceContext);
 			}
@@ -400,10 +418,12 @@ public class StagedLayoutSetStagedModelDataHandler
 		for (ClientExtensionEntryRel clientExtensionEntryRel :
 				clientExtensionEntryRels) {
 
-			if (!importedUuids.contains(clientExtensionEntryRel.getUuid())) {
-				_clientExtensionEntryRelLocalService.
-					deleteClientExtensionEntryRel(clientExtensionEntryRel);
+			if (importedUuids.contains(clientExtensionEntryRel.getUuid())) {
+				continue;
 			}
+
+			_clientExtensionEntryRelLocalService.deleteClientExtensionEntryRel(
+				clientExtensionEntryRel);
 		}
 	}
 
@@ -659,7 +679,8 @@ public class StagedLayoutSetStagedModelDataHandler
 
 		if (layoutSetBranch != null) {
 			try {
-				_themeExporter.exportTheme(portletDataContext, layoutSetBranch);
+				ThemeExporterUtil.exportTheme(
+					portletDataContext, layoutSetBranch);
 			}
 			catch (Exception exception) {
 				if (_log.isWarnEnabled()) {
@@ -672,7 +693,7 @@ public class StagedLayoutSetStagedModelDataHandler
 		}
 		else {
 			try {
-				_themeExporter.exportTheme(portletDataContext, layoutSet);
+				ThemeExporterUtil.exportTheme(portletDataContext, layoutSet);
 			}
 			catch (Exception exception) {
 				if (_log.isWarnEnabled()) {
@@ -966,44 +987,41 @@ public class StagedLayoutSetStagedModelDataHandler
 				continue;
 			}
 
-			if (action.equals(Constants.ADD)) {
-				Layout layout = layouts.get(
-					GetterUtil.getLong(
-						layoutElement.attributeValue("layout-id")));
-				String uuid = layoutElement.attributeValue("uuid");
-
-				if ((layout != null) &&
-					!Objects.equals(layout.getUuid(), uuid)) {
-
-					layout = _layoutLocalService.fetchLayoutByUuidAndGroupId(
-						uuid, portletDataContext.getScopeGroupId(),
-						privateLayout);
-				}
-
-				if (layout == null) {
-					if (_log.isDebugEnabled()) {
-						_log.debug(
-							StringBundler.concat(
-								"Layout ", uuid,
-								" might not have been imported due to a ",
-								"controlled error. See ",
-								"SitesImpl#addMergeFailFriendlyURLLayout."));
-					}
-
-					continue;
-				}
-
-				int layoutPriority = GetterUtil.getInteger(
-					layoutElement.attributeValue("layout-priority"));
-
-				layoutPriority = _layoutLocalServiceHelper.getNextPriority(
-					layout.getGroupId(),
-					layout.getLayoutSetPrototypeLayoutERC(),
-					layout.isPrivateLayout(), layout.getParentLayoutId(),
-					layoutPriority);
-
-				layoutPriorities.put(layout.getPlid(), layoutPriority);
+			if (!action.equals(Constants.ADD)) {
+				continue;
 			}
+
+			Layout layout = layouts.get(
+				GetterUtil.getLong(layoutElement.attributeValue("layout-id")));
+			String uuid = layoutElement.attributeValue("uuid");
+
+			if ((layout != null) && !Objects.equals(layout.getUuid(), uuid)) {
+				layout = _layoutLocalService.fetchLayoutByUuidAndGroupId(
+					uuid, portletDataContext.getScopeGroupId(), privateLayout);
+			}
+
+			if (layout == null) {
+				if (_log.isDebugEnabled()) {
+					_log.debug(
+						StringBundler.concat(
+							"Layout ", uuid,
+							" might not have been imported due to a ",
+							"controlled error. See ",
+							"SitesImpl#addMergeFailFriendlyURLLayout."));
+				}
+
+				continue;
+			}
+
+			int layoutPriority = GetterUtil.getInteger(
+				layoutElement.attributeValue("layout-priority"));
+
+			layoutPriority = _layoutLocalServiceHelper.getNextPriority(
+				layout.getGroupId(), layout.getLayoutSetPrototypeLayoutERC(),
+				layout.isPrivateLayout(), layout.getParentLayoutId(),
+				layoutPriority);
+
+			layoutPriorities.put(layout.getPlid(), layoutPriority);
 		}
 
 		Set<Long> parentLayoutIds = new HashSet<>();
@@ -1039,19 +1057,22 @@ public class StagedLayoutSetStagedModelDataHandler
 				portletDataContext.getGroupId(), privateLayout, parentLayoutId);
 
 			for (Layout layout : siblingLayouts) {
-				if (!updatedPlids.contains(layout.getPlid()) &&
-					_hasSiblingLayoutWithSamePriority(layout, siblingLayouts)) {
+				if (updatedPlids.contains(layout.getPlid()) ||
+					!_hasSiblingLayoutWithSamePriority(
+						layout, siblingLayouts)) {
 
-					do {
-						int priority = layout.getPriority();
-
-						layout.setPriority(++priority);
-					}
-					while (_hasSiblingLayoutWithSamePriority(
-								layout, siblingLayouts));
-
-					_layoutLocalService.updateLayout(layout);
+					continue;
 				}
+
+				do {
+					int priority = layout.getPriority();
+
+					layout.setPriority(++priority);
+				}
+				while (_hasSiblingLayoutWithSamePriority(
+							layout, siblingLayouts));
+
+				_layoutLocalService.updateLayout(layout);
 			}
 		}
 	}
@@ -1104,17 +1125,19 @@ public class StagedLayoutSetStagedModelDataHandler
 				importedSettingsUnicodeProperties.getProperty(
 					propertyKey, defaultValue);
 
-			if (!Objects.equals(currentValue, importedValue)) {
-				if (Objects.equals(defaultValue, importedValue)) {
-					settingsUnicodeProperties.remove(propertyKey);
-				}
-				else {
-					settingsUnicodeProperties.setProperty(
-						propertyKey, importedValue);
-				}
-
-				changed = true;
+			if (Objects.equals(currentValue, importedValue)) {
+				continue;
 			}
+
+			if (Objects.equals(defaultValue, importedValue)) {
+				settingsUnicodeProperties.remove(propertyKey);
+			}
+			else {
+				settingsUnicodeProperties.setProperty(
+					propertyKey, importedValue);
+			}
+
+			changed = true;
 		}
 
 		if (changed) {
@@ -1175,9 +1198,6 @@ public class StagedLayoutSetStagedModelDataHandler
 
 	@Reference
 	private Staging _staging;
-
-	@Reference
-	private ThemeExporter _themeExporter;
 
 	@Reference
 	private ThemeImporter _themeImporter;

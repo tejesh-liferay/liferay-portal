@@ -191,13 +191,36 @@ function appendXMLAssignments(
 
 			const xmlRole = XMLUtil.createObj('role');
 
-			const roleId = dataAssignments.roleId;
+			buffer.push(xmlRole.open);
 
-			buffer.push(
-				xmlRole.open,
-				createTagWithEscapedContent('roleId', roleId),
-				xmlRole.close
-			);
+			const roleExternalReferenceCode =
+				dataAssignments.roleExternalReferenceCode;
+
+			if (roleExternalReferenceCode) {
+				buffer.push(
+					createTagWithEscapedContent(
+						'roleExternalReferenceCode',
+						roleExternalReferenceCode
+					)
+				);
+			}
+
+			const roleType = dataAssignments.roleType;
+
+			if (roleType) {
+				buffer.push(createTagWithEscapedContent('roleType', roleType));
+			}
+
+			if (dataAssignments.roleId) {
+				buffer.push(
+					createTagWithEscapedContent(
+						'roleId',
+						dataAssignments.roleId
+					)
+				);
+			}
+
+			buffer.push(xmlRole.close);
 
 			buffer.push(xmlRoles.close);
 		}
@@ -320,10 +343,22 @@ function appendXMLAssignments(
 			) {
 				const xmlUser = XMLUtil.createObj('user');
 
-				dataAssignments.userId.forEach((item) => {
+				dataAssignments.userId.forEach((item, index) => {
 					buffer.push(xmlUser.open);
 
-					if (item !== '') {
+					const userExternalReferenceCode =
+						dataAssignments.userExternalReferenceCode?.[index];
+
+					if (userExternalReferenceCode) {
+						buffer.push(
+							createTagWithEscapedContent(
+								'userExternalReferenceCode',
+								userExternalReferenceCode
+							)
+						);
+					}
+
+					if (item) {
 						buffer.push(
 							createTagWithEscapedContent('userId', item)
 						);
@@ -672,7 +707,7 @@ function serializeDefinition(xmlNamespace, metadata, nodes, transitions) {
 			buffer.push(createTagWithEscapedContent('initial', initial));
 		}
 
-		if (item.type !== 'service') {
+		if (item.type !== 'ask-a-human' && item.type !== 'service') {
 			appendXMLLabels(buffer, item.data.label);
 		}
 
@@ -689,12 +724,40 @@ function serializeDefinition(xmlNamespace, metadata, nodes, transitions) {
 					cdata(jsonStringify(item.data.inputVariables || []))
 				)
 			);
+
+			if (item.data.modelName) {
+				buffer.push(
+					createTagWithEscapedContent(
+						'model-name',
+						item.data.modelName
+					)
+				);
+			}
+
+			if (item.data.modelProvider) {
+				buffer.push(
+					createTagWithEscapedContent(
+						'model-provider',
+						item.data.modelProvider
+					)
+				);
+			}
 			buffer.push(
 				XMLUtil.create(
 					'output-variables',
 					cdata(jsonStringify(item.data.outputVariables || []))
 				)
 			);
+
+			if (item.data.parameters?.length) {
+				buffer.push(
+					XMLUtil.create(
+						'parameters',
+						cdata(jsonStringify(item.data.parameters))
+					)
+				);
+			}
+
 			buffer.push(XMLUtil.create('prompt', cdata(prompt ? prompt : '')));
 			buffer.push(
 				XMLUtil.create('rag', cdata(jsonStringify(item.data.rag || {})))
@@ -720,6 +783,32 @@ function serializeDefinition(xmlNamespace, metadata, nodes, transitions) {
 					createTagWithEscapedContent('timeout', item.data.timeout)
 				);
 			}
+		}
+
+		if (item.type === 'ask-a-human') {
+			buffer.push(
+				XMLUtil.create(
+					'input-variables',
+					cdata(jsonStringify(item.data.inputVariables || []))
+				)
+			);
+
+			appendXMLLabels(buffer, item.data.label);
+
+			buffer.push(
+				XMLUtil.create(
+					'output-variables',
+					cdata(jsonStringify(item.data.outputVariables || []))
+				)
+			);
+			buffer.push(
+				XMLUtil.create(
+					'question',
+					item.data.question
+						? cdata(jsonStringify(item.data.question))
+						: ''
+				)
+			);
 		}
 
 		if (xmlType === 'condition') {
@@ -766,6 +855,12 @@ function serializeDefinition(xmlNamespace, metadata, nodes, transitions) {
 
 		if (item.type === 'service') {
 			buffer.push(
+				XMLUtil.create(
+					'input-variables',
+					cdata(jsonStringify(item.data.inputVariables || []))
+				)
+			);
+			buffer.push(
 				createTagWithEscapedContent(
 					'java-delegate',
 					item.data.javaDelegate || ''
@@ -773,6 +868,13 @@ function serializeDefinition(xmlNamespace, metadata, nodes, transitions) {
 			);
 
 			appendXMLLabels(buffer, item.data.label);
+
+			buffer.push(
+				XMLUtil.create(
+					'output-variables',
+					cdata(jsonStringify(item.data.outputVariables || []))
+				)
+			);
 		}
 
 		const nodeTransitions = transitions.filter(

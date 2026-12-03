@@ -339,18 +339,6 @@ public class LayoutSetLocalServiceImpl extends LayoutSetLocalServiceBaseImpl {
 	}
 
 	@Override
-	public void updateLayoutSetPrototypeLinkEnabled(
-			long groupId, boolean privateLayout,
-			boolean layoutSetPrototypeLinkEnabled,
-			String layoutSetPrototypeUuid)
-		throws PortalException {
-
-		layoutSetLocalService.updateLayoutSetPrototypeLinkEnabled(
-			groupId, true, privateLayout, layoutSetPrototypeLinkEnabled,
-			layoutSetPrototypeUuid);
-	}
-
-	@Override
 	public LayoutSet updateLogo(
 			long groupId, boolean privateLayout, boolean hasLogo, byte[] bytes)
 		throws PortalException {
@@ -550,20 +538,23 @@ public class LayoutSetLocalServiceImpl extends LayoutSetLocalServiceBaseImpl {
 					"Invalid host name {" + curVirtualHostname + "}");
 			}
 
-			if (!StringUtil.isLowerCase(curVirtualHostname)) {
-				virtualHostnames.putIfAbsent(
-					StringUtil.toLowerCase(curVirtualHostname),
-					virtualHostnames.remove(curVirtualHostname));
+			if (StringUtil.isLowerCase(curVirtualHostname)) {
+				continue;
 			}
+
+			virtualHostnames.putIfAbsent(
+				StringUtil.toLowerCase(curVirtualHostname),
+				virtualHostnames.remove(curVirtualHostname));
 		}
 
 		LayoutSet layoutSet = layoutSetPersistence.findByG_P(
 			groupId, privateLayout);
 
 		if (!virtualHostnames.isEmpty()) {
-			long virtualHostsCount = _virtualHostPersistence.countByNotL_H(
-				layoutSet.getLayoutSetId(),
-				ArrayUtil.toStringArray(virtualHostnames.keySet()));
+			long virtualHostsCount =
+				_virtualHostLocalService.getVirtualHostsCount(
+					layoutSet.getLayoutSetId(),
+					ArrayUtil.toStringArray(virtualHostnames.keySet()));
 
 			if (virtualHostsCount > 0) {
 				throw new LayoutSetVirtualHostException();

@@ -58,6 +58,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.http.client.utils.URIBuilder;
 
 import org.dom4j.DocumentException;
 import org.dom4j.Element;
@@ -85,11 +86,13 @@ public abstract class BaseTopLevelBuild
 
 	@Override
 	public void addTestrayAttachmentURL(URL testrayAttachmentURL) {
-		if (_testrayAttachmentURLs.contains(testrayAttachmentURL)) {
-			return;
-		}
+		synchronized (_testrayAttachmentURLs) {
+			if (_testrayAttachmentURLs.contains(testrayAttachmentURL)) {
+				return;
+			}
 
-		_testrayAttachmentURLs.add(testrayAttachmentURL);
+			_testrayAttachmentURLs.add(testrayAttachmentURL);
+		}
 	}
 
 	@Override
@@ -449,16 +452,6 @@ public abstract class BaseTopLevelBuild
 	}
 
 	@Override
-	public int getJobVariantsDownstreamBuildCount(
-		List<String> jobVariants, String result, String status) {
-
-		List<Build> jobVariantsDownstreamBuilds =
-			getJobVariantsDownstreamBuilds(jobVariants, result, status);
-
-		return jobVariantsDownstreamBuilds.size();
-	}
-
-	@Override
 	public List<Build> getJobVariantsDownstreamBuilds(
 		Iterable<String> jobVariants, String result, String status) {
 
@@ -539,52 +532,65 @@ public abstract class BaseTopLevelBuild
 	}
 
 	@Override
-	public synchronized List<URL> getTestrayAttachmentURLs() {
-		return _testrayAttachmentURLs;
+	public List<URL> getTestrayAttachmentURLs() {
+		synchronized (_testrayAttachmentURLs) {
+			return new ArrayList<>(_testrayAttachmentURLs);
+		}
 	}
 
 	@Override
-	public synchronized URL getTestrayCaseResultURL() {
-		if (_testrayCaseResultURL != null) {
+	public URL getTestrayCaseResultURL() {
+		synchronized (_testrayCaseResultURLLock) {
+			if (_testrayCaseResultURL != null) {
+				return _testrayCaseResultURL;
+			}
+
+			TestrayCaseResult.Status status = null;
+
+			if (getResult() == null) {
+				status = TestrayCaseResult.Status.INCOMPLETE;
+			}
+
+			TestrayContext testrayContext = getTestrayContext();
+
+			TopLevelStandaloneBuildTestrayCaseResult
+				topLevelStandaloneBuildTestrayCaseResult =
+					TestrayFactory.newTopLevelStandaloneBuildTestrayCaseResult(
+						status, testrayContext.getTestrayBuild(),
+						getTopLevelBuildReport());
+
+			topLevelStandaloneBuildTestrayCaseResult.initTestrayRun(getJob());
+
+			_testrayCaseResultURL =
+				topLevelStandaloneBuildTestrayCaseResult.
+					getTestrayCaseResultURL();
+
+			if (_testrayCaseResultURL != null) {
+				_testrayCaseResult = topLevelStandaloneBuildTestrayCaseResult;
+			}
+
 			return _testrayCaseResultURL;
 		}
-
-		TestrayCaseResult.Status status = null;
-
-		if (getResult() == null) {
-			status = TestrayCaseResult.Status.INCOMPLETE;
-		}
-
-		TestrayContext testrayContext = getTestrayContext();
-
-		TopLevelStandaloneBuildTestrayCaseResult
-			topLevelStandaloneBuildTestrayCaseResult =
-				TestrayFactory.newTopLevelStandaloneBuildTestrayCaseResult(
-					status, testrayContext.getTestrayBuild(),
-					getTopLevelBuildReport());
-
-		topLevelStandaloneBuildTestrayCaseResult.initTestrayRun(getJob());
-
-		_testrayCaseResultURL =
-			topLevelStandaloneBuildTestrayCaseResult.getTestrayCaseResultURL();
-
-		if (_testrayCaseResultURL != null) {
-			_testrayCaseResult = topLevelStandaloneBuildTestrayCaseResult;
-		}
-
-		return _testrayCaseResultURL;
 	}
 
 	@Override
-	public synchronized TestrayContext getTestrayContext() {
-		if (_testrayContext != null) {
+	public TestrayContext getTestrayContext() {
+		synchronized (_testrayContextLock) {
+			if (_testrayContext != null) {
+				return _testrayContext;
+			}
+
+			_testrayContext = TestrayFactory.newTestrayContext(
+				getBuildDatabase(), this);
+
+			Job job = getJob();
+
+			if (job != null) {
+				job.setTestrayContext(_testrayContext);
+			}
+
 			return _testrayContext;
 		}
-
-		_testrayContext = TestrayFactory.newTestrayContext(
-			getBuildDatabase(), this);
-
-		return _testrayContext;
 	}
 
 	public TimelineData getTimelineData() {
@@ -597,13 +603,16 @@ public abstract class BaseTopLevelBuild
 			return null;
 		}
 
-		if (_topLevelBuildReport != null) {
+		synchronized (_topLevelBuildReportLock) {
+			if (_topLevelBuildReport != null) {
+				return _topLevelBuildReport;
+			}
+
+			_topLevelBuildReport = BuildReportFactory.newTopLevelBuildReport(
+				this);
+
 			return _topLevelBuildReport;
 		}
-
-		_topLevelBuildReport = BuildReportFactory.newTopLevelBuildReport(this);
-
-		return _topLevelBuildReport;
 	}
 
 	@Override
@@ -654,9 +663,11 @@ public abstract class BaseTopLevelBuild
 		ValidationBuild validationBuild = null;
 
 		for (Build downstreamBuild : getDownstreamBuilds()) {
-			if (downstreamBuild instanceof ValidationBuild) {
-				validationBuild = (ValidationBuild)downstreamBuild;
+			if (!(downstreamBuild instanceof ValidationBuild)) {
+				continue;
 			}
+
+			validationBuild = (ValidationBuild)downstreamBuild;
 		}
 
 		if (validationBuild == null) {
@@ -705,8 +716,13 @@ public abstract class BaseTopLevelBuild
 		}
 
 		try {
+			URIBuilder uriBuilder = JenkinsResultsParserUtil.newURIBuilder(
+				buildURL + "/api/json");
+
+			uriBuilder.addParameter("tree", "result");
+
 			JSONObject buildJSONObject = JenkinsResultsParserUtil.toJSONObject(
-				buildURL + "/api/json?tree=result");
+				uriBuilder.toString());
 
 			if (!JenkinsResultsParserUtil.isNullOrEmpty(
 					buildJSONObject.optString("result", null))) {
@@ -961,8 +977,10 @@ public abstract class BaseTopLevelBuild
 
 		if (!cachedBuildURLs.isEmpty()) {
 			for (String cachedBuildURL : cachedBuildURLs) {
-				Build downstreamBuild = BuildFactory.newBuild(
-					cachedBuildURL, null, this);
+				Build downstreamBuild = _newCachedDownstreamBuild(
+					cachedBuildURL,
+					JenkinsResultsParserUtil.getProperty(
+						properties, cachedBuildURL));
 
 				downstreamBuild.setBuildCached(true);
 
@@ -1036,13 +1054,9 @@ public abstract class BaseTopLevelBuild
 	}
 
 	protected Element getBaseBranchDetailsElement() {
-		String baseBranchURL = JenkinsResultsParserUtil.combine(
-			"https://github.com/liferay/", getBaseGitRepositoryName(), "/tree/",
-			getBranchName());
-
+		String baseBranchSHA = null;
+		String baseBranchUsername = "liferay";
 		String baseGitRepositoryName = getBaseGitRepositoryName();
-
-		String baseGitRepositorySHA = null;
 
 		if ((this instanceof WorkspaceBuild) && !fromArchive) {
 			WorkspaceBuild workspaceBuild = (WorkspaceBuild)this;
@@ -1052,34 +1066,39 @@ public abstract class BaseTopLevelBuild
 			WorkspaceGitRepository workspaceGitRepository =
 				workspace.getPrimaryWorkspaceGitRepository();
 
-			baseGitRepositorySHA = workspaceGitRepository.getBaseBranchSHA();
+			baseBranchSHA = workspaceGitRepository.getBaseBranchSHA();
+			baseBranchUsername = workspaceGitRepository.getBaseBranchUsername();
 		}
 		else if (!baseGitRepositoryName.equals("liferay-jenkins-ee") &&
 				 baseGitRepositoryName.endsWith("-ee")) {
 
-			baseGitRepositorySHA = getBaseGitRepositorySHA(
+			baseBranchSHA = getBaseGitRepositorySHA(
 				baseGitRepositoryName.substring(
 					0, baseGitRepositoryName.length() - 3));
 		}
 		else {
-			baseGitRepositorySHA = getBaseGitRepositorySHA(
-				baseGitRepositoryName);
+			baseBranchSHA = getBaseGitRepositorySHA(baseGitRepositoryName);
 		}
+
+		String baseBranchURL = JenkinsResultsParserUtil.combine(
+			"https://github.com/", baseBranchUsername, "/",
+			baseGitRepositoryName, "/tree/", getBranchName());
 
 		Element baseGitBranchDetailsElement = Dom4JUtil.getNewElement(
 			"p", null, "Branch Name: ",
 			Dom4JUtil.getNewAnchorElement(baseBranchURL, getBranchName()));
 
-		if (baseGitRepositorySHA != null) {
+		if (baseBranchSHA != null) {
 			String baseGitRepositoryCommitURL =
-				"https://github.com/liferay/" + baseGitRepositoryName +
-					"/commit/" + baseGitRepositorySHA;
+				JenkinsResultsParserUtil.combine(
+					"https://github.com/", baseBranchUsername, "/",
+					baseGitRepositoryName, "/commit/", baseBranchSHA);
 
 			Dom4JUtil.addToElement(
 				baseGitBranchDetailsElement, Dom4JUtil.getNewElement("br"),
 				"Branch GIT ID: ",
 				Dom4JUtil.getNewAnchorElement(
-					baseGitRepositoryCommitURL, baseGitRepositorySHA));
+					baseGitRepositoryCommitURL, baseBranchSHA));
 		}
 
 		return baseGitBranchDetailsElement;
@@ -1094,34 +1113,37 @@ public abstract class BaseTopLevelBuild
 			sb.append("\nUnique Failures:");
 
 			for (Build failedDownstreamBuild : failedDownstreamBuilds) {
-				if (failedDownstreamBuild.isUniqueFailure()) {
-					sb.append("\n");
-					sb.append(failedDownstreamBuild.getDisplayName());
+				if (!failedDownstreamBuild.isUniqueFailure()) {
+					continue;
+				}
 
-					for (TestResult testResult :
-							failedDownstreamBuild.
-								getUniqueFailureTestResults()) {
+				sb.append("\n");
+				sb.append(failedDownstreamBuild.getDisplayName());
 
-						sb.append("\n\t");
-						sb.append(testResult.getDisplayName());
-					}
+				for (TestResult testResult :
+						failedDownstreamBuild.getUniqueFailureTestResults()) {
+
+					sb.append("\n\t");
+					sb.append(testResult.getDisplayName());
 				}
 			}
 
 			sb.append("\n\nUpstream Failures:");
 
 			for (Build failedDownstreamBuild : failedDownstreamBuilds) {
-				if (!failedDownstreamBuild.isUniqueFailure()) {
-					sb.append("\n");
-					sb.append(failedDownstreamBuild.getDisplayName());
+				if (failedDownstreamBuild.isUniqueFailure()) {
+					continue;
+				}
 
-					for (TestResult testResult :
-							failedDownstreamBuild.
-								getUpstreamJobFailureTestResults()) {
+				sb.append("\n");
+				sb.append(failedDownstreamBuild.getDisplayName());
 
-						sb.append("\n\t");
-						sb.append(testResult.getDisplayName());
-					}
+				for (TestResult testResult :
+						failedDownstreamBuild.
+							getUpstreamJobFailureTestResults()) {
+
+					sb.append("\n\t");
+					sb.append(testResult.getDisplayName());
 				}
 			}
 
@@ -1152,10 +1174,12 @@ public abstract class BaseTopLevelBuild
 				failedDownstreamBuild.
 					getGitHubMessageUpstreamJobFailureElement();
 
-			if (gitHubMessageUpstreamJobFailureElement != null) {
-				upstreamBuildFailureElements.add(
-					gitHubMessageUpstreamJobFailureElement);
+			if (gitHubMessageUpstreamJobFailureElement == null) {
+				continue;
 			}
+
+			upstreamBuildFailureElements.add(
+				gitHubMessageUpstreamJobFailureElement);
 		}
 
 		List<Element> buildFailureElements = new ArrayList<>();
@@ -1172,27 +1196,9 @@ public abstract class BaseTopLevelBuild
 		if (allCurrentBuildFailureElements.isEmpty() &&
 			!upstreamBuildFailureElements.isEmpty()) {
 
-			String uniqueFailureMessage =
-				"This pull contains no unique failures.";
-
-			if (this instanceof PullRequestPortalTopLevelBuild) {
-				PullRequestPortalTopLevelBuild pullRequestPortalTopLevelBuild =
-					(PullRequestPortalTopLevelBuild)this;
-
-				String stableJobResult =
-					pullRequestPortalTopLevelBuild.getStableJobResult();
-
-				if ((stableJobResult != null) &&
-					!stableJobResult.equals("SUCCESS")) {
-
-					uniqueFailureMessage = JenkinsResultsParserUtil.combine(
-						"This pull contains no unique failures. However, the ",
-						"stable suite failed.");
-				}
-			}
-
 			buildFailureElements.add(
-				Dom4JUtil.getNewElement("h4", null, uniqueFailureMessage));
+				Dom4JUtil.getNewElement(
+					"h4", null, "This pull contains no unique failures."));
 		}
 		else {
 			String failureTitle = "Failures unique to this pull:";
@@ -1877,50 +1883,52 @@ public abstract class BaseTopLevelBuild
 		Element jobSummaryListElement = Dom4JUtil.getNewElement("ul");
 
 		for (Build build : builds) {
-			if (Objects.equals(getResult(), "SUCCESS") == success) {
-				count++;
+			if (Objects.equals(getResult(), "SUCCESS") != success) {
+				continue;
+			}
 
-				if (count > _MAX_JOB_SUMMARY_LIST_SIZE) {
-					Element jobSummaryListItemElement = Dom4JUtil.getNewElement(
-						"li", jobSummaryListElement);
+			count++;
 
-					jobSummaryListItemElement.addText("...");
-
-					break;
-				}
-
-				if (build instanceof DownstreamBuild) {
-					DownstreamBuild downstreamBuild = (DownstreamBuild)build;
-
-					if (!Objects.equals(
-							batchName, downstreamBuild.getBatchName())) {
-
-						batchName = downstreamBuild.getBatchName();
-
-						Element batchListItemElement = Dom4JUtil.getNewElement(
-							"li", jobSummaryListElement);
-
-						batchListItemElement.addText(batchName);
-
-						batchListElement = Dom4JUtil.getNewElement(
-							"ul", batchListItemElement);
-					}
-
-					Element batchListItemElement = Dom4JUtil.getNewElement(
-						"li", batchListElement);
-
-					batchListItemElement.add(
-						build.getGitHubMessageBuildAnchorElement());
-
-					continue;
-				}
-
+			if (count > _MAX_JOB_SUMMARY_LIST_SIZE) {
 				Element jobSummaryListItemElement = Dom4JUtil.getNewElement(
 					"li", jobSummaryListElement);
 
-				jobSummaryListItemElement.add(
-					build.getGitHubMessageBuildAnchorElement());
+				jobSummaryListItemElement.addText("...");
+
+				break;
 			}
+
+			if (build instanceof DownstreamBuild) {
+				DownstreamBuild downstreamBuild = (DownstreamBuild)build;
+
+				if (!Objects.equals(
+						batchName, downstreamBuild.getBatchName())) {
+
+					batchName = downstreamBuild.getBatchName();
+
+					Element batchListItemElement = Dom4JUtil.getNewElement(
+						"li", jobSummaryListElement);
+
+					batchListItemElement.addText(batchName);
+
+					batchListElement = Dom4JUtil.getNewElement(
+						"ul", batchListItemElement);
+				}
+
+				Element batchListItemElement = Dom4JUtil.getNewElement(
+					"li", batchListElement);
+
+				batchListItemElement.add(
+					build.getGitHubMessageBuildAnchorElement());
+
+				continue;
+			}
+
+			Element jobSummaryListItemElement = Dom4JUtil.getNewElement(
+				"li", jobSummaryListElement);
+
+			jobSummaryListItemElement.add(
+				build.getGitHubMessageBuildAnchorElement());
 		}
 
 		return jobSummaryListElement;
@@ -2229,10 +2237,12 @@ public abstract class BaseTopLevelBuild
 				StatsDMetricsUtil.generateGaugeDeltaMetric(
 					"build_slave_usage_gauge", slaveUsage, metricLabels);
 
-			if (buildMetricMessage != null) {
-				sb.append(buildMetricMessage);
-				sb.append("\n");
+			if (buildMetricMessage == null) {
+				continue;
 			}
+
+			sb.append(buildMetricMessage);
+			sb.append("\n");
 		}
 
 		if (sb.length() > 0) {
@@ -2447,9 +2457,11 @@ public abstract class BaseTopLevelBuild
 			List<String> downstreamBadBuildURLs =
 				downstreamBuild.getBadBuildURLs();
 
-			if (downstreamBadBuildURLs != null) {
-				downstreamBuildURLs.addAll(downstreamBadBuildURLs);
+			if (downstreamBadBuildURLs == null) {
+				continue;
 			}
+
+			downstreamBuildURLs.addAll(downstreamBadBuildURLs);
 		}
 
 		Map<String, String> urlAxisNames = new HashMap<>();
@@ -2528,9 +2540,11 @@ public abstract class BaseTopLevelBuild
 		List<Build> cachedDownstreamBuilds = new ArrayList<>();
 
 		for (Build downstreamBuild : getDownstreamBuilds()) {
-			if (downstreamBuild.isBuildCached()) {
-				cachedDownstreamBuilds.add(downstreamBuild);
+			if (!downstreamBuild.isBuildCached()) {
+				continue;
 			}
+
+			cachedDownstreamBuilds.add(downstreamBuild);
 		}
 
 		return cachedDownstreamBuilds;
@@ -2590,14 +2604,78 @@ public abstract class BaseTopLevelBuild
 		for (String propertyName : properties.stringPropertyNames()) {
 			String badBuildURLsString = properties.getProperty(propertyName);
 
-			if (!badBuildURLsString.isEmpty()) {
-				String[] badBuildURLs = badBuildURLsString.split(",");
-
-				totalReinvocationCount += badBuildURLs.length;
+			if (badBuildURLsString.isEmpty()) {
+				continue;
 			}
+
+			String[] badBuildURLs = badBuildURLsString.split(",");
+
+			totalReinvocationCount += badBuildURLs.length;
 		}
 
 		return totalReinvocationCount;
+	}
+
+	private Build _newCachedDownstreamBuild(
+		String buildURL, String s3ObjectPath) {
+
+		if (JenkinsResultsParserUtil.isNullOrEmpty(s3ObjectPath)) {
+			return BuildFactory.newBuild(buildURL, null, this);
+		}
+
+		try {
+			String buildReportContent = CloudBucketUtil.readS3Object(
+				s3ObjectPath);
+
+			if (JenkinsResultsParserUtil.isNullOrEmpty(buildReportContent)) {
+				return BuildFactory.newBuild(buildURL, null, this);
+			}
+
+			Matcher matcher = _buildReportsS3ObjectPathPattern.matcher(
+				s3ObjectPath);
+
+			if (!matcher.matches()) {
+				return BuildFactory.newBuild(buildURL, null, this);
+			}
+
+			String batchName = matcher.group("batchName");
+
+			JSONObject buildReportJSONObject = new JSONObject(
+				buildReportContent);
+
+			JSONObject producerBuildReportJSONObject =
+				buildReportJSONObject.optJSONObject("producer_build_report");
+
+			if (producerBuildReportJSONObject != null) {
+				buildReportJSONObject = producerBuildReportJSONObject;
+
+				JSONObject buildParametersJSONObject =
+					buildReportJSONObject.optJSONObject("buildParameters");
+
+				if (buildParametersJSONObject != null) {
+					batchName = buildParametersJSONObject.optString(
+						"JOB_VARIANT", batchName);
+				}
+			}
+
+			DownstreamBuildReport cachedDownstreamBuildReport =
+				BuildReportFactory.newDownstreamBuildReport(
+					batchName, buildReportJSONObject, null);
+
+			if (cachedDownstreamBuildReport != null) {
+				cachedDownstreamBuildReport.setS3ObjectPath(s3ObjectPath);
+
+				return BuildFactory.newBuild(cachedDownstreamBuildReport, this);
+			}
+		}
+		catch (IOException | JSONException exception) {
+			System.out.println(
+				JenkinsResultsParserUtil.combine(
+					"Unable to read cached build report ", s3ObjectPath, ": ",
+					exception.getMessage()));
+		}
+
+		return BuildFactory.newBuild(buildURL, null, this);
 	}
 
 	private static final FailureMessageGenerator[] _FAILURE_MESSAGE_GENERATORS =
@@ -2639,6 +2717,8 @@ public abstract class BaseTopLevelBuild
 		"https://test-1-0.liferay.com/userContent/reports/ci-system-status" +
 			"/index.html";
 
+	private static final Pattern _buildReportsS3ObjectPathPattern =
+		Pattern.compile(".+/(?<batchName>[^/]+)/[^/]+");
 	private static final Pattern _downstreamBuildURLPattern = Pattern.compile(
 		"[\\'\\\"](?<jobVariant>[^\\'\\\"]+)[\\'\\\"] (completed|started) at " +
 			"(?<url>.+/job/(?<jobName>[^/]+)/.+)\\.");
@@ -2658,7 +2738,10 @@ public abstract class BaseTopLevelBuild
 	private final List<URL> _testrayAttachmentURLs = new ArrayList<>();
 	private TestrayCaseResult _testrayCaseResult;
 	private URL _testrayCaseResultURL;
+	private final Object _testrayCaseResultURLLock = new Object();
 	private TestrayContext _testrayContext;
+	private final Object _testrayContextLock = new Object();
 	private TopLevelBuildReport _topLevelBuildReport;
+	private final Object _topLevelBuildReportLock = new Object();
 
 }

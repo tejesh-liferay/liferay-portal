@@ -11,6 +11,7 @@ import com.liferay.batch.engine.BatchEngineTaskContentType;
 import com.liferay.batch.engine.BatchEngineTaskExecuteStatus;
 import com.liferay.batch.engine.BatchEngineTaskItemDelegate;
 import com.liferay.batch.engine.BatchEngineTaskItemDelegateRegistry;
+import com.liferay.batch.engine.BatchEngineTaskItemDelegateRegistry.BatchEngineTaskItemDelegateSafeCloseable;
 import com.liferay.batch.engine.BatchEngineTaskOperation;
 import com.liferay.batch.engine.ItemClassRegistry;
 import com.liferay.batch.engine.action.ImportTaskPostAction;
@@ -28,6 +29,7 @@ import com.liferay.batch.engine.internal.task.progress.BatchEngineTaskProgress;
 import com.liferay.batch.engine.internal.task.progress.BatchEngineTaskProgressFactory;
 import com.liferay.batch.engine.internal.util.ErrorMessageUtil;
 import com.liferay.batch.engine.internal.util.ItemIndexThreadLocal;
+import com.liferay.batch.engine.internal.util.PasswordFieldUtil;
 import com.liferay.batch.engine.internal.util.ZipInputStreamUtil;
 import com.liferay.batch.engine.language.LanguageKeyResolver;
 import com.liferay.batch.engine.model.BatchEngineImportTask;
@@ -45,6 +47,7 @@ import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory
 import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
+import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskStatusMessageSender;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
@@ -53,7 +56,6 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.search.SearchContext;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
-import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.spring.orm.LastSessionRecorderHelperUtil;
 import com.liferay.portal.kernel.transaction.Propagation;
@@ -61,6 +63,8 @@ import com.liferay.portal.kernel.transaction.TransactionConfig;
 import com.liferay.portal.kernel.transaction.TransactionInvokerUtil;
 import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.PropsValues;
+import com.liferay.portal.kernel.util.Validator;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -73,6 +77,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
 
 import org.osgi.framework.BundleContext;
@@ -90,13 +95,20 @@ public class BatchEngineImportTaskExecutorImpl
 
 	@Override
 	public void execute(BatchEngineImportTask batchEngineImportTask) {
-		BatchEngineTaskItemDelegate<?> batchEngineTaskItemDelegate =
-			_batchEngineTaskItemDelegateRegistry.getBatchEngineTaskItemDelegate(
-				batchEngineImportTask.getCompanyId(),
-				batchEngineImportTask.getClassName(),
-				batchEngineImportTask.getTaskItemDelegateName());
+		try (BatchEngineTaskItemDelegateSafeCloseable
+				batchEngineTaskItemDelegateSafeCloseable =
+					_batchEngineTaskItemDelegateRegistry.
+						getBatchEngineTaskItemDelegateWithSafeCloseable(
+							batchEngineImportTask.getCompanyId(),
+							batchEngineImportTask.getClassName(),
+							batchEngineImportTask.getTaskItemDelegateName())) {
 
-		execute(batchEngineImportTask, batchEngineTaskItemDelegate, true);
+			execute(
+				batchEngineImportTask,
+				batchEngineTaskItemDelegateSafeCloseable.
+					getBatchEngineTaskItemDelegate(),
+				true);
+		}
 	}
 
 	@Override
@@ -136,7 +148,7 @@ public class BatchEngineImportTaskExecutorImpl
 
 			_updateBatchEngineImportTask(
 				BatchEngineTaskExecuteStatus.FAILED, batchEngineImportTask,
-				throwable);
+				batchEngineTaskItemDelegate, throwable);
 
 			return;
 		}
@@ -161,7 +173,7 @@ public class BatchEngineImportTaskExecutorImpl
 
 			batchEngineImportTask =
 				_batchEngineImportTaskLocalService.updateBatchEngineImportTask(
-					batchEngineImportTask);
+					batchEngineImportTask, batchEngineTaskItemDelegate);
 
 			User user = _userLocalService.getUser(
 				batchEngineImportTask.getUserId());
@@ -180,7 +192,7 @@ public class BatchEngineImportTaskExecutorImpl
 
 			_updateBatchEngineImportTask(
 				BatchEngineTaskExecuteStatus.COMPLETED, batchEngineImportTask,
-				null);
+				batchEngineTaskItemDelegate, null);
 		}
 		catch (Throwable throwable) {
 			_log.error(
@@ -190,7 +202,7 @@ public class BatchEngineImportTaskExecutorImpl
 
 			_updateBatchEngineImportTask(
 				BatchEngineTaskExecuteStatus.FAILED, batchEngineImportTask,
-				throwable);
+				batchEngineTaskItemDelegate, throwable);
 		}
 		finally {
 			file.delete();
@@ -211,9 +223,7 @@ public class BatchEngineImportTaskExecutorImpl
 	}
 
 	@Activate
-	protected void activate(
-		BundleContext bundleContext, Map<String, Object> properties) {
-
+	protected void activate(BundleContext bundleContext) {
 		_batchEngineImportTaskExceptionHandlers =
 			ServiceTrackerListFactory.open(
 				bundleContext, BatchEngineImportTaskExceptionHandler.class);
@@ -231,12 +241,16 @@ public class BatchEngineImportTaskExecutorImpl
 		_serviceTrackerMap = ServiceTrackerMapFactory.openMultiValueMap(
 			bundleContext, BatchEngineContentProcessor.class, null,
 			(serviceReference, emitter) -> {
+				String modelClassName = (String)serviceReference.getProperty(
+					"model.class.name");
+
 				if (serviceReference.getProperty("field.name") == null) {
-					emitter.emit("*");
+					emitter.emit(_getKey("*", modelClassName));
 				}
 				else {
 					propertyServiceReferenceMapper.map(
-						serviceReference, emitter);
+						serviceReference,
+						key -> emitter.emit(_getKey(key, modelClassName)));
 				}
 			});
 	}
@@ -265,7 +279,8 @@ public class BatchEngineImportTaskExecutorImpl
 							batchEngineImportTask.getCompanyId(),
 							batchEngineImportTask.getUserId(),
 							batchEngineImportTask.getBatchEngineImportTaskId(),
-							item.toString(), itemIndex, errorMessage);
+							PasswordFieldUtil.toString(item), itemIndex,
+							errorMessage);
 
 					_batchEngineImportTaskExceptionHandlers.forEach(
 						batchEngineImportTaskExceptionHandler ->
@@ -315,7 +330,7 @@ public class BatchEngineImportTaskExecutorImpl
 		batchEngineImportTask.setProcessedItemsCount(processedItemsCount);
 
 		return _batchEngineImportTaskLocalService.updateBatchEngineImportTask(
-			batchEngineImportTask);
+			batchEngineImportTask, batchEngineTaskItemDelegate);
 	}
 
 	private BatchEngineImportTaskItemReader _getBatchEngineImportTaskItemReader(
@@ -393,6 +408,14 @@ public class BatchEngineImportTaskExecutorImpl
 
 			return null;
 		};
+	}
+
+	private String _getKey(String key, String modelClassName) {
+		if (modelClassName == null) {
+			return key;
+		}
+
+		return modelClassName + StringPool.POUND + key;
 	}
 
 	private Map<String, Serializable> _getParameters(
@@ -487,6 +510,13 @@ public class BatchEngineImportTaskExecutorImpl
 			Class<?> itemClass = _itemClassRegistry.getItemClass(
 				batchEngineTaskItemDelegate);
 
+			Set<String> passwordFieldNames = Collections.emptySet();
+
+			if (Validator.isNotNull(PropsValues.BATCH_ENGINE_ENCRYPTION_KEY)) {
+				passwordFieldNames = PasswordFieldUtil.getPasswordFieldNames(
+					itemClass);
+			}
+
 			int processedItemsCount = 0;
 
 			while (true) {
@@ -497,7 +527,8 @@ public class BatchEngineImportTaskExecutorImpl
 				try {
 					T item = _readItem(
 						batchEngineImportTask, batchEngineImportTaskItemReader,
-						batchEngineImportTask.getFieldNameMapping(), itemClass);
+						batchEngineImportTask.getFieldNameMapping(), itemClass,
+						passwordFieldNames);
 
 					if (item == null) {
 						break;
@@ -517,19 +548,20 @@ public class BatchEngineImportTaskExecutorImpl
 						exception, processedItemsCount);
 				}
 
-				if (items.size() == batchEngineImportTask.getBatchSize()) {
-					batchEngineImportTask = _commitItems(
-						batchEngineImportTask, batchEngineTaskItemDelegate,
-						items, parameters, processedItemsCount);
-
-					BatchEngineTaskExecutorUtil.sendBatchProgressMessage(
-						_backgroundTaskStatusMessageSender,
-						processedItemsCount);
-
-					items.clear();
-
-					ItemIndexThreadLocal.clear();
+				if (items.size() != batchEngineImportTask.getBatchSize()) {
+					continue;
 				}
+
+				batchEngineImportTask = _commitItems(
+					batchEngineImportTask, batchEngineTaskItemDelegate, items,
+					parameters, processedItemsCount);
+
+				BatchEngineTaskExecutorUtil.sendBatchProgressMessage(
+					_backgroundTaskStatusMessageSender, processedItemsCount);
+
+				items.clear();
+
+				ItemIndexThreadLocal.clear();
 			}
 
 			if (!items.isEmpty()) {
@@ -596,10 +628,8 @@ public class BatchEngineImportTaskExecutorImpl
 	}
 
 	private String _invokeBatchEngineContentProcessors(
-		String fieldName, String value) {
-
-		List<BatchEngineContentProcessor> batchEngineContentProcessors =
-			_serviceTrackerMap.getService(fieldName);
+		List<BatchEngineContentProcessor> batchEngineContentProcessors,
+		Map<String, Object> fieldNameValueMap, String value) {
 
 		if (ListUtil.isEmpty(batchEngineContentProcessors)) {
 			return value;
@@ -608,44 +638,69 @@ public class BatchEngineImportTaskExecutorImpl
 		for (BatchEngineContentProcessor batchEngineContentProcessor :
 				batchEngineContentProcessors) {
 
-			value = batchEngineContentProcessor.process(value);
+			value = batchEngineContentProcessor.process(
+				value, fieldNameValueMap);
 		}
 
 		return value;
 	}
 
+	private String _invokeBatchEngineContentProcessors(
+		Map<String, Object> fieldNameValueMap, String key,
+		String modelClassName, String value) {
+
+		value = _invokeBatchEngineContentProcessors(
+			_serviceTrackerMap.getService(key), fieldNameValueMap, value);
+
+		return _invokeBatchEngineContentProcessors(
+			_serviceTrackerMap.getService(_getKey(key, modelClassName)),
+			fieldNameValueMap, value);
+	}
+
 	private Map<String, Object> _processFieldNameValueMap(
-		Map<String, Object> map, String name) {
+		Map<String, Object> map, String modelClassName, String name) {
+
+		Map<String, Object> fieldNameValueMap = Collections.unmodifiableMap(
+			map);
 
 		for (Map.Entry<String, Object> entry : map.entrySet()) {
 			entry.setValue(
-				_processValue(entry.getKey(), name, entry.getValue()));
+				_processValue(
+					entry.getKey(), fieldNameValueMap, modelClassName, name,
+					entry.getValue()));
 		}
 
 		return map;
 	}
 
 	private Object _processValue(
-		String fieldName, String parentFieldName, Object value) {
+		String fieldName, Map<String, Object> fieldNameValueMap,
+		String modelClassName, String parentFieldName, Object value) {
 
 		if (value instanceof List) {
 			List<Object> list = (List<Object>)value;
 
 			list.replaceAll(
-				item -> _processValue(fieldName, parentFieldName, item));
+				item -> _processValue(
+					fieldName, fieldNameValueMap, modelClassName,
+					parentFieldName, item));
 		}
 		else if (value instanceof Map) {
-			_processFieldNameValueMap((Map<String, Object>)value, fieldName);
+			_processFieldNameValueMap(
+				(Map<String, Object>)value, modelClassName, fieldName);
 		}
 		else if (value instanceof String valueString) {
-			valueString = _invokeBatchEngineContentProcessors("*", valueString);
+			valueString = _invokeBatchEngineContentProcessors(
+				fieldNameValueMap, "*", modelClassName, valueString);
+
+			String key = fieldName;
 
 			if (parentFieldName != null) {
-				valueString = _invokeBatchEngineContentProcessors(
-					parentFieldName + "." + fieldName, valueString);
+				key = parentFieldName + StringPool.PERIOD + fieldName;
 			}
 
-			return _invokeBatchEngineContentProcessors(fieldName, valueString);
+			return _invokeBatchEngineContentProcessors(
+				fieldNameValueMap, key, modelClassName, valueString);
 		}
 
 		return value;
@@ -654,7 +709,8 @@ public class BatchEngineImportTaskExecutorImpl
 	private <T> T _readItem(
 			BatchEngineImportTask batchEngineImportTask,
 			BatchEngineImportTaskItemReader batchEngineImportTaskItemReader,
-			Map<String, Serializable> fieldNameMapping, Class<?> itemClass)
+			Map<String, Serializable> fieldNameMapping, Class<?> itemClass,
+			Set<String> passwordFieldNames)
 		throws Exception {
 
 		Map<String, Object> fieldNameValueMap =
@@ -668,13 +724,16 @@ public class BatchEngineImportTaskExecutorImpl
 			batchEngineImportTask.getCompanyId(), fieldNameValueMap);
 
 		if (ExportImportThreadLocal.isImportInProcess()) {
-			_processFieldNameValueMap(fieldNameValueMap, null);
+			_processFieldNameValueMap(
+				fieldNameValueMap, itemClass.getName(), null);
 		}
 
 		return (T)BatchEngineImportTaskItemReaderUtil.convertValue(
 			batchEngineImportTask, itemClass,
-			BatchEngineImportTaskItemReaderUtil.mapFieldNames(
-				fieldNameMapping, fieldNameValueMap),
+			PasswordFieldUtil.replacePasswordFields(
+				BatchEngineImportTaskItemReaderUtil.mapFieldNames(
+					fieldNameMapping, fieldNameValueMap),
+				passwordFieldNames, PasswordFieldUtil::decrypt),
 			_itemReaderPostActions.toList());
 	}
 
@@ -693,7 +752,9 @@ public class BatchEngineImportTaskExecutorImpl
 
 	private void _updateBatchEngineImportTask(
 		BatchEngineTaskExecuteStatus batchEngineTaskExecuteStatus,
-		BatchEngineImportTask batchEngineImportTask, Throwable throwable) {
+		BatchEngineImportTask batchEngineImportTask,
+		BatchEngineTaskItemDelegate<?> batchEngineTaskItemDelegate,
+		Throwable throwable) {
 
 		batchEngineImportTask.setEndTime(new Date());
 		batchEngineImportTask.setErrorMessage(
@@ -704,7 +765,7 @@ public class BatchEngineImportTaskExecutorImpl
 
 		batchEngineImportTask =
 			_batchEngineImportTaskLocalService.updateBatchEngineImportTask(
-				batchEngineImportTask);
+				batchEngineImportTask, batchEngineTaskItemDelegate);
 
 		BatchEngineTaskCallbackUtil.sendCallback(
 			batchEngineImportTask.getCallbackURL(),
@@ -741,9 +802,6 @@ public class BatchEngineImportTaskExecutorImpl
 
 	private final BatchEngineTaskProgressFactory
 		_batchEngineTaskProgressFactory = new BatchEngineTaskProgressFactory();
-
-	@Reference
-	private CompanyLocalService _companyLocalService;
 
 	@Reference
 	private ConfigurationProvider _configurationProvider;

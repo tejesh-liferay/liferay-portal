@@ -36,6 +36,7 @@ import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.configuration.Configuration;
 import com.liferay.portal.kernel.configuration.Filter;
 import com.liferay.portal.kernel.dao.db.DB;
+import com.liferay.portal.kernel.dao.db.DBInParametersUtil;
 import com.liferay.portal.kernel.dao.db.DBManagerUtil;
 import com.liferay.portal.kernel.dao.db.DBType;
 import com.liferay.portal.kernel.dao.orm.Dialect;
@@ -104,7 +105,6 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -372,7 +372,8 @@ public class BasePersistenceImpl
 			FinderPath finderPath = new FinderPath(
 				FinderPath.encodeDSLQueryCacheName(tableNames), "dslQuery",
 				ArrayUtil.append(
-					sb.getStrings(), _getAliasTypes(select.getExpressions())),
+					ArrayUtil.subset(sb.getStrings(), 0, sb.index()),
+					_getAliasTypes(select.getExpressions())),
 				new String[0], projectionType == ProjectionType.MODELS);
 
 			Object[] arguments = _getArguments(defaultASTNodeListener);
@@ -1454,100 +1455,10 @@ public class BasePersistenceImpl
 	}
 
 	@SuppressWarnings("unchecked")
-	private Map<Serializable, T> _fetchByPrimaryKeys(
-		Set<Serializable> primaryKeys,
-		CTPersistenceHelper ctPersistenceHelper) {
-
-		if (primaryKeys.isEmpty()) {
-			return Collections.emptyMap();
-		}
-
-		if (primaryKeys.size() == 1) {
-			Iterator<Serializable> iterator = primaryKeys.iterator();
-
-			Serializable primaryKey = iterator.next();
-
-			T model = fetchByPrimaryKey(primaryKey);
-
-			if (model == null) {
-				return Collections.emptyMap();
-			}
-
-			return Collections.singletonMap(primaryKey, model);
-		}
-
-		Map<Serializable, T> map = new HashMap<>();
-
-		if (_modelPKType == ModelPKType.COMPOUND) {
-			for (Serializable primaryKey : primaryKeys) {
-				T model = fetchByPrimaryKey(primaryKey);
-
-				if (model != null) {
-					map.put(primaryKey, model);
-				}
-			}
-
-			return map;
-		}
-
-		Set<Serializable> uncachedPrimaryKeys = null;
-
-		EntityCache entityCache = getEntityCache();
-
-		for (Serializable primaryKey : primaryKeys) {
-			Serializable serializable;
-
-			if (ctPersistenceHelper == null) {
-				serializable = entityCache.getResult(
-					_modelImplClass, primaryKey);
-			}
-			else {
-				try (SafeCloseable safeCloseable =
-						ctPersistenceHelper.setCTCollectionIdWithSafeCloseable(
-							(Class)_modelClass, primaryKey)) {
-
-					serializable = entityCache.getResult(
-						_modelImplClass, primaryKey);
-				}
-			}
-
-			if (serializable != nullModel) {
-				if (serializable == null) {
-					if (uncachedPrimaryKeys == null) {
-						uncachedPrimaryKeys = new TreeSet<>();
-					}
-
-					uncachedPrimaryKeys.add(primaryKey);
-				}
-				else {
-					map.put(primaryKey, (T)serializable);
-				}
-			}
-		}
-
-		if (uncachedPrimaryKeys == null) {
-			return map;
-		}
-
-		if ((databaseInMaxParameters > 0) &&
-			(uncachedPrimaryKeys.size() > databaseInMaxParameters)) {
-
-			Iterator<Serializable> iterator = uncachedPrimaryKeys.iterator();
-
-			while (iterator.hasNext()) {
-				Set<Serializable> page = new HashSet<>();
-
-				for (int i = 0;
-					 (i < databaseInMaxParameters) && iterator.hasNext(); i++) {
-
-					page.add(iterator.next());
-				}
-
-				map.putAll(fetchByPrimaryKeys(page));
-			}
-
-			return map;
-		}
+	private void _fetchByPrimaryKeys(
+		CTPersistenceHelper ctPersistenceHelper, EntityCache entityCache,
+		Map<Serializable, T> map,
+		Collection<Serializable> uncachedPrimaryKeys) {
 
 		StringBundler sb = new StringBundler(
 			(2 * uncachedPrimaryKeys.size()) + 5);
@@ -1615,6 +1526,92 @@ public class BasePersistenceImpl
 		finally {
 			closeSession(session);
 		}
+	}
+
+	@SuppressWarnings("unchecked")
+	private Map<Serializable, T> _fetchByPrimaryKeys(
+		Set<Serializable> primaryKeys,
+		CTPersistenceHelper ctPersistenceHelper) {
+
+		if (primaryKeys.isEmpty()) {
+			return Collections.emptyMap();
+		}
+
+		if (primaryKeys.size() == 1) {
+			Iterator<Serializable> iterator = primaryKeys.iterator();
+
+			Serializable primaryKey = iterator.next();
+
+			T model = fetchByPrimaryKey(primaryKey);
+
+			if (model == null) {
+				return Collections.emptyMap();
+			}
+
+			return Collections.singletonMap(primaryKey, model);
+		}
+
+		Map<Serializable, T> map = new HashMap<>();
+
+		if (_modelPKType == ModelPKType.COMPOUND) {
+			for (Serializable primaryKey : primaryKeys) {
+				T model = fetchByPrimaryKey(primaryKey);
+
+				if (model == null) {
+					continue;
+				}
+
+				map.put(primaryKey, model);
+			}
+
+			return map;
+		}
+
+		Set<Serializable> uncachedPrimaryKeys = null;
+
+		EntityCache entityCache = getEntityCache();
+
+		for (Serializable primaryKey : primaryKeys) {
+			Serializable serializable;
+
+			if (ctPersistenceHelper == null) {
+				serializable = entityCache.getResult(
+					_modelImplClass, primaryKey);
+			}
+			else {
+				try (SafeCloseable safeCloseable =
+						ctPersistenceHelper.setCTCollectionIdWithSafeCloseable(
+							(Class)_modelClass, primaryKey)) {
+
+					serializable = entityCache.getResult(
+						_modelImplClass, primaryKey);
+				}
+			}
+
+			if (serializable == nullModel) {
+				continue;
+			}
+
+			if (serializable == null) {
+				if (uncachedPrimaryKeys == null) {
+					uncachedPrimaryKeys = new TreeSet<>();
+				}
+
+				uncachedPrimaryKeys.add(primaryKey);
+			}
+			else {
+				map.put(primaryKey, (T)serializable);
+			}
+		}
+
+		if (uncachedPrimaryKeys == null) {
+			return map;
+		}
+
+		DBInParametersUtil.forEach(
+			uncachedPrimaryKeys, databaseInMaxParameters,
+			primaryKeysBatch -> _fetchByPrimaryKeys(
+				ctPersistenceHelper, entityCache, map, primaryKeysBatch));
 
 		return map;
 	}
@@ -1706,9 +1703,11 @@ public class BasePersistenceImpl
 				type = _getType(alias.getExpression());
 			}
 
-			if (type != null) {
-				aliasTypes.add(String.valueOf(type));
+			if (type == null) {
+				continue;
 			}
+
+			aliasTypes.add(String.valueOf(type));
 		}
 
 		return aliasTypes.toArray(new String[0]);

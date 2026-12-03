@@ -14,6 +14,7 @@ import jakarta.annotation.Generated;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
@@ -141,6 +142,20 @@ public class UserSessionSerDes {
 			sb.append("]");
 		}
 
+		if (userSession.getIndividualId() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"individualId\": ");
+
+			sb.append("\"");
+
+			sb.append(_escape(userSession.getIndividualId()));
+
+			sb.append("\"");
+		}
+
 		sb.append("}");
 
 		return sb.toString();
@@ -211,6 +226,14 @@ public class UserSessionSerDes {
 			map.put("events", String.valueOf(userSession.getEvents()));
 		}
 
+		if (userSession.getIndividualId() == null) {
+			map.put("individualId", null);
+		}
+		else {
+			map.put(
+				"individualId", String.valueOf(userSession.getIndividualId()));
+		}
+
 		return map;
 	}
 
@@ -245,6 +268,9 @@ public class UserSessionSerDes {
 				return false;
 			}
 			else if (Objects.equals(jsonParserFieldName, "events")) {
+				return false;
+			}
+			else if (Objects.equals(jsonParserFieldName, "individualId")) {
 				return false;
 			}
 
@@ -299,6 +325,11 @@ public class UserSessionSerDes {
 					userSession.setEvents(eventsArray);
 				}
 			}
+			else if (Objects.equals(jsonParserFieldName, "individualId")) {
+				if (jsonParserFieldValue != null) {
+					userSession.setIndividualId((String)jsonParserFieldValue);
+				}
+			}
 		}
 
 	}
@@ -348,6 +379,12 @@ public class UserSessionSerDes {
 			return "null";
 		}
 
+		if (value instanceof Collection) {
+			Collection<?> collection = (Collection<?>)value;
+
+			return _toJSON(collection.toArray());
+		}
+
 		if (value instanceof Map) {
 			return _toJSON((Map)value);
 		}
@@ -380,4 +417,4 @@ public class UserSessionSerDes {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:861380507
+// LIFERAY-REST-BUILDER-HASH:1577794090

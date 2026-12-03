@@ -8,6 +8,7 @@ package com.liferay.commerce.pricing.service.impl;
 import com.liferay.commerce.pricing.model.CommercePricingClass;
 import com.liferay.commerce.pricing.model.CommercePricingClassCPDefinitionRel;
 import com.liferay.commerce.pricing.service.base.CommercePricingClassCPDefinitionRelServiceBaseImpl;
+import com.liferay.commerce.product.model.CPDefinition;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
@@ -42,6 +43,8 @@ public class CommercePricingClassCPDefinitionRelServiceImpl
 
 		_commercePricingClassResourcePermission.check(
 			getPermissionChecker(), commercePricingClassId, ActionKeys.UPDATE);
+		_cpDefinitionModelResourcePermission.check(
+			getPermissionChecker(), cpDefinitionId, ActionKeys.VIEW);
 
 		return commercePricingClassCPDefinitionRelLocalService.
 			addCommercePricingClassCPDefinitionRel(
@@ -51,9 +54,13 @@ public class CommercePricingClassCPDefinitionRelServiceImpl
 	@Override
 	public CommercePricingClassCPDefinitionRel
 			deleteCommercePricingClassCPDefinitionRel(
-				CommercePricingClassCPDefinitionRel
-					commercePricingClassCPDefinitionRel)
+				long commercePricingClassCPDefinitionRelId)
 		throws PortalException {
+
+		CommercePricingClassCPDefinitionRel
+			commercePricingClassCPDefinitionRel =
+				commercePricingClassCPDefinitionRelPersistence.findByPrimaryKey(
+					commercePricingClassCPDefinitionRelId);
 
 		_commercePricingClassResourcePermission.check(
 			getPermissionChecker(),
@@ -67,28 +74,6 @@ public class CommercePricingClassCPDefinitionRelServiceImpl
 
 	@Override
 	public CommercePricingClassCPDefinitionRel
-			deleteCommercePricingClassCPDefinitionRel(
-				long commercePricingClassCPDefinitionRelId)
-		throws PortalException {
-
-		CommercePricingClassCPDefinitionRel
-			commercePricingClassCPDefinitionRel =
-				commercePricingClassCPDefinitionRelLocalService.
-					getCommercePricingClassCPDefinitionRel(
-						commercePricingClassCPDefinitionRelId);
-
-		_commercePricingClassResourcePermission.check(
-			getPermissionChecker(),
-			commercePricingClassCPDefinitionRel.getCommercePricingClassId(),
-			ActionKeys.UPDATE);
-
-		return commercePricingClassCPDefinitionRelLocalService.
-			deleteCommercePricingClassCPDefinitionRel(
-				commercePricingClassCPDefinitionRelId);
-	}
-
-	@Override
-	public CommercePricingClassCPDefinitionRel
 			fetchCommercePricingClassCPDefinitionRel(
 				long commercePricingClassId, long cpDefinitionId)
 		throws PortalException {
@@ -96,9 +81,8 @@ public class CommercePricingClassCPDefinitionRelServiceImpl
 		_commercePricingClassResourcePermission.check(
 			getPermissionChecker(), commercePricingClassId, ActionKeys.VIEW);
 
-		return commercePricingClassCPDefinitionRelLocalService.
-			fetchCommercePricingClassCPDefinitionRel(
-				commercePricingClassId, cpDefinitionId);
+		return commercePricingClassCPDefinitionRelPersistence.fetchByC_C(
+			commercePricingClassId, cpDefinitionId);
 	}
 
 	@Override
@@ -120,18 +104,16 @@ public class CommercePricingClassCPDefinitionRelServiceImpl
 
 		CommercePricingClassCPDefinitionRel
 			commercePricingClassCPDefinitionRel =
-				commercePricingClassCPDefinitionRelLocalService.
-					getCommercePricingClassCPDefinitionRel(
-						commercePricingClassCPDefinitionRelId);
+				commercePricingClassCPDefinitionRelPersistence.findByPrimaryKey(
+					commercePricingClassCPDefinitionRelId);
 
 		_commercePricingClassResourcePermission.check(
 			getPermissionChecker(),
 			commercePricingClassCPDefinitionRel.getCommercePricingClassId(),
 			ActionKeys.VIEW);
 
-		return commercePricingClassCPDefinitionRelLocalService.
-			fetchCommercePricingClassCPDefinitionRel(
-				commercePricingClassCPDefinitionRelId);
+		return commercePricingClassCPDefinitionRelPersistence.fetchByPrimaryKey(
+			commercePricingClassCPDefinitionRelId);
 	}
 
 	@Override
@@ -143,8 +125,8 @@ public class CommercePricingClassCPDefinitionRelServiceImpl
 		_commercePricingClassResourcePermission.check(
 			getPermissionChecker(), commercePricingClassId, ActionKeys.VIEW);
 
-		return commercePricingClassCPDefinitionRelLocalService.
-			getCommercePricingClassCPDefinitionRels(commercePricingClassId);
+		return commercePricingClassCPDefinitionRelPersistence.
+			findByCommercePricingClassId(commercePricingClassId);
 	}
 
 	@Override
@@ -158,8 +140,8 @@ public class CommercePricingClassCPDefinitionRelServiceImpl
 		_commercePricingClassResourcePermission.check(
 			getPermissionChecker(), commercePricingClassId, ActionKeys.VIEW);
 
-		return commercePricingClassCPDefinitionRelLocalService.
-			getCommercePricingClassCPDefinitionRels(
+		return commercePricingClassCPDefinitionRelPersistence.
+			findByCommercePricingClassId(
 				commercePricingClassId, start, end, orderByComparator);
 	}
 
@@ -171,9 +153,8 @@ public class CommercePricingClassCPDefinitionRelServiceImpl
 		_commercePricingClassResourcePermission.check(
 			getPermissionChecker(), commercePricingClassId, ActionKeys.VIEW);
 
-		return commercePricingClassCPDefinitionRelLocalService.
-			getCommercePricingClassCPDefinitionRelsCount(
-				commercePricingClassId);
+		return commercePricingClassCPDefinitionRelPersistence.
+			countByCommercePricingClassId(commercePricingClassId);
 	}
 
 	@Override
@@ -202,5 +183,11 @@ public class CommercePricingClassCPDefinitionRelServiceImpl
 	)
 	private ModelResourcePermission<CommercePricingClass>
 		_commercePricingClassResourcePermission;
+
+	@Reference(
+		target = "(model.class.name=com.liferay.commerce.product.model.CPDefinition)"
+	)
+	private ModelResourcePermission<CPDefinition>
+		_cpDefinitionModelResourcePermission;
 
 }

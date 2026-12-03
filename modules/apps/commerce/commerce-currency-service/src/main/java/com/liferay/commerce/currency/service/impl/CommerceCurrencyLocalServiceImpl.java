@@ -9,7 +9,6 @@ import com.liferay.commerce.currency.configuration.CommerceCurrencyConfiguration
 import com.liferay.commerce.currency.configuration.RoundingTypeConfiguration;
 import com.liferay.commerce.currency.constants.CommerceCurrencyConstants;
 import com.liferay.commerce.currency.constants.CommerceCurrencyExchangeRateConstants;
-import com.liferay.commerce.currency.constants.RoundingTypeConstants;
 import com.liferay.commerce.currency.exception.CommerceCurrencyCodeException;
 import com.liferay.commerce.currency.exception.CommerceCurrencyNameException;
 import com.liferay.commerce.currency.exception.CommerceCurrencyRateException;
@@ -50,7 +49,6 @@ import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.settings.CompanyServiceSettingsLocator;
-import com.liferay.portal.kernel.settings.SystemSettingsLocator;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.BigDecimalUtil;
@@ -132,10 +130,8 @@ public class CommerceCurrencyLocalServiceImpl
 
 		if (Validator.isNull(roundingMode)) {
 			RoundingTypeConfiguration roundingTypeConfiguration =
-				_configurationProvider.getConfiguration(
-					RoundingTypeConfiguration.class,
-					new SystemSettingsLocator(
-						RoundingTypeConstants.SERVICE_NAME));
+				_configurationProvider.getSystemConfiguration(
+					RoundingTypeConfiguration.class);
 
 			RoundingMode roundingModeEnum =
 				roundingTypeConfiguration.roundingMode();
@@ -176,7 +172,12 @@ public class CommerceCurrencyLocalServiceImpl
 
 	@Override
 	public void deleteCommerceCurrencies(long companyId) {
-		commerceCurrencyPersistence.removeByCompanyId(companyId);
+		for (CommerceCurrency commerceCurrency :
+				commerceCurrencyPersistence.findByCompanyId(companyId)) {
+
+			commerceCurrencyLocalService.deleteCommerceCurrency(
+				commerceCurrency);
+		}
 	}
 
 	@Indexable(type = IndexableType.DELETE)
@@ -237,16 +238,6 @@ public class CommerceCurrencyLocalServiceImpl
 	}
 
 	@Override
-	public int getCommerceCurrenciesCount(long companyId) {
-		return commerceCurrencyPersistence.countByCompanyId(companyId);
-	}
-
-	@Override
-	public int getCommerceCurrenciesCount(long companyId, boolean active) {
-		return commerceCurrencyPersistence.countByC_A(companyId, active);
-	}
-
-	@Override
 	public CommerceCurrency getCommerceCurrency(long companyId, String code)
 		throws NoSuchCurrencyException {
 
@@ -299,41 +290,41 @@ public class CommerceCurrencyLocalServiceImpl
 				commerceCurrencyPersistence.fetchByC_C(
 					serviceContext.getCompanyId(), code);
 
-			if (commerceCurrency == null) {
-				String externalReferenceCode = jsonObject.getString(
-					"externalReferenceCode");
-				boolean primary = jsonObject.getBoolean("primary");
-				double priority = jsonObject.getDouble("priority");
-				double rate = jsonObject.getDouble("rate");
-				String symbol = jsonObject.getString("symbol");
-
-				RoundingTypeConfiguration roundingTypeConfiguration =
-					_configurationProvider.getConfiguration(
-						RoundingTypeConfiguration.class,
-						new SystemSettingsLocator(
-							RoundingTypeConstants.SERVICE_NAME));
-
-				Map<Locale, String> nameMap = HashMapBuilder.put(
-					serviceContext.getLocale(), jsonObject.getString("name")
-				).build();
-
-				Map<Locale, String> formatPatternMap = HashMapBuilder.put(
-					serviceContext.getLocale(),
-					StringBundler.concat(
-						symbol, StringPool.SPACE,
-						CommerceCurrencyConstants.DECIMAL_FORMAT_PATTERN)
-				).build();
-
-				RoundingMode roundingMode =
-					roundingTypeConfiguration.roundingMode();
-
-				commerceCurrencyLocalService.addCommerceCurrency(
-					externalReferenceCode, serviceContext.getUserId(), code,
-					nameMap, symbol, BigDecimal.valueOf(rate), formatPatternMap,
-					roundingTypeConfiguration.maximumFractionDigits(),
-					roundingTypeConfiguration.minimumFractionDigits(),
-					roundingMode.name(), primary, priority, true);
+			if (commerceCurrency != null) {
+				continue;
 			}
+
+			String externalReferenceCode = jsonObject.getString(
+				"externalReferenceCode");
+			boolean primary = jsonObject.getBoolean("primary");
+			double priority = jsonObject.getDouble("priority");
+			double rate = jsonObject.getDouble("rate");
+			String symbol = jsonObject.getString("symbol");
+
+			RoundingTypeConfiguration roundingTypeConfiguration =
+				_configurationProvider.getSystemConfiguration(
+					RoundingTypeConfiguration.class);
+
+			Map<Locale, String> nameMap = HashMapBuilder.put(
+				serviceContext.getLocale(), jsonObject.getString("name")
+			).build();
+
+			Map<Locale, String> formatPatternMap = HashMapBuilder.put(
+				serviceContext.getLocale(),
+				StringBundler.concat(
+					symbol, StringPool.SPACE,
+					CommerceCurrencyConstants.DECIMAL_FORMAT_PATTERN)
+			).build();
+
+			RoundingMode roundingMode =
+				roundingTypeConfiguration.roundingMode();
+
+			commerceCurrencyLocalService.addCommerceCurrency(
+				externalReferenceCode, serviceContext.getUserId(), code,
+				nameMap, symbol, BigDecimal.valueOf(rate), formatPatternMap,
+				roundingTypeConfiguration.maximumFractionDigits(),
+				roundingTypeConfiguration.minimumFractionDigits(),
+				roundingMode.name(), primary, priority, true);
 		}
 
 		if (updateExchangeRate) {
@@ -462,10 +453,8 @@ public class CommerceCurrencyLocalServiceImpl
 
 		if (Validator.isNull(roundingMode)) {
 			RoundingTypeConfiguration roundingTypeConfiguration =
-				_configurationProvider.getConfiguration(
-					RoundingTypeConfiguration.class,
-					new SystemSettingsLocator(
-						RoundingTypeConstants.SERVICE_NAME));
+				_configurationProvider.getSystemConfiguration(
+					RoundingTypeConfiguration.class);
 
 			RoundingMode roundingModeEnum =
 				roundingTypeConfiguration.roundingMode();
@@ -491,19 +480,6 @@ public class CommerceCurrencyLocalServiceImpl
 				commerceCurrency.getCompanyId(), 0,
 				commerceCurrency.getStatus(),
 				() -> WorkflowConstants.STATUS_APPROVED));
-
-		return commerceCurrencyPersistence.update(commerceCurrency);
-	}
-
-	@Override
-	public CommerceCurrency updateCommerceCurrencyRate(
-			long commerceCurrencyId, BigDecimal rate)
-		throws PortalException {
-
-		CommerceCurrency commerceCurrency =
-			commerceCurrencyPersistence.findByPrimaryKey(commerceCurrencyId);
-
-		commerceCurrency.setRate(rate);
 
 		return commerceCurrencyPersistence.update(commerceCurrency);
 	}
@@ -710,13 +686,15 @@ public class CommerceCurrencyLocalServiceImpl
 				commerceCurrencyPersistence.findByC_P(companyId, primary);
 
 			for (CommerceCurrency commerceCurrency : commerceCurrencies) {
-				if (commerceCurrency.getCommerceCurrencyId() !=
+				if (commerceCurrency.getCommerceCurrencyId() ==
 						commerceCurrencyId) {
 
-					commerceCurrency.setPrimary(false);
-
-					commerceCurrencyPersistence.update(commerceCurrency);
+					continue;
 				}
+
+				commerceCurrency.setPrimary(false);
+
+				commerceCurrencyPersistence.update(commerceCurrency);
 			}
 		}
 	}

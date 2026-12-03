@@ -308,6 +308,11 @@ public interface CTCollectionLocalService
 		long companyId, int[] statuses, int start, int end,
 		OrderByComparator<CTCollection> orderByComparator);
 
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+	public List<CTCollection> getCTCollections(
+		long companyId, long userId, int[] statuses, int start, int end,
+		OrderByComparator<CTCollection> orderByComparator);
+
 	/**
 	 * Returns the number of ct collections.
 	 *
@@ -370,10 +375,6 @@ public interface CTCollectionLocalService
 	public boolean hasUnapprovedChanges(long ctCollectionId)
 		throws SQLException;
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public boolean isCTEntryEnclosed(
-		long ctCollectionId, long modelClassNameId, long modelClassPK);
-
 	public void moveCTEntries(
 			long fromCTCollectionId, long toCTCollectionId,
 			List<CTEntry> ctEntries)
@@ -407,4 +408,4 @@ public interface CTCollectionLocalService
 		throws PortalException;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-846670018
+// LIFERAY-SERVICE-BUILDER-HASH:-109936386

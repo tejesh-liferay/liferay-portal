@@ -63,41 +63,6 @@ import java.util.concurrent.ConcurrentHashMap;
 public class ThemeLocalServiceImpl extends ThemeLocalServiceBaseImpl {
 
 	@Override
-	public ColorScheme fetchColorScheme(
-		long companyId, String themeId, String colorSchemeId) {
-
-		colorSchemeId = GetterUtil.getString(colorSchemeId);
-
-		Theme theme = fetchTheme(companyId, themeId);
-
-		if (theme == null) {
-			return null;
-		}
-
-		Map<String, ColorScheme> colorSchemesMap = theme.getColorSchemesMap();
-
-		return colorSchemesMap.get(colorSchemeId);
-	}
-
-	@Override
-	public PortletDecorator fetchPortletDecorator(
-		long companyId, String themeId, String colorSchemeId) {
-
-		colorSchemeId = GetterUtil.getString(colorSchemeId);
-
-		Theme theme = fetchTheme(companyId, themeId);
-
-		if (theme == null) {
-			return null;
-		}
-
-		Map<String, PortletDecorator> portletDecoratorsMap =
-			theme.getPortletDecoratorsMap();
-
-		return portletDecoratorsMap.get(colorSchemeId);
-	}
-
-	@Override
 	public Theme fetchTheme(long companyId, String themeId) {
 		themeId = GetterUtil.getString(themeId);
 
@@ -152,9 +117,11 @@ public class ThemeLocalServiceImpl extends ThemeLocalServiceBaseImpl {
 		while (iterator.hasNext()) {
 			Theme theme = iterator.next();
 
-			if (!theme.isControlPanelTheme()) {
-				iterator.remove();
+			if (theme.isControlPanelTheme()) {
+				continue;
 			}
+
+			iterator.remove();
 		}
 
 		return themes;
@@ -173,9 +140,11 @@ public class ThemeLocalServiceImpl extends ThemeLocalServiceBaseImpl {
 		while (iterator.hasNext()) {
 			Theme theme = iterator.next();
 
-			if (!theme.isPageTheme() || !theme.isGroupAvailable(groupId)) {
-				iterator.remove();
+			if (theme.isPageTheme() && theme.isGroupAvailable(groupId)) {
+				continue;
 			}
+
+			iterator.remove();
 		}
 
 		return themes;
@@ -271,23 +240,14 @@ public class ThemeLocalServiceImpl extends ThemeLocalServiceBaseImpl {
 		while (iterator.hasNext()) {
 			Theme theme = iterator.next();
 
-			if (!theme.isWARFile()) {
-				iterator.remove();
+			if (theme.isWARFile()) {
+				continue;
 			}
+
+			iterator.remove();
 		}
 
 		return themes;
-	}
-
-	@Override
-	public List<Theme> init(
-		ServletContext servletContext, String themesPath,
-		boolean loadFromServletContext, String[] xmls,
-		PluginPackage pluginPackage) {
-
-		return init(
-			null, servletContext, themesPath, loadFromServletContext, xmls,
-			pluginPackage);
 	}
 
 	@Override
@@ -350,9 +310,11 @@ public class ThemeLocalServiceImpl extends ThemeLocalServiceBaseImpl {
 				themeCompanyId = new ThemeCompanyId(pattern, true);
 			}
 
-			if (themeCompanyId != null) {
-				includes.add(themeCompanyId);
+			if (themeCompanyId == null) {
+				continue;
 			}
+
+			includes.add(themeCompanyId);
 		}
 
 		return includes;
@@ -384,9 +346,11 @@ public class ThemeLocalServiceImpl extends ThemeLocalServiceBaseImpl {
 				themeGroupId = new ThemeGroupId(pattern, true);
 			}
 
-			if (themeGroupId != null) {
-				includes.add(themeGroupId);
+			if (themeGroupId == null) {
+				continue;
 			}
+
+			includes.add(themeGroupId);
 		}
 
 		return includes;
@@ -408,9 +372,11 @@ public class ThemeLocalServiceImpl extends ThemeLocalServiceBaseImpl {
 		for (Map.Entry<String, Theme> entry : _themes.entrySet()) {
 			Theme theme = entry.getValue();
 
-			if (theme.isCompanyAvailable(companyId)) {
-				themes.put(entry.getKey(), theme);
+			if (!theme.isCompanyAvailable(companyId)) {
+				continue;
 			}
+
+			themes.put(entry.getKey(), theme);
 		}
 
 		_themesPool.put(companyId, themes);

@@ -14,7 +14,6 @@ console.warn = jest.fn(); // eslint-disable-line no-console
 
 jest.mock('shared/api');
 jest.mock('shared/components/DocumentTitle');
-jest.mock('react-dom');
 
 document.body.className = 'dxp';
 
@@ -35,6 +34,7 @@ global.AUI = () => ({
 });
 
 global.Liferay = {
+	destroyComponent: jest.fn(),
 	FeatureFlags: {},
 	Language: {
 		available: {
@@ -44,6 +44,20 @@ global.Liferay = {
 			pt_BR: 'português (Brasil)',
 		},
 		get: lang,
+	},
+	Util: {
+		escapeHTML: (string) =>
+			string
+				.replace(/&/g, '&amp;')
+				.replace(/</g, '&lt;')
+				.replace(/>/g, '&gt;')
+				.replace(/"/g, '&quot;')
+				.replace(/'/g, '&#039;'),
+		fetch: () =>
+			Promise.resolve({
+				json: () => Promise.resolve({items: []}),
+			}),
+		openToast: jest.fn(),
 	},
 };
 

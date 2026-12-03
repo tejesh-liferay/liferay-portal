@@ -3,26 +3,32 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import {SidePanel} from '@clayui/core';
 import ClayEmptyState from '@clayui/empty-state';
 import {ClayVerticalNav} from '@clayui/nav';
-import ClaySticker from '@clayui/sticker';
 import {SearchResultsMessage} from '@liferay/layout-js-components-web';
 import classNames from 'classnames';
-import {useId} from 'frontend-js-components-web';
-import {sub} from 'frontend-js-web';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {
+	UnifiedSidebar,
+	UnifiedSidebarItemContent,
+	UnifiedSidebarResultsSkeleton,
+	UnifiedSidebarSearchInput,
+	UnifiedSidebarSiteSelector,
+	countUnifiedSidebarItems,
+	useId,
+	useUnifiedSidebarExpandedKeys,
+	useUnifiedSidebarFilter,
+	useUnifiedSidebarItems,
+	useUnifiedSidebarStuck,
+	useUnifiedSidebarVisibility,
+} from 'frontend-js-components-web';
+import React, {useMemo, useRef} from 'react';
 
-import SideNavigationColorSchemeButton from './SideNavigationColorSchemeButton';
-import SideNavigationItemContent from './SideNavigationItemContent';
-import SideNavigationResultsSkeleton from './SideNavigationResultsSkeleton';
 import SideNavigationScopeItem from './SideNavigationScopeItem';
-import SideNavigationSearchInput from './SideNavigationSearchInput';
-import SideNavigationSiteSelector from './SideNavigationSiteSelector';
+import {
+	filterSideNavigationItems,
+	isScopeMarker,
+} from './filterSideNavigationItems';
 import {SideNavigationItem} from './types/SideNavigation';
-import {useSideNavigationFilter} from './useSideNavigationFilter';
-import {useSideNavigationItems} from './useSideNavigationItems';
-import {useSideNavigationStuck} from './useSideNavigationStuck';
 
 interface Props {
 	canonicalName: string;
@@ -35,24 +41,10 @@ interface Props {
 	label: string;
 	navigationItemsURL: string;
 	selectedPortletId: string;
+	sidebarStateSessionKey: string;
 	siteAdministrationItemSelectedEventName: string;
 	siteAdministrationItemSelectorUrl: string;
 	visible: boolean;
-	visibleSessionKey: string;
-}
-
-function countNavigableItems(
-	navigationItems: Array<SideNavigationItem>
-): number {
-	return navigationItems.reduce(
-		(count, navigationItem) =>
-			count +
-			(navigationItem.href ? 1 : 0) +
-			(navigationItem.items
-				? countNavigableItems(navigationItem.items)
-				: 0),
-		0
-	);
 }
 
 function SideNavigation({
@@ -66,25 +58,16 @@ function SideNavigation({
 	label,
 	navigationItemsURL,
 	selectedPortletId,
+	sidebarStateSessionKey,
 	siteAdministrationItemSelectedEventName,
 	siteAdministrationItemSelectorUrl,
 	visible: initialVisible,
-	visibleSessionKey,
 }: Props) {
 	const containerRef = useRef<HTMLElement | null>(
 		document.getElementById(
 			'com_liferay_application_list_taglib_side_navigation_container'
 		)
 	);
-
-	const [initialExpandedKeys] = useState<Set<React.Key>>(
-		() => new Set(externalExpandedKeys)
-	);
-
-	const [userExpandedKeys, setUserExpandedKeys] =
-		useState<Set<React.Key>>(initialExpandedKeys);
-
-	const [visible, setVisible] = useState(initialVisible);
 
 	const baseId = useId();
 
@@ -94,75 +77,34 @@ function SideNavigation({
 		items: navigationItems,
 		loading,
 		prefetchFilterOnlyItems,
-	} = useSideNavigationItems(externalItems, navigationItemsURL);
+	} = useUnifiedSidebarItems(externalItems, navigationItemsURL);
 
-	const {expandedKeys, isFilterActive, items, numberOfMatches, setQuery} =
-		useSideNavigationFilter(navigationItems);
+	const {
+		expandedKeys: filterExpandedKeys,
+		isFilterActive,
+		items,
+		numberOfMatches,
+		setQuery,
+	} = useUnifiedSidebarFilter(navigationItems, filterSideNavigationItems);
 
-	const [filterCollapse, setFilterCollapse] = useState<{
-		appliesTo: Set<React.Key>;
-		expandedKeys: Set<React.Key>;
-	}>();
+	const {expandedKeys, initialExpandedKeys, updateExpandedKeys} =
+		useUnifiedSidebarExpandedKeys({
+			expandedKeys: externalExpandedKeys,
+			expandedKeysSessionKey,
+			filterExpandedKeys,
+			isFilterActive,
+		});
 
-	const effectiveExpandedKeys =
-		filterCollapse && filterCollapse.appliesTo === expandedKeys
-			? filterCollapse.expandedKeys
-			: expandedKeys ?? userExpandedKeys;
-
-	const updateExpandedKeys = useCallback(
-		async (updatedExpandedKeys: Set<React.Key>) => {
-			if (isFilterActive && expandedKeys) {
-				setFilterCollapse({
-					appliesTo: expandedKeys,
-					expandedKeys: updatedExpandedKeys,
-				});
-
-				return;
-			}
-
-			await Liferay.Util.Session.set(
-				expandedKeysSessionKey,
-				Array.from(updatedExpandedKeys).join(',')
-			);
-
-			setUserExpandedKeys(updatedExpandedKeys);
-		},
-		[expandedKeys, expandedKeysSessionKey, isFilterActive]
-	);
-
-	const updateVisible = useCallback(
-		async (visible: boolean) => {
-			await Liferay.Util.Session.set(
-				visibleSessionKey,
-				visible ? 'visible' : 'hidden'
-			);
-
-			setVisible(visible);
-
-			Liferay.fire('sideNavigationStateChanged', {visible});
-		},
-		[visibleSessionKey]
-	);
-
-	useEffect(
-		function setupVisibilityRequestHandler() {
-			async function handleStateRequest({visible}: {visible: boolean}) {
-				await updateVisible(visible);
-			}
-
-			Liferay.on('sideNavigationStateRequested', handleStateRequest);
-
-			return () =>
-				Liferay.detach(
-					'sideNavigationStateRequested',
-					handleStateRequest
-				);
-		},
-		[updateVisible]
-	);
+	const {updateVisible, visible} = useUnifiedSidebarVisibility({
+		initialVisible,
+		sessionKey: sidebarStateSessionKey,
+		stateChangedEventName: 'sideNavigationStateChanged',
+		stateRequestedEventName: 'sideNavigationStateRequested',
+	});
 
 	const numberOfResults = useMemo(
-		() => (isFilterActive ? numberOfMatches : countNavigableItems(items)),
+		() =>
+			isFilterActive ? numberOfMatches : countUnifiedSidebarItems(items),
 		[isFilterActive, items, numberOfMatches]
 	);
 
@@ -171,101 +113,64 @@ function SideNavigation({
 
 	const showResultsSkeleton = isFilterActive && loading && !numberOfResults;
 
-	const stuck = useSideNavigationStuck(scrollRef, items);
+	const stuck = useUnifiedSidebarStuck(
+		scrollRef,
+		items,
+		'.side-navigation-scope-item'
+	);
 
 	return (
-		<SidePanel
-			aria-label={sub(Liferay.Language.get('x-menu'), label)}
-			closeOnEscape={false}
+		<UnifiedSidebar
+			canonicalName={canonicalName}
+			categoryImageUrl={categoryImageUrl}
+			colorScheme={colorScheme}
+			colorSchemeSessionKey={colorSchemeSessionKey}
 			containerRef={containerRef}
-			data-canonical-name={canonicalName}
-			data-qa-id="sideNavigation"
-			data-testid="sideNavigation"
-			defaultOpen={initialVisible}
-			direction="left"
-			id="com_liferay_application_list_taglib_side_navigation"
-			onOpenChange={updateVisible}
-			open={visible}
-			panelWidth={320}
-			position="fixed"
-		>
-			<SidePanel.Header
-				className="c-mt-2 c-mx-1 c-px-2 side-navigation-header"
-				closeButtonProps={
-					Liferay.FeatureFlags['LPD-57922']
-						? {
-								className:
-									'btn btn-monospaced btn-outline-borderless btn-outline-secondary btn-sm side-navigation-close-button',
-							}
-						: undefined
-				}
-				data-qa-id="sideNavigationHeader"
-				messages={{
-					backAriaLabel: Liferay.Language.get('go-back'),
-					closeAriaLabel: Liferay.Language.get('close-product-menu'),
-				}}
-			>
-				<SidePanel.Title className="align-items-center c-my-0 d-flex">
-					<ClaySticker
-						borderless
-						className="c-mr-1"
-						displayType="outline"
-					>
-						<img
-							alt=""
-							className="c-mx-1"
-							data-qa-id="sideNavigationProductIcon"
-							src={categoryImageUrl}
-						/>
-					</ClaySticker>
-
-					<span
-						className="c-ml-2 text-5"
-						data-qa-id="sideNavigationLabel"
-					>
-						{label}
-					</span>
-
-					<SideNavigationSiteSelector
+			headerActions={
+				siteAdministrationItemSelectedEventName &&
+				siteAdministrationItemSelectorUrl ? (
+					<UnifiedSidebarSiteSelector
 						eventName={siteAdministrationItemSelectedEventName}
 						url={siteAdministrationItemSelectorUrl}
 					/>
+				) : undefined
+			}
+			label={label}
+			navigationId="com_liferay_application_list_taglib_side_navigation"
+			onOpenChange={updateVisible}
+			open={visible}
+			testId="sideNavigation"
+		>
+			<UnifiedSidebar.Top>
+				<UnifiedSidebarSearchInput
+					onChange={setQuery}
+					onFocus={prefetchFilterOnlyItems}
+				/>
 
-					{Liferay.FeatureFlags['LPD-57922'] && (
-						<SideNavigationColorSchemeButton
-							className="c-ml-2"
-							colorScheme={colorScheme}
-							colorSchemeSessionKey={colorSchemeSessionKey}
-						/>
-					)}
-				</SidePanel.Title>
-			</SidePanel.Header>
-
-			<SideNavigationSearchInput
-				onChange={setQuery}
-				onFocus={prefetchFilterOnlyItems}
-			/>
-
-			<SearchResultsMessage
-				numberOfResults={showResultsSkeleton ? null : numberOfResults}
-				resultType={Liferay.Language.get('navigation-items')}
-			/>
+				<SearchResultsMessage
+					numberOfResults={
+						showResultsSkeleton ? null : numberOfResults
+					}
+					resultType={Liferay.Language.get('navigation-items')}
+				/>
+			</UnifiedSidebar.Top>
 
 			<div
-				className={classNames('side-navigation-scroll', {
-					'side-navigation-scroll-stuck': stuck,
+				className={classNames('unified-sidebar-scroll', {
+					'unified-sidebar-scroll-stuck': stuck,
 				})}
 				ref={scrollRef}
 			>
-				<SidePanel.Body className="c-px-0">
+				<UnifiedSidebar.Body className="c-px-0">
 					{showResultsSkeleton ? (
-						<SideNavigationResultsSkeleton />
+						<UnifiedSidebarResultsSkeleton />
 					) : numberOfResults ? (
 						<ClayVerticalNav
 							active={selectedPortletId}
+							aria-label={label}
 							defaultExpandedKeys={initialExpandedKeys}
 							displayType="primary"
-							expandedKeys={effectiveExpandedKeys}
+							expandedKeys={expandedKeys}
 							itemAriaCurrent={true}
 							items={items}
 							onExpandedChange={updateExpandedKeys}
@@ -280,7 +185,7 @@ function SideNavigation({
 									collectionItem as SideNavigationItem;
 								const scopeItemId = `${baseId}-${item.scope}`;
 
-								if (item.scopeMarker && item.scope) {
+								if (isScopeMarker(item)) {
 									return (
 										<SideNavigationScopeItem
 											id={scopeItemId}
@@ -301,7 +206,7 @@ function SideNavigation({
 												item.scope,
 											[`side-navigation-scope-zone-${item.scope}`]:
 												item.scope,
-											'side-navigation-section-item':
+											'unified-sidebar-section-item':
 												item.parentLabel,
 										})}
 										data-canonical-name={item.canonicalName}
@@ -310,7 +215,7 @@ function SideNavigation({
 										key={item.id}
 										textValue={item.label}
 									>
-										<SideNavigationItemContent
+										<UnifiedSidebarItemContent
 											item={item}
 										/>
 									</ClayVerticalNav.Item>
@@ -327,11 +232,11 @@ function SideNavigation({
 							title={Liferay.Language.get('no-matching-items')}
 						/>
 					)}
-				</SidePanel.Body>
+				</UnifiedSidebar.Body>
 
-				<div className="side-navigation-scroll-shadow" />
+				<div className="unified-sidebar-scroll-shadow" />
 			</div>
-		</SidePanel>
+		</UnifiedSidebar>
 	);
 }
 

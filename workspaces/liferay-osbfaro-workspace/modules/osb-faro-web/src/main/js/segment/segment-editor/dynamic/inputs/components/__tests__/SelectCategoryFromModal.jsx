@@ -1,14 +1,15 @@
-import 'test/mock-modal';
+import {
+	getModalProps,
+	isModalOpen,
+	resetModalProps
+} from 'test/mock-searchable-table-modal';
 
 import mockStore from 'test/mock-store';
 import React from 'react';
 import SelectCategoryFromModal from '../SelectCategoryFromModal';
-import {cleanup, fireEvent, render} from '@testing-library/react';
-import {close, open} from 'shared/actions/modals';
+import {act, cleanup, fireEvent, render, waitFor} from '@testing-library/react';
 import {OrderedMap} from 'immutable';
 import {Provider} from 'react-redux';
-
-jest.unmock('react-dom');
 
 const defaultProps = {
 	channelId: 'ch-1',
@@ -26,13 +27,11 @@ const DefaultComponent = props => (
 
 describe('SelectCategoryFromModal', () => {
 	beforeAll(() => {
-		close.mockReturnValue({type: 'close'});
 	});
 
 	afterEach(() => {
 		cleanup();
-		open.mockClear();
-		close.mockClear();
+		resetModalProps();
 	});
 
 	describe('render with zero categories', () => {
@@ -49,7 +48,7 @@ describe('SelectCategoryFromModal', () => {
 				<DefaultComponent selectedCategories={[]} />
 			);
 
-			expect(container.querySelectorAll('.label-root')).toHaveLength(0);
+			expect(container.querySelectorAll('.label')).toHaveLength(0);
 			expect(queryByLabelText('clear')).toBeNull();
 		});
 	});
@@ -69,12 +68,12 @@ describe('SelectCategoryFromModal', () => {
 			expect(getByText('Category Two')).toBeTruthy();
 		});
 
-		it('should render a select button and a clear button', () => {
+		it('should render an add category button and a clear button', () => {
 			const {getByLabelText, getByText} = render(
 				<DefaultComponent selectedCategories={selectedCategories} />
 			);
 
-			expect(getByText(/select/i)).toBeTruthy();
+			expect(getByText(/add category/i)).toBeTruthy();
 			expect(getByLabelText(/clear/i)).toBeTruthy();
 		});
 	});
@@ -87,19 +86,19 @@ describe('SelectCategoryFromModal', () => {
 
 			fireEvent.click(getByText(/add category/i));
 
-			expect(open).toHaveBeenCalled();
+			expect(isModalOpen()).toBe(true);
 		});
 
-		it('should open the modal when clicking select from non-empty state', () => {
+		it('should open the modal when clicking add category from non-empty state', () => {
 			const {getByText} = render(
 				<DefaultComponent
 					selectedCategories={[{id: 'cat-1', name: 'Cat 1'}]}
 				/>
 			);
 
-			fireEvent.click(getByText(/select/i));
+			fireEvent.click(getByText(/add category/i));
 
-			expect(open).toHaveBeenCalled();
+			expect(isModalOpen()).toBe(true);
 		});
 
 		it('should pass current selectedCategories as initialSelectedItems', () => {
@@ -109,9 +108,9 @@ describe('SelectCategoryFromModal', () => {
 				<DefaultComponent selectedCategories={selectedCategories} />
 			);
 
-			fireEvent.click(getByText(/select/i));
+			fireEvent.click(getByText(/add category/i));
 
-			expect(open.mock.calls[0][1].initialSelectedItems).toEqual(
+			expect(getModalProps().initialSelectedItems).toEqual(
 				selectedCategories
 			);
 		});
@@ -193,7 +192,7 @@ describe('SelectCategoryFromModal', () => {
 
 			fireEvent.click(getByText(/add category/i));
 
-			const {onSubmit} = open.mock.calls[0][1];
+			const {onSubmit} = getModalProps();
 			const submittedItems = new OrderedMap({
 				'cat-1': {id: 'cat-1', name: 'Category One'},
 				'cat-2': {id: 'cat-2', name: 'Category Two'}
@@ -207,18 +206,22 @@ describe('SelectCategoryFromModal', () => {
 			]);
 		});
 
-		it('should close the modal after submit', () => {
+		it('should close the modal after submit', async () => {
 			const {getByText} = render(
 				<DefaultComponent selectedCategories={[]} />
 			);
 
 			fireEvent.click(getByText(/add category/i));
 
-			const {onSubmit} = open.mock.calls[0][1];
+			const {onSubmit} = getModalProps();
 
-			onSubmit(new OrderedMap({'cat-1': {id: 'cat-1', name: 'Cat 1'}}));
+			act(() => {
+				onSubmit(
+					new OrderedMap({'cat-1': {id: 'cat-1', name: 'Cat 1'}})
+				);
+			});
 
-			expect(close).toHaveBeenCalled();
+			await waitFor(() => expect(isModalOpen()).toBe(false));
 		});
 	});
 });

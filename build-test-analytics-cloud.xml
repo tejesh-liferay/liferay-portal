@@ -229,7 +229,7 @@
 							<execute-analytics-cloud dir="${analytics.cloud.faro.dir}" timeout="${analytics.cloud.faro.timeout}">
 								export FARO_ENVIRONMENT_NAME=local
 
-								./gradlew buildDockerImage
+								./gradlew buildDockerImage -Dliferay.ci=true
 
 								docker tag ${analytics.cloud.faro.image.name} ${analytics.cloud.faro.tag.name}
 
@@ -282,6 +282,12 @@
 							return;
 						}
 
+						if (JenkinsResultsParserUtil.isCloudCINode()) {
+							System.out.println("WARNING: Skipping the rsync of " + imageTarFile.getName() + " on a cloud CI node");
+
+							return;
+						}
+
 						String distPath = getDistPath();
 
 						if (JenkinsResultsParserUtil.isNullOrEmpty(distPath)) {
@@ -320,26 +326,25 @@
 							try {
 								Process process = JenkinsResultsParserUtil.executeBashCommands(false, new File("."), analyticsCloudRsyncTimeout, new String[] {sb.toString()});
 
-								if (process.exitValue() != 0) {
-									continue;
+								System.out.println(JenkinsResultsParserUtil.readInputStream(process.getInputStream()));
+
+								if (imageTarFile.exists()) {
+									break;
 								}
 
-								System.out.println(JenkinsResultsParserUtil.readInputStream(process.getInputStream()));
+								System.out.println("WARNING: Unable to download " + distNode + ":" + distPath + "/" + imageTarFile.getName());
+							}
+							catch (Exception exception) {
+								System.out.println("WARNING: Unable to download " + imageTarFile.getName() + " from " + distNode + ": " + exception.getMessage());
+							}
+
+							if (retryCount >= 2) {
+								System.out.println("WARNING: Unable to download " + imageTarFile.getName() + " after " + retryCount + " retries");
 
 								break;
 							}
-							catch (Exception exception) {
-								continue;
-							}
-							finally {
-								if (retryCount >= 2) {
-									System.out.println("WARNING: Unable to download " + imageTarFile.getName() + " after " + retryCount + " retries");
-								}
 
-								retryCount++;
-							}
-
-							break;
+							retryCount++;
 						}
 					}
 
@@ -479,6 +484,13 @@
 						Map osbFaroFrontendServiceMap = servicesMap.get("osbfarofrontend");
 
 						osbFaroFrontendServiceMap.put("container_name", project.getProperty("analytics.cloud.faro.container.name"));
+
+						List environment = osbFaroFrontendServiceMap.get("environment");
+
+						environment.add("FARO_DEMO_CREATOR_METHOD=" + project.getProperty("analytics.cloud.faro.demo.creator.method"));
+
+						osbFaroFrontendServiceMap.put("environment", environment);
+
 						osbFaroFrontendServiceMap.put("image", project.getProperty("analytics.cloud.faro.image.name"));
 
 						List ports = osbFaroFrontendServiceMap.get("ports");
@@ -798,6 +810,15 @@ OSB_FARO_FRONTEND_URL=${analytics.cloud.faro.frontend.url}</echo>
 					<create-analytics-cloud-docker-compose start.analytics.cloud="true" />
 
 					<print-file file.name="${analytics.cloud.docker.test.yaml}" />
+
+					<if>
+						<available file="${project.dir}/dist/liferay-docker-asah.tar" />
+						<then>
+							<execute>
+								docker load --input ${project.dir}/dist/liferay-docker-asah.tar
+							</execute>
+						</then>
+					</if>
 
 					<trycatch>
 						<try>

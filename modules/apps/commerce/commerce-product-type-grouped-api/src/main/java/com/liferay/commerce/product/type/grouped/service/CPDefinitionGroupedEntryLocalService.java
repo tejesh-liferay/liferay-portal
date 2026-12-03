@@ -58,10 +58,6 @@ public interface CPDefinitionGroupedEntryLocalService
 	 *
 	 * Never modify this interface directly. Add custom service methods to <code>com.liferay.commerce.product.type.grouped.service.impl.CPDefinitionGroupedEntryLocalServiceImpl</code> and rerun ServiceBuilder to automatically copy the method declarations to this interface. Consume the cp definition grouped entry local service via injection or a <code>org.osgi.util.tracker.ServiceTracker</code>. Use {@link CPDefinitionGroupedEntryLocalServiceUtil} if injection and service tracking are not available.
 	 */
-	public void addCPDefinitionGroupedEntries(
-			long cpDefinitionId, long[] entryCProductIds,
-			ServiceContext serviceContext)
-		throws PortalException;
 
 	/**
 	 * Adds the cp definition grouped entry to the database. Also notifies the appropriate model listeners.
@@ -220,10 +216,6 @@ public interface CPDefinitionGroupedEntryLocalService
 	public CPDefinitionGroupedEntry fetchCPDefinitionGroupedEntry(
 		long CPDefinitionGroupedEntryId);
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public CPDefinitionGroupedEntry fetchCPDefinitionGroupedEntry(
-		long cpDefinitionId, long entryCProductId);
-
 	/**
 	 * Returns the cp definition grouped entry matching the UUID and group.
 	 *
@@ -269,10 +261,6 @@ public interface CPDefinitionGroupedEntryLocalService
 			int end, Sort sort)
 		throws PortalException;
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<CPDefinitionGroupedEntry>
-		getCPDefinitionGroupedEntriesByCPDefinitionId(long cpDefinitionId);
-
 	/**
 	 * Returns all the cp definition grouped entries matching the UUID and company.
 	 *
@@ -308,9 +296,6 @@ public interface CPDefinitionGroupedEntryLocalService
 	 */
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getCPDefinitionGroupedEntriesCount();
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getCPDefinitionGroupedEntriesCount(long cpDefinitionId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getCPDefinitionGroupedEntriesCount(
@@ -401,4 +386,4 @@ public interface CPDefinitionGroupedEntryLocalService
 		throws PortalException;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:304905184
+// LIFERAY-SERVICE-BUILDER-HASH:-163577396

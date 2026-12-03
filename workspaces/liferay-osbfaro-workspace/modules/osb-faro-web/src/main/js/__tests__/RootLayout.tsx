@@ -2,8 +2,6 @@ import React from 'react';
 import RootLayout from '../RootLayout';
 import {render, screen} from '@testing-library/react';
 
-jest.unmock('react-dom');
-
 jest.mock('react-router-dom', () => ({
 	...jest.requireActual('react-router-dom'),
 	Outlet: () => null,
@@ -14,10 +12,6 @@ jest.mock('react-router-dom', () => ({
 jest.mock('react-redux', () => ({
 	useSelector: () => undefined,
 }));
-
-jest.mock('shared/components/AlertFeed', () => () => null);
-
-jest.mock('shared/components/ModalRenderer', () => () => null);
 
 jest.mock('shared/hooks/useCurrentUser', () => ({
 	useFetchCurrentUser: () => ({data: undefined, loading: false}),

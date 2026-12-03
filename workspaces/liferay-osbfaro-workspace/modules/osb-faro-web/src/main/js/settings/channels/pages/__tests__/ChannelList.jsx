@@ -9,8 +9,11 @@ import {Provider} from 'react-redux';
 import {RemoteData, TimeZone, User} from 'shared/util/records';
 import {Routes} from 'shared/util/router';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
+import {useLDPEnabled} from 'shared/hooks/useLDPEnabled';
 
-jest.unmock('react-dom');
+jest.mock('shared/hooks/useLDPEnabled', () => ({
+	useLDPEnabled: jest.fn(() => false),
+}));
 
 const defaultProps = {
 	groupId: '23'
@@ -26,15 +29,15 @@ const Wrapper = ({children, store = mockStore()}) => (
 	</Provider>
 );
 
-describe.skip('Channels List', () => {
+describe('Channels List', () => {
 	afterEach(cleanup);
 
-	it('should render', async () => {
+	it('should list the properties of the workspace', async () => {
 		API.channels.search.mockReturnValue(
 			Promise.resolve(data.mockChannels())
 		);
 
-		const {container} = render(
+		render(
 			<Wrapper>
 				<ChannelList {...defaultProps} />
 			</Wrapper>
@@ -42,7 +45,8 @@ describe.skip('Channels List', () => {
 
 		await waitForLoadingToBeRemoved();
 
-		expect(container).toMatchSnapshot();
+		expect(screen.getByText(/^liferay dxp$/i)).toBeInTheDocument();
+		expect(screen.getByText('643280225365059871')).toBeInTheDocument();
 	});
 
 	it('should not render add button if user is not an admin', async () => {
@@ -68,10 +72,10 @@ describe.skip('Channels List', () => {
 
 		await waitForLoadingToBeRemoved();
 
-		expect(screen.queryByText('New Property')).toBeNull();
+		expect(screen.queryByText(/^new property$/i)).toBeNull();
 	});
 
-	it('should check if the number of synced sites and channels appears for each property', async () => {
+	it('should show the number of synced sites for each property', async () => {
 		API.channels.search.mockReturnValue(
 			Promise.resolve(data.mockChannels())
 		);
@@ -84,11 +88,8 @@ describe.skip('Channels List', () => {
 
 		await waitForLoadingToBeRemoved();
 
-		expect(screen.getByText('Sites')).toBeInTheDocument();
-		expect(screen.getByText('Channels')).toBeInTheDocument();
-		expect(screen.getByText('Liferay DXP')).toBeInTheDocument();
-		expect(screen.getAllByText('6')).toHaveLength(1);
-		expect(screen.getAllByText('5')).toHaveLength(1);
+		expect(screen.getByText(/^sites$/i)).toBeInTheDocument();
+		expect(screen.getByText('6')).toBeInTheDocument();
 	});
 
 	it('should check if actions "DELETE" and "CLEAR DATA" are displayed in the ellipsis and its icons', async () => {
@@ -159,4 +160,26 @@ describe('ChannelList', () => {
 
 		expect(await screen.findByText('Jun 9, 2026')).toBeInTheDocument();
 	});
+
+	it.each([
+		[false, /^analytics cloud allows for customized user access settings/i],
+		[true, /^liferay data platform allows for customized user access settings/i],
+	])(
+		'names the product in the description when ldpEnabled is %s',
+		async (ldpEnabled, text) => {
+			useLDPEnabled.mockReturnValue(ldpEnabled);
+
+			API.channels.search.mockReturnValue(
+				Promise.resolve(data.mockChannels())
+			);
+
+			render(
+				<Wrapper>
+					<ChannelList {...defaultProps} />
+				</Wrapper>
+			);
+
+			expect(await screen.findByText(text)).toBeInTheDocument();
+		}
+	);
 });

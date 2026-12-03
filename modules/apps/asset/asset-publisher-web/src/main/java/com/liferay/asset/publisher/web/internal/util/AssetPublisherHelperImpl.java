@@ -25,6 +25,7 @@ import com.liferay.asset.publisher.web.internal.configuration.AssetPublisherSele
 import com.liferay.asset.publisher.web.internal.configuration.AssetPublisherWebConfiguration;
 import com.liferay.asset.publisher.web.internal.constants.AssetPublisherSelectionStyleConstants;
 import com.liferay.asset.util.AssetHelper;
+import com.liferay.frontend.js.audiences.DetectedAudienceEntryUtil;
 import com.liferay.info.pagination.InfoPage;
 import com.liferay.info.pagination.Pagination;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
@@ -37,8 +38,10 @@ import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.dao.search.SearchContainer;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.Layout;
@@ -66,9 +69,7 @@ import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
-import com.liferay.portal.kernel.xml.Document;
-import com.liferay.portal.kernel.xml.Element;
-import com.liferay.portal.kernel.xml.SAXReaderUtil;
+import com.liferay.portal.kernel.xml.XMLUtil;
 import com.liferay.segments.SegmentsEntryRetriever;
 import com.liferay.segments.constants.SegmentsWebKeys;
 import com.liferay.segments.context.RequestContextMapper;
@@ -116,21 +117,24 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 				break;
 			}
 
-			boolean queryContains = GetterUtil.getBoolean(
-				portletPreferences.getValue(
-					"queryContains" + i, StringPool.BLANK));
 			boolean queryAndOperator = GetterUtil.getBoolean(
 				portletPreferences.getValue(
 					"queryAndOperator" + i, StringPool.BLANK));
+			boolean queryContains = GetterUtil.getBoolean(
+				portletPreferences.getValue(
+					"queryContains" + i, StringPool.BLANK));
 			String queryName = portletPreferences.getValue(
 				"queryName" + i, StringPool.BLANK);
 
-			if (Objects.equals(queryName, "assetCategories") && queryContains &&
-				(queryAndOperator || (queryValues.length == 1))) {
+			if (!Objects.equals(queryName, "assetCategories") ||
+				!queryContains ||
+				(!queryAndOperator && (queryValues.length != 1))) {
 
-				assetCategoryIds = ArrayUtil.append(
-					assetCategoryIds, GetterUtil.getLongValues(queryValues));
+				continue;
 			}
+
+			assetCategoryIds = ArrayUtil.append(
+				assetCategoryIds, GetterUtil.getLongValues(queryValues));
 		}
 
 		return assetCategoryIds;
@@ -154,13 +158,26 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 				timeZone, userId, start, end);
 		}
 
-		int total = _assetEntryService.getEntriesCount(assetEntryQuery);
-
 		assetEntryQuery.setEnd(end);
 		assetEntryQuery.setStart(start);
 
-		List<AssetEntry> assetEntries = _assetEntryService.getEntries(
-			assetEntryQuery);
+		List<AssetEntry> assetEntries = null;
+
+		if (assetEntryQuery.isEnablePermissions()) {
+			assetEntries = _assetEntryService.getEntries(assetEntryQuery);
+		}
+		else {
+			assetEntries = _assetEntryLocalService.getEntries(assetEntryQuery);
+		}
+
+		int total = 0;
+
+		if (assetEntryQuery.isEnablePermissions()) {
+			total = _assetEntryService.getEntriesCount(assetEntryQuery);
+		}
+		else {
+			total = _assetEntryLocalService.getEntriesCount(assetEntryQuery);
+		}
 
 		return new BaseModelSearchResult<>(assetEntries, total);
 	}
@@ -183,13 +200,11 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 		List<String> missingAssetEntryUuids = new ArrayList<>();
 
 		for (String assetEntryXml : assetEntryXmls) {
-			Document document = SAXReaderUtil.read(assetEntryXml);
+			String assetEntryUuid = XMLUtil.getElementText(
+				assetEntryXml, "asset-entry-uuid");
 
-			Element rootElement = document.getRootElement();
-
-			String assetEntryUuid = rootElement.elementText("asset-entry-uuid");
-
-			String assetEntryType = rootElement.elementText("asset-entry-type");
+			String assetEntryType = XMLUtil.getElementText(
+				assetEntryXml, "asset-entry-type");
 
 			AssetRendererFactory<?> assetRendererFactory =
 				AssetRendererFactoryRegistryUtil.
@@ -356,16 +371,30 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 			portletPreferences);
 
 		if (assetListEntry != null) {
-			long[] segmentsEntryIds = _getSegmentsEntryIds(portletRequest);
-
 			String acClientUserId = GetterUtil.getString(
 				portletRequest.getAttribute(
 					SegmentsWebKeys.SEGMENTS_ANONYMOUS_USER_ID));
 
+			if (FeatureFlagManagerUtil.isEnabled(
+					assetListEntry.getCompanyId(), "LPD-109242") &&
+				!FeatureFlagManagerUtil.isEnabled(
+					CompanyConstants.SYSTEM, "LPD-78863")) {
+
+				InfoPage<AssetEntry> infoPage =
+					_assetListAssetEntryProvider.getAssetEntriesInfoPage(
+						null, assetListEntry, null,
+						DetectedAudienceEntryUtil.getAudienceEntryERCs(
+							_portal.getHttpServletRequest(portletRequest)),
+						QueryUtil.ALL_POS, StringPool.BLANK, QueryUtil.ALL_POS,
+						acClientUserId);
+
+				return (List<AssetEntry>)infoPage.getPageItems();
+			}
+
 			InfoPage<AssetEntry> infoPage =
 				_assetListAssetEntryProvider.getAssetEntriesInfoPage(
-					assetListEntry, segmentsEntryIds, null, null,
-					StringPool.BLANK, acClientUserId, QueryUtil.ALL_POS,
+					assetListEntry, _getSegmentsEntryIds(portletRequest), null,
+					null, StringPool.BLANK, acClientUserId, QueryUtil.ALL_POS,
 					QueryUtil.ALL_POS);
 
 			return (List<AssetEntry>)infoPage.getPageItems();
@@ -556,22 +585,24 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 				break;
 			}
 
-			boolean queryContains = GetterUtil.getBoolean(
-				portletPreferences.getValue(
-					"queryContains" + i, StringPool.BLANK));
 			boolean queryAndOperator = GetterUtil.getBoolean(
 				portletPreferences.getValue(
 					"queryAndOperator" + i, StringPool.BLANK));
+			boolean queryContains = GetterUtil.getBoolean(
+				portletPreferences.getValue(
+					"queryContains" + i, StringPool.BLANK));
 			String queryName = portletPreferences.getValue(
 				"queryName" + i, StringPool.BLANK);
 
-			if (Objects.equals(queryName, "assetTags") && queryContains &&
-				(queryAndOperator || (queryValues.length == 1))) {
+			if (!Objects.equals(queryName, "assetTags") || !queryContains ||
+				(!queryAndOperator && (queryValues.length != 1))) {
 
-				queryValues = _normalizeAssetTagNames(queryValues);
-
-				Collections.addAll(allAssetTagNames, queryValues);
+				continue;
 			}
+
+			queryValues = _normalizeAssetTagNames(queryValues);
+
+			Collections.addAll(allAssetTagNames, queryValues);
 		}
 
 		return allAssetTagNames.toArray(new String[0]);
@@ -647,15 +678,13 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 				if (Validator.isNotNull(viewURL) &&
 					!Objects.equals(viewURL, noSuchEntryRedirect)) {
 
-					String redirect = ParamUtil.getString(
-						liferayPortletRequest, "redirect");
+					String redirect = AssetPublisherUtil.getRedirect(
+						liferayPortletRequest);
 
-					if (Validator.isNull(redirect)) {
-						redirect = _portal.getCurrentURL(liferayPortletRequest);
+					if (Validator.isNotNull(redirect)) {
+						viewURL = HttpComponentsUtil.setParameter(
+							viewURL, "redirect", redirect);
 					}
-
-					viewURL = HttpComponentsUtil.setParameter(
-						viewURL, "redirect", redirect);
 				}
 			}
 			catch (Exception exception) {
@@ -928,20 +957,22 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 				break;
 			}
 
-			boolean queryContains = GetterUtil.getBoolean(
-				portletPreferences.getValue(
-					"queryContains" + i, StringPool.BLANK));
 			boolean queryAndOperator = GetterUtil.getBoolean(
 				portletPreferences.getValue(
 					"queryAndOperator" + i, StringPool.BLANK));
+			boolean queryContains = GetterUtil.getBoolean(
+				portletPreferences.getValue(
+					"queryContains" + i, StringPool.BLANK));
 			String queryName = portletPreferences.getValue(
 				"queryName" + i, StringPool.BLANK);
 
-			if (Objects.equals(queryName, "keywords") && queryContains &&
-				(queryAndOperator || (queryValues.length == 1))) {
+			if (!Objects.equals(queryName, "keywords") || !queryContains ||
+				(!queryAndOperator && (queryValues.length != 1))) {
 
-				allKeywords = queryValues;
+				continue;
 			}
+
+			allKeywords = queryValues;
 		}
 
 		return allKeywords;
@@ -1052,9 +1083,13 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 				assetEntryAssetTagNames[i] = assetTag.getName();
 			}
 
-			if (ArrayUtil.containsAll(assetEntryAssetTagNames, assetTagNames)) {
-				filteredAssetEntries.add(assetEntry);
+			if (!ArrayUtil.containsAll(
+					assetEntryAssetTagNames, assetTagNames)) {
+
+				continue;
 			}
+
+			filteredAssetEntries.add(assetEntry);
 		}
 
 		return filteredAssetEntries;
@@ -1104,26 +1139,28 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 					new AssetEntryResult(title, assetEntries));
 			}
 
-			if (!portletName.equals(AssetPublisherPortletKeys.RECENT_CONTENT)) {
-				if (groupTotal > 0) {
-					if ((end > 0) && (end > groupTotal)) {
-						end -= groupTotal;
-					}
-					else {
-						end = 0;
-					}
+			if (portletName.equals(AssetPublisherPortletKeys.RECENT_CONTENT)) {
+				continue;
+			}
 
-					if ((start > 0) && (start > groupTotal)) {
-						start -= groupTotal;
-					}
-					else {
-						start = 0;
-					}
+			if (groupTotal > 0) {
+				if ((end > 0) && (end > groupTotal)) {
+					end -= groupTotal;
+				}
+				else {
+					end = 0;
 				}
 
-				assetEntryQuery.setEnd(QueryUtil.ALL_POS);
-				assetEntryQuery.setStart(QueryUtil.ALL_POS);
+				if ((start > 0) && (start > groupTotal)) {
+					start -= groupTotal;
+				}
+				else {
+					start = 0;
+				}
 			}
+
+			assetEntryQuery.setEnd(QueryUtil.ALL_POS);
+			assetEntryQuery.setStart(QueryUtil.ALL_POS);
 		}
 
 		searchContainer.setResultsAndTotal(searchContainer::getResults, total);
@@ -1326,15 +1363,14 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 		while (iterator.hasNext()) {
 			String assetEntryXml = iterator.next();
 
-			Document document = SAXReaderUtil.read(assetEntryXml);
+			String assetEntryUuid = XMLUtil.getElementText(
+				assetEntryXml, "asset-entry-uuid");
 
-			Element rootElement = document.getRootElement();
-
-			String assetEntryUuid = rootElement.elementText("asset-entry-uuid");
-
-			if (assetEntryUuids.contains(assetEntryUuid)) {
-				iterator.remove();
+			if (!assetEntryUuids.contains(assetEntryUuid)) {
+				continue;
 			}
+
+			iterator.remove();
 		}
 
 		portletPreferences.setValues(
@@ -1371,12 +1407,12 @@ public class AssetPublisherHelperImpl implements AssetPublisherHelper {
 				break;
 			}
 
-			boolean queryContains = GetterUtil.getBoolean(
-				portletPreferences.getValue(
-					"queryContains" + i, StringPool.BLANK));
 			boolean queryAndOperator = GetterUtil.getBoolean(
 				portletPreferences.getValue(
 					"queryAndOperator" + i, StringPool.BLANK));
+			boolean queryContains = GetterUtil.getBoolean(
+				portletPreferences.getValue(
+					"queryContains" + i, StringPool.BLANK));
 			String queryName = portletPreferences.getValue(
 				"queryName" + i, StringPool.BLANK);
 

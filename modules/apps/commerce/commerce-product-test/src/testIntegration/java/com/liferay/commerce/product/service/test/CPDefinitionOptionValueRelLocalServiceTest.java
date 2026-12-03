@@ -8,6 +8,7 @@ package com.liferay.commerce.product.service.test;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.commerce.inventory.exception.CommerceInventoryWarehouseItemUnitOfMeasureKeyException;
 import com.liferay.commerce.product.constants.CPConstants;
+import com.liferay.commerce.product.exception.CPDefinitionOptionValueRelCPInstanceException;
 import com.liferay.commerce.product.exception.CPDefinitionOptionValueRelKeyException;
 import com.liferay.commerce.product.exception.CPDefinitionOptionValueRelPriceException;
 import com.liferay.commerce.product.exception.CPDefinitionOptionValueRelQuantityException;
@@ -137,8 +138,6 @@ public class CPDefinitionOptionValueRelLocalServiceTest {
 				WorkflowConstants.STATUS_APPROVED, QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS, null);
 
-		Assert.assertEquals(cpInstances.toString(), 3, cpInstances.size());
-
 		CPInstance cpInstance = cpInstances.get(0);
 
 		cpInstance.setExpirationDate(
@@ -148,6 +147,8 @@ public class CPDefinitionOptionValueRelLocalServiceTest {
 
 		Assert.assertEquals(
 			WorkflowConstants.STATUS_APPROVED, cpInstance.getStatus());
+
+		Assert.assertEquals(cpInstances.toString(), 3, cpInstances.size());
 
 		List<CPDefinitionOptionValueRel> cpDefinitionOptionValueRels =
 			_cpDefinitionOptionValueRelLocalService.
@@ -184,14 +185,14 @@ public class CPDefinitionOptionValueRelLocalServiceTest {
 				WorkflowConstants.STATUS_APPROVED, QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS, null);
 
-		Assert.assertEquals(cpInstances.toString(), 3, cpInstances.size());
-
 		_cpInstanceLocalService.updateStatus(
 			_serviceContext.getUserId(),
 			cpInstances.get(
 				0
 			).getCPInstanceId(),
 			WorkflowConstants.STATUS_DRAFT);
+
+		Assert.assertEquals(cpInstances.toString(), 3, cpInstances.size());
 
 		List<CPDefinitionOptionValueRel> cpDefinitionOptionValueRels =
 			_cpDefinitionOptionValueRelLocalService.
@@ -774,7 +775,8 @@ public class CPDefinitionOptionValueRelLocalServiceTest {
 		).when(
 			"The option value is updated"
 		).then(
-			"Any of cpInstance attributes is set to the option value"
+			"The cpInstance attributes are not set, the quantity defaults to " +
+				"0 and a nonzero quantity is rejected"
 		);
 
 		CPDefinitionOptionValueRel cpDefinitionOptionValueRel =
@@ -789,6 +791,28 @@ public class CPDefinitionOptionValueRelLocalServiceTest {
 		Assert.assertTrue(
 			Validator.isNull(cpDefinitionOptionValueRel.getCPInstanceUuid()));
 		Assert.assertEquals(0, cpDefinitionOptionValueRel.getCProductId());
+
+		cpDefinitionOptionValueRel =
+			_cpDefinitionOptionValueRelLocalService.
+				addCPDefinitionOptionValueRel(
+					null, cpDefinitionOptionRel.getCPDefinitionOptionRelId(), 0,
+					RandomTestUtil.randomString(),
+					RandomTestUtil.randomLocaleStringMap(), false, null,
+					RandomTestUtil.nextDouble(), null, StringPool.BLANK,
+					_serviceContext);
+
+		Assert.assertEquals(
+			BigDecimal.ZERO, cpDefinitionOptionValueRel.getQuantity());
+
+		CPDefinitionOptionValueRel finalCPDefinitionOptionValueRel =
+			cpDefinitionOptionValueRel;
+
+		Assert.assertThrows(
+			CPDefinitionOptionValueRelCPInstanceException.class,
+			() -> _updateCPDefinitionOptionValueRel(
+				finalCPDefinitionOptionValueRel, 0,
+				finalCPDefinitionOptionValueRel.isPreselected(), null,
+				BigDecimal.ONE));
 	}
 
 	@Test
@@ -859,9 +883,11 @@ public class CPDefinitionOptionValueRelLocalServiceTest {
 				"Option value preselected",
 				cpDefinitionOptionValueRel.isPreselected());
 
-			if (targetCPDefinitionOptionValueRel == null) {
-				targetCPDefinitionOptionValueRel = cpDefinitionOptionValueRel;
+			if (targetCPDefinitionOptionValueRel != null) {
+				continue;
 			}
+
+			targetCPDefinitionOptionValueRel = cpDefinitionOptionValueRel;
 		}
 
 		Assert.assertNotEquals(
@@ -1408,7 +1434,7 @@ public class CPDefinitionOptionValueRelLocalServiceTest {
 			quantity.add(BigDecimal.TEN));
 
 		Assert.assertEquals(
-			"New CP definition option value quantity",
+			"New commerce product definition option value quantity",
 			quantity.add(BigDecimal.TEN),
 			newCPDefinitionOptionValueRel.getQuantity());
 

@@ -7,16 +7,26 @@ package com.liferay.frontend.data.set.internal.serializer;
 
 import com.liferay.client.extension.type.FDSCellRendererCET;
 import com.liferay.client.extension.type.FDSFilterCET;
+import com.liferay.client.extension.type.FDSVisualizationModeCET;
 import com.liferay.client.extension.type.manager.CETManager;
+import com.liferay.frontend.data.set.FDSEntryItemImportPolicy;
 import com.liferay.frontend.data.set.action.FDSBulkActions;
+import com.liferay.frontend.data.set.action.FDSCreationMenu;
+import com.liferay.frontend.data.set.action.FDSItemsActions;
+import com.liferay.frontend.data.set.action.util.FDSActionUtil;
 import com.liferay.frontend.data.set.constants.FDSEntityFieldTypes;
 import com.liferay.frontend.data.set.internal.url.FDSAPIURLResolverRegistryImpl;
 import com.liferay.frontend.data.set.model.FDSActionDropdownItem;
+import com.liferay.frontend.data.set.model.FDSActionDropdownItemBuilder;
+import com.liferay.frontend.data.set.model.FDSActionDropdownItemList;
 import com.liferay.frontend.data.set.model.FDSSortItem;
 import com.liferay.frontend.data.set.url.FDSAPIURLResolver;
 import com.liferay.frontend.data.set.url.FDSAPIURLResolverRegistry;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.CreationMenu;
+import com.liferay.frontend.taglib.clay.servlet.taglib.util.CreationMenuBuilder;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItem;
+import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItemBuilder;
+import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItemListBuilder;
 import com.liferay.object.rest.dto.v1_0.ObjectEntry;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerCustomizerFactory;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
@@ -24,7 +34,9 @@ import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.json.JSONFactoryImpl;
+import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
+import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONSerializer;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.Log;
@@ -36,6 +48,7 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -299,6 +312,57 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 
 		_resetFDSSerializer();
 
+		// Proxied nested creation menu
+
+		DropdownItem dropdownItem = DropdownItemBuilder.putData(
+			"id", IDS[0]
+		).setDropdownItems(
+			DropdownItemListBuilder.add(
+				DropdownItemBuilder.putData(
+					"id", IDS[1]
+				).setLabel(
+					LABELS[1]
+				).build()
+			).build()
+		).setLabel(
+			LABELS[0]
+		).setType(
+			"contextual"
+		).build();
+
+		ServiceRegistration<FDSCreationMenu> serviceRegistration =
+			registerFDSCreationMenu(
+				CreationMenuBuilder.addPrimaryDropdownItem(
+					dropdownItem
+				).build(),
+				FDS_NAMES[0]);
+
+		for (FDSEntryItemImportPolicy fdsEntryItemImportPolicy :
+				new FDSEntryItemImportPolicy[] {
+					FDSEntryItemImportPolicy.GROUP_PROXY,
+					FDSEntryItemImportPolicy.ITEM_PROXY
+				}) {
+
+			_resetFDSSerializer();
+
+			_mockSerializeCreationMenu(
+				FDSActionUtil.getFDSCreationActionExternalReferenceCode(
+					FDS_NAMES[0], IDS[0]),
+				fdsEntryItemImportPolicy, FDS_NAMES[0]);
+
+			CreationMenu creationMenu =
+				_customFDSSerializer.serializeCreationMenu(
+					FDS_NAMES[0], httpServletRequest);
+
+			Assert.assertEquals(
+				Collections.singletonList(dropdownItem),
+				creationMenu.get("primaryItems"));
+		}
+
+		serviceRegistration.unregister();
+
+		_resetFDSSerializer();
+
 		// Shared creation menu
 
 		_mockSerializeCreationMenu(FDS_NAMES[0], TITLES);
@@ -427,7 +491,8 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 			}
 		);
 
-		_customFDSSerializer.cetManager = cetManager;
+		ReflectionTestUtil.setFieldValue(
+			_customFDSSerializer, "_cetManager", cetManager);
 
 		_mockSerializeFilters(
 			FDS_NAMES[0],
@@ -809,6 +874,51 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 
 		_resetFDSSerializer();
 
+		// Proxied nested items actions
+
+		FDSActionDropdownItem fdsActionDropdownItem =
+			FDSActionDropdownItemBuilder.setFDSActionDropdownItems(
+				FDSActionDropdownItemList.of(
+					FDSActionDropdownItemBuilder.setLabel(
+						LABELS[1]
+					).build(
+						IDS[1]
+					))
+			).setLabel(
+				LABELS[0]
+			).setType(
+				"group"
+			).build(
+				IDS[0]
+			);
+
+		ServiceRegistration<FDSItemsActions> serviceRegistration =
+			registerFDSItemsActions(
+				Collections.singletonList(fdsActionDropdownItem), FDS_NAMES[0]);
+
+		for (FDSEntryItemImportPolicy fdsEntryItemImportPolicy :
+				new FDSEntryItemImportPolicy[] {
+					FDSEntryItemImportPolicy.GROUP_PROXY,
+					FDSEntryItemImportPolicy.ITEM_PROXY
+				}) {
+
+			_resetFDSSerializer();
+
+			_mockSerializeItemsActions(
+				FDSActionUtil.getFDSItemActionExternalReferenceCode(
+					FDS_NAMES[0], IDS[0]),
+				fdsEntryItemImportPolicy, FDS_NAMES[0]);
+
+			Assert.assertEquals(
+				Collections.singletonList(fdsActionDropdownItem),
+				_customFDSSerializer.serializeItemsActions(
+					FDS_NAMES[0], httpServletRequest));
+		}
+
+		serviceRegistration.unregister();
+
+		_resetFDSSerializer();
+
 		// Shared items actions
 
 		_mockSerializeItemsActions(FDS_NAMES[0], LABELS);
@@ -972,6 +1082,43 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 				FDS_NAMES[0], httpServletRequest));
 		Assert.assertFalse(
 			_customFDSSerializer.serializeSearchSuggestionsEnabled(
+				FDS_NAMES[1], httpServletRequest));
+
+		_resetFDSSerializer();
+	}
+
+	@Test
+	public void testSerializeShowColumnsVisibility() throws Exception {
+		_mockSerializeShowColumnsVisibility(FDS_NAMES[0], false);
+		_mockSerializeShowColumnsVisibility(FDS_NAMES[1], true);
+
+		String fdsName = RandomTestUtil.randomString();
+
+		_mockSerializeShowColumnsVisibility(fdsName, null);
+
+		Assert.assertFalse(
+			_customFDSSerializer.serializeShowColumnsVisibility(
+				FDS_NAMES[0], httpServletRequest));
+		Assert.assertTrue(
+			_customFDSSerializer.serializeShowColumnsVisibility(
+				FDS_NAMES[1], httpServletRequest));
+		Assert.assertTrue(
+			_customFDSSerializer.serializeShowColumnsVisibility(
+				fdsName, httpServletRequest));
+
+		_resetFDSSerializer();
+	}
+
+	@Test
+	public void testSerializeShowPagination() throws Exception {
+		_mockSerializeShowPagination(FDS_NAMES[0], false);
+		_mockSerializeShowPagination(FDS_NAMES[1], true);
+
+		Assert.assertFalse(
+			_customFDSSerializer.serializeShowPagination(
+				FDS_NAMES[0], httpServletRequest));
+		Assert.assertTrue(
+			_customFDSSerializer.serializeShowPagination(
 				FDS_NAMES[1], httpServletRequest));
 
 		_resetFDSSerializer();
@@ -1171,6 +1318,42 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 
 		_resetFDSSerializer();
 
+		// Disabled view is not restored when the enabled ones have no fields
+
+		_mockSerializeViewsCardsOrList(
+			FDS_NAMES[0],
+			HashMapBuilder.put(
+				"image", IMAGES[0]
+			).put(
+				"title", TITLES[0]
+			).build(),
+			"dataSetToDataSetCardsSections");
+
+		Mockito.when(
+			_customFDSSerializer.getDataSetObjectEntryProperties(
+				FDS_NAMES[0], httpServletRequest)
+		).thenReturn(
+			HashMapBuilder.<String, Object>put(
+				"defaultVisualizationMode", "table"
+			).put(
+				"visualizationModes",
+				JSONUtil.putAll(
+					JSONUtil.put(
+						"enabled", false
+					).put(
+						"name", "cards"
+					)
+				).toString()
+			).build()
+		);
+
+		JSONArray jsonArray = _customFDSSerializer.serializeViews(
+			FDS_NAMES[0], httpServletRequest);
+
+		Assert.assertEquals(0, jsonArray.length());
+
+		_resetFDSSerializer();
+
 		// Empty view
 
 		_mockSerializeViewsCardsOrList(
@@ -1183,6 +1366,98 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 				FDS_NAMES[0], httpServletRequest
 			).toString(),
 			JSONCompareMode.STRICT);
+
+		_resetFDSSerializer();
+
+		// Every visualization mode disabled
+
+		_mockSerializeViewsTable(
+			FDS_NAMES[0],
+			Collections.singletonList(
+				HashMapBuilder.<String, Object>put(
+					"fieldName", FIELD_NAMES[0]
+				).put(
+					"label", LABELS[0]
+				).put(
+					"renderer", "default"
+				).put(
+					"rendererType", "internal"
+				).put(
+					"sortable", false
+				).put(
+					"type", "String"
+				).build()));
+
+		for (String relationshipName :
+				new String[] {
+					"dataSetToDataSetCardsSections",
+					"dataSetToDataSetListSections"
+				}) {
+
+			_mockSerializeViewsCardsOrList(
+				FDS_NAMES[0],
+				HashMapBuilder.put(
+					"image", IMAGES[0]
+				).put(
+					"title", TITLES[0]
+				).build(),
+				relationshipName);
+		}
+
+		Mockito.when(
+			_customFDSSerializer.getDataSetObjectEntryProperties(
+				FDS_NAMES[0], httpServletRequest)
+		).thenReturn(
+			HashMapBuilder.<String, Object>put(
+				"defaultVisualizationMode", "table"
+			).put(
+				"visualizationModes",
+				JSONUtil.putAll(
+					JSONUtil.put(
+						"enabled", false
+					).put(
+						"name", "table"
+					),
+					JSONUtil.put(
+						"enabled", false
+					).put(
+						"name", "cards"
+					),
+					JSONUtil.put(
+						"enabled", false
+					).put(
+						"name", "list"
+					)
+				).toString()
+			).build()
+		);
+
+		jsonArray = _customFDSSerializer.serializeViews(
+			FDS_NAMES[0], httpServletRequest);
+
+		Assert.assertEquals(
+			"cards",
+			jsonArray.getJSONObject(
+				0
+			).getString(
+				"name"
+			));
+		Assert.assertEquals(
+			"list",
+			jsonArray.getJSONObject(
+				1
+			).getString(
+				"name"
+			));
+		Assert.assertEquals(
+			"table",
+			jsonArray.getJSONObject(
+				2
+			).getString(
+				"name"
+			));
+
+		Assert.assertEquals(3, jsonArray.length());
 
 		_resetFDSSerializer();
 
@@ -1357,6 +1632,226 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 				FDS_NAMES[0], httpServletRequest
 			).toString(),
 			JSONCompareMode.STRICT);
+
+		_resetFDSSerializer();
+
+		// Visualization modes
+
+		_mockSerializeViewsTable(
+			FDS_NAMES[0],
+			Collections.singletonList(
+				HashMapBuilder.<String, Object>put(
+					"fieldName", FIELD_NAMES[0]
+				).put(
+					"label", LABELS[0]
+				).put(
+					"renderer", "default"
+				).put(
+					"rendererType", "internal"
+				).put(
+					"sortable", false
+				).put(
+					"type", "String"
+				).build()));
+
+		_mockSerializeViewsCardsOrList(
+			FDS_NAMES[0], sectionsMap, "dataSetToDataSetCardsSections");
+		_mockSerializeViewsCardsOrList(
+			FDS_NAMES[0], sectionsMap, "dataSetToDataSetListSections");
+
+		JSONObject configurationJSONObject = JSONUtil.put(
+			RandomTestUtil.randomString(), RandomTestUtil.randomString());
+
+		Mockito.when(
+			_customFDSSerializer.getDataSetObjectEntryProperties(
+				FDS_NAMES[0], httpServletRequest)
+		).thenReturn(
+			HashMapBuilder.<String, Object>put(
+				"defaultVisualizationMode", cetExternalReferenceCode
+			).put(
+				"visualizationModes",
+				JSONUtil.putAll(
+					JSONUtil.put(
+						"enabled", true
+					).put(
+						"name", "table"
+					),
+					JSONUtil.put(
+						"configuration", configurationJSONObject
+					).put(
+						"enabled", true
+					).put(
+						"name", cetExternalReferenceCode
+					),
+					JSONUtil.put(
+						"enabled", false
+					).put(
+						"name", "cards"
+					),
+					JSONUtil.put(
+						"enabled", true
+					).put(
+						"name", RandomTestUtil.randomString()
+					)
+				).toString()
+			).build()
+		);
+
+		CETManager cetManager = Mockito.mock(CETManager.class);
+
+		FDSVisualizationModeCET fdsVisualizationModeCET = Mockito.mock(
+			FDSVisualizationModeCET.class);
+
+		Mockito.when(
+			fdsVisualizationModeCET.getURL()
+		).thenReturn(
+			"/o/" + cetExternalReferenceCode + "/index.js"
+		);
+
+		Mockito.when(
+			fdsVisualizationModeCET.getName(LocaleUtil.US)
+		).thenReturn(
+			LABELS[1]
+		);
+
+		Mockito.when(
+			fdsVisualizationModeCET.getIcon()
+		).thenReturn(
+			"date"
+		);
+
+		Mockito.when(
+			cetManager.getCET(
+				Mockito.anyLong(), Mockito.eq(cetExternalReferenceCode))
+		).thenReturn(
+			fdsVisualizationModeCET
+		);
+
+		ReflectionTestUtil.setFieldValue(
+			_customFDSSerializer, "_cetManager", cetManager);
+
+		jsonArray = _customFDSSerializer.serializeViews(
+			FDS_NAMES[0], httpServletRequest);
+
+		Assert.assertEquals(
+			"table",
+			jsonArray.getJSONObject(
+				0
+			).getString(
+				"name"
+			));
+
+		JSONAssert.assertEquals(
+			JSONUtil.put(
+				"configuration", configurationJSONObject
+			).put(
+				"contentRenderer", "clientExtension"
+			).put(
+				"contentRendererClientExtension", true
+			).put(
+				"contentRendererModuleURL",
+				"default from /o/" + cetExternalReferenceCode + "/index.js"
+			).put(
+				"default", true
+			).put(
+				"label", LABELS[1]
+			).put(
+				"name", cetExternalReferenceCode
+			).put(
+				"thumbnail", "date"
+			).toString(),
+			String.valueOf(jsonArray.getJSONObject(1)), JSONCompareMode.STRICT);
+
+		Assert.assertEquals(
+			"list",
+			jsonArray.getJSONObject(
+				2
+			).getString(
+				"name"
+			));
+
+		Assert.assertEquals(3, jsonArray.length());
+
+		// Visualization mode with sections
+
+		Mockito.when(
+			fdsVisualizationModeCET.getSections()
+		).thenReturn(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"name", "title"
+				).put(
+					"required", true
+				),
+				JSONUtil.put("name", "image")
+			).toString()
+		);
+
+		_resetFDSSerializer();
+
+		_mockSerializeViewsTable(
+			FDS_NAMES[0],
+			Collections.singletonList(
+				HashMapBuilder.<String, Object>put(
+					"fieldName", FIELD_NAMES[0]
+				).put(
+					"label", LABELS[0]
+				).put(
+					"renderer", "default"
+				).put(
+					"rendererType", "internal"
+				).put(
+					"sortable", false
+				).put(
+					"type", "String"
+				).build()));
+
+		_mockSerializeViewsCardsOrList(
+			FDS_NAMES[0], sectionsMap, "dataSetToDataSetCardsSections");
+		_mockSerializeViewsCardsOrList(
+			FDS_NAMES[0], sectionsMap, "dataSetToDataSetListSections");
+
+		ReflectionTestUtil.setFieldValue(
+			_customFDSSerializer, "_cetManager", cetManager);
+
+		_mockVisualizationModeSectionFields(
+			cetExternalReferenceCode, JSONUtil.put("removed", "name"));
+
+		jsonArray = _customFDSSerializer.serializeViews(
+			FDS_NAMES[0], httpServletRequest);
+
+		for (int index = 0; index < jsonArray.length(); index++) {
+			Assert.assertNotEquals(
+				cetExternalReferenceCode,
+				jsonArray.getJSONObject(
+					index
+				).getString(
+					"name"
+				));
+		}
+
+		_mockVisualizationModeSectionFields(
+			cetExternalReferenceCode,
+			JSONUtil.put(
+				"removed", "name"
+			).put(
+				"title", "name"
+			));
+
+		jsonArray = _customFDSSerializer.serializeViews(
+			FDS_NAMES[0], httpServletRequest);
+
+		JSONAssert.assertEquals(
+			JSONUtil.put(
+				"title", "name"
+			).toString(),
+			String.valueOf(
+				jsonArray.getJSONObject(
+					1
+				).getJSONObject(
+					"schema"
+				)),
+			JSONCompareMode.STRICT);
 	}
 
 	private boolean _containsLabel(
@@ -1407,6 +1902,21 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 		return false;
 	}
 
+	private ObjectEntry _createProxyObjectEntry(
+		String externalReferenceCode,
+		FDSEntryItemImportPolicy fdsEntryItemImportPolicy) {
+
+		ObjectEntry objectEntry = new ObjectEntry();
+
+		objectEntry.setExternalReferenceCode(externalReferenceCode);
+		objectEntry.setProperties(
+			HashMapBuilder.<String, Object>put(
+				"target", fdsEntryItemImportPolicy.toString()
+			).build());
+
+		return objectEntry;
+	}
+
 	private Map<String, String> _getParameterMap(String relativeURL) {
 		Map<String, String> parameterMap = new HashMap<>();
 
@@ -1446,12 +1956,6 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 	}
 
 	private void _mockSerializeAPIURL(String fdsName, String[] fieldNames) {
-		Mockito.when(
-			_customFDSSerializer.createFDSAPIURLBuilder(
-				httpServletRequest, REST_APPLICATION, REST_ENDPOINT,
-				REST_SCHEMA)
-		).thenCallRealMethod();
-
 		Mockito.when(
 			_customFDSSerializer.getDataSetObjectEntryProperties(
 				fdsName, httpServletRequest)
@@ -1501,12 +2005,6 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 		String fdsName, String additionalAPIURLParameters) {
 
 		Mockito.when(
-			_customFDSSerializer.createFDSAPIURLBuilder(
-				httpServletRequest, REST_APPLICATION, REST_ENDPOINT,
-				REST_SCHEMA)
-		).thenCallRealMethod();
-
-		Mockito.when(
 			_customFDSSerializer.getDataSetObjectEntryProperties(
 				fdsName, httpServletRequest)
 		).thenReturn(
@@ -1529,6 +2027,27 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 		Mockito.when(
 			_customFDSSerializer.serializeAdditionalAPIURLParameters(
 				fdsName, httpServletRequest, true, null)
+		).thenCallRealMethod();
+	}
+
+	private void _mockSerializeCreationMenu(
+		String externalReferenceCode,
+		FDSEntryItemImportPolicy fdsEntryItemImportPolicy, String fdsName) {
+
+		Mockito.when(
+			_customFDSSerializer.getSortedRelatedObjectEntries(
+				Mockito.eq(fdsName), Mockito.eq(httpServletRequest),
+				Mockito.any(), Mockito.eq("creationActionsOrder"),
+				Mockito.eq("dataSetToDataSetActions"))
+		).thenReturn(
+			Collections.singletonList(
+				_createProxyObjectEntry(
+					externalReferenceCode, fdsEntryItemImportPolicy))
+		);
+
+		Mockito.when(
+			_customFDSSerializer.serializeCreationMenu(
+				fdsName, httpServletRequest)
 		).thenCallRealMethod();
 	}
 
@@ -1604,6 +2123,27 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 
 		Mockito.when(
 			_customFDSSerializer.serializeHideManagementBarInEmptyState(
+				fdsName, httpServletRequest)
+		).thenCallRealMethod();
+	}
+
+	private void _mockSerializeItemsActions(
+		String externalReferenceCode,
+		FDSEntryItemImportPolicy fdsEntryItemImportPolicy, String fdsName) {
+
+		Mockito.when(
+			_customFDSSerializer.getSortedRelatedObjectEntries(
+				Mockito.eq(fdsName), Mockito.eq(httpServletRequest),
+				Mockito.any(), Mockito.eq("itemActionsOrder"),
+				Mockito.eq("dataSetToDataSetActions"))
+		).thenReturn(
+			Collections.singletonList(
+				_createProxyObjectEntry(
+					externalReferenceCode, fdsEntryItemImportPolicy))
+		);
+
+		Mockito.when(
+			_customFDSSerializer.serializeItemsActions(
 				fdsName, httpServletRequest)
 		).thenCallRealMethod();
 	}
@@ -1705,6 +2245,42 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 		).thenCallRealMethod();
 	}
 
+	private void _mockSerializeShowColumnsVisibility(
+		String fdsName, Boolean showColumnsVisibility) {
+
+		Mockito.when(
+			_customFDSSerializer.getDataSetObjectEntryProperties(
+				fdsName, httpServletRequest)
+		).thenReturn(
+			HashMapBuilder.<String, Object>put(
+				"showColumnsVisibility", showColumnsVisibility
+			).build()
+		);
+
+		Mockito.when(
+			_customFDSSerializer.serializeShowColumnsVisibility(
+				fdsName, httpServletRequest)
+		).thenCallRealMethod();
+	}
+
+	private void _mockSerializeShowPagination(
+		String fdsName, boolean showPagination) {
+
+		Mockito.when(
+			_customFDSSerializer.getDataSetObjectEntryProperties(
+				fdsName, httpServletRequest)
+		).thenReturn(
+			HashMapBuilder.<String, Object>put(
+				"showPagination", showPagination
+			).build()
+		);
+
+		Mockito.when(
+			_customFDSSerializer.serializeShowPagination(
+				fdsName, httpServletRequest)
+		).thenCallRealMethod();
+	}
+
 	private void _mockSerializeShowSearch(String fdsName, boolean showSearch) {
 		Mockito.when(
 			_customFDSSerializer.getDataSetObjectEntryProperties(
@@ -1769,9 +2345,12 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 	private void _mockSerializeViewsCardsOrList(
 		String fdsName, Map<String, String> sectionMap, String relationship) {
 
-		Mockito.when(
-			_customFDSSerializer.serializeViews(fdsName, httpServletRequest)
-		).thenCallRealMethod();
+		Mockito.doCallRealMethod(
+		).when(
+			_customFDSSerializer
+		).serializeViews(
+			fdsName, httpServletRequest
+		);
 
 		List<ObjectEntry> objectEntries = new ArrayList<>();
 
@@ -1802,9 +2381,12 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 	private void _mockSerializeViewsTable(
 		String fdsName, List<Map<String, Object>> propertiesMapList) {
 
-		Mockito.when(
-			_customFDSSerializer.serializeViews(fdsName, httpServletRequest)
-		).thenCallRealMethod();
+		Mockito.doCallRealMethod(
+		).when(
+			_customFDSSerializer
+		).serializeViews(
+			fdsName, httpServletRequest
+		);
 
 		List<ObjectEntry> objectEntries = new ArrayList<>();
 
@@ -1818,111 +2400,113 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 			String rendererType = String.valueOf(
 				propertiesMap.get("rendererType"));
 
-			if (Validator.isNotNull(rendererType) &&
-				rendererType.equals("clientExtension")) {
+			if (Validator.isNull(rendererType) ||
+				!rendererType.equals("clientExtension")) {
 
-				String clientExtensionEntryERC = String.valueOf(
-					propertiesMap.get("renderer"));
-
-				CETManager cetManager = Mockito.mock(CETManager.class);
-
-				Mockito.when(
-					cetManager.getCET(
-						Mockito.anyLong(), Mockito.eq(clientExtensionEntryERC))
-				).thenAnswer(
-					invocation -> new FDSCellRendererCET() {
-
-						@Override
-						public String getBaseURL() {
-							return "";
-						}
-
-						@Override
-						public long getCompanyId() {
-							return invocation.getArgument(0, long.class);
-						}
-
-						@Override
-						public Date getCreateDate() {
-							return null;
-						}
-
-						@Override
-						public String getDescription() {
-							return "";
-						}
-
-						@Override
-						public String getEditJSP() {
-							return "";
-						}
-
-						@Override
-						public String getExternalReferenceCode() {
-							return clientExtensionEntryERC;
-						}
-
-						@Override
-						public Date getModifiedDate() {
-							return null;
-						}
-
-						@Override
-						public String getName() {
-							return "";
-						}
-
-						@Override
-						public String getName(Locale locale) {
-							return "";
-						}
-
-						@Override
-						public Properties getProperties() {
-							return null;
-						}
-
-						@Override
-						public String getSourceCodeURL() {
-							return "";
-						}
-
-						@Override
-						public int getStatus() {
-							return 0;
-						}
-
-						@Override
-						public String getType() {
-							return "";
-						}
-
-						@Override
-						public String getTypeSettings() {
-							return "";
-						}
-
-						@Override
-						public String getURL() {
-							return "/o/" + clientExtensionEntryERC +
-								"/index.js";
-						}
-
-						@Override
-						public boolean hasProperties() {
-							return false;
-						}
-
-						@Override
-						public boolean isReadOnly() {
-							return false;
-						}
-
-					}
-				);
-
-				_customFDSSerializer.cetManager = cetManager;
+				continue;
 			}
+
+			String clientExtensionEntryERC = String.valueOf(
+				propertiesMap.get("renderer"));
+
+			CETManager cetManager = Mockito.mock(CETManager.class);
+
+			Mockito.when(
+				cetManager.getCET(
+					Mockito.anyLong(), Mockito.eq(clientExtensionEntryERC))
+			).thenAnswer(
+				invocation -> new FDSCellRendererCET() {
+
+					@Override
+					public String getBaseURL() {
+						return "";
+					}
+
+					@Override
+					public long getCompanyId() {
+						return invocation.getArgument(0, long.class);
+					}
+
+					@Override
+					public Date getCreateDate() {
+						return null;
+					}
+
+					@Override
+					public String getDescription() {
+						return "";
+					}
+
+					@Override
+					public String getEditJSP() {
+						return "";
+					}
+
+					@Override
+					public String getExternalReferenceCode() {
+						return clientExtensionEntryERC;
+					}
+
+					@Override
+					public Date getModifiedDate() {
+						return null;
+					}
+
+					@Override
+					public String getName() {
+						return "";
+					}
+
+					@Override
+					public String getName(Locale locale) {
+						return "";
+					}
+
+					@Override
+					public Properties getProperties() {
+						return null;
+					}
+
+					@Override
+					public String getSourceCodeURL() {
+						return "";
+					}
+
+					@Override
+					public int getStatus() {
+						return 0;
+					}
+
+					@Override
+					public String getType() {
+						return "";
+					}
+
+					@Override
+					public String getTypeSettings() {
+						return "";
+					}
+
+					@Override
+					public String getURL() {
+						return "/o/" + clientExtensionEntryERC + "/index.js";
+					}
+
+					@Override
+					public boolean hasProperties() {
+						return false;
+					}
+
+					@Override
+					public boolean isReadOnly() {
+						return false;
+					}
+
+				}
+			);
+
+			ReflectionTestUtil.setFieldValue(
+				_customFDSSerializer, "_cetManager", cetManager);
 		}
 
 		Mockito.when(
@@ -1931,6 +2515,37 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 				"tableSectionsOrder", "dataSetToDataSetTableSections")
 		).thenReturn(
 			objectEntries
+		);
+	}
+
+	private void _mockVisualizationModeSectionFields(
+			String cetExternalReferenceCode, JSONObject sectionFieldsJSONObject)
+		throws Exception {
+
+		Mockito.when(
+			_customFDSSerializer.getDataSetObjectEntryProperties(
+				FDS_NAMES[0], httpServletRequest)
+		).thenReturn(
+			HashMapBuilder.<String, Object>put(
+				"defaultVisualizationMode", "table"
+			).put(
+				"visualizationModes",
+				JSONUtil.putAll(
+					JSONUtil.put(
+						"enabled", true
+					).put(
+						"name", "table"
+					),
+					JSONUtil.put(
+						"configuration",
+						JSONUtil.put("sectionFields", sectionFieldsJSONObject)
+					).put(
+						"enabled", true
+					).put(
+						"name", cetExternalReferenceCode
+					)
+				).toString()
+			).build()
 		);
 	}
 
@@ -1948,8 +2563,9 @@ public class CustomFDSSerializerTest extends BaseFDSSerializerTestCase {
 
 		_resetFDSSerializer();
 
-		_customFDSSerializer.fdsAPIURLResolverRegistry =
-			fdsAPIURLResolverRegistry;
+		ReflectionTestUtil.setFieldValue(
+			_customFDSSerializer, "_fdsAPIURLResolverRegistry",
+			fdsAPIURLResolverRegistry);
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

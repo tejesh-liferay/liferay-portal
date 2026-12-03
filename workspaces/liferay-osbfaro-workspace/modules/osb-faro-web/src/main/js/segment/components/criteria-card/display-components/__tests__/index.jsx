@@ -7,15 +7,12 @@ import {RelationalOperators} from 'segment/segment-editor/dynamic/utils/constant
 import {render} from '@testing-library/react';
 import {SegmentTypes} from 'shared/util/constants';
 
-jest.unmock('react-dom');
-
 describe('DisplayComponent', () => {
 	it.each`
 		propertyKey     | entityName
 		${'account'}    | ${'Account'}
 		${'session'}    | ${'Session'}
 		${'interest'}   | ${'Internet'}
-		${'web'}        | ${'Web'}
 		${'individual'} | ${'Individual'}
 	`('renders $displayName for $propertyKey', ({entityName, propertyKey}) => {
 		const mockCriterion = {

@@ -379,7 +379,7 @@ public class ObjectEntryRelatedObjectsResourceTest {
 		).apply(
 			() -> {
 				Assert.assertEquals(
-					403,
+					404,
 					HTTPTestUtil.invokeToHttpCode(
 						null,
 						StringBundler.concat(
@@ -1468,6 +1468,8 @@ public class ObjectEntryRelatedObjectsResourceTest {
 	public void testPatchCustomObjectEntryWithNestedCustomObjectEntryValues()
 		throws Exception {
 
+		// Many to many relationship
+
 		ObjectDefinition objectDefinition =
 			ObjectDefinitionTestUtil.publishObjectDefinition(
 				List.of(
@@ -1544,8 +1546,62 @@ public class ObjectEntryRelatedObjectsResourceTest {
 		JSONArray keywordsJSONArray = nestedObjectEntryJSONObject.getJSONArray(
 			"keywords");
 
-		Assert.assertEquals(1, keywordsJSONArray.length());
 		Assert.assertEquals(keyword, keywordsJSONArray.getString(0));
+
+		Assert.assertEquals(1, keywordsJSONArray.length());
+
+		// Many to one relationship
+
+		objectEntry = ObjectEntryTestUtil.addObjectEntry(
+			objectDefinition,
+			HashMapBuilder.<String, Serializable>put(
+				_OBJECT_FIELD_NAME_1, _OBJECT_FIELD_VALUE_1
+			).put(
+				_OBJECT_FIELD_NAME_2, _OBJECT_FIELD_VALUE_2
+			).put(
+				_OBJECT_FIELD_NAME_3, _OBJECT_FIELD_VALUE_3
+			).build());
+
+		objectRelationship = _addObjectRelationship(
+			objectDefinition, _objectDefinition1,
+			ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				JSONUtil.put(
+					_OBJECT_FIELD_NAME_2, _NEW_OBJECT_FIELD_VALUE_1
+				).put(
+					"externalReferenceCode",
+					objectEntry.getExternalReferenceCode()
+				)
+			).toString(),
+			_getEndpoint(
+				_objectEntry1.getExternalReferenceCode(), _objectDefinition1,
+				null),
+			Http.Method.PATCH);
+
+		Assert.assertEquals(
+			objectEntry.getExternalReferenceCode(),
+			jsonObject.getString(
+				StringBundler.concat(
+					"r_", objectRelationship.getName(), "_",
+					StringUtil.replaceLast(
+						objectDefinition.getPKObjectFieldName(), "Id",
+						"ERC"))));
+
+		nestedObjectEntryJSONObject = jsonObject.getJSONObject(
+			objectRelationship.getName());
+
+		Assert.assertEquals(
+			_OBJECT_FIELD_VALUE_1,
+			nestedObjectEntryJSONObject.getString(_OBJECT_FIELD_NAME_1));
+		Assert.assertEquals(
+			_NEW_OBJECT_FIELD_VALUE_1,
+			nestedObjectEntryJSONObject.getString(_OBJECT_FIELD_NAME_2));
+		Assert.assertEquals(
+			_OBJECT_FIELD_VALUE_3,
+			nestedObjectEntryJSONObject.getString(_OBJECT_FIELD_NAME_3));
 	}
 
 	@Test
@@ -1592,7 +1648,7 @@ public class ObjectEntryRelatedObjectsResourceTest {
 			user.getEmailAddress(), password
 		).apply(
 			() -> Assert.assertEquals(
-				403,
+				404,
 				HTTPTestUtil.invokeToHttpCode(
 					body, endpoint, Http.Method.PATCH))
 		);
@@ -2147,8 +2203,6 @@ public class ObjectEntryRelatedObjectsResourceTest {
 		JSONArray relatedCustomObjectEntriesJSONArray = jsonObject.getJSONArray(
 			objectRelationship.getName());
 
-		Assert.assertEquals(1, relatedCustomObjectEntriesJSONArray.length());
-
 		JSONObject relatedCustomObjectEntryJSONObject =
 			relatedCustomObjectEntriesJSONArray.getJSONObject(0);
 
@@ -2167,6 +2221,8 @@ public class ObjectEntryRelatedObjectsResourceTest {
 
 		Assert.assertEquals(
 			SetUtil.fromArray(listTypeEntryKey1, listTypeEntryKey2), keys);
+
+		Assert.assertEquals(1, relatedCustomObjectEntriesJSONArray.length());
 
 		_objectDefinitionLocalService.deleteObjectDefinition(
 			childObjectDefinition);
@@ -2637,9 +2693,9 @@ public class ObjectEntryRelatedObjectsResourceTest {
 	private <T> void _assertEquals(
 		BaseModel<T> baseModel, JSONArray jsonArray) {
 
-		Assert.assertEquals(1, jsonArray.length());
-
 		_assertEquals(baseModel, jsonArray.getJSONObject(0));
+
+		Assert.assertEquals(1, jsonArray.length());
 	}
 
 	private <T> void _assertEquals(
@@ -2979,11 +3035,11 @@ public class ObjectEntryRelatedObjectsResourceTest {
 
 		JSONArray itemsJSONArray = jsonObject.getJSONArray("items");
 
-		Assert.assertEquals(
-			itemsJSONArray.toString(), 2, itemsJSONArray.length());
-
 		_assertEquals(objectEntry2, itemsJSONArray.getJSONObject(0));
 		_assertEquals(objectEntry3, itemsJSONArray.getJSONObject(1));
+
+		Assert.assertEquals(
+			itemsJSONArray.toString(), 2, itemsJSONArray.length());
 
 		String endpoint = StringBundler.concat(
 			"/by-external-reference-code/",
@@ -3314,13 +3370,13 @@ public class ObjectEntryRelatedObjectsResourceTest {
 			JSONArray relatedSystemObjectEntriesJSONArray =
 				jsonObject.getJSONArray(objectRelationship.getName());
 
-			Assert.assertEquals(
-				1, relatedSystemObjectEntriesJSONArray.length());
-
 			_assertSystemObjectEntry(
 				relatedSystemObjectEntriesJSONArray.getJSONObject(0),
 				_SYSTEM_OBJECT_FIELD_NAME_2, systemObjectFieldValue,
 				putUserAccount);
+
+			Assert.assertEquals(
+				1, relatedSystemObjectEntriesJSONArray.length());
 		}
 
 		JaxRsApplicationDescriptor jaxRsApplicationDescriptor =
@@ -3413,13 +3469,13 @@ public class ObjectEntryRelatedObjectsResourceTest {
 			JSONArray relatedSystemObjectEntriesJSONArray =
 				jsonObject.getJSONArray(objectRelationship.getName());
 
-			Assert.assertEquals(
-				1, relatedSystemObjectEntriesJSONArray.length());
-
 			_assertSystemObjectEntry(
 				relatedSystemObjectEntriesJSONArray.getJSONObject(0),
 				_SYSTEM_OBJECT_FIELD_NAME_3, systemObjectFieldValue,
 				putUserAccount);
+
+			Assert.assertEquals(
+				1, relatedSystemObjectEntriesJSONArray.length());
 		}
 
 		JaxRsApplicationDescriptor jaxRsApplicationDescriptor =

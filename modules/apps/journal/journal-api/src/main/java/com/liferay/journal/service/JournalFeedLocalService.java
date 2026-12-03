@@ -121,8 +121,6 @@ public interface JournalFeedLocalService
 
 	public void deleteFeed(long feedId) throws PortalException;
 
-	public void deleteFeed(long groupId, String feedId) throws PortalException;
-
 	/**
 	 * Deletes the journal feed from the database. Also notifies the appropriate model listeners.
 	 *
@@ -261,18 +259,6 @@ public interface JournalFeedLocalService
 		throws PortalException;
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<JournalFeed> getFeeds();
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<JournalFeed> getFeeds(long groupId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<JournalFeed> getFeeds(long groupId, int start, int end);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getFeedsCount(long groupId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public IndexableActionableDynamicQuery getIndexableActionableDynamicQuery();
 
 	/**
@@ -406,4 +392,4 @@ public interface JournalFeedLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:188772280
+// LIFERAY-SERVICE-BUILDER-HASH:934495411

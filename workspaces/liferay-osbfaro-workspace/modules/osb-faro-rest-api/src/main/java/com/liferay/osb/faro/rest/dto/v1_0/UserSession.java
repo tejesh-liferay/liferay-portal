@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonProperty;
 
 import com.liferay.petra.function.UnsafeSupplier;
 import com.liferay.petra.string.StringBundler;
+import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.vulcan.graphql.annotation.GraphQLField;
 import com.liferay.portal.vulcan.graphql.annotation.GraphQLName;
@@ -27,6 +28,8 @@ import java.io.Serializable;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Date;
 import java.util.Iterator;
 import java.util.Map;
@@ -323,6 +326,51 @@ public class UserSession implements Serializable {
 	@JsonIgnore
 	private Supplier<Event[]> _eventsSupplier;
 
+	@io.swagger.v3.oas.annotations.media.Schema(
+		description = "ID of the individual whose session this is. Use with `getWorkspaceGroupIndividual` to fetch the individual."
+	)
+	public String getIndividualId() {
+		if (_individualIdSupplier != null) {
+			individualId = _individualIdSupplier.get();
+
+			_individualIdSupplier = null;
+		}
+
+		return individualId;
+	}
+
+	public void setIndividualId(String individualId) {
+		this.individualId = individualId;
+
+		_individualIdSupplier = null;
+	}
+
+	@JsonIgnore
+	public void setIndividualId(
+		UnsafeSupplier<String, Exception> individualIdUnsafeSupplier) {
+
+		_individualIdSupplier = () -> {
+			try {
+				return individualIdUnsafeSupplier.get();
+			}
+			catch (RuntimeException runtimeException) {
+				throw runtimeException;
+			}
+			catch (Exception exception) {
+				throw new RuntimeException(exception);
+			}
+		};
+	}
+
+	@GraphQLField(
+		description = "ID of the individual whose session this is. Use with `getWorkspaceGroupIndividual` to fetch the individual."
+	)
+	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
+	protected String individualId;
+
+	@JsonIgnore
+	private Supplier<String> _individualIdSupplier;
+
 	@Override
 	public boolean equals(Object object) {
 		if (this == object) {
@@ -451,6 +499,22 @@ public class UserSession implements Serializable {
 			sb.append("]");
 		}
 
+		String individualId = getIndividualId();
+
+		if (individualId != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"individualId\": ");
+
+			sb.append("\"");
+
+			sb.append(_escape(individualId));
+
+			sb.append("\"");
+		}
+
 		sb.append("}");
 
 		return sb.toString();
@@ -544,6 +608,27 @@ public class UserSession implements Serializable {
 		return sb.toString();
 	}
 
+	private static String _toJSON(Object value) {
+		if (value instanceof Collection) {
+			return String.valueOf(
+				JSONFactoryUtil.createJSONArray((Collection<?>)value));
+		}
+		else if (value instanceof Map) {
+			return String.valueOf(
+				JSONFactoryUtil.createJSONObject((Map<?, ?>)value));
+		}
+		else if (value instanceof Object[]) {
+			return String.valueOf(
+				JSONFactoryUtil.createJSONArray(
+					Arrays.asList((Object[])value)));
+		}
+		else if (value instanceof String) {
+			return StringBundler.concat("\"", _escape(value), "\"");
+		}
+
+		return String.valueOf(value);
+	}
+
 	private static final String[][] _JSON_ESCAPE_STRINGS = {
 		{"\\", "\"", "\b", "\f", "\n", "\r", "\t"},
 		{"\\\\", "\\\"", "\\b", "\\f", "\\n", "\\r", "\\t"}
@@ -552,4 +637,4 @@ public class UserSession implements Serializable {
 	private Map<String, Serializable> _extendedProperties;
 
 }
-// LIFERAY-REST-BUILDER-HASH:384962784
+// LIFERAY-REST-BUILDER-HASH:792631740

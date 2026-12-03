@@ -12,9 +12,9 @@ import com.liferay.petra.io.unsync.UnsyncByteArrayOutputStream;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.petra.string.StringUtil;
-import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.resource.bundle.ResourceBundleLoader;
 import com.liferay.portal.kernel.resource.bundle.ResourceBundleLoaderUtil;
+import com.liferay.portal.kernel.test.util.BundleContextTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -276,7 +276,9 @@ public class LanguageResourcesExtenderTest {
 		try {
 			bundle.start();
 
-			BundleContext bundleContext = SystemBundleUtil.getBundleContext();
+			BundleContext bundleContext =
+				BundleContextTestUtil.getBundleContext(
+					LanguageResourcesExtenderTest.class);
 
 			List<ServiceReference<ResourceBundleLoader>> serviceReferences =
 				new ArrayList<>(
@@ -287,9 +289,6 @@ public class LanguageResourcesExtenderTest {
 							")(servlet.context.name=", servletContextName,
 							"))")));
 
-			Assert.assertEquals(
-				serviceReferences.toString(), 1, serviceReferences.size());
-
 			ServiceReference<ResourceBundleLoader> serviceReference =
 				serviceReferences.get(0);
 
@@ -298,6 +297,9 @@ public class LanguageResourcesExtenderTest {
 				serviceReference.getProperty("exclude.portal.resources"));
 			Assert.assertEquals(
 				1, serviceReference.getProperty("service.ranking"));
+
+			Assert.assertEquals(
+				serviceReferences.toString(), 1, serviceReferences.size());
 		}
 		finally {
 			bundle.uninstall();

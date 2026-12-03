@@ -6,14 +6,10 @@
 package com.liferay.site.cms.site.initializer.internal.notifications.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
-import com.liferay.content.marketing.platform.test.util.CMPTestUtil;
 import com.liferay.depot.constants.DepotConstants;
 import com.liferay.depot.constants.DepotPortletKeys;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryLocalService;
-import com.liferay.object.model.ObjectDefinition;
-import com.liferay.object.model.ObjectEntry;
-import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.language.LanguageUtil;
@@ -28,7 +24,6 @@ import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserGroupLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
-import com.liferay.portal.kernel.service.UserNotificationEventLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DataGuard;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
@@ -36,6 +31,7 @@ import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserGroupTestUtil;
+import com.liferay.portal.kernel.test.util.UserNotificationEventTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -154,7 +150,7 @@ public class DepotEntryUserNotificationTest {
 			_depotEntry2.getGroupId(), user.getUserId());
 
 		List<UserNotificationEvent> userNotificationEvents =
-			_userNotificationEventLocalService.getUserNotificationEvents(
+			UserNotificationEventTestUtil.getUserNotificationEvents(
 				user.getUserId());
 
 		ServiceContext serviceContext = _getServiceContext(user);
@@ -176,35 +172,11 @@ public class DepotEntryUserNotificationTest {
 			).buildString(),
 			userNotificationFeedEntry.getLink());
 
-		CMPTestUtil.getOrAddGroup(DepotEntryUserNotificationTest.class);
-
 		userNotificationFeedEntry = _getUserNotificationFeedEntry(_depotEntry3);
 
 		Assert.assertEquals(
 			"http://localhost:" + PortalUtil.getPortalServerPort(false) +
 				"/path-friendly-url-public/cms/projects",
-			userNotificationFeedEntry.getLink());
-
-		ObjectDefinition cmpProjectObjectDefinition =
-			_objectDefinitionLocalService.
-				getObjectDefinitionByExternalReferenceCode(
-					"L_CMP_PROJECT", TestPropsValues.getCompanyId());
-
-		ObjectEntry cmpProjectObjectEntry =
-			CMPTestUtil.addCMPProjectObjectEntry();
-
-		_depotEntry4 = _depotEntryLocalService.getGroupDepotEntry(
-			cmpProjectObjectEntry.getGroupId());
-
-		userNotificationFeedEntry = _getUserNotificationFeedEntry(_depotEntry4);
-
-		Assert.assertEquals(
-			StringBundler.concat(
-				"http://localhost:", PortalUtil.getPortalServerPort(false),
-				"/path-friendly-url-public/cms/e/project/",
-				PortalUtil.getClassNameId(
-					cmpProjectObjectDefinition.getClassName()),
-				StringPool.SLASH, cmpProjectObjectEntry.getObjectEntryId()),
 			userNotificationFeedEntry.getLink());
 	}
 
@@ -269,14 +241,14 @@ public class DepotEntryUserNotificationTest {
 		serviceContext.setUserId(user1.getUserId());
 
 		List<UserNotificationEvent> userNotificationEvents =
-			_userNotificationEventLocalService.getUserNotificationEvents(
+			UserNotificationEventTestUtil.getUserNotificationEvents(
 				user1.getUserId());
 
 		_userNotificationHandler.interpret(
 			userNotificationEvents.get(0), serviceContext);
 
 		userNotificationEvents =
-			_userNotificationEventLocalService.getUserNotificationEvents(
+			UserNotificationEventTestUtil.getUserNotificationEvents(
 				user1.getUserId());
 
 		Assert.assertEquals(
@@ -284,7 +256,7 @@ public class DepotEntryUserNotificationTest {
 			userNotificationEvents.size());
 
 		userNotificationEvents =
-			_userNotificationEventLocalService.getUserNotificationEvents(
+			UserNotificationEventTestUtil.getUserNotificationEvents(
 				user2.getUserId());
 
 		Assert.assertEquals(
@@ -300,7 +272,7 @@ public class DepotEntryUserNotificationTest {
 			userNotificationEvents.get(0), serviceContext);
 
 		userNotificationEvents =
-			_userNotificationEventLocalService.getUserNotificationEvents(
+			UserNotificationEventTestUtil.getUserNotificationEvents(
 				user2.getUserId());
 
 		Assert.assertEquals(
@@ -308,14 +280,10 @@ public class DepotEntryUserNotificationTest {
 			userNotificationEvents.size());
 	}
 
-	private void _assertUserNotificationEvent(User user) {
+	private void _assertUserNotificationEvent(User user) throws Exception {
 		List<UserNotificationEvent> userNotificationEvents =
-			_userNotificationEventLocalService.getUserNotificationEvents(
+			UserNotificationEventTestUtil.getUserNotificationEvents(
 				user.getUserId());
-
-		Assert.assertEquals(
-			userNotificationEvents.toString(), 1,
-			userNotificationEvents.size());
 
 		UserNotificationEvent userNotificationEvent =
 			userNotificationEvents.get(0);
@@ -327,6 +295,10 @@ public class DepotEntryUserNotificationTest {
 
 		Assert.assertTrue(
 			payload.contains("classPK\":" + _depotEntry1.getDepotEntryId()));
+
+		Assert.assertEquals(
+			userNotificationEvents.toString(), 1,
+			userNotificationEvents.size());
 	}
 
 	private ServiceContext _getServiceContext(User user) throws Exception {
@@ -373,7 +345,7 @@ public class DepotEntryUserNotificationTest {
 			depotEntry.getGroupId(), user.getUserId());
 
 		List<UserNotificationEvent> userNotificationEvents =
-			_userNotificationEventLocalService.getUserNotificationEvents(
+			UserNotificationEventTestUtil.getUserNotificationEvents(
 				user.getUserId());
 
 		return _userNotificationHandler.interpret(
@@ -392,14 +364,8 @@ public class DepotEntryUserNotificationTest {
 	@DeleteAfterTestRun
 	private DepotEntry _depotEntry3;
 
-	@DeleteAfterTestRun
-	private DepotEntry _depotEntry4;
-
 	@Inject
 	private DepotEntryLocalService _depotEntryLocalService;
-
-	@Inject
-	private ObjectDefinitionLocalService _objectDefinitionLocalService;
 
 	@Inject
 	private Portal _portal;
@@ -409,10 +375,6 @@ public class DepotEntryUserNotificationTest {
 
 	@Inject
 	private UserLocalService _userLocalService;
-
-	@Inject
-	private UserNotificationEventLocalService
-		_userNotificationEventLocalService;
 
 	@Inject(filter = "jakarta.portlet.name=" + DepotPortletKeys.DEPOT_ADMIN)
 	private UserNotificationHandler _userNotificationHandler;

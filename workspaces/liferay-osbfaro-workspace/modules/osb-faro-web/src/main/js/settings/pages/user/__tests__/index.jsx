@@ -2,13 +2,16 @@ import * as data from 'test/data';
 import mockStore from 'test/mock-store';
 import React from 'react';
 import {BrowserRouter} from 'react-router-dom';
-import {cleanup, render} from '@testing-library/react';
+import {cleanup, render, screen} from '@testing-library/react';
 import {Provider} from 'react-redux';
 import {useCurrentUser} from 'shared/hooks/useCurrentUser';
 import {User} from 'shared/util/records';
 import {User as UserRoutes} from '../index';
+import {useLDPEnabled} from 'shared/hooks/useLDPEnabled';
 
-jest.unmock('react-dom');
+jest.mock('shared/hooks/useLDPEnabled', () => ({
+	useLDPEnabled: jest.fn(() => false),
+}));
 
 jest.mock('shared/hooks/useCurrentUser', () => ({
 	useCurrentUser: jest.fn()
@@ -32,6 +35,10 @@ const DefaultComponent = props => (
 describe('UserRoutes', () => {
 	afterEach(cleanup);
 
+	beforeEach(() => {
+		useLDPEnabled.mockReturnValue(false);
+	});
+
 	it('should render', () => {
 		useCurrentUser.mockImplementation(() => ({
 			isAdmin: () => true
@@ -47,10 +54,12 @@ describe('UserRoutes', () => {
 			isAdmin: () => true
 		}));
 
-		const {queryAllByText, queryByText} = render(<DefaultComponent />);
+		const {getByRole} = render(<DefaultComponent />);
 
-		expect(queryAllByText('Manage Users')).toBeTruthy();
-		expect(queryByText('Requests')).toBeTruthy();
+		expect(
+			getByRole('link', {name: /^manage users$/i})
+		).toBeInTheDocument();
+		expect(getByRole('link', {name: /^requests$/i})).toBeInTheDocument();
 	});
 
 	it('if the user is NOT an AC Admin, then the tabs for toggling between users and user requests should NOT render', () => {
@@ -58,13 +67,31 @@ describe('UserRoutes', () => {
 			isAdmin: () => false
 		}));
 
-		const {queryByText} = render(
+		const {queryByRole} = render(
 			<DefaultComponent
 				currentUser={data.getImmutableMock(User, data.mockMemberUser)}
 			/>
 		);
 
-		expect(queryByText('Manager Users')).toBeNull();
-		expect(queryByText('Requests')).toBeNull();
+		expect(
+			queryByRole('link', {name: /^manage users$/i})
+		).not.toBeInTheDocument();
+		expect(
+			queryByRole('link', {name: /^requests$/i})
+		).not.toBeInTheDocument();
+	});
+
+	it('asks to invite users to Liferay Data Platform in an LDP workspace', () => {
+		useLDPEnabled.mockReturnValue(true);
+
+		useCurrentUser.mockImplementation(() => ({
+			isAdmin: () => true
+		}));
+
+		render(<DefaultComponent />);
+
+		expect(
+			screen.getByText(/^invite new users to liferay data platform/i)
+		).toBeInTheDocument();
 	});
 });

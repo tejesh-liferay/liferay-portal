@@ -1,0 +1,33 @@
+{
+	"friendlyURL": "/lifecycles",
+	"hidden": false,
+	"name": "Lifecycles",
+	"name_i18n": {
+		"en_US": "Lifecycles",
+		"lo_LA": "ວົງຈອນຊີວິດ"
+	},
+	"permissions": [
+		{
+			"actionIds": [
+			],
+			"roleName": "Guest",
+			"scope": 4
+		},
+		{
+			"actionIds": [
+				"VIEW"
+			],
+			"roleName": "Site Member",
+			"scope": 4
+		}
+	],
+	"private": false,
+	"system": false,
+	"type": "Content",
+	"typeSettings": [
+		{
+			"key": "faroRequirement",
+			"value": "ldp"
+		}
+	]
+}

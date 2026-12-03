@@ -2,8 +2,6 @@ import FilterInfo from '../FilterInfo';
 import React from 'react';
 import {render} from '@testing-library/react';
 
-jest.unmock('react-dom');
-
 describe('FilterInfo', () => {
 	it('render', () => {
 		const {container} = render(
@@ -17,7 +15,7 @@ describe('FilterInfo', () => {
 		);
 
 		expect(container.querySelector('.description')).toBeTruthy();
-		expect(container.querySelector('.label-root')).toBeTruthy();
+		expect(container.querySelector('.label')).toBeTruthy();
 		expect(container).toMatchSnapshot();
 	});
 
@@ -44,6 +42,6 @@ describe('FilterInfo', () => {
 			/>
 		);
 
-		expect(container.querySelector('.label-root')).toBeNull();
+		expect(container.querySelector('.label')).toBeNull();
 	});
 });

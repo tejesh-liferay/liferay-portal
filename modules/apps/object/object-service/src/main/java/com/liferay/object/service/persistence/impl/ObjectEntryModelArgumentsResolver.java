@@ -169,19 +169,14 @@ public class ObjectEntryModelArgumentsResolver implements ArgumentsResolver {
 		_whereBiPredicates = new HashMap<>();
 
 	static {
-		long whereColumnBitmask =
-			ObjectEntryModelImpl.getColumnBitmask("objectEntryId") |
-			ObjectEntryModelImpl.getColumnBitmask("headObjectEntryId");
+		long whereColumnBitmask = ObjectEntryModelImpl.getColumnBitmask(
+			"type_");
 
 		BiPredicate<ObjectEntryModelImpl, Boolean> whereBiPredicate =
 			(objectEntryModelImpl, original) ->
-				GetterUtil.getLong(
-					_getColumnValue(
-						objectEntryModelImpl, "objectEntryId", original)) !=
-							GetterUtil.getLong(
-								_getColumnValue(
-									objectEntryModelImpl, "headObjectEntryId",
-									original));
+				GetterUtil.getInteger(
+					_getColumnValue(objectEntryModelImpl, "type_", original)) ==
+						1;
 
 		_whereColumnBitmasks.put("HeadObjectEntryId", whereColumnBitmask);
 
@@ -202,6 +197,9 @@ public class ObjectEntryModelArgumentsResolver implements ArgumentsResolver {
 		_whereColumnBitmasks.put("ObjectDefinitionId", whereColumnBitmask);
 
 		_whereBiPredicates.put("ObjectDefinitionId", whereBiPredicate);
+		_whereColumnBitmasks.put("RootObjectEntryId", whereColumnBitmask);
+
+		_whereBiPredicates.put("RootObjectEntryId", whereBiPredicate);
 		_whereColumnBitmasks.put("G_ODI", whereColumnBitmask);
 
 		_whereBiPredicates.put("G_ODI", whereBiPredicate);
@@ -232,4 +230,4 @@ public class ObjectEntryModelArgumentsResolver implements ArgumentsResolver {
 	}
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1896670392
+// LIFERAY-SERVICE-BUILDER-HASH:19671722

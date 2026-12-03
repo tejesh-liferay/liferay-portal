@@ -315,13 +315,18 @@ public class AdvancedPermissionChecker extends BasePermissionChecker {
 
 	@Override
 	public boolean isGroupAdmin(long groupId) {
-		groupId = StagingUtil.getLiveGroupId(groupId);
+		Group group = null;
+
+		if (groupId > 0) {
+			group = GroupLocalServiceUtil.fetchGroup(groupId);
+		}
+
+		Group liveGroup = StagingUtil.getLiveGroup(group);
 
 		try {
-			Group group = null;
-
-			if (groupId > 0) {
-				group = GroupLocalServiceUtil.fetchGroup(groupId);
+			if ((liveGroup != null) && (liveGroup != group)) {
+				group = GroupLocalServiceUtil.fetchGroup(
+					liveGroup.getGroupId());
 			}
 
 			return _isGroupAdminImpl(group);
@@ -381,9 +386,7 @@ public class AdvancedPermissionChecker extends BasePermissionChecker {
 		}
 	}
 
-	protected void addTeamRoles(long userId, Group group, Set<Long> roleIds)
-		throws Exception {
-
+	protected void addTeamRoles(long userId, Group group, Set<Long> roleIds) {
 		int count = TeamLocalServiceUtil.getGroupTeamsCount(group.getGroupId());
 
 		List<Role> roles = null;
@@ -484,16 +487,20 @@ public class AdvancedPermissionChecker extends BasePermissionChecker {
 			UserGroupRoleLocalServiceUtil.getUserGroupRoles(userId);
 
 		for (UserGroupRole userGroupRole : userGroupRoles) {
-			if (userGroupRole.getGroupId() == groupId) {
-				roleIdsSet.add(userGroupRole.getRoleId());
+			if (userGroupRole.getGroupId() != groupId) {
+				continue;
 			}
+
+			roleIdsSet.add(userGroupRole.getRoleId());
 		}
 
 		if (parentGroupId > 0) {
 			for (UserGroupRole userGroupRole : userGroupRoles) {
-				if (userGroupRole.getGroupId() == parentGroupId) {
-					roleIdsSet.add(userGroupRole.getRoleId());
+				if (userGroupRole.getGroupId() != parentGroupId) {
+					continue;
 				}
+
+				roleIdsSet.add(userGroupRole.getRoleId());
 			}
 		}
 
@@ -574,9 +581,8 @@ public class AdvancedPermissionChecker extends BasePermissionChecker {
 	}
 
 	protected List<Resource> fixMissingResources(
-			long companyId, long groupId, String name, String primKey,
-			String actionId, List<Resource> resources)
-		throws Exception {
+		long companyId, long groupId, String name, String primKey,
+		String actionId, List<Resource> resources) {
 
 		int count =
 			ResourcePermissionLocalServiceUtil.getResourcePermissionsCount(
@@ -684,9 +690,8 @@ public class AdvancedPermissionChecker extends BasePermissionChecker {
 	 * @throws Exception if an exception occurred
 	 */
 	protected List<Resource> getResources(
-			long companyId, long groupId, String name, String primKey,
-			String actionId)
-		throws Exception {
+		long companyId, long groupId, String name, String primKey,
+		String actionId) {
 
 		// Individual
 

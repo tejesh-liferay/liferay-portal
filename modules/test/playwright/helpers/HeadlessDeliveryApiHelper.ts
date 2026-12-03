@@ -18,16 +18,26 @@ interface createSitePageProps {
 
 type TDocument = {
 	contentUrl?: string;
+	customFields?: {customValue: {data: string}; name: string}[];
 	description?: string;
 	documentFolderId?: number;
+	documentType?: {
+		contentFields?: {contentFieldValue: {data: string}; name: string}[];
+		name: string;
+	};
 	externalReferenceCode?: string;
 	fileName?: string;
+	friendlyUrlPath?: string;
 	id?: number;
 	keywords?: string[];
 	taxonomyCategoryIds?: number[];
 	title?: string;
 	viewableBy?: string;
 };
+
+type TDocumentFile =
+	| fs.ReadStream
+	| {buffer: Buffer; mimeType: string; name: string};
 
 type TDocumentFolder = {
 	description?: string;
@@ -202,7 +212,7 @@ export class HeadlessDeliveryApiHelper {
 
 	async postAssetLibraryDocument(
 		assetLibraryId: number | string,
-		file: fs.ReadStream,
+		file: TDocumentFile,
 		document?: TDocument
 	) {
 		return this._postDocument(
@@ -217,7 +227,10 @@ export class HeadlessDeliveryApiHelper {
 		blog?: {
 			articleBody?: string;
 			headline?: string;
+			image?: {imageId: number};
 			keywords?: string[];
+			taxonomyCategoryIds?: number[];
+			viewableBy?: string;
 		}
 	): Promise<any> {
 		blog = {
@@ -231,6 +244,26 @@ export class HeadlessDeliveryApiHelper {
 			{
 				data: blog,
 				failOnStatusCode: true,
+			}
+		);
+	}
+
+	async postSiteBlogPostingImage(
+		siteId: number | string,
+		file: TDocumentFile,
+		title = getRandomString()
+	): Promise<{contentUrl: string; id: number; title: string}> {
+		return this.apiHelpers.post(
+			`${this.apiHelpers.baseUrl}${this.basePath}/sites/${siteId}/blog-posting-images`,
+			{
+				failOnStatusCode: true,
+				headers: {
+					...(await this.apiHelpers.getCSRFTokenHeader()),
+				},
+				multipart: {
+					blogPostingImage: JSON.stringify({title}),
+					file,
+				},
 			}
 		);
 	}
@@ -260,12 +293,16 @@ export class HeadlessDeliveryApiHelper {
 
 	async postSiteKnowledgeBaseArticle({
 		articleBody,
+		keywords,
 		siteId,
+		taxonomyCategoryIds,
 		title,
 		viewableBy,
 	}: {
 		articleBody: string;
+		keywords?: string[];
 		siteId: string;
+		taxonomyCategoryIds?: number[];
 		title: string;
 		viewableBy?: string;
 	}): Promise<KnowledgeBaseArticle> {
@@ -274,8 +311,28 @@ export class HeadlessDeliveryApiHelper {
 			{
 				data: {
 					articleBody,
+					keywords,
+					taxonomyCategoryIds,
 					title,
 					viewableBy,
+				},
+				failOnStatusCode: true,
+			}
+		);
+	}
+
+	async postSiteKnowledgeBaseFolder({
+		name,
+		siteId,
+	}: {
+		name: string;
+		siteId: string;
+	}): Promise<KnowledgeBaseFolder> {
+		return this.apiHelpers.post(
+			`${this.apiHelpers.baseUrl}${this.basePath}/sites/${siteId}/knowledge-base-folders`,
+			{
+				data: {
+					name,
 				},
 				failOnStatusCode: true,
 			}
@@ -293,6 +350,46 @@ export class HeadlessDeliveryApiHelper {
 	}): Promise<KnowledgeBaseArticle> {
 		return this.apiHelpers.post(
 			`${this.apiHelpers.baseUrl}${this.basePath}/knowledge-base-articles/${parentKnowledgeBaseArticleId}/knowledge-base-articles`,
+			{
+				data: {
+					articleBody,
+					title,
+				},
+				failOnStatusCode: true,
+			}
+		);
+	}
+
+	async postKnowledgeBaseArticleKnowledgeBaseAttachment(
+		knowledgeBaseArticleId: string,
+		file: TDocumentFile
+	): Promise<{contentUrl: string; id: number; title: string}> {
+		return this.apiHelpers.post(
+			`${this.apiHelpers.baseUrl}${this.basePath}/knowledge-base-articles/${knowledgeBaseArticleId}/knowledge-base-attachments`,
+			{
+				failOnStatusCode: true,
+				headers: {
+					...(await this.apiHelpers.getCSRFTokenHeader()),
+				},
+				multipart: {
+					file,
+					knowledgeBaseAttachment: JSON.stringify({}),
+				},
+			}
+		);
+	}
+
+	async postKnowledgeBaseFolderKnowledgeBaseArticle({
+		articleBody,
+		knowledgeBaseFolderId,
+		title,
+	}: {
+		articleBody: string;
+		knowledgeBaseFolderId: string;
+		title: string;
+	}): Promise<KnowledgeBaseArticle> {
+		return this.apiHelpers.post(
+			`${this.apiHelpers.baseUrl}${this.basePath}/knowledge-base-folders/${knowledgeBaseFolderId}/knowledge-base-articles`,
 			{
 				data: {
 					articleBody,
@@ -332,11 +429,13 @@ export class HeadlessDeliveryApiHelper {
 		headline,
 		siteId,
 		taxonomyCategoryIds,
+		viewableBy,
 	}: {
 		articleBody: string;
 		headline: string;
 		siteId: string;
 		taxonomyCategoryIds?: number[];
+		viewableBy?: string;
 	}): Promise<MessageBoardThread> {
 		return this.apiHelpers.post(
 			`${this.apiHelpers.baseUrl}${this.basePath}/sites/${siteId}/message-board-threads`,
@@ -345,8 +444,28 @@ export class HeadlessDeliveryApiHelper {
 					articleBody,
 					headline,
 					taxonomyCategoryIds,
+					viewableBy,
 				},
 				failOnStatusCode: true,
+			}
+		);
+	}
+
+	async postMessageBoardThreadMessageBoardAttachment(
+		messageBoardThreadId: string,
+		file: TDocumentFile
+	): Promise<{id: number; title: string}> {
+		return this.apiHelpers.post(
+			`${this.apiHelpers.baseUrl}${this.basePath}/message-board-threads/${messageBoardThreadId}/message-board-attachments`,
+			{
+				failOnStatusCode: true,
+				headers: {
+					...(await this.apiHelpers.getCSRFTokenHeader()),
+				},
+				multipart: {
+					file,
+					messageBoardAttachment: JSON.stringify({}),
+				},
 			}
 		);
 	}
@@ -415,10 +534,18 @@ export class HeadlessDeliveryApiHelper {
 		siteId,
 		tags,
 		title,
+		title_i18n,
 		viewableBy = '',
 	}: {
 		categoryIds?: number[];
-		contentFields?: {contentFieldValue: {data: string}; name: string}[];
+		contentFields?: {
+			contentFieldValue:
+				| {data: string}
+				| {geo: {latitude: number; longitude: number}}
+				| {image: {id: number}};
+			contentFieldValue_i18n?: {[key: string]: {data: string}};
+			name: string;
+		}[];
 		contentStructureId: number;
 		datePublished: string;
 		description?: string;
@@ -426,6 +553,7 @@ export class HeadlessDeliveryApiHelper {
 		siteId: string;
 		tags?: string[];
 		title: string;
+		title_i18n?: {[key: string]: string};
 		viewableBy?: string;
 	}): Promise<StructuredContent> {
 		return this.apiHelpers.post(
@@ -440,8 +568,22 @@ export class HeadlessDeliveryApiHelper {
 					relatedContents,
 					taxonomyCategoryIds: categoryIds,
 					title,
+					title_i18n,
 					viewableBy,
 				},
+				failOnStatusCode: true,
+			}
+		);
+	}
+
+	async postStructuredContentComment(
+		structuredContentId: number,
+		text: string
+	) {
+		return this.apiHelpers.post(
+			`${this.apiHelpers.baseUrl}${this.basePath}/structured-contents/${structuredContentId}/comments`,
+			{
+				data: {text},
 				failOnStatusCode: true,
 			}
 		);
@@ -551,7 +693,7 @@ export class HeadlessDeliveryApiHelper {
 
 	async postDocument(
 		siteId: number | string,
-		file: fs.ReadStream,
+		file: TDocumentFile,
 		document?: TDocument
 	) {
 		return this._postDocument(`sites/${siteId}`, file, document);
@@ -583,7 +725,7 @@ export class HeadlessDeliveryApiHelper {
 
 	async postDocumentFolderDocument(
 		documentFolderId: number | string,
-		file: fs.ReadStream,
+		file: TDocumentFile,
 		document?: TDocument
 	) {
 		return this._postDocument(
@@ -635,6 +777,52 @@ export class HeadlessDeliveryApiHelper {
 				headers: {
 					...(await this.apiHelpers.getCSRFTokenHeader()),
 				},
+			}
+		);
+	}
+
+	async postExternalVideoShortcut(
+		scopePath: string,
+		document?: TDocument,
+		youTubeVideoId = 'HOdbzGCI5ME'
+	) {
+		const title = document?.title ?? getRandomString();
+
+		return this._postDocument(
+			scopePath,
+			{
+				buffer: Buffer.from(''),
+				mimeType:
+					'application/vnd+liferay.video.external.shortcut+html',
+				name: title,
+			},
+			{
+				documentType: {
+					contentFields: [
+						{
+							contentFieldValue: {
+								data: `<iframe allow="autoplay; encrypted-media" allowfullscreen height="315" frameborder="0" src="https://www.youtube.com/embed/${youTubeVideoId}?rel=0" width="560"></iframe>`,
+							},
+							name: 'HTML',
+						},
+						{
+							contentFieldValue: {
+								data: `https://i.ytimg.com/vi/${youTubeVideoId}/hqdefault.jpg`,
+							},
+							name: 'THUMBNAIL_URL',
+						},
+						{
+							contentFieldValue: {
+								data: `https://www.youtube.com/watch?v=${youTubeVideoId}`,
+							},
+							name: 'URL',
+						},
+					],
+					name: 'External Video Shortcut',
+				},
+				fileName: title,
+				...(document || {}),
+				title,
 			}
 		);
 	}
@@ -691,6 +879,7 @@ export class HeadlessDeliveryApiHelper {
 		blog?: {
 			articleBody?: string;
 			headline?: string;
+			image?: {imageId: number};
 		}
 	): Promise<any> {
 		blog = {
@@ -708,9 +897,31 @@ export class HeadlessDeliveryApiHelper {
 		);
 	}
 
+	async putKnowledgeBaseArticle({
+		articleBody,
+		knowledgeBaseArticleId,
+		title,
+	}: {
+		articleBody: string;
+		knowledgeBaseArticleId: string;
+		title: string;
+	}): Promise<KnowledgeBaseArticle> {
+		return this.apiHelpers.put(
+			`${this.apiHelpers.baseUrl}${this.basePath}/knowledge-base-articles/${knowledgeBaseArticleId}`,
+			{
+				data: {
+					articleBody,
+					datePublished: new Date().toISOString(),
+					title,
+				},
+				failOnStatusCode: true,
+			}
+		);
+	}
+
 	private async _postDocument(
 		scopePath: string,
-		file: fs.ReadStream,
+		file: TDocumentFile,
 		document?: TDocument
 	) {
 		document = {

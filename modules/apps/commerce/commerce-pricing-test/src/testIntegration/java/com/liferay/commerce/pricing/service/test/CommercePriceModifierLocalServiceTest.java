@@ -25,6 +25,8 @@ import com.liferay.commerce.pricing.service.CommercePriceModifierLocalService;
 import com.liferay.commerce.pricing.service.CommercePriceModifierRelLocalService;
 import com.liferay.commerce.pricing.service.CommercePricingClassCPDefinitionRelLocalService;
 import com.liferay.commerce.pricing.service.CommercePricingClassLocalService;
+import com.liferay.commerce.pricing.service.persistence.CommercePriceModifierUtil;
+import com.liferay.commerce.pricing.test.util.CommercePricingClassCPDefinitionRelTestUtil;
 import com.liferay.commerce.product.model.CPDefinition;
 import com.liferay.commerce.product.model.CPInstance;
 import com.liferay.commerce.product.model.CommerceCatalog;
@@ -41,6 +43,7 @@ import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
+import com.liferay.portal.kernel.test.util.TransactionTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.test.rule.Inject;
@@ -134,7 +137,7 @@ public class CommercePriceModifierLocalServiceTest {
 			_serviceContext);
 
 		List<CommercePriceModifier> commercePriceModifiers =
-			_commercePriceModifierLocalService.getCommercePriceModifiers(
+			_getCommercePriceModifiers(
 				commercePriceList.getCommercePriceListId());
 
 		CommercePriceModifier commercePriceModifier2 =
@@ -293,7 +296,7 @@ public class CommercePriceModifierLocalServiceTest {
 				_serviceContext);
 
 		List<CommercePriceModifier> commercePriceModifiers =
-			_commercePriceModifierLocalService.getCommercePriceModifiers(
+			_getCommercePriceModifiers(
 				commercePriceList.getCommercePriceListId());
 
 		CommercePriceModifier commercePriceModifier2 =
@@ -401,7 +404,7 @@ public class CommercePriceModifierLocalServiceTest {
 			commercePricingClass.getCommercePricingClassId(), _serviceContext);
 
 		List<CommercePriceModifier> commercePriceModifiers =
-			_commercePriceModifierLocalService.getCommercePriceModifiers(
+			_getCommercePriceModifiers(
 				commercePriceList.getCommercePriceListId());
 
 		CommercePriceModifier commercePriceModifier2 =
@@ -429,13 +432,9 @@ public class CommercePriceModifierLocalServiceTest {
 
 		List<CommercePricingClassCPDefinitionRel>
 			commercePricingClassCPDefinitionRels =
-				_commercePricingClassCPDefinitionRelLocalService.
+				CommercePricingClassCPDefinitionRelTestUtil.
 					getCommercePricingClassCPDefinitionRels(
 						commercePricingClass.getCommercePricingClassId());
-
-		Assert.assertEquals(
-			commercePricingClassCPDefinitionRels.toString(), 1,
-			commercePricingClassCPDefinitionRels.size());
 
 		CommercePricingClassCPDefinitionRel
 			commercePricingClassCPDefinitionRel =
@@ -444,6 +443,10 @@ public class CommercePriceModifierLocalServiceTest {
 		Assert.assertEquals(
 			cpDefinition.getCPDefinitionId(),
 			commercePricingClassCPDefinitionRel.getCPDefinitionId());
+
+		Assert.assertEquals(
+			commercePricingClassCPDefinitionRels.toString(), 1,
+			commercePricingClassCPDefinitionRels.size());
 	}
 
 	@Test
@@ -490,7 +493,7 @@ public class CommercePriceModifierLocalServiceTest {
 			_serviceContext);
 
 		List<CommercePriceModifier> commercePriceModifiers =
-			_commercePriceModifierLocalService.getCommercePriceModifiers(
+			_getCommercePriceModifiers(
 				commercePriceList.getCommercePriceListId());
 
 		CommercePriceModifier commercePriceModifier2 =
@@ -509,16 +512,16 @@ public class CommercePriceModifierLocalServiceTest {
 				commercePriceModifier2.getCommercePriceModifierId(),
 				CPDefinition.class.getName());
 
-		Assert.assertEquals(
-			commercePriceModifierRels.toString(), 1,
-			commercePriceModifierRels.size());
-
 		CommercePriceModifierRel commercePriceModifierRel =
 			commercePriceModifierRels.get(0);
 
 		Assert.assertEquals(
 			cpDefinition.getCPDefinitionId(),
 			commercePriceModifierRel.getClassPK());
+
+		Assert.assertEquals(
+			commercePriceModifierRels.toString(), 1,
+			commercePriceModifierRels.size());
 	}
 
 	@Test
@@ -641,16 +644,16 @@ public class CommercePriceModifierLocalServiceTest {
 				commercePriceModifier1.getCommercePriceModifierId(),
 				CPDefinition.class.getName());
 
-		Assert.assertEquals(
-			commercePriceModifierRels.toString(), 1,
-			commercePriceModifierRels.size());
-
 		CommercePriceModifierRel commercePriceModifierRel =
 			commercePriceModifierRels.get(0);
 
 		Assert.assertEquals(
 			cpDefinition.getCPDefinitionId(),
 			commercePriceModifierRel.getClassPK());
+
+		Assert.assertEquals(
+			commercePriceModifierRels.toString(), 1,
+			commercePriceModifierRels.size());
 
 		CommercePriceModifier commercePriceModifier2 =
 			CommercePriceModifierTestUtil.updateCommercePriceModifier(
@@ -670,6 +673,17 @@ public class CommercePriceModifierLocalServiceTest {
 
 	@Rule
 	public FrutillaRule frutillaRule = new FrutillaRule();
+
+	private List<CommercePriceModifier> _getCommercePriceModifiers(
+			long commercePriceListId)
+		throws Exception {
+
+		return TransactionTestUtil.invoke(
+			CommercePriceModifierUtil.getPersistence(),
+			commercePriceModifierPersistence ->
+				commercePriceModifierPersistence.findByCommercePriceListId(
+					commercePriceListId));
+	}
 
 	@Inject
 	private CommerceCatalogLocalService _commerceCatalogLocalService;

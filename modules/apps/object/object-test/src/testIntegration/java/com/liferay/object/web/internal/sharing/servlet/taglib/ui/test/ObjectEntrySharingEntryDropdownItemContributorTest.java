@@ -209,14 +209,13 @@ public class ObjectEntrySharingEntryDropdownItemContributorTest {
 		return OSGiServiceUtil.callService(
 			_bundleContext,
 			bundle.loadClass(
-				"com.liferay.sharing.web.internal.servlet.taglib.ui." +
-					"SharingEntryDropdownItemContributorRegistry"),
-			sharingEntryDropdownItemContributorRegistry -> {
-				Assert.assertNotNull(
-					sharingEntryDropdownItemContributorRegistry);
-
+				"com.liferay.sharing.web.internal.display.context." +
+					"ViewSharedAssetsDisplayContextFactory"),
+			viewSharedAssetsDisplayContextFactory -> {
 				Object serviceTrackerMap = ReflectionTestUtil.getFieldValue(
-					sharingEntryDropdownItemContributorRegistry,
+					ReflectionTestUtil.<Object>getFieldValue(
+						viewSharedAssetsDisplayContextFactory,
+						"_sharingEntryDropdownItemContributorRegistry"),
 					"_serviceTrackerMap");
 
 				List<SharingEntryDropdownItemContributor>
@@ -267,13 +266,13 @@ public class ObjectEntrySharingEntryDropdownItemContributorTest {
 					).build()
 				).build()));
 
-		Assert.assertEquals(dropdownItems.toString(), 1, dropdownItems.size());
-
 		DropdownItem dropdownItem = dropdownItems.get(0);
 
 		Assert.assertEquals("download", dropdownItem.get("icon"));
 		Assert.assertNotNull(dropdownItem.get("href"));
 		Assert.assertNotNull(dropdownItem.get("label"));
+
+		Assert.assertEquals(dropdownItems.toString(), 1, dropdownItems.size());
 	}
 
 	private void _testGetSharingEntryDropdownItemsWithCMSBasicWebContent()

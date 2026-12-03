@@ -48,20 +48,6 @@ public class CommercePaymentMethodGroupRelLocalServiceUtil {
 	}
 
 	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	public static com.liferay.commerce.model.CommerceAddressRestriction
-			addCommerceAddressRestriction(
-				long commercePaymentMethodGroupRelId, long countryId,
-				com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws PortalException {
-
-		return getService().addCommerceAddressRestriction(
-			commercePaymentMethodGroupRelId, countryId, serviceContext);
-	}
-
-	/**
 	 * Adds the commerce payment method group rel to the database. Also notifies the appropriate model listeners.
 	 *
 	 * <p>
@@ -350,12 +336,6 @@ public class CommercePaymentMethodGroupRelLocalServiceUtil {
 	}
 
 	public static List<CommercePaymentMethodGroupRel>
-		getCommercePaymentMethodGroupRels(long groupId) {
-
-		return getService().getCommercePaymentMethodGroupRels(groupId);
-	}
-
-	public static List<CommercePaymentMethodGroupRel>
 		getCommercePaymentMethodGroupRels(long groupId, boolean active) {
 
 		return getService().getCommercePaymentMethodGroupRels(groupId, active);
@@ -367,16 +347,6 @@ public class CommercePaymentMethodGroupRelLocalServiceUtil {
 
 		return getService().getCommercePaymentMethodGroupRels(
 			groupId, active, start, end);
-	}
-
-	public static List<CommercePaymentMethodGroupRel>
-		getCommercePaymentMethodGroupRels(
-			long groupId, boolean active, int start, int end,
-			OrderByComparator<CommercePaymentMethodGroupRel>
-				orderByComparator) {
-
-		return getService().getCommercePaymentMethodGroupRels(
-			groupId, active, start, end, orderByComparator);
 	}
 
 	public static List<CommercePaymentMethodGroupRel>
@@ -404,10 +374,6 @@ public class CommercePaymentMethodGroupRelLocalServiceUtil {
 	 */
 	public static int getCommercePaymentMethodGroupRelsCount() {
 		return getService().getCommercePaymentMethodGroupRelsCount();
-	}
-
-	public static int getCommercePaymentMethodGroupRelsCount(long groupId) {
-		return getService().getCommercePaymentMethodGroupRelsCount(groupId);
 	}
 
 	public static int getCommercePaymentMethodGroupRelsCount(
@@ -490,4 +456,4 @@ public class CommercePaymentMethodGroupRelLocalServiceUtil {
 			CommercePaymentMethodGroupRelLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1771833441
+// LIFERAY-SERVICE-BUILDER-HASH:501844961

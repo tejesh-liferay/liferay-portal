@@ -5,6 +5,7 @@ import {fireEvent, render, screen} from '@testing-library/react';
 import {Map} from 'immutable';
 import {MemoryRouter} from 'react-router';
 import {Provider} from 'react-redux';
+import {resetBodyWidth, setBodyWidth} from 'test/body-width';
 
 const defaultProps = {
 	activePathname: '',
@@ -23,11 +24,9 @@ const renderSidebar = (props = {}) =>
 		</Provider>
 	);
 
-jest.unmock('react-dom');
-
 describe('Sidebar', () => {
 	afterEach(() => {
-		delete document.body.clientWidth;
+		resetBodyWidth();
 	});
 
 	it('should render', () => {
@@ -85,8 +84,8 @@ describe('Sidebar', () => {
 			</Provider>
 		);
 
-		expect(queryByText('Lifecycles')).toBeTruthy();
-		expect(queryByText('Accounts')).toBeTruthy();
+		expect(queryByText(/^lifecycles$/i)).toBeTruthy();
+		expect(queryByText(/^accounts$/i)).toBeTruthy();
 	});
 
 	it('should render the campaigns item when LDP is enabled', () => {
@@ -98,7 +97,7 @@ describe('Sidebar', () => {
 			</Provider>
 		);
 
-		expect(queryByText('Campaigns').closest('a')).toHaveAttribute(
+		expect(queryByText(/^campaigns$/i).closest('a')).toHaveAttribute(
 			'href',
 			'/workspace/23/123/campaigns'
 		);
@@ -113,7 +112,7 @@ describe('Sidebar', () => {
 			</Provider>
 		);
 
-		expect(queryByText('Campaigns')).toBeNull();
+		expect(queryByText(/^campaigns$/i)).toBeNull();
 	});
 
 	it('should not render lifecycle and accounts items when LDP is not enabled', () => {
@@ -125,8 +124,8 @@ describe('Sidebar', () => {
 			</Provider>
 		);
 
-		expect(queryByText('Lifecycles')).toBeNull();
-		expect(queryByText('Accounts')).toBeNull();
+		expect(queryByText(/^lifecycles$/i)).toBeNull();
+		expect(queryByText(/^accounts$/i)).toBeNull();
 	});
 
 	it('should default a section to expanded when nothing is stored for it', () => {
@@ -139,7 +138,7 @@ describe('Sidebar', () => {
 		);
 
 		expect(
-			screen.getByRole('menuitem', {name: 'Touchpoints'})
+			screen.getByRole('menuitem', {name: /^touchpoints$/i})
 		).toHaveAttribute('aria-expanded', 'true');
 	});
 
@@ -156,7 +155,7 @@ describe('Sidebar', () => {
 		);
 
 		expect(
-			screen.getByRole('menuitem', {name: 'Touchpoints'})
+			screen.getByRole('menuitem', {name: /^touchpoints$/i})
 		).toHaveAttribute('aria-expanded', 'false');
 	});
 
@@ -174,7 +173,7 @@ describe('Sidebar', () => {
 			</Provider>
 		);
 
-		fireEvent.click(screen.getByRole('menuitem', {name: 'Touchpoints'}));
+		fireEvent.click(screen.getByRole('menuitem', {name: /^touchpoints$/i}));
 
 		expect(onSectionToggle).toHaveBeenCalledWith('touchpoints', true);
 	});
@@ -216,22 +215,52 @@ describe('Sidebar', () => {
 
 		onCollapsedChange.mockClear();
 
-		fireEvent.click(screen.getByRole('button', {name: 'Close'}));
+		fireEvent.click(screen.getByRole('button', {name: /^close$/i}));
 
 		expect(onCollapsedChange).toHaveBeenCalledWith(true);
 	});
 
 	it('should keep its state and have no close button on desktop', () => {
-		Object.defineProperty(document.body, 'clientWidth', {
-			configurable: true,
-			value: 1024
-		});
+		setBodyWidth(1024);
 
 		const onCollapsedChange = jest.fn();
 
 		renderSidebar({onCollapsedChange});
 
 		expect(onCollapsedChange).not.toHaveBeenCalled();
-		expect(screen.queryByRole('button', {name: 'Close'})).toBeNull();
+		expect(screen.queryByRole('button', {name: /^close$/i})).toBeNull();
+	});
+
+	it('should close from its backdrop on mobile', () => {
+		const onCollapsedChange = jest.fn();
+
+		renderSidebar({onCollapsedChange});
+
+		onCollapsedChange.mockClear();
+
+		fireEvent.click(screen.getByTestId('side-panel-backdrop'));
+
+		expect(onCollapsedChange).toHaveBeenCalledWith(true);
+	});
+
+	it('should have no backdrop on mobile once collapsed', () => {
+		renderSidebar({collapsed: true});
+
+		expect(screen.queryByTestId('side-panel-backdrop')).toBeNull();
+	});
+
+	it('should close from its backdrop where Clay overlays it above mobile', () => {
+		Object.defineProperty(document.body, 'clientWidth', {
+			configurable: true,
+			value: 800
+		});
+
+		const onCollapsedChange = jest.fn();
+
+		renderSidebar({onCollapsedChange});
+
+		fireEvent.click(screen.getByTestId('side-panel-backdrop'));
+
+		expect(onCollapsedChange).toHaveBeenCalledWith(true);
 	});
 });

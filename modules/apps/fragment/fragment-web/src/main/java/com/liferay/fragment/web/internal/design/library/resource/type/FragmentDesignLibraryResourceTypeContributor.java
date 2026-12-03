@@ -45,7 +45,7 @@ import org.osgi.service.component.annotations.Reference;
  * @author Thiago Buarque
  */
 @Component(
-	property = "service.ranking:Integer=200",
+	property = "service.ranking:Integer=500",
 	service = DesignLibraryResourceTypeContributor.class
 )
 public class FragmentDesignLibraryResourceTypeContributor
@@ -77,6 +77,11 @@ public class FragmentDesignLibraryResourceTypeContributor
 			_getDesignLibraryResourceCreationItem(
 				httpServletRequest, "add-fragment-set", "new-fragment-set",
 				"set", 0, baseModuleProps));
+	}
+
+	@Override
+	public String getCreationItemsSubmenuLabel(Locale locale) {
+		return LanguageUtil.get(locale, "fragments");
 	}
 
 	@Override

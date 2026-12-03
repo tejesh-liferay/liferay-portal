@@ -131,13 +131,6 @@ public class CommercePriceModifierRelLocalServiceUtil {
 		getService().deleteCommercePriceModifierRels(commercePriceModifierId);
 	}
 
-	public static void deleteCommercePriceModifierRels(
-			String className, long classPK)
-		throws PortalException {
-
-		getService().deleteCommercePriceModifierRels(className, classPK);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -240,32 +233,10 @@ public class CommercePriceModifierRelLocalServiceUtil {
 			commercePriceModifierRelId);
 	}
 
-	public static CommercePriceModifierRel fetchCommercePriceModifierRel(
-		long commercePriceModifierId, String className, long classPK) {
-
-		return getService().fetchCommercePriceModifierRel(
-			commercePriceModifierId, className, classPK);
-	}
-
 	public static com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery
 		getActionableDynamicQuery() {
 
 		return getService().getActionableDynamicQuery();
-	}
-
-	public static List<CommercePriceModifierRel>
-		getCategoriesCommercePriceModifierRels(
-			long commercePriceModifierId, String name, int start, int end) {
-
-		return getService().getCategoriesCommercePriceModifierRels(
-			commercePriceModifierId, name, start, end);
-	}
-
-	public static int getCategoriesCommercePriceModifierRelsCount(
-		long commercePriceModifierId, String name) {
-
-		return getService().getCategoriesCommercePriceModifierRelsCount(
-			commercePriceModifierId, name);
 	}
 
 	public static long[] getClassPKs(
@@ -313,14 +284,6 @@ public class CommercePriceModifierRelLocalServiceUtil {
 			commercePriceModifierId, className);
 	}
 
-	public static List<CommercePriceModifierRel> getCommercePriceModifierRels(
-		long commercePriceModifierId, String className, int start, int end,
-		OrderByComparator<CommercePriceModifierRel> orderByComparator) {
-
-		return getService().getCommercePriceModifierRels(
-			commercePriceModifierId, className, start, end, orderByComparator);
-	}
-
 	/**
 	 * Returns the number of commerce price modifier rels.
 	 *
@@ -328,51 +291,6 @@ public class CommercePriceModifierRelLocalServiceUtil {
 	 */
 	public static int getCommercePriceModifierRelsCount() {
 		return getService().getCommercePriceModifierRelsCount();
-	}
-
-	public static int getCommercePriceModifierRelsCount(
-		long commercePriceModifierId, String className) {
-
-		return getService().getCommercePriceModifierRelsCount(
-			commercePriceModifierId, className);
-	}
-
-	public static List<CommercePriceModifierRel> getCommercePriceModifiersRels(
-		String className, long classPK) {
-
-		return getService().getCommercePriceModifiersRels(className, classPK);
-	}
-
-	public static List<CommercePriceModifierRel>
-		getCommercePricingClassesCommercePriceModifierRels(
-			long commercePriceModifierId, String title, int start, int end) {
-
-		return getService().getCommercePricingClassesCommercePriceModifierRels(
-			commercePriceModifierId, title, start, end);
-	}
-
-	public static int getCommercePricingClassesCommercePriceModifierRelsCount(
-		long commercePriceModifierId, String title) {
-
-		return getService().
-			getCommercePricingClassesCommercePriceModifierRelsCount(
-				commercePriceModifierId, title);
-	}
-
-	public static List<CommercePriceModifierRel>
-		getCPDefinitionsCommercePriceModifierRels(
-			long commercePriceModifierId, String name, String languageId,
-			int start, int end) {
-
-		return getService().getCPDefinitionsCommercePriceModifierRels(
-			commercePriceModifierId, name, languageId, start, end);
-	}
-
-	public static int getCPDefinitionsCommercePriceModifierRelsCount(
-		long commercePriceModifierId, String name, String languageId) {
-
-		return getService().getCPDefinitionsCommercePriceModifierRelsCount(
-			commercePriceModifierId, name, languageId);
 	}
 
 	public static
@@ -427,4 +345,4 @@ public class CommercePriceModifierRelLocalServiceUtil {
 			CommercePriceModifierRelLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:784528991
+// LIFERAY-SERVICE-BUILDER-HASH:192425867

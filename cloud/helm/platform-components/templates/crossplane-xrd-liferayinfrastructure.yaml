@@ -1,4 +1,4 @@
-{{- if .Values.operatorApplications.crossplane.enabled -}}
+{{- if .Values.crossplane.enabled -}}
 apiVersion: apiextensions.crossplane.io/v2
 kind: CompositeResourceDefinition
 metadata:
@@ -77,6 +77,9 @@ spec:
                                         enabled:
                                             default: false
                                             type: boolean
+                                            x-kubernetes-validations:
+                                                -   message: cmk.enabled cannot be changed after the environment is created
+                                                    rule: self == oldSelf
                                     type: object
                                 commonTags:
                                     additionalProperties:
@@ -122,8 +125,6 @@ spec:
                                             default: 32
                                             type: integer
                                         version:
-                                            default: "16"
-                                            pattern: ^[0-9]+$
                                             type: string
                                     type: object
                                 environmentId:
@@ -155,6 +156,7 @@ spec:
                                         -   none
                                         -   promoting
                                         -   provisioning
+                                        -   provisioning-database-user
                                     type: string
                                 retainedDataPlanes:
                                     additionalProperties:
@@ -169,7 +171,6 @@ spec:
                                     default: {}
                                     properties:
                                         engine:
-                                            default: elasticsearch
                                             enum:
                                                 -   elasticsearch
                                                 -   opensearch
@@ -184,12 +185,61 @@ spec:
                                                     minLength: 1
                                                     type: string
                                                 version:
-                                                    default: "2.15"
+                                                    default: "2.19"
                                                     pattern: ^[0-9]+\.[0-9]+$
                                                     type: string
                                                 volumeSizeGB:
                                                     default: 20
                                                     type: integer
+                                            type: object
+                                        snapshots:
+                                            default: {}
+                                            properties:
+                                                enabled:
+                                                    default: false
+                                                    type: boolean
+                                                lifecyclePolicy:
+                                                    default: {}
+                                                    properties:
+                                                        indices:
+                                                            default: liferay-*
+                                                            minLength: 1
+                                                            type: string
+                                                        registration:
+                                                            default: job
+                                                            enum:
+                                                                -   job
+                                                                -   stackConfigPolicy
+                                                            type: string
+                                                        retention:
+                                                            default: {}
+                                                            properties:
+                                                                expireAfter:
+                                                                    default: 7d
+                                                                    pattern: ^[0-9]+(d|h|m|s)$
+                                                                    type: string
+                                                                maxCount:
+                                                                    default: 30
+                                                                    minimum: 1
+                                                                    type: integer
+                                                                minCount:
+                                                                    default: 5
+                                                                    minimum: 1
+                                                                    type: integer
+                                                            type: object
+                                                            x-kubernetes-validations:
+                                                                -   message: search.snapshots.lifecyclePolicy.retention.minCount must not exceed search.snapshots.lifecyclePolicy.retention.maxCount
+                                                                    rule: "!has(self.minCount) || !has(self.maxCount) || self.minCount <= self.maxCount"
+                                                        schedule:
+                                                            default: 0 30 1 * * ?
+                                                            minLength: 1
+                                                            type: string
+                                                    type: object
+                                                tags:
+                                                    additionalProperties:
+                                                        type: string
+                                                    default: {}
+                                                    type: object
                                             type: object
                                     type: object
                                 storage:

@@ -21,9 +21,11 @@ import com.liferay.portal.kernel.util.Validator;
 
 import jakarta.annotation.security.RolesAllowed;
 
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.DefaultValue;
 import jakarta.ws.rs.FormParam;
 import jakarta.ws.rs.GET;
+import jakarta.ws.rs.PATCH;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.PUT;
 import jakarta.ws.rs.Path;
@@ -60,7 +62,18 @@ public class AccountLifecycleFaroController extends BaseFaroController {
 
 		return contactsEngineClient.addAccountLifecycle(
 			faroProjectLocalService.getFaroProjectByGroupId(groupId),
-			accountLifecycleFaroParam.getValue(), channelId);
+			accountLifecycleFaroParam.getValue(), channelId, getUserId());
+	}
+
+	@DELETE
+	@Path("/{id}")
+	@RolesAllowed(RoleConstants.SITE_MEMBER)
+	public void deleteAccountLifecycle(
+			@PathParam("groupId") long groupId, @PathParam("id") String id)
+		throws Exception {
+
+		contactsEngineClient.deleteAccountLifecycle(
+			faroProjectLocalService.getFaroProjectByGroupId(groupId), id);
 	}
 
 	@GET
@@ -105,12 +118,26 @@ public class AccountLifecycleFaroController extends BaseFaroController {
 
 	@GET
 	@RolesAllowed(RoleConstants.SITE_MEMBER)
-	public List<AccountLifecycle> getAccountLifecycles(
-			@PathParam("groupId") long groupId)
+	public FaroFDSResultsDisplay<AccountLifecycle>
+			getAccountLifecyclesFaroFDSResultsDisplay(
+				@PathParam("groupId") long groupId,
+				@QueryParam("channelId") Long channelId,
+				@QueryParam("defaultAccountLifecycle") Boolean
+					defaultAccountLifecycle,
+				@QueryParam("page") int page,
+				@DefaultValue("20") @QueryParam("pageSize") int pageSize,
+				@QueryParam("search") String search,
+				@DefaultValue(StringPool.BLANK) @QueryParam("sort") String
+					sortString)
 		throws Exception {
 
-		return contactsEngineClient.getAccountLifecycles(
-			faroProjectLocalService.getFaroProjectByGroupId(groupId));
+		Results<AccountLifecycle> results =
+			contactsEngineClient.getAccountLifecycles(
+				faroProjectLocalService.getFaroProjectByGroupId(groupId),
+				channelId, defaultAccountLifecycle, null, search, page,
+				pageSize, sortString);
+
+		return new FaroFDSResultsDisplay<>(results, page, pageSize);
 	}
 
 	@GET
@@ -119,7 +146,8 @@ public class AccountLifecycleFaroController extends BaseFaroController {
 	public FaroFDSResultsDisplay getAccountsFaroFDSResultsDisplay(
 			@PathParam("groupId") long groupId, @PathParam("id") String id,
 			@QueryParam("filter") String filterString,
-			@QueryParam("page") int page, @QueryParam("pageSize") int pageSize,
+			@QueryParam("page") int page,
+			@DefaultValue("20") @QueryParam("pageSize") int pageSize,
 			@QueryParam("search") String search,
 			@DefaultValue(StringPool.BLANK) @QueryParam("sort") String
 				sortString)
@@ -133,6 +161,20 @@ public class AccountLifecycleFaroController extends BaseFaroController {
 		Function<Account, AccountDisplay> function = AccountDisplay::new;
 
 		return new FaroFDSResultsDisplay(results, function, page, pageSize);
+	}
+
+	@PATCH
+	@Path("/{id}")
+	@RolesAllowed(RoleConstants.SITE_MEMBER)
+	public AccountLifecycle patchAccountLifecycle(
+			@PathParam("groupId") long groupId, @PathParam("id") String id,
+			@FormParam("defaultAccountLifecycle") Boolean
+				defaultAccountLifecycle)
+		throws Exception {
+
+		return contactsEngineClient.patchAccountLifecycle(
+			faroProjectLocalService.getFaroProjectByGroupId(groupId), id,
+			defaultAccountLifecycle);
 	}
 
 	@Path("/{id}")
@@ -151,13 +193,13 @@ public class AccountLifecycleFaroController extends BaseFaroController {
 
 		return contactsEngineClient.updateAccountLifecycle(
 			faroProjectLocalService.getFaroProjectByGroupId(groupId),
-			accountLifecycle);
+			accountLifecycle, getUserId());
 	}
 
 	@Path("/{id}/stages/{stageId}/rules")
 	@PUT
 	@RolesAllowed(RoleConstants.SITE_MEMBER)
-	public void updateAccountLifecycleStageRule(
+	public AccountLifecycle updateAccountLifecycleStageRule(
 			@PathParam("groupId") long groupId, @PathParam("id") String id,
 			@PathParam("stageId") String stageId,
 			@FormParam("filter") String filterString,
@@ -165,7 +207,7 @@ public class AccountLifecycleFaroController extends BaseFaroController {
 			@FormParam("name") String name)
 		throws Exception {
 
-		contactsEngineClient.updateAccountLifecycleStageRule(
+		return contactsEngineClient.updateAccountLifecycleStageRule(
 			faroProjectLocalService.getFaroProjectByGroupId(groupId),
 			filterMetadata, filterString, id, name, stageId);
 	}

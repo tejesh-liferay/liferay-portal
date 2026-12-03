@@ -1,25 +1,25 @@
 {
 	"dependencies": {
-		"@clayui/alert": "^3.166.0",
-		"@clayui/autocomplete": "^3.166.0",
-		"@clayui/button": "^3.166.0",
-		"@clayui/data-provider": "^3.166.0",
-		"@clayui/drop-down": "^3.166.0",
-		"@clayui/form": "^3.166.0",
-		"@clayui/icon": "^3.166.0",
-		"@clayui/layout": "^3.166.0",
-		"@clayui/link": "^3.166.0",
-		"@clayui/loading-indicator": "^3.166.0",
-		"@clayui/modal": "^3.166.0",
-		"@clayui/tabs": "^3.166.0",
-		"@clayui/toolbar": "^3.166.0",
+		"@clayui/alert": "^3.167.0",
+		"@clayui/autocomplete": "^3.167.0",
+		"@clayui/button": "^3.167.0",
+		"@clayui/data-provider": "^3.167.0",
+		"@clayui/drop-down": "^3.167.0",
+		"@clayui/form": "^3.167.0",
+		"@clayui/icon": "^3.167.0",
+		"@clayui/layout": "^3.167.0",
+		"@clayui/link": "^3.167.0",
+		"@clayui/loading-indicator": "^3.167.0",
+		"@clayui/modal": "^3.167.0",
+		"@clayui/tabs": "^3.167.0",
+		"@clayui/toolbar": "^3.167.0",
 		"@liferay/object-js-components-web": "*",
 		"alloy-ui": "3.1.0",
 		"classnames": "2.3.1",
 		"dagre": "0.8.2",
 		"frontend-js-components-web": "*",
 		"frontend-js-web": "*",
-		"moment": "2.29.4",
+		"moment": "2.31.0",
 		"prop-types": "15.7.2",
 		"react": "18.2.0",
 		"react-dom": "18.2.0",
@@ -34,7 +34,8 @@
 		],
 		"testPathIgnorePatterns": [
 			"<rootDir>/test/setup.js",
-			"<rootDir>/test/mock"
+			"<rootDir>/test/mock",
+			"<rootDir>/test/utils"
 		]
 	},
 	"main": "designer/js/index.js",
@@ -45,5 +46,5 @@
 		"format": "node-scripts format",
 		"test": "node-scripts test"
 	},
-	"version": "5.0.173"
+	"version": "5.0.176"
 }

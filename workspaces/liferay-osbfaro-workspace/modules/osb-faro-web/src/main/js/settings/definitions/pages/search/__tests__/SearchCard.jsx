@@ -16,8 +16,6 @@ import {Provider} from 'react-redux';
 import {useCurrentUser} from 'shared/hooks/useCurrentUser';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
 
-jest.unmock('react-dom');
-
 jest.mock('shared/hooks/useCurrentUser', () => ({
 	useCurrentUser: jest.fn()
 }));
@@ -124,5 +122,26 @@ describe('SearchCard', () => {
 		expect(
 			container.querySelectorAll('.query-card-root button')
 		).toHaveLength(0);
+	});
+
+	it('should ask for a confirmation before leaving with unsaved edits', async () => {
+		useCurrentUser.mockImplementation(() => ({isAdmin: () => true}));
+
+		render(<WrappedComponent />);
+
+		await waitForLoadingToBeRemoved();
+
+		const input = screen.getByDisplayValue('jackson');
+
+		fireEvent.change(input, {target: {value: 'jackson2'}});
+		fireEvent.blur(input);
+
+		expect(screen.queryByRole('dialog')).toBeNull();
+
+		fireEvent.click(screen.getByText(/^cancel$/i));
+
+		expect(
+			await screen.findByText(/^exit without saving\?$/i)
+		).toBeInTheDocument();
 	});
 });

@@ -353,6 +353,9 @@ public class SystemObjectRelatedObjectEntriesTest {
 
 		// Nested fields depth 2 with updated title object field ID
 
+		long titleObjectFieldId =
+			_userSystemObjectDefinition.getTitleObjectFieldId();
+
 		ObjectField titleObjectField = ObjectFieldTestUtil.addCustomObjectField(
 			TestPropsValues.getUserId(),
 			ObjectFieldConstants.BUSINESS_TYPE_TEXT,
@@ -394,6 +397,39 @@ public class SystemObjectRelatedObjectEntriesTest {
 				{_SYSTEM_OBJECT_FIELD_NAME, _SYSTEM_OBJECT_FIELD_VALUE}
 			},
 			Type.ONE_TO_MANY);
+
+		_objectDefinitionLocalService.updateTitleObjectFieldId(
+			_userSystemObjectDefinition.getObjectDefinitionId(),
+			titleObjectFieldId);
+	}
+
+	@Test
+	public void testPatchSystemObjectEntryWithNestedCustomObjectEntries()
+		throws Exception {
+
+		// Many to many relationship
+
+		ObjectRelationship objectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				_userSystemObjectDefinition, _objectDefinition,
+				_user.getUserId(),
+				ObjectRelationshipConstants.TYPE_MANY_TO_MANY);
+
+		_objectRelationships.add(objectRelationship);
+
+		_testPatchSystemObjectEntryWithNestedCustomObjectEntries(
+			objectRelationship);
+
+		// One to many relationship
+
+		objectRelationship = ObjectRelationshipTestUtil.addObjectRelationship(
+			_userSystemObjectDefinition, _objectDefinition, _user.getUserId(),
+			ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		_objectRelationships.add(objectRelationship);
+
+		_testPatchSystemObjectEntryWithNestedCustomObjectEntries(
+			objectRelationship);
 	}
 
 	@Test
@@ -455,6 +491,17 @@ public class SystemObjectRelatedObjectEntriesTest {
 				_userSystemObjectDefinition, _objectDefinition,
 				_user.getUserId(),
 				ObjectRelationshipConstants.TYPE_MANY_TO_MANY);
+
+		_objectRelationships.add(objectRelationship);
+
+		_testPostSystemObjectEntryWithNestedCustomObjectEntries(
+			false, objectRelationship);
+
+		// Many to many relationship with the custom object as the parent
+
+		objectRelationship = ObjectRelationshipTestUtil.addObjectRelationship(
+			_objectDefinition, _userSystemObjectDefinition, _user.getUserId(),
+			ObjectRelationshipConstants.TYPE_MANY_TO_MANY);
 
 		_objectRelationships.add(objectRelationship);
 
@@ -939,6 +986,68 @@ public class SystemObjectRelatedObjectEntriesTest {
 			nestedFieldName, objectFieldNamesAndObjectFieldValues, type);
 	}
 
+	private void _testPatchSystemObjectEntryWithNestedCustomObjectEntries(
+			ObjectRelationship objectRelationship)
+		throws Exception {
+
+		int objectFieldValue = RandomTestUtil.randomInt();
+
+		JSONObject jsonObject = UserAccountTestUtil.addUserAccountJSONObject(
+			_userSystemObjectDefinitionManager,
+			HashMapBuilder.<String, Serializable>put(
+				objectRelationship.getName(),
+				JSONUtil.putAll(
+					JSONUtil.put(
+						_OBJECT_FIELD_NAME_1, RandomTestUtil.randomString()
+					).put(
+						_OBJECT_FIELD_NAME_2, objectFieldValue
+					).put(
+						"externalReferenceCode", _ERC_VALUE_1
+					))
+			).build());
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				JSONUtil.putAll(
+					JSONUtil.put(
+						_OBJECT_FIELD_NAME_1, _NEW_OBJECT_FIELD_VALUE_1
+					).put(
+						"externalReferenceCode", _ERC_VALUE_1
+					),
+					JSONUtil.put(
+						_OBJECT_FIELD_NAME_1, _NEW_OBJECT_FIELD_VALUE_2
+					).put(
+						"externalReferenceCode", _ERC_VALUE_2
+					))
+			).toString(),
+			StringBundler.concat(
+				_getLocation(), StringPool.SLASH, jsonObject.getString("id")),
+			Http.Method.PATCH);
+
+		JSONArray nestedObjectEntriesJSONArray = jsonObject.getJSONArray(
+			objectRelationship.getName());
+
+		Assert.assertEquals(2, nestedObjectEntriesJSONArray.length());
+
+		JSONAssert.assertEquals(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					_OBJECT_FIELD_NAME_1, _NEW_OBJECT_FIELD_VALUE_1
+				).put(
+					_OBJECT_FIELD_NAME_2, objectFieldValue
+				).put(
+					"externalReferenceCode", _ERC_VALUE_1
+				),
+				JSONUtil.put(
+					_OBJECT_FIELD_NAME_1, _NEW_OBJECT_FIELD_VALUE_2
+				).put(
+					"externalReferenceCode", _ERC_VALUE_2
+				)
+			).toString(),
+			nestedObjectEntriesJSONArray.toString(), JSONCompareMode.LENIENT);
+	}
+
 	private void _testPostSystemObjectEntryWithInvalidNestedCustomObjectEntries(
 			ObjectRelationship objectRelationship, boolean manyToOne)
 		throws Exception {
@@ -1126,11 +1235,11 @@ public class SystemObjectRelatedObjectEntriesTest {
 		JSONArray nestedObjectEntriesJSONArray = jsonObject.getJSONArray(
 			objectRelationship.getName());
 
-		Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
-
 		_assertObjectEntryField(
 			(JSONObject)nestedObjectEntriesJSONArray.get(0),
 			_OBJECT_FIELD_NAME_1, _NEW_OBJECT_FIELD_VALUE_1);
+
+		Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
 
 		jsonObject = HTTPTestUtil.invokeToJSONObject(
 			null,
@@ -1141,11 +1250,11 @@ public class SystemObjectRelatedObjectEntriesTest {
 		nestedObjectEntriesJSONArray = jsonObject.getJSONArray(
 			objectRelationship.getName());
 
-		Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
-
 		_assertObjectEntryField(
 			(JSONObject)nestedObjectEntriesJSONArray.get(0),
 			_OBJECT_FIELD_NAME_1, _NEW_OBJECT_FIELD_VALUE_1);
+
+		Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
 	}
 
 	private void
@@ -1180,11 +1289,11 @@ public class SystemObjectRelatedObjectEntriesTest {
 		JSONArray nestedObjectEntriesJSONArray = jsonObject.getJSONArray(
 			objectRelationship.getName());
 
-		Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
-
 		_assertObjectEntryField(
 			(JSONObject)nestedObjectEntriesJSONArray.get(0),
 			_OBJECT_FIELD_NAME_1, _NEW_OBJECT_FIELD_VALUE_1);
+
+		Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
 
 		jsonObject = HTTPTestUtil.invokeToJSONObject(
 			null,
@@ -1195,11 +1304,11 @@ public class SystemObjectRelatedObjectEntriesTest {
 		nestedObjectEntriesJSONArray = jsonObject.getJSONArray(
 			objectRelationship.getName());
 
-		Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
-
 		_assertObjectEntryField(
 			(JSONObject)nestedObjectEntriesJSONArray.get(0),
 			_OBJECT_FIELD_NAME_1, _NEW_OBJECT_FIELD_VALUE_1);
+
+		Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
 	}
 
 	private static final String _ERC_VALUE_1 = RandomTestUtil.randomString();

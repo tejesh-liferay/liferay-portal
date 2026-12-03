@@ -12,6 +12,7 @@ import com.liferay.petra.function.UnsafeBiConsumer;
 import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.portal.kernel.exception.NoSuchModelException;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.service.GroupLocalService;
@@ -620,15 +621,55 @@ public abstract class BasePriceModifierResourceImpl
 			"createStrategy", "INSERT");
 
 		if (StringUtil.equalsIgnoreCase(createStrategy, "INSERT")) {
-			if (parameters.containsKey("externalReferenceCode")) {
+			Serializable externalReferenceCode = parameters.get(
+				"externalReferenceCode");
+
+			if (externalReferenceCode != null) {
 				priceModifierUnsafeFunction = priceModifier ->
 					postPriceListByExternalReferenceCodePriceModifier(
-						(String)parameters.get("externalReferenceCode"),
-						priceModifier);
+						(String)externalReferenceCode, priceModifier);
 			}
 			else {
 				throw new NotSupportedException(
 					"One of the following parameters must be specified: [externalReferenceCode]");
+			}
+		}
+
+		if (StringUtil.equalsIgnoreCase(createStrategy, "UPSERT")) {
+			String updateStrategy = (String)parameters.getOrDefault(
+				"updateStrategy", "UPDATE");
+
+			if (StringUtil.equalsIgnoreCase(updateStrategy, "PARTIAL_UPDATE")) {
+				Serializable externalReferenceCode = parameters.get(
+					"externalReferenceCode");
+
+				priceModifierUnsafeFunction = priceModifier -> {
+					PriceModifier getPriceModifier = null;
+					PriceModifier persistedPriceModifier = null;
+
+					try {
+						getPriceModifier =
+							getPriceModifierByExternalReferenceCode(
+								priceModifier.getExternalReferenceCode());
+
+						patchPriceModifier(
+							getPriceModifier.getId(), priceModifier);
+					}
+					catch (NoSuchModelException noSuchModelException) {
+						if (externalReferenceCode != null) {
+							persistedPriceModifier =
+								postPriceListByExternalReferenceCodePriceModifier(
+									(String)externalReferenceCode,
+									priceModifier);
+						}
+						else {
+							throw new NotSupportedException(
+								"One of the following parameters must be specified: [externalReferenceCode]");
+						}
+					}
+
+					return persistedPriceModifier;
+				};
 			}
 		}
 
@@ -703,7 +744,7 @@ public abstract class BasePriceModifierResourceImpl
 	}
 
 	public Set<String> getAvailableCreateStrategies() {
-		return SetUtil.fromArray("INSERT");
+		return SetUtil.fromArray("INSERT", "UPSERT");
 	}
 
 	public Set<String> getAvailableUpdateStrategies() {
@@ -1377,4 +1418,4 @@ public abstract class BasePriceModifierResourceImpl
 		LogFactoryUtil.getLog(BasePriceModifierResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:-221462524
+// LIFERAY-REST-BUILDER-HASH:628561991

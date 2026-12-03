@@ -11,8 +11,6 @@ import {EConfigInURLBehavior} from '@liferay/frontend-data-set-web';
 import {Routes} from 'shared/util/router';
 import {warmFrontendDataSet} from 'test/warm-frontend-data-set';
 
-jest.unmock('react-dom');
-
 let lastProps: {[key: string]: unknown} | undefined;
 
 jest.mock('@liferay/frontend-data-set-web', () => ({
@@ -34,21 +32,107 @@ const mockFetch = (items: unknown[]) => {
 	return fetch;
 };
 
-const enableSnapshotsFeatureFlags = () => {
-	Liferay.FeatureFlags['LPS-164563'] = true;
-};
-
 afterEach(() => {
 	cleanup();
-
-	delete Liferay.FeatureFlags['LPS-164563'];
 
 	lastProps = undefined;
 });
 
 beforeAll(warmFrontendDataSet);
 
+describe('columns.countRenderer', () => {
+	it('should render a real zero as 0', () => {
+		render(columns.countRenderer({itemData: {}, value: 0}));
+
+		expect(screen.getByText('0')).toBeInTheDocument();
+	});
+
+	it('should render a missing count as the no data value', () => {
+		render(columns.countRenderer({itemData: {}, value: undefined}));
+
+		expect(screen.getByText('–')).toBeInTheDocument();
+	});
+
+	it('should render a numeric string count as a number', () => {
+		const {container} = render(
+			columns.countRenderer({
+				itemData: {},
+				value: '5' as unknown as number,
+			})
+		);
+
+		expect(container.textContent).toBe('5');
+	});
+
+	it('should render an empty string count as the no data value', () => {
+		render(
+			columns.countRenderer({
+				itemData: {},
+				value: '' as unknown as number,
+			})
+		);
+
+		expect(screen.getByText('–')).toBeInTheDocument();
+	});
+});
+
+describe('columns.attributeNameAndValue', () => {
+	it('should render a real zero value as 0', () => {
+		render(
+			columns.attributeNameAndValue({attributeName: 'Count', value: 0})
+		);
+
+		expect(screen.getByText('0')).toBeInTheDocument();
+	});
+
+	it('should render a missing value as the no data value', () => {
+		render(
+			columns.attributeNameAndValue({attributeName: 'Count', value: ''})
+		);
+
+		expect(screen.getByText(/^count$/i)).toBeInTheDocument();
+		expect(screen.getByText('–')).toBeInTheDocument();
+	});
+});
+
+describe('columns.textRenderer', () => {
+	it('should render the value', () => {
+		render(columns.textRenderer({itemData: {}, value: 'Software'}));
+
+		expect(screen.getByText(/^software$/i)).toBeInTheDocument();
+	});
+
+	it('should render a real zero as 0', () => {
+		render(columns.textRenderer({itemData: {}, value: 0}));
+
+		expect(screen.getByText('0')).toBeInTheDocument();
+	});
+
+	it('should render an empty value as the no data value', () => {
+		render(columns.textRenderer({itemData: {}, value: ''}));
+
+		expect(screen.getByText('–')).toBeInTheDocument();
+	});
+
+	it('should render a missing value as the no data value', () => {
+		render(
+			columns.textRenderer({
+				itemData: {},
+				value: undefined as unknown as string,
+			})
+		);
+
+		expect(screen.getByText('–')).toBeInTheDocument();
+	});
+});
+
 describe('columns.dateRenderer', () => {
+	it('should render a missing date as the no data value', () => {
+		render(columns.dateRenderer({itemData: {}, value: ''}));
+
+		expect(screen.getByText('–')).toBeInTheDocument();
+	});
+
 	it('should render an ISO date in the custom date format, in UTC', () => {
 		render(
 			columns.dateRenderer({
@@ -115,13 +199,11 @@ describe('columns.nameAndLinkRenderer', () => {
 			})
 		);
 
-		expect(screen.getByRole('link')).toHaveTextContent('abc');
+		expect(screen.getByRole('link')).toHaveTextContent(/abc/i);
 	});
 });
 
 describe('useSnapshots', () => {
-	beforeEach(enableSnapshotsFeatureFlags);
-
 	it('should return null while the snapshots are still loading', () => {
 		mockFetch([]);
 
@@ -171,19 +253,6 @@ describe('useSnapshots', () => {
 		await waitFor(() => expect(result.current).toEqual([]));
 	});
 
-	it('should not fetch when the feature flags are disabled', () => {
-		Liferay.FeatureFlags['LPS-164563'] = false;
-
-		const fetch = mockFetch([]);
-
-		const {result} = renderHook(() =>
-			useSnapshots('accounts-list-dataset')
-		);
-
-		expect(fetch).not.toHaveBeenCalled();
-		expect(result.current).toEqual([]);
-	});
-
 	it('should return an empty array and not fetch when disabled through the second argument', () => {
 		const fetch = mockFetch([]);
 
@@ -208,8 +277,6 @@ describe('FrontendDataSet (snapshots wrapper)', () => {
 		});
 
 		it('should not fetch snapshots and disable them on the base FrontendDataSet', () => {
-			enableSnapshotsFeatureFlags();
-
 			const fetch = mockFetch([]);
 
 			render(<FrontendDataSet id="assetTable" views={[]} />);
@@ -220,8 +287,6 @@ describe('FrontendDataSet (snapshots wrapper)', () => {
 	});
 
 	describe('when snapshotsEnabled is true', () => {
-		beforeEach(enableSnapshotsFeatureFlags);
-
 		it('should render the loading indicator while the snapshots are still loading', () => {
 			Liferay.Util = {
 				fetch: jest.fn(() => new Promise(() => {})),
@@ -273,6 +338,193 @@ describe('FrontendDataSet (snapshots wrapper)', () => {
 			expect(lastProps?.configInURLBehavior).toBe(
 				EConfigInURLBehavior.PUSH
 			);
+		});
+	});
+
+	describe('sorts', () => {
+		const views = [
+			{
+				name: 'table',
+				schema: {
+					fields: [
+						{fieldName: 'name', label: 'Name', sortable: true},
+						{fieldName: 'views', label: 'Views', sortable: true},
+						{fieldName: 'notes', label: 'Notes', sortable: false},
+					],
+				},
+			},
+			{
+				name: 'allAttributes',
+				schema: {
+					fields: [
+						{fieldName: 'name', label: 'Name', sortable: true},
+						{
+							fieldName: 'downloads',
+							label: 'Downloads',
+							sortable: true,
+						},
+					],
+				},
+			},
+		];
+
+		const getSorts = () =>
+			lastProps?.sorts as {
+				active: boolean;
+				default: boolean;
+				direction: string;
+				key: string;
+			}[];
+
+		it('should offer one sort for each sortable field across the views, with no duplicates', () => {
+			render(
+				<FrontendDataSet
+					defaultSort={{key: 'views'}}
+					id="assetTable"
+					views={views}
+				/>
+			);
+
+			expect(lastProps?.sorts).toEqual([
+				{
+					active: false,
+					default: false,
+					direction: 'asc',
+					key: 'name',
+					label: 'Name',
+				},
+				{
+					active: true,
+					default: true,
+					direction: 'desc',
+					key: 'views',
+					label: 'Views',
+				},
+				{
+					active: false,
+					default: false,
+					direction: 'asc',
+					key: 'downloads',
+					label: 'Downloads',
+				},
+			]);
+		});
+
+		it('should give the default and the active sort the default direction, and start the others ascending', () => {
+			render(
+				<FrontendDataSet
+					activeSortKey="downloads"
+					defaultSort={{key: 'views'}}
+					id="assetTable"
+					views={views}
+				/>
+			);
+
+			expect(getSorts().map(({direction}) => direction)).toEqual([
+				'asc',
+				'desc',
+				'desc',
+			]);
+		});
+
+		it('should use the direction of the default sort', () => {
+			render(
+				<FrontendDataSet
+					defaultSort={{direction: 'asc', key: 'name'}}
+					id="assetTable"
+					views={views}
+				/>
+			);
+
+			expect(getSorts().map(({direction}) => direction)).toEqual([
+				'asc',
+				'asc',
+				'asc',
+			]);
+		});
+
+		it('should activate the active sort key and keep the default sort as the default', () => {
+			render(
+				<FrontendDataSet
+					activeSortKey="downloads"
+					defaultSort={{key: 'views'}}
+					id="assetTable"
+					views={views}
+				/>
+			);
+
+			expect(
+				getSorts()
+					.filter((sort) => sort.active)
+					.map(({key}) => key)
+			).toEqual(['downloads']);
+			expect(
+				getSorts()
+					.filter((sort) => sort.default)
+					.map(({key}) => key)
+			).toEqual(['views']);
+		});
+
+		it('should fall back to the default sort when the active sort key names no sortable field', () => {
+			render(
+				<FrontendDataSet
+					activeSortKey="notes"
+					defaultSort={{key: 'views'}}
+					id="assetTable"
+					views={views}
+				/>
+			);
+
+			expect(
+				getSorts()
+					.filter((sort) => sort.active)
+					.map(({key}) => key)
+			).toEqual(['views']);
+		});
+
+		it('should keep the default sort when its field is not sortable', () => {
+			render(
+				<FrontendDataSet
+					defaultSort={{key: 'notes'}}
+					id="assetTable"
+					views={views}
+				/>
+			);
+
+			expect(getSorts().map(({key}) => key)).toEqual([
+				'name',
+				'views',
+				'notes',
+				'downloads',
+			]);
+			expect(
+				getSorts()
+					.filter((sort) => sort.active)
+					.map(({key}) => key)
+			).toEqual(['notes']);
+		});
+
+		it('should pass an explicit sorts unchanged', () => {
+			const sorts = [
+				{active: true, direction: 'asc' as const, key: 'name'},
+			];
+
+			render(
+				<FrontendDataSet
+					defaultSort={{key: 'views'}}
+					id="assetTable"
+					sorts={sorts}
+					views={views}
+				/>
+			);
+
+			expect(lastProps?.sorts).toBe(sorts);
+		});
+
+		it('should pass no sorts without a default sort', () => {
+			render(<FrontendDataSet id="assetTable" views={views} />);
+
+			expect(lastProps?.sorts).toBeUndefined();
 		});
 	});
 });

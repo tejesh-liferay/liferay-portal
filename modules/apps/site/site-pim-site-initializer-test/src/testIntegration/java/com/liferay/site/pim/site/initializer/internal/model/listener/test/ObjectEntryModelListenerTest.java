@@ -17,24 +17,29 @@ import com.liferay.object.rest.filter.factory.FilterFactory;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectEntryFolderLocalService;
 import com.liferay.object.service.ObjectEntryLocalService;
+import com.liferay.petra.function.UnsafeRunnable;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.sql.dsl.expression.Predicate;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.ModelListenerException;
+import com.liferay.portal.kernel.json.JSONObject;
+import com.liferay.portal.kernel.json.JSONUtil;
+import com.liferay.portal.kernel.test.AssertUtils;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.util.HTTPTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.uuid.PortalUUIDUtil;
 import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.site.pim.site.initializer.constants.PIMObjectDefinitionConstants;
-import com.liferay.site.pim.site.initializer.constants.PIMObjectEntryFolderConstants;
-import com.liferay.site.pim.site.initializer.test.util.PIMBaseSKUTestUtil;
+import com.liferay.site.pim.site.initializer.test.util.PIMBasicProductTestUtil;
 import com.liferay.site.pim.site.initializer.test.util.PIMTestUtil;
 
 import java.io.Serializable;
@@ -42,6 +47,7 @@ import java.io.Serializable;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.ClassRule;
@@ -64,6 +70,11 @@ public class ObjectEntryModelListenerTest {
 			new LiferayIntegrationTestRule(),
 			PermissionCheckerMethodTestRule.INSTANCE);
 
+	@AfterClass
+	public static void tearDownClass() throws Exception {
+		PIMTestUtil.deleteBasicProductObjectDefinitionTree();
+	}
+
 	@Before
 	public void setUp() throws Exception {
 		PIMTestUtil.getOrAddGroup();
@@ -73,15 +84,17 @@ public class ObjectEntryModelListenerTest {
 	public void testOnAfterRemove() throws Exception {
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
-		ObjectEntry objectEntry1 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
+		ObjectEntry objectEntry1 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
 
 		_addPIMLinkObjectEntry(
 			depotEntry.getGroupId(), objectEntry1.getModelClassName(),
 			objectEntry1.getExternalReferenceCode());
 
-		ObjectEntry objectEntry2 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
+		ObjectEntry objectEntry2 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
 
 		_addPIMLinkObjectEntry(
 			depotEntry.getGroupId(), objectEntry2.getModelClassName(),
@@ -106,8 +119,9 @@ public class ObjectEntryModelListenerTest {
 	public void testOnAfterUpdate() throws Exception {
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
-		ObjectEntry objectEntry = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
+		ObjectEntry objectEntry =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
 
 		String externalReferenceCode = objectEntry.getExternalReferenceCode();
 
@@ -137,8 +151,85 @@ public class ObjectEntryModelListenerTest {
 	public void testOnBeforeCreate() throws Exception {
 		_testOnBeforeCreateMovesEntryToProductsFolder();
 		_testOnBeforeCreateRecreatesMissingProductsFolder();
+		_testOnBeforeCreateWithDuplicatePIMConnectorFieldMappingRule();
 		_testOnBeforeCreateWithDuplicatePIMLinkException();
 		_testOnBeforeCreateWithInvalidExternalReferenceCode();
+		_testOnBeforeCreateWithInvalidPIMConnectorFieldMappingRule();
+	}
+
+	@Test
+	public void testOnBeforeUpdate() throws Exception {
+		ObjectEntry pimConnectorObjectEntry1 = _addPIMConnectorObjectEntry();
+
+		ObjectEntry pimConnectorFieldMappingRuleObjectEntry =
+			_addPIMConnectorFieldMappingRuleObjectEntry(
+				"name", "useFirstNonemptySource",
+				RandomTestUtil.randomBoolean(), pimConnectorObjectEntry1);
+
+		_assertInvalidObjectField(
+			"\"r_pimConnectorToPIMFieldMappingRules_l_pimConnectorId\" is " +
+				"invalid",
+			() -> _objectEntryLocalService.partialUpdateObjectEntry(
+				TestPropsValues.getUserId(),
+				pimConnectorFieldMappingRuleObjectEntry.getObjectEntryId(), 0,
+				HashMapBuilder.<String, Serializable>put(
+					"r_pimConnectorToPIMFieldMappingRules_l_pimConnectorId",
+					() -> {
+						ObjectEntry pimConnectorObjectEntry2 =
+							_addPIMConnectorObjectEntry();
+
+						return pimConnectorObjectEntry2.getObjectEntryId();
+					}
+				).build(),
+				ServiceContextTestUtil.getServiceContext()));
+
+		_objectEntryLocalService.deleteObjectEntry(
+			pimConnectorObjectEntry1.getObjectEntryId());
+	}
+
+	private ObjectEntry _addPIMConnectorFieldMappingRuleObjectEntry(
+			String channelFieldName, String objectFieldName,
+			Serializable objectFieldValue, ObjectEntry pimConnectorObjectEntry)
+		throws Exception {
+
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.
+				fetchObjectDefinitionByExternalReferenceCode(
+					PIMObjectDefinitionConstants.
+						EXTERNAL_REFERENCE_CODE_CONNECTOR_FIELD_MAPPING_RULE,
+					TestPropsValues.getCompanyId());
+
+		return _objectEntryLocalService.addObjectEntry(
+			0, TestPropsValues.getUserId(),
+			objectDefinition.getObjectDefinitionId(), 0, null,
+			HashMapBuilder.<String, Serializable>put(
+				objectFieldName, objectFieldValue
+			).put(
+				"channelFieldName", channelFieldName
+			).put(
+				"r_pimConnectorToPIMFieldMappingRules_l_pimConnectorId",
+				pimConnectorObjectEntry.getObjectEntryId()
+			).build(),
+			ServiceContextTestUtil.getServiceContext());
+	}
+
+	private ObjectEntry _addPIMConnectorObjectEntry() throws Exception {
+		ObjectDefinition objectDefinition =
+			_objectDefinitionLocalService.
+				fetchObjectDefinitionByExternalReferenceCode(
+					PIMObjectDefinitionConstants.
+						EXTERNAL_REFERENCE_CODE_CONNECTOR,
+					TestPropsValues.getCompanyId());
+
+		return _objectEntryLocalService.addObjectEntry(
+			0, TestPropsValues.getUserId(),
+			objectDefinition.getObjectDefinitionId(), 0, null,
+			HashMapBuilder.<String, Serializable>put(
+				"key", "liferay-commerce"
+			).put(
+				"name", RandomTestUtil.randomString()
+			).build(),
+			ServiceContextTestUtil.getServiceContext());
 	}
 
 	private void _addPIMLinkObjectEntry(
@@ -160,6 +251,16 @@ public class ObjectEntryModelListenerTest {
 				"type", "variant"
 			).build(),
 			ServiceContextTestUtil.getServiceContext(groupId));
+	}
+
+	private void _assertInvalidObjectField(
+		String message, UnsafeRunnable<Exception> unsafeRunnable) {
+
+		AssertUtils.assertFailure(
+			ModelListenerException.class,
+			"com.liferay.object.exception.ObjectEntryValuesException$" +
+				"InvalidObjectField: " + message,
+			unsafeRunnable);
 	}
 
 	private ObjectDefinition _getPIMLinkObjectDefinition() throws Exception {
@@ -198,16 +299,16 @@ public class ObjectEntryModelListenerTest {
 
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
-		ObjectEntry objectEntry = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId(), RandomTestUtil.randomString(), null,
-			RandomTestUtil.randomString(),
-			ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_CONTENTS);
+		ObjectEntry objectEntry =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId(), null,
+				ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_CONTENTS,
+				RandomTestUtil.randomString(), RandomTestUtil.randomString());
 
 		ObjectEntryFolder objectEntryFolder =
 			_objectEntryFolderLocalService.
 				fetchObjectEntryFolderByExternalReferenceCode(
-					PIMObjectEntryFolderConstants.
-						EXTERNAL_REFERENCE_CODE_PRODUCTS,
+					ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_PRODUCTS,
 					depotEntry.getGroupId(), TestPropsValues.getCompanyId());
 
 		Assert.assertEquals(
@@ -227,28 +328,26 @@ public class ObjectEntryModelListenerTest {
 
 			_objectEntryFolderLocalService.
 				deleteObjectEntryFolderByExternalReferenceCode(
-					PIMObjectEntryFolderConstants.
-						EXTERNAL_REFERENCE_CODE_PRODUCTS,
+					ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_PRODUCTS,
 					depotEntry.getGroupId(), TestPropsValues.getCompanyId());
 		}
 
 		Assert.assertNull(
 			_objectEntryFolderLocalService.
 				fetchObjectEntryFolderByExternalReferenceCode(
-					PIMObjectEntryFolderConstants.
-						EXTERNAL_REFERENCE_CODE_PRODUCTS,
+					ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_PRODUCTS,
 					depotEntry.getGroupId(), TestPropsValues.getCompanyId()));
 
-		ObjectEntry objectEntry = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId(), RandomTestUtil.randomString(), null,
-			RandomTestUtil.randomString(),
-			ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_CONTENTS);
+		ObjectEntry objectEntry =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId(), null,
+				ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_CONTENTS,
+				RandomTestUtil.randomString(), RandomTestUtil.randomString());
 
 		ObjectEntryFolder objectEntryFolder =
 			_objectEntryFolderLocalService.
 				fetchObjectEntryFolderByExternalReferenceCode(
-					PIMObjectEntryFolderConstants.
-						EXTERNAL_REFERENCE_CODE_PRODUCTS,
+					ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_PRODUCTS,
 					depotEntry.getGroupId(), TestPropsValues.getCompanyId());
 
 		Assert.assertEquals(
@@ -256,13 +355,62 @@ public class ObjectEntryModelListenerTest {
 			objectEntry.getObjectEntryFolderId());
 	}
 
+	private void _testOnBeforeCreateWithDuplicatePIMConnectorFieldMappingRule()
+		throws Exception {
+
+		String externalReferenceCode = RandomTestUtil.randomString();
+		ObjectEntry pimConnectorObjectEntry = _addPIMConnectorObjectEntry();
+
+		JSONObject jsonObject1 = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				"channelFieldName", "name"
+			).put(
+				"r_pimConnectorToPIMFieldMappingRules_l_pimConnectorId",
+				pimConnectorObjectEntry.getObjectEntryId()
+			).toString(),
+			"pim/connector-field-mapping-rules/by-external-reference-code/" +
+				externalReferenceCode,
+			Http.Method.PUT);
+		JSONObject jsonObject2 = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				"channelFieldName", "name"
+			).put(
+				"r_pimConnectorToPIMFieldMappingRules_l_pimConnectorId",
+				pimConnectorObjectEntry.getObjectEntryId()
+			).put(
+				"useFirstNonemptySource", true
+			).toString(),
+			"pim/connector-field-mapping-rules/by-external-reference-code/" +
+				externalReferenceCode,
+			Http.Method.PUT);
+
+		Assert.assertEquals(
+			jsonObject1.getLong("id"), jsonObject2.getLong("id"));
+		Assert.assertTrue(jsonObject2.getBoolean("useFirstNonemptySource"));
+
+		_assertInvalidObjectField(
+			"\"channelFieldName\" is invalid",
+			() -> _addPIMConnectorFieldMappingRuleObjectEntry(
+				"name", "useFirstNonemptySource",
+				RandomTestUtil.randomBoolean(), pimConnectorObjectEntry));
+
+		Assert.assertEquals(
+			204,
+			HTTPTestUtil.invokeToHttpCode(
+				null,
+				"pim/connector-field-mapping-rules/by-external-reference-" +
+					"code/" + externalReferenceCode,
+				Http.Method.DELETE));
+	}
+
 	private void _testOnBeforeCreateWithDuplicatePIMLinkException()
 		throws Exception {
 
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
-		ObjectEntry objectEntry = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
+		ObjectEntry objectEntry =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
 
 		_addPIMLinkObjectEntry(
 			depotEntry.getGroupId(), objectEntry.getModelClassName(),
@@ -284,7 +432,7 @@ public class ObjectEntryModelListenerTest {
 			_objectDefinitionLocalService.
 				fetchObjectDefinitionByExternalReferenceCode(
 					PIMObjectDefinitionConstants.
-						EXTERNAL_REFERENCE_CODE_BASE_SKU,
+						EXTERNAL_REFERENCE_CODE_BASIC_PRODUCT,
 					TestPropsValues.getCompanyId());
 
 		Assert.assertThrows(
@@ -292,6 +440,46 @@ public class ObjectEntryModelListenerTest {
 			() -> _addPIMLinkObjectEntry(
 				depotEntry.getGroupId(), objectDefinition.getClassName(),
 				RandomTestUtil.randomString()));
+	}
+
+	private void _testOnBeforeCreateWithInvalidPIMConnectorFieldMappingRule()
+		throws Exception {
+
+		ObjectEntry pimConnectorObjectEntry = _addPIMConnectorObjectEntry();
+
+		_assertInvalidObjectField(
+			"\"channelFieldName\" is invalid",
+			() -> _addPIMConnectorFieldMappingRuleObjectEntry(
+				"catalogId", "useFirstNonemptySource",
+				RandomTestUtil.randomBoolean(), pimConnectorObjectEntry));
+		_assertInvalidObjectField(
+			"\"channelFieldName\" is invalid",
+			() -> _addPIMConnectorFieldMappingRuleObjectEntry(
+				RandomTestUtil.randomString(), "useFirstNonemptySource",
+				RandomTestUtil.randomBoolean(), pimConnectorObjectEntry));
+		_assertInvalidObjectField(
+			"\"textCase\" is invalid",
+			() -> _addPIMConnectorFieldMappingRuleObjectEntry(
+				"name", "textCase", RandomTestUtil.randomString(),
+				pimConnectorObjectEntry));
+		_assertInvalidObjectField(
+			"\"useFirstNonemptySource\" is invalid",
+			() -> _addPIMConnectorFieldMappingRuleObjectEntry(
+				"tags", "useFirstNonemptySource", true,
+				pimConnectorObjectEntry));
+
+		Assert.assertEquals(
+			400,
+			HTTPTestUtil.invokeToHttpCode(
+				JSONUtil.put(
+					"channelFieldName", "name"
+				).put(
+					"r_pimConnectorToPIMFieldMappingRules_l_pimConnectorId",
+					pimConnectorObjectEntry.getObjectEntryId()
+				).put(
+					"truncateLength", 50
+				).toString(),
+				"pim/connector-field-mapping-rules", Http.Method.POST));
 	}
 
 	@Inject(

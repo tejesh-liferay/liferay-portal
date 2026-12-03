@@ -16,11 +16,6 @@ import getRandomString from '../../../utils/getRandomString';
 import {syncAnalyticsCloudViaAPI} from '../../analytics-settings-web/main/utils/analytics-settings';
 import getFragmentDefinition from '../../layout-content-page-editor-web/main/utils/getFragmentDefinition';
 import getPageDefinition from '../../layout-content-page-editor-web/main/utils/getPageDefinition';
-import {
-	addBreakdownByAttribute,
-	goToDistributionTabAndSelectAttribute,
-	viewBreakdownRechartsData,
-} from '../main/utils/distribution';
 import {createIndividuals, generateIndividual} from '../main/utils/individuals';
 import {waitForLoading} from '../main/utils/loading';
 import {Nanites, runNanites} from '../main/utils/nanites';
@@ -31,9 +26,12 @@ import {
 } from '../main/utils/navigation';
 import {changeTimeFilter} from '../main/utils/time-filter';
 import {
+	searchByTerm,
 	selectPaginationItemsPerPage,
 	selectPaginationPageNumber,
 	viewNameListInOrder,
+	viewNameNotPresentOnTableList,
+	viewNameOnTableList,
 	viewPaginationResults,
 } from '../main/utils/utils';
 
@@ -68,278 +66,6 @@ test.beforeEach(async ({analyticsChannel, apiHelpers, project, site}) => {
 });
 
 test(
-	'Add a new breakdown by an attribute and assert that correct results appear',
-	{
-		tag: '@Legacy',
-	},
-	async ({
-		analyticsChannel: channel,
-		apiHelpers,
-		dxpSyncedAnalyticsChannel,
-		page,
-		project,
-	}) => {
-		const {dataSourceId} = dxpSyncedAnalyticsChannel;
-
-		const individualName = 'ac';
-		const individuals = [
-			{
-				...generateIndividual({
-					name: individualName,
-				}),
-				dataSourceId,
-			},
-		];
-
-		await test.step('Create new Individual', async () => {
-			await createIndividuals({
-				apiHelpers,
-				individuals,
-			});
-		});
-
-		const date = new Date();
-		await test.step('Create Individual Event', async () => {
-			const events = individuals.map((individual) => ({
-				applicationId: 'Page',
-				canonicalUrl: 'https://www.liferay.com',
-				channelId: channel.id,
-				dataSourceId,
-				eventDate: date.toISOString(),
-				eventId: 'pageViewed',
-				title: 'Liferay',
-				userId: individual.id,
-			}));
-
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents(events);
-		});
-
-		await test.step('Create Individual Session', async () => {
-			const sessions = individuals.map((individual) => ({
-				channelId: channel.id,
-				id: individual.id,
-				sessionEnd: date.toISOString(),
-				sessionStart: date.toISOString(),
-				userId: individual.id,
-			}));
-
-			await apiHelpers.jsonWebServicesOSBAsah.createSessions(sessions);
-		});
-
-		await test.step('Go to Individuals Dashboard', async () => {
-			await navigateToACPageViaURL({
-				acPage: ACPage.individualPage,
-				channelID: channel.id,
-				page,
-				projectID: project.groupId,
-			});
-		});
-
-		await test.step('Add a new breakdown', async () => {
-			await addBreakdownByAttribute({
-				attributeName: 'email',
-				page,
-			});
-		});
-
-		await test.step('Check if the correct results appear (email and maximum count)', async () => {
-			await viewBreakdownRechartsData({
-				attributeValue: `${individualName}@liferay.com`,
-				maxCount: '1',
-				page,
-			});
-		});
-
-		await test.step('Close breakdown tab', async () => {
-			await page.getByLabel('Close').click();
-		});
-	}
-);
-
-test(
-	'Distribution page can be filtered by a specific string',
-	{
-		tag: '@Legacy',
-	},
-	async ({
-		analyticsChannel: channel,
-		apiHelpers,
-		dxpSyncedAnalyticsChannel,
-		page,
-		project,
-	}) => {
-		const {dataSourceId} = dxpSyncedAnalyticsChannel;
-
-		const individualName = 'ac';
-		const individuals = [
-			{
-				...generateIndividual({
-					name: individualName,
-				}),
-				dataSourceId,
-			},
-		];
-
-		await test.step('Create new Individual', async () => {
-			await createIndividuals({
-				apiHelpers,
-				individuals,
-			});
-		});
-
-		const date = new Date();
-		await test.step('Create Individual Event', async () => {
-			const events = individuals.map((individual) => ({
-				applicationId: 'Page',
-				canonicalUrl: 'https://www.liferay.com',
-				channelId: channel.id,
-				dataSourceId,
-				eventDate: date.toISOString(),
-				eventId: 'pageViewed',
-				title: 'Liferay',
-				userId: individual.id,
-			}));
-
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents(events);
-		});
-
-		await test.step('Create Individual Session', async () => {
-			const sessions = individuals.map((individual) => ({
-				channelId: channel.id,
-				id: individual.id,
-				sessionEnd: date.toISOString(),
-				sessionStart: date.toISOString(),
-				userId: individual.id,
-			}));
-
-			await apiHelpers.jsonWebServicesOSBAsah.createSessions(sessions);
-		});
-
-		await test.step('Go to Individuals Dashboard', async () => {
-			await navigateToACPageViaURL({
-				acPage: ACPage.individualPage,
-				channelID: channel.id,
-				page,
-				projectID: project.groupId,
-			});
-		});
-
-		await test.step('Go to Distribution tab', async () => {
-			await page.getByRole('link', {name: 'Distribution'}).click();
-
-			await expect(
-				page.getByText('Distribution by attribute')
-			).toBeVisible();
-		});
-
-		await test.step('Add a new breakdown', async () => {
-			await page.locator('.selected-item-container').click();
-
-			await page.getByRole('menuitem', {name: 'email'}).click();
-		});
-
-		await test.step('Check if the correct results appear (email and maximum count)', async () => {
-			await expect(
-				page.getByText(`${individualName}@liferay.com - 100.0%`)
-			).toBeVisible();
-		});
-	}
-);
-
-test(
-	'Enriched Profiles count increases by one when an anonymous individual is later created as known',
-	{
-		tag: '@LRAC-8911',
-	},
-	async ({
-		analyticsChannel: channel,
-		apiHelpers,
-		dxpSyncedAnalyticsChannel,
-		page,
-		project,
-	}) => {
-		const {dataSourceId} = dxpSyncedAnalyticsChannel;
-
-		const individualId = getRandomString();
-		const individualName = 'enriched' + getRandomString();
-
-		const date = new Date();
-
-		await test.step('Create an anonymous identity and page event', async () => {
-			await apiHelpers.jsonWebServicesOSBAsah.createIdentities([
-				{createDate: date.toISOString(), id: individualId},
-			]);
-
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://www.liferay.com',
-					channelId: channel.id,
-					dataSourceId,
-					eventDate: date.toISOString(),
-					eventId: 'pageViewed',
-					title: 'My Page',
-					userId: individualId,
-				},
-			]);
-
-			await apiHelpers.jsonWebServicesOSBAsah.createSessions([
-				{
-					channelId: channel.id,
-					id: individualId,
-					sessionEnd: date.toISOString(),
-					sessionStart: date.toISOString(),
-					userId: individualId,
-				},
-			]);
-		});
-
-		await navigateToACPageViaURL({
-			acPage: ACPage.individualPage,
-			channelID: channel.id,
-			page,
-			projectID: project.groupId,
-		});
-
-		await test.step('Verify Enriched Profiles count is zero before enrichment', async () => {
-			await expect(
-				page.locator('.enriched-profiles-card-root')
-			).toContainText('0 Profiles');
-		});
-
-		await test.step('Create a known individual record for the anonymous identity', async () => {
-			await createIndividuals({
-				apiHelpers,
-				individuals: [
-					{dataSourceId, id: individualId, name: individualName},
-				],
-			});
-
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://www.liferay.com',
-					channelId: channel.id,
-					dataSourceId,
-					eventDate: new Date().toISOString(),
-					eventId: 'pageViewed',
-					title: 'My Page',
-					userId: individualId,
-				},
-			]);
-		});
-
-		await page.reload();
-
-		await test.step('Verify Enriched Profiles count became one after enrichment', async () => {
-			await expect(
-				page.locator('.enriched-profiles-card-root')
-			).toContainText('1 Profiles');
-		});
-	}
-);
-
-test(
 	'Individual events card shows the empty state when no events match the active time filter',
 	{
 		tag: '@LRAC-10513',
@@ -366,7 +92,7 @@ test(
 
 		oldDate.setDate(oldDate.getDate() - 10);
 
-		await apiHelpers.jsonWebServicesOSBAsah.createEvents([
+		const events = [
 			{
 				applicationId: 'Page',
 				canonicalUrl: 'https://www.liferay.com',
@@ -381,11 +107,14 @@ test(
 				title: 'My Page',
 				userId: individual.id,
 			},
-		]);
+		];
+
+		await apiHelpers.jsonWebServicesOSBAsah.createEvents(events);
 
 		await apiHelpers.jsonWebServicesOSBAsah.createSessions([
 			{
 				channelId: channel.id,
+				events,
 				id: individual.id,
 				sessionEnd: oldDate.toISOString(),
 				sessionStart: oldDate.toISOString(),
@@ -415,16 +144,14 @@ test(
 			projectID: project.groupId,
 		});
 
-		await expect(
-			page.getByRole('button', {name: 'pageViewed'})
-		).toBeVisible();
+		await expect(page.getByRole('button', {name: 'My Page'})).toBeVisible();
 
 		// Switch the Individual Events card time filter to Last 24 hours to exclude the seeded event
 
 		await changeTimeFilter({page, timeFilterPeriod: 'Last 24 hours'});
 
 		await expect(
-			page.getByText('There are no events found.').first()
+			page.getByText('There is no data for individual activities.')
 		).toBeVisible();
 	}
 );
@@ -464,32 +191,33 @@ test(
 
 		const date = new Date();
 
-		await apiHelpers.jsonWebServicesOSBAsah.createEvents([
-			{
-				applicationId: 'Custom',
-				canonicalUrl: 'https://www.liferay.com',
-				channelId: channel.id,
-				dataSourceId,
-				eventDate: date.toISOString(),
-				eventId: customEventA,
-				title: customEventA,
-				userId: individualA.id,
-			},
-			{
-				applicationId: 'Custom',
-				canonicalUrl: 'https://www.liferay.com',
-				channelId: channel.id,
-				dataSourceId,
-				eventDate: date.toISOString(),
-				eventId: customEventB,
-				title: customEventB,
-				userId: individualB.id,
-			},
-		]);
+		const eventA = {
+			applicationId: 'Custom',
+			canonicalUrl: 'https://www.liferay.com',
+			channelId: channel.id,
+			dataSourceId,
+			eventDate: date.toISOString(),
+			eventId: customEventA,
+			title: customEventA,
+			userId: individualA.id,
+		};
+		const eventB = {
+			applicationId: 'Custom',
+			canonicalUrl: 'https://www.liferay.com',
+			channelId: channel.id,
+			dataSourceId,
+			eventDate: date.toISOString(),
+			eventId: customEventB,
+			title: customEventB,
+			userId: individualB.id,
+		};
+
+		await apiHelpers.jsonWebServicesOSBAsah.createEvents([eventA, eventB]);
 
 		await apiHelpers.jsonWebServicesOSBAsah.createSessions([
 			{
 				channelId: channel.id,
+				events: [eventA],
 				id: individualA.id,
 				sessionEnd: date.toISOString(),
 				sessionStart: date.toISOString(),
@@ -497,6 +225,7 @@ test(
 			},
 			{
 				channelId: channel.id,
+				events: [eventB],
 				id: individualB.id,
 				sessionEnd: date.toISOString(),
 				sessionStart: date.toISOString(),
@@ -581,26 +310,27 @@ test(
 		// Seed several activities for today so they fall inside the Last 24
 		// hours window
 
-		await apiHelpers.jsonWebServicesOSBAsah.createEvents(
-			['a', 'b', 'c'].map((suffix) => ({
-				applicationId: 'Document',
-				canonicalUrl: 'https://www.liferay.com',
-				channelId: channel.id,
-				dataSourceId,
-				emailAddressHashed: createHash('sha256')
-					.update(`${individual.name}@liferay.com`)
-					.digest('hex'),
-				eventDate: date.toISOString(),
-				eventId: 'documentPreviewed',
-				sessionId: individual.id,
-				title: `documentPreviewed-${suffix}`,
-				userId: individual.id,
-			}))
-		);
+		const events = ['a', 'b', 'c'].map((suffix) => ({
+			applicationId: 'Document',
+			canonicalUrl: 'https://www.liferay.com',
+			channelId: channel.id,
+			dataSourceId,
+			emailAddressHashed: createHash('sha256')
+				.update(`${individual.name}@liferay.com`)
+				.digest('hex'),
+			eventDate: date.toISOString(),
+			eventId: 'documentPreviewed',
+			sessionId: individual.id,
+			title: `documentPreviewed-${suffix}`,
+			userId: individual.id,
+		}));
+
+		await apiHelpers.jsonWebServicesOSBAsah.createEvents(events);
 
 		await apiHelpers.jsonWebServicesOSBAsah.createSessions([
 			{
 				channelId: channel.id,
+				events,
 				id: individual.id,
 				sessionEnd: date.toISOString(),
 				sessionStart: date.toISOString(),
@@ -643,18 +373,19 @@ test(
 
 		await changeTimeFilter({page, timeFilterPeriod: 'Last 24 hours'});
 
-		// The seeded events show up in the individual activities feed
+		// The seeded events show up under their page in the individual
+		// activities feed
 
-		await expect(
-			page.getByRole('button', {name: 'documentPreviewed'})
-		).toHaveCount(3);
+		await page.getByRole('button', {name: 'documentPreviewed-a'}).click();
+
+		await expect(page.locator('.event-row')).toHaveCount(3);
 
 		// The activities chart still renders bars for todays seeded events
 
 		await expect(
 			page
 				.locator(
-					'.individuals-activities-chart .recharts-bar-rectangle'
+					'.individual-profile-card-root .recharts-bar-rectangle'
 				)
 				.first()
 		).toBeAttached();
@@ -675,10 +406,9 @@ test(
 	}) => {
 		const {dataSourceId} = dxpSyncedAnalyticsChannel;
 
-		const totalIndividuals = page
-			.locator('.trend-item-root')
-			.filter({hasText: 'Total Individuals'})
-			.locator('.total');
+		const totalIndividuals = page.locator('.card').filter({
+			has: page.getByText('Total Individuals', {exact: true}),
+		});
 
 		await navigateToACPageViaURL({
 			acPage: ACPage.individualPage,
@@ -689,7 +419,7 @@ test(
 
 		// The freshly synced channel has no ingested individuals yet
 
-		await expect(totalIndividuals).toHaveText('0');
+		await expect(totalIndividuals).toContainText('0 Individuals');
 
 		// Ingest a single known individual with activity
 
@@ -729,13 +459,15 @@ test(
 
 		await apiHelpers.jsonWebServicesOSBAsah.closeSessions();
 
-		// The Total Individuals trend counts the individual once the closed
+		// The Total Individuals card counts the individual once the closed
 		// session is processed
 
 		await expect(async () => {
 			await page.reload();
 
-			await expect(totalIndividuals).toHaveText('1', {timeout: 5000});
+			await expect(totalIndividuals).toContainText('1 Individual', {
+				timeout: 5000,
+			});
 		}).toPass({timeout: 60000});
 	}
 );
@@ -753,175 +485,17 @@ test(
 			projectID: project.groupId,
 		});
 
-		// The Total Individuals, Known and Anonymous trend summaries
-
-		for (const trendName of ['Total Individuals', 'Known', 'Anonymous']) {
+		for (const cardTitle of [
+			'Total Individuals',
+			'Known Individuals',
+			'Anonymous Individuals',
+		]) {
 			await expect(
-				page.locator('.trend-item-root').filter({hasText: trendName})
+				page.locator('.card-title').getByText(cardTitle, {exact: true})
 			).toBeVisible();
 		}
-
-		// The remaining overview cards
-
-		for (const cardTitle of [
-			'Enriched Profiles',
-			'Active Individuals',
-			'Top Interests',
-		]) {
-			await expect(page.getByText(cardTitle).first()).toBeVisible();
-		}
 	}
 );
-
-test(
-	'Distribution chart member count matches the details sidebar',
-	{
-		tag: '@LRAC-11825',
-	},
-	async ({
-		analyticsChannel: channel,
-		apiHelpers,
-		dxpSyncedAnalyticsChannel,
-		page,
-		project,
-	}) => {
-		const {dataSourceId} = dxpSyncedAnalyticsChannel;
-
-		const runId = getRandomString();
-
-		// Two individuals share the givenName "user1"; a third has a distinct one
-
-		const individuals = [
-			{
-				...generateIndividual({name: 'user1a' + runId}),
-				dataSourceId,
-				firstName: 'user1',
-			},
-			{
-				...generateIndividual({name: 'user1b' + runId}),
-				dataSourceId,
-				firstName: 'user1',
-			},
-			{
-				...generateIndividual({name: 'single' + runId}),
-				dataSourceId,
-				firstName: 'single',
-			},
-		];
-
-		await createIndividuals({apiHelpers, individuals});
-
-		const date = new Date();
-
-		await apiHelpers.jsonWebServicesOSBAsah.createEvents(
-			individuals.map((individual) => ({
-				applicationId: 'Page',
-				canonicalUrl: 'https://www.liferay.com',
-				channelId: channel.id,
-				dataSourceId,
-				eventDate: date.toISOString(),
-				eventId: 'pageViewed',
-				title: 'My Page',
-				userId: individual.id,
-			}))
-		);
-
-		await apiHelpers.jsonWebServicesOSBAsah.createSessions(
-			individuals.map((individual) => ({
-				channelId: channel.id,
-				id: individual.id,
-				sessionEnd: date.toISOString(),
-				sessionStart: date.toISOString(),
-				userId: individual.id,
-			}))
-		);
-
-		await navigateToACPageViaURL({
-			acPage: ACPage.individualPage,
-			channelID: channel.id,
-			page,
-			projectID: project.groupId,
-		});
-
-		await goToDistributionTabAndSelectAttribute({
-			attributeName: 'givenName',
-			page,
-		});
-
-		// The "user1" bar groups two individuals; clicking it lists both
-
-		await page.locator('.recharts-bar-rectangle').first().click();
-
-		await viewPaginationResults({
-			page,
-			paginationResults: 'Showing 1 to 2 of 2 entries.',
-		});
-
-		// The "single" bar groups a single individual
-
-		await page.locator('.recharts-bar-rectangle').nth(1).click();
-
-		await viewPaginationResults({
-			page,
-			paginationResults: 'Showing 1 to 1 of 1 entry.',
-		});
-	}
-);
-
-test('Active Individuals card is empty for a custom range with no activity', async ({
-	analyticsChannel: channel,
-	apiHelpers,
-	dxpSyncedAnalyticsChannel,
-	page,
-	project,
-}) => {
-	const {dataSourceId} = dxpSyncedAnalyticsChannel;
-
-	const individual = {
-		...generateIndividual({name: 'empty' + getRandomString()}),
-		dataSourceId,
-	};
-
-	const date = new Date();
-
-	await createIndividuals({apiHelpers, individuals: [individual]});
-
-	await apiHelpers.jsonWebServicesOSBAsah.createEvents([
-		{
-			applicationId: 'Page',
-			canonicalUrl: 'https://www.liferay.com',
-			channelId: channel.id,
-			dataSourceId,
-			eventDate: date.toISOString(),
-			eventId: 'pageViewed',
-			title: 'My Page',
-			userId: individual.id,
-		},
-	]);
-
-	await navigateToACPageViaURL({
-		acPage: ACPage.individualPage,
-		channelID: channel.id,
-		page,
-		projectID: project.groupId,
-	});
-
-	// Pick a custom range in the previous month, which holds no seeded activity
-
-	await changeTimeFilter({page, timeFilterPeriod: 'Custom Range'});
-
-	await page.getByTestId('previous-month').first().click();
-
-	await page.getByRole('button', {exact: true, name: '10'}).first().click();
-
-	await page.getByRole('button', {exact: true, name: '15'}).first().click();
-
-	// The Active Individuals card shows its empty state instead of a chart
-
-	await expect(
-		page.getByText('There is no data for active individuals.')
-	).toBeVisible();
-});
 
 test(
 	'Individual profile Overview tab shows all of its summary cards',
@@ -978,15 +552,23 @@ test(
 			projectID: project.groupId,
 		});
 
-		// The Overview tab lists the individual summary cards
+		// The Activities tab shows the Individual Events card
 
-		for (const cardTitle of [
-			'Individual Events',
-			'Current Interests',
-			'Associated Segments',
-		]) {
-			await expect(page.getByText(cardTitle).first()).toBeVisible();
-		}
+		await expect(page.getByText('Individual Events').first()).toBeVisible();
+
+		// The Interests tab shows the interests list
+
+		await page.getByRole('link', {exact: true, name: 'Interests'}).click();
+
+		await expect(page.getByText('No interests were found.')).toBeVisible();
+
+		// The Segments tab shows the Associated Segments card
+
+		await page.getByRole('link', {exact: true, name: 'Segments'}).click();
+
+		await expect(
+			page.getByText('Associated Segments').first()
+		).toBeVisible();
 	}
 );
 
@@ -1280,6 +862,110 @@ test(
 );
 
 test(
+	'Segment Membership tab lists all known individuals and supports search',
+	{
+		tag: ['@LRAC-8510', '@LRAC-8523'],
+	},
+	async ({
+		analyticsChannel: channel,
+		apiHelpers,
+		dxpSyncedAnalyticsChannel,
+		page,
+		project,
+	}) => {
+		const {dataSourceId} = dxpSyncedAnalyticsChannel;
+
+		const runId = getRandomString();
+
+		const individuals = ['1', '2', '3'].map((suffix) => ({
+			...generateIndividual({name: `member${runId}${suffix}`}),
+			dataSourceId,
+		}));
+
+		const date = new Date();
+
+		await createIndividuals({apiHelpers, individuals});
+
+		await apiHelpers.jsonWebServicesOSBAsah.createSessions(
+			individuals.map((individual) => ({
+				channelId: channel.id,
+				id: individual.id,
+				sessionEnd: date.toISOString(),
+				sessionStart: date.toISOString(),
+				userId: individual.id,
+			}))
+		);
+
+		const segmentName = `Segment ${runId}`;
+
+		const segment =
+			await apiHelpers.jsonWebServicesOSBFaro.createIndividualSegment({
+				channelId: channel.id,
+				filter: individuals
+					.map((individual) => `(firstName eq '${individual.name}')`)
+					.join(' or '),
+				groupId: project.groupId,
+				name: segmentName,
+			});
+
+		try {
+			await runNanites({
+				apiHelpers,
+				naniteNames: [Nanites.UpdateMembershipsNanite],
+				page,
+			});
+
+			// Open the segment Membership tab
+
+			await navigateToACPageViaURL({
+				acPage: ACPage.segmentPage,
+				channelID: channel.id,
+				page,
+				projectID: project.groupId,
+			});
+
+			await page.getByRole('link', {name: segmentName}).click();
+
+			await page
+				.getByRole('link', {exact: true, name: 'Membership'})
+				.click();
+
+			// Every member is listed
+
+			await viewNameOnTableList({
+				itemNames: individuals.map(
+					(individual) => `${individual.name} Smith`
+				),
+				page,
+			});
+
+			// Searching narrows the list to one member
+
+			await searchByTerm({page, searchTerm: individuals[1].name});
+
+			await viewNameOnTableList({
+				itemNames: `${individuals[1].name} Smith`,
+				page,
+			});
+
+			await viewNameNotPresentOnTableList({
+				itemNames: [
+					`${individuals[0].name} Smith`,
+					`${individuals[2].name} Smith`,
+				],
+				page,
+			});
+		}
+		finally {
+			await apiHelpers.jsonWebServicesOSBFaro.deleteIndividualSegments(
+				`[${segment.id}]`,
+				project.groupId
+			);
+		}
+	}
+);
+
+test(
 	'Individual Events activity can be expanded to view its event attributes',
 	{
 		tag: '@LRAC-8907',
@@ -1300,13 +986,9 @@ test(
 
 		const date = new Date();
 
-		const pastDate = new Date(date);
-
-		pastDate.setDate(pastDate.getDate() - 1);
-
 		await createIndividuals({apiHelpers, individuals: [individual]});
 
-		await apiHelpers.jsonWebServicesOSBAsah.createEvents([
+		const events = [
 			{
 				applicationId: 'Page',
 				canonicalUrl: 'https://www.liferay.com',
@@ -1315,17 +997,20 @@ test(
 				emailAddressHashed: createHash('sha256')
 					.update(`${individual.name}@liferay.com`)
 					.digest('hex'),
-				eventDate: pastDate.toISOString(),
+				eventDate: date.toISOString(),
 				eventId: 'pageViewed',
 				sessionId: individual.id,
-				title: 'pageViewed',
+				title: 'My Page',
 				userId: individual.id,
 			},
-		]);
+		];
+
+		await apiHelpers.jsonWebServicesOSBAsah.createEvents(events);
 
 		await apiHelpers.jsonWebServicesOSBAsah.createSessions([
 			{
 				channelId: channel.id,
+				events,
 				id: individual.id,
 				sessionEnd: date.toISOString(),
 				sessionStart: date.toISOString(),
@@ -1361,195 +1046,17 @@ test(
 
 		await changeTimeFilter({page, timeFilterPeriod: 'Last 24 hours'});
 
-		await page.getByText('pageViewed').first().click();
+		await page.getByRole('button', {name: 'My Page'}).click();
+
+		await page
+			.locator('.event-row')
+			.getByRole('button', {name: 'Show Payload'})
+			.click();
+
+		await page.getByRole('button', {exact: true, name: 'Code'}).click();
 
 		await expect(page.getByText('"applicationId": "Page"')).toBeVisible();
 		await expect(page.getByText('"eventId": "pageViewed"')).toBeVisible();
-	}
-);
-
-test(
-	'A new individuals attribute breakdown can be deleted',
-	{
-		tag: '@LRAC-8658',
-	},
-	async ({
-		analyticsChannel: channel,
-		apiHelpers,
-		dxpSyncedAnalyticsChannel,
-		page,
-		project,
-	}) => {
-		const {dataSourceId} = dxpSyncedAnalyticsChannel;
-
-		const individual = {
-			...generateIndividual({name: 'bd' + getRandomString()}),
-			dataSourceId,
-		};
-
-		const date = new Date();
-
-		await createIndividuals({apiHelpers, individuals: [individual]});
-
-		await apiHelpers.jsonWebServicesOSBAsah.createEvents([
-			{
-				applicationId: 'Page',
-				canonicalUrl: 'https://www.liferay.com',
-				channelId: channel.id,
-				dataSourceId,
-				eventDate: date.toISOString(),
-				eventId: 'pageViewed',
-				title: 'pageViewed',
-				userId: individual.id,
-			},
-		]);
-
-		await navigateToACPageViaURL({
-			acPage: ACPage.individualPage,
-			channelID: channel.id,
-			page,
-			projectID: project.groupId,
-		});
-
-		// Add a breakdown by email, then delete it
-
-		const attributeValue = getRandomString();
-
-		await addBreakdownByAttribute({
-			attributeName: 'email',
-			attributeValue,
-			page,
-		});
-
-		await page.getByText(attributeValue).hover();
-
-		await page.getByRole('button', {name: 'Close'}).click();
-
-		await expect(page.locator('.tab-item')).toHaveCount(0);
-	}
-);
-
-test(
-	'Individuals attribute breakdowns can be switched between tabs',
-	{
-		tag: '@LRAC-9000',
-	},
-	async ({
-		analyticsChannel: channel,
-		apiHelpers,
-		dxpSyncedAnalyticsChannel,
-		page,
-		project,
-	}) => {
-		const {dataSourceId} = dxpSyncedAnalyticsChannel;
-
-		const individual = {
-			...generateIndividual({name: 'det' + getRandomString()}),
-			dataSourceId,
-			jobTitle: 'lawyer',
-		};
-
-		const date = new Date();
-
-		await createIndividuals({apiHelpers, individuals: [individual]});
-
-		await apiHelpers.jsonWebServicesOSBAsah.createEvents([
-			{
-				applicationId: 'Page',
-				canonicalUrl: 'https://www.liferay.com',
-				channelId: channel.id,
-				dataSourceId,
-				emailAddressHashed: createHash('sha256')
-					.update(`${individual.name}@liferay.com`)
-					.digest('hex'),
-				eventDate: date.toISOString(),
-				eventId: 'pageViewed',
-				sessionId: individual.id,
-				title: 'pageViewed',
-				userId: individual.id,
-			},
-		]);
-
-		await apiHelpers.jsonWebServicesOSBAsah.createSessions([
-			{
-				channelId: channel.id,
-				id: individual.id,
-				sessionEnd: date.toISOString(),
-				sessionStart: date.toISOString(),
-				userId: individual.id,
-			},
-		]);
-
-		await apiHelpers.jsonWebServicesOSBAsah.createIdentityActivitiesSummary(
-			[
-				{
-					activitiesCount: 1,
-					channelId: channel.id,
-					dataSourceId,
-					eventId: 'pageViewed',
-					firstActivityDate: date.toISOString(),
-					identityId: individual.id,
-					individualId: individual.id,
-					lastActivityDate: date.toISOString(),
-				},
-			]
-		);
-
-		await runNanites({
-			apiHelpers,
-			naniteNames: [Nanites.UpdateMembershipsNanite],
-			page,
-		});
-
-		await navigateToACPageViaURL({
-			acPage: ACPage.individualPage,
-			channelID: channel.id,
-			page,
-			projectID: project.groupId,
-		});
-
-		await changeTimeFilter({page, timeFilterPeriod: 'Last 24 hours'});
-
-		// Add two breakdowns and switch between their tabs
-
-		const emailValue = getRandomString();
-		const familyNameValue = getRandomString();
-
-		try {
-			await addBreakdownByAttribute({
-				attributeName: 'email',
-				attributeValue: emailValue,
-				page,
-			});
-
-			await addBreakdownByAttribute({
-				attributeName: 'familyName',
-				attributeValue: familyNameValue,
-				page,
-			});
-
-			await page.getByText(emailValue).click();
-
-			await expect(
-				page
-					.locator('.recharts-cartesian-axis-tick')
-					.getByText(`${individual.name}@liferay.com`)
-			).toBeVisible();
-
-			await page.getByText(familyNameValue).click();
-
-			await expect(
-				page.locator('.recharts-cartesian-axis-tick').getByText('Smith')
-			).toBeVisible();
-		}
-		finally {
-			for (const breakdownName of [emailValue, familyNameValue]) {
-				await apiHelpers.jsonWebServicesOSBFaro.deleteDistributionTab(
-					breakdownName.toLowerCase(),
-					project.groupId
-				);
-			}
-		}
 	}
 );
 
@@ -1726,25 +1233,23 @@ test(
 
 		await waitForLoading(page);
 
-		await page.getByRole('link', {exact: true, name: 'Details'}).click();
+		await page.getByRole('link', {exact: true, name: 'Profile'}).click();
 
 		// The seeded attributes appear in the Details list
 
-		await expect(
-			page.getByRole('row').nth(1).getByRole('cell').nth(0)
-		).toContainText('birthDate');
-		await expect(
-			page.getByRole('row').nth(2).getByRole('cell').nth(0)
-		).toContainText('email');
-		await expect(
-			page.getByRole('row').nth(3).getByRole('cell').nth(0)
-		).toContainText('familyName');
-		await expect(
-			page.getByRole('row').nth(4).getByRole('cell').nth(0)
-		).toContainText('givenName');
-		await expect(
-			page.getByRole('row').nth(5).getByRole('cell').nth(0)
-		).toContainText('jobTitle');
+		for (const attributeName of [
+			'birthDate',
+			'email',
+			'familyName',
+			'givenName',
+			'jobTitle',
+		]) {
+			await expect(
+				page.getByRole('row').filter({
+					has: page.getByText(attributeName, {exact: true}),
+				})
+			).toBeVisible();
+		}
 	}
 );
 
@@ -1771,6 +1276,8 @@ test(
 
 		const date = new Date();
 
+		date.setDate(date.getDate() - 1);
+
 		await createIndividuals({apiHelpers, individuals});
 
 		await apiHelpers.jsonWebServicesOSBAsah.createEvents(
@@ -1786,6 +1293,19 @@ test(
 			}))
 		);
 
+		await apiHelpers.jsonWebServicesOSBAsah.createIdentityActivitiesSummary(
+			individuals.map((individual) => ({
+				activitiesCount: 1,
+				channelId: channel.id,
+				dataSourceId,
+				eventId: 'pageViewed',
+				firstActivityDate: date.toISOString(),
+				identityId: individual.id,
+				individualId: individual.id,
+				lastActivityDate: date.toISOString(),
+			}))
+		);
+
 		await navigateToACPageViaURL({
 			acPage: ACPage.individualPage,
 			channelID: channel.id,
@@ -1793,12 +1313,12 @@ test(
 			projectID: project.groupId,
 		});
 
-		await page.getByRole('link', {name: 'Known Individuals'}).click();
-
 		// Both synced contacts surface in the Known Individuals list
 
 		for (const individual of individuals) {
 			await expect(async () => {
+				await page.reload();
+
 				await page
 					.getByPlaceholder('Search')
 					.first()
@@ -1833,6 +1353,8 @@ test(
 
 		const date = new Date();
 
+		date.setDate(date.getDate() - 1);
+
 		await createIndividuals({apiHelpers, individuals: [individual]});
 
 		await apiHelpers.jsonWebServicesOSBAsah.createEvents([
@@ -1848,6 +1370,21 @@ test(
 			},
 		]);
 
+		await apiHelpers.jsonWebServicesOSBAsah.createIdentityActivitiesSummary(
+			[
+				{
+					activitiesCount: 1,
+					channelId: channel.id,
+					dataSourceId,
+					eventId: 'pageViewed',
+					firstActivityDate: date.toISOString(),
+					identityId: individual.id,
+					individualId: individual.id,
+					lastActivityDate: date.toISOString(),
+				},
+			]
+		);
+
 		await navigateToACPageViaURL({
 			acPage: ACPage.individualPage,
 			channelID: channel.id,
@@ -1855,9 +1392,9 @@ test(
 			projectID: project.groupId,
 		});
 
-		await page.getByRole('link', {name: 'Known Individuals'}).click();
-
 		await expect(async () => {
+			await page.reload();
+
 			await page.getByPlaceholder('Search').first().fill(individual.name);
 
 			await expect(
@@ -1888,6 +1425,8 @@ test(
 
 		const date = new Date();
 
+		date.setDate(date.getDate() - 1);
+
 		await createIndividuals({apiHelpers, individuals: [individual]});
 
 		await apiHelpers.jsonWebServicesOSBAsah.createEvents([
@@ -1903,6 +1442,21 @@ test(
 			},
 		]);
 
+		await apiHelpers.jsonWebServicesOSBAsah.createIdentityActivitiesSummary(
+			[
+				{
+					activitiesCount: 1,
+					channelId: channel.id,
+					dataSourceId,
+					eventId: 'pageViewed',
+					firstActivityDate: date.toISOString(),
+					identityId: individual.id,
+					individualId: individual.id,
+					lastActivityDate: date.toISOString(),
+				},
+			]
+		);
+
 		await navigateToACPageViaURL({
 			acPage: ACPage.individualPage,
 			channelID: channel.id,
@@ -1910,9 +1464,9 @@ test(
 			projectID: project.groupId,
 		});
 
-		await page.getByRole('link', {name: 'Known Individuals'}).click();
-
 		await expect(async () => {
+			await page.reload();
+
 			await page.getByPlaceholder('Search').first().fill(individual.name);
 
 			await expect(

@@ -14,6 +14,7 @@ import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTEntryLocalService;
 import com.liferay.change.tracking.spi.display.CTDisplayRenderer;
 import com.liferay.change.tracking.spi.display.CTDisplayRendererRegistry;
+import com.liferay.change.tracking.util.CTPreviewURLUtil;
 import com.liferay.change.tracking.web.internal.configuration.CTConfiguration;
 import com.liferay.change.tracking.web.internal.display.BasePersistenceRegistry;
 import com.liferay.change.tracking.web.internal.display.DisplayContextImpl;
@@ -156,6 +157,21 @@ public class GetEntryRenderDataMVCResourceCommand
 		}
 	}
 
+	private JSONObject _addPreviewCTCollectionId(
+		long companyId, long ctCollectionId, JSONObject jsonObject) {
+
+		JSONObject previewJSONObject = _jsonFactory.createJSONObject();
+
+		for (String key : jsonObject.keySet()) {
+			previewJSONObject.put(
+				key,
+				CTPreviewURLUtil.addPreviewCTCollectionId(
+					companyId, ctCollectionId, jsonObject.getString(key)));
+		}
+
+		return previewJSONObject;
+	}
+
 	private Function<String, ServiceContext> _createServiceContextFunction() {
 		return className -> {
 			ServiceContext serviceContext = new ServiceContext();
@@ -207,6 +223,7 @@ public class GetEntryRenderDataMVCResourceCommand
 		JSONObject editInProductionJSONObject = null;
 		JSONObject editInPublicationJSONObject = null;
 		JSONObject localizedTitlesJSONObject = _jsonFactory.createJSONObject();
+		long rightCTCollectionId = CTConstants.CT_COLLECTION_ID_PRODUCTION;
 		String rightPreview = null;
 		String rightPreviewStyles = null;
 		JSONObject rightLocalizedPreviewJSONObject = null;
@@ -224,6 +241,8 @@ public class GetEntryRenderDataMVCResourceCommand
 				ctCollectionId = _ctEntryLocalService.getCTRowCTCollectionId(
 					ctEntry);
 			}
+
+			rightCTCollectionId = ctCollectionId;
 
 			CTSQLModeThreadLocal.CTSQLMode ctSQLMode =
 				_ctDisplayRendererRegistry.getCTSQLMode(
@@ -307,17 +326,17 @@ public class GetEntryRenderDataMVCResourceCommand
 			}
 		}
 
-		long leftCtCollectionId = CTConstants.CT_COLLECTION_ID_PRODUCTION;
+		long leftCTCollectionId = CTConstants.CT_COLLECTION_ID_PRODUCTION;
 
 		if ((ctCollection.getStatus() == WorkflowConstants.STATUS_APPROVED) &&
 			(ctEntry.getChangeType() != CTConstants.CT_CHANGE_TYPE_ADDITION)) {
 
-			leftCtCollectionId = ctEntry.getCtCollectionId();
+			leftCTCollectionId = ctEntry.getCtCollectionId();
 		}
 
 		CTSQLModeThreadLocal.CTSQLMode leftCTSQLMode =
 			_ctDisplayRendererRegistry.getCTSQLMode(
-				leftCtCollectionId, ctEntry);
+				leftCTCollectionId, ctEntry);
 
 		String leftPreview = null;
 		String leftPreviewStyles = null;
@@ -337,7 +356,7 @@ public class GetEntryRenderDataMVCResourceCommand
 				try (SafeCloseable safeCloseable1 =
 						CTCollectionThreadLocal.
 							setCTCollectionIdWithSafeCloseable(
-								leftCtCollectionId);
+								leftCTCollectionId);
 					SafeCloseable safeCloseable2 =
 						CTSQLModeThreadLocal.setCTSQLModeWithSafeCloseable(
 							leftCTSQLMode)) {
@@ -348,7 +367,7 @@ public class GetEntryRenderDataMVCResourceCommand
 
 				if (leftModel != null) {
 					String editURL = _ctDisplayRendererRegistry.getEditURL(
-						leftCtCollectionId, leftCTSQLMode, httpServletRequest,
+						leftCTCollectionId, leftCTSQLMode, httpServletRequest,
 						leftModel, ctEntry.getModelClassNameId());
 
 					if (Validator.isNotNull(editURL)) {
@@ -386,32 +405,32 @@ public class GetEntryRenderDataMVCResourceCommand
 					if (ArrayUtil.isNotEmpty(availableLanguageIds)) {
 						leftLocalizedPreviewJSONObject =
 							_getLocalizedPreviewJSONObject(
-								availableLanguageIds, leftCtCollectionId,
+								availableLanguageIds, leftCTCollectionId,
 								ctDisplayRenderer, ctEntryId, leftCTSQLMode,
 								httpServletRequest, httpServletResponse,
 								leftModel, CTConstants.TYPE_LATEST);
 						leftLocalizedRenderJSONObject =
 							_getLocalizedRenderJSONObject(
 								availableLanguageIds, httpServletRequest,
-								httpServletResponse, leftCtCollectionId,
+								httpServletResponse, leftCTCollectionId,
 								ctDisplayRenderer, ctEntryId, leftCTSQLMode,
 								leftModel, CTConstants.TYPE_LATEST);
 					}
 					else {
 						leftPreview = _getPreview(
-							leftCtCollectionId, ctDisplayRenderer, ctEntryId,
+							leftCTCollectionId, ctDisplayRenderer, ctEntryId,
 							leftCTSQLMode, httpServletRequest,
 							httpServletResponse, themeDisplay.getLocale(),
 							leftModel, CTConstants.TYPE_LATEST);
 						leftRender = _getRender(
 							httpServletRequest, httpServletResponse,
-							leftCtCollectionId, ctDisplayRenderer, ctEntryId,
+							leftCTCollectionId, ctDisplayRenderer, ctEntryId,
 							leftCTSQLMode, themeDisplay.getLocale(), leftModel,
 							CTConstants.TYPE_LATEST);
 					}
 
 					leftPreviewStyles = _getPreviewStyles(
-						leftCtCollectionId, ctDisplayRenderer, ctEntryId,
+						leftCTCollectionId, ctDisplayRenderer, ctEntryId,
 						leftCTSQLMode, httpServletRequest, httpServletResponse,
 						themeDisplay.getLocale(), leftModel);
 				}
@@ -423,7 +442,7 @@ public class GetEntryRenderDataMVCResourceCommand
 			leftTitle = _language.get(httpServletRequest, "production");
 
 			leftModel = _ctDisplayRendererRegistry.fetchCTModel(
-				leftCtCollectionId, leftCTSQLMode,
+				leftCTCollectionId, leftCTSQLMode,
 				ctEntry.getModelClassNameId(), ctEntry.getModelClassPK());
 
 			if (leftModel != null) {
@@ -431,7 +450,7 @@ public class GetEntryRenderDataMVCResourceCommand
 						CTConstants.CT_CHANGE_TYPE_MODIFICATION) {
 
 					String editURL = _ctDisplayRendererRegistry.getEditURL(
-						leftCtCollectionId, leftCTSQLMode, httpServletRequest,
+						leftCTCollectionId, leftCTSQLMode, httpServletRequest,
 						leftModel, ctEntry.getModelClassNameId());
 
 					if (Validator.isNotNull(editURL)) {
@@ -454,7 +473,7 @@ public class GetEntryRenderDataMVCResourceCommand
 
 					availableLanguageIds =
 						_ctDisplayRendererRegistry.getAvailableLanguageIds(
-							leftCtCollectionId, leftCTSQLMode, leftModel,
+							leftCTCollectionId, leftCTSQLMode, leftModel,
 							ctEntry.getModelClassNameId());
 					defaultLanguageId =
 						_ctDisplayRendererRegistry.getDefaultLanguageId(
@@ -466,39 +485,39 @@ public class GetEntryRenderDataMVCResourceCommand
 						localizedTitlesJSONObject.put(
 							languageId,
 							_ctDisplayRendererRegistry.getTitle(
-								leftCtCollectionId, leftCTSQLMode,
+								leftCTCollectionId, leftCTSQLMode,
 								LocaleUtil.fromLanguageId(languageId),
 								leftModel, ctEntry.getModelClassNameId()));
 					}
 
 					leftLocalizedPreviewJSONObject =
 						_getLocalizedPreviewJSONObject(
-							availableLanguageIds, leftCtCollectionId,
+							availableLanguageIds, leftCTCollectionId,
 							ctDisplayRenderer, ctEntryId, leftCTSQLMode,
 							httpServletRequest, httpServletResponse, leftModel,
 							CTConstants.TYPE_BEFORE);
 					leftLocalizedRenderJSONObject =
 						_getLocalizedRenderJSONObject(
 							availableLanguageIds, httpServletRequest,
-							httpServletResponse, leftCtCollectionId,
+							httpServletResponse, leftCTCollectionId,
 							ctDisplayRenderer, ctEntryId, leftCTSQLMode,
 							leftModel, CTConstants.TYPE_BEFORE);
 				}
 				else {
 					leftPreview = _getPreview(
-						leftCtCollectionId, ctDisplayRenderer, ctEntryId,
+						leftCTCollectionId, ctDisplayRenderer, ctEntryId,
 						leftCTSQLMode, httpServletRequest, httpServletResponse,
 						themeDisplay.getLocale(), leftModel,
 						CTConstants.TYPE_BEFORE);
 					leftRender = _getRender(
 						httpServletRequest, httpServletResponse,
-						leftCtCollectionId, ctDisplayRenderer, ctEntryId,
+						leftCTCollectionId, ctDisplayRenderer, ctEntryId,
 						leftCTSQLMode, themeDisplay.getLocale(), leftModel,
 						CTConstants.TYPE_BEFORE);
 				}
 
 				leftPreviewStyles = _getPreviewStyles(
-					leftCtCollectionId, ctDisplayRenderer, ctEntryId,
+					leftCTCollectionId, ctDisplayRenderer, ctEntryId,
 					leftCTSQLMode, httpServletRequest, httpServletResponse,
 					themeDisplay.getLocale(), leftModel);
 			}
@@ -519,6 +538,8 @@ public class GetEntryRenderDataMVCResourceCommand
 					ctCollectionId =
 						_ctEntryLocalService.getCTRowCTCollectionId(ctEntry);
 				}
+
+				rightCTCollectionId = ctCollectionId;
 
 				CTSQLModeThreadLocal.CTSQLMode ctSQLMode =
 					CTSQLModeThreadLocal.CTSQLMode.DEFAULT;
@@ -605,7 +626,10 @@ public class GetEntryRenderDataMVCResourceCommand
 
 		if (leftLocalizedPreviewJSONObject != null) {
 			jsonObject.put(
-				"leftLocalizedPreview", leftLocalizedPreviewJSONObject);
+				"leftLocalizedPreview",
+				_addPreviewCTCollectionId(
+					themeDisplay.getCompanyId(), leftCTCollectionId,
+					leftLocalizedPreviewJSONObject));
 		}
 
 		if (leftLocalizedRenderJSONObject != null) {
@@ -614,7 +638,11 @@ public class GetEntryRenderDataMVCResourceCommand
 		}
 
 		if (leftPreview != null) {
-			jsonObject.put("leftPreview", leftPreview);
+			jsonObject.put(
+				"leftPreview",
+				CTPreviewURLUtil.addPreviewCTCollectionId(
+					themeDisplay.getCompanyId(), leftCTCollectionId,
+					leftPreview));
 		}
 
 		if (leftPreviewStyles != null) {
@@ -630,7 +658,11 @@ public class GetEntryRenderDataMVCResourceCommand
 		}
 
 		if (rightPreview != null) {
-			jsonObject.put("rightPreview", rightPreview);
+			jsonObject.put(
+				"rightPreview",
+				CTPreviewURLUtil.addPreviewCTCollectionId(
+					themeDisplay.getCompanyId(), rightCTCollectionId,
+					rightPreview));
 		}
 
 		if (rightPreviewStyles != null) {
@@ -639,7 +671,10 @@ public class GetEntryRenderDataMVCResourceCommand
 
 		if (rightLocalizedPreviewJSONObject != null) {
 			jsonObject.put(
-				"rightLocalizedPreview", rightLocalizedPreviewJSONObject);
+				"rightLocalizedPreview",
+				_addPreviewCTCollectionId(
+					themeDisplay.getCompanyId(), rightCTCollectionId,
+					rightLocalizedPreviewJSONObject));
 		}
 
 		if (rightLocalizedRenderJSONObject != null) {
@@ -660,9 +695,12 @@ public class GetEntryRenderDataMVCResourceCommand
 
 			jsonObject.put(
 				"unifiedPreview",
-				_diffHtml.diff(
-					new UnsyncStringReader(leftPreview),
-					new UnsyncStringReader(rightPreview)));
+				CTPreviewURLUtil.addUnifiedPreviewCTCollectionId(
+					themeDisplay.getCompanyId(),
+					_diffHtml.diff(
+						new UnsyncStringReader(leftPreview),
+						new UnsyncStringReader(rightPreview)),
+					leftCTCollectionId, rightCTCollectionId));
 		}
 
 		if (_ctDisplayRendererRegistry.isWorkflowEnabled(ctEntry, rightModel) &&
@@ -699,15 +737,20 @@ public class GetEntryRenderDataMVCResourceCommand
 				String rightLocalizedPreview =
 					rightLocalizedPreviewJSONObject.getString(languageId);
 
-				if ((leftLocalizedPreview != null) &&
-					(rightLocalizedPreview != null)) {
+				if ((leftLocalizedPreview == null) ||
+					(rightLocalizedPreview == null)) {
 
-					unifiedLocalizedPreviewJSONObject.put(
-						languageId,
+					continue;
+				}
+
+				unifiedLocalizedPreviewJSONObject.put(
+					languageId,
+					CTPreviewURLUtil.addUnifiedPreviewCTCollectionId(
+						themeDisplay.getCompanyId(),
 						_diffHtml.diff(
 							new UnsyncStringReader(leftLocalizedPreview),
-							new UnsyncStringReader(rightLocalizedPreview)));
-				}
+							new UnsyncStringReader(rightLocalizedPreview)),
+						leftCTCollectionId, rightCTCollectionId));
 			}
 
 			jsonObject.put(
@@ -726,15 +769,17 @@ public class GetEntryRenderDataMVCResourceCommand
 				String rightLocalizedRender =
 					rightLocalizedRenderJSONObject.getString(languageId);
 
-				if ((leftLocalizedRender != null) &&
-					(rightLocalizedRender != null)) {
+				if ((leftLocalizedRender == null) ||
+					(rightLocalizedRender == null)) {
 
-					unifiedLocalizedRenderJSONObject.put(
-						languageId,
-						_diffHtml.diff(
-							new UnsyncStringReader(leftLocalizedRender),
-							new UnsyncStringReader(rightLocalizedRender)));
+					continue;
 				}
+
+				unifiedLocalizedRenderJSONObject.put(
+					languageId,
+					_diffHtml.diff(
+						new UnsyncStringReader(leftLocalizedRender),
+						new UnsyncStringReader(rightLocalizedRender)));
 			}
 
 			jsonObject.put(
@@ -841,13 +886,15 @@ public class GetEntryRenderDataMVCResourceCommand
 						ctEntryId, LocaleUtil.fromLanguageId(languageId), model,
 						type));
 
-				if (preview != null) {
-					if (jsonObject == null) {
-						jsonObject = _jsonFactory.createJSONObject();
-					}
-
-					jsonObject.put(languageId, preview);
+				if (preview == null) {
+					continue;
 				}
+
+				if (jsonObject == null) {
+					jsonObject = _jsonFactory.createJSONObject();
+				}
+
+				jsonObject.put(languageId, preview);
 			}
 
 			return jsonObject;
@@ -1104,13 +1151,15 @@ public class GetEntryRenderDataMVCResourceCommand
 						httpServletRequest.getLocale())
 				));
 
-			if (segmentsExperience.getSegmentsExperienceId() ==
+			if (segmentsExperience.getSegmentsExperienceId() !=
 					highestPrioritySegmentsExperienceId) {
 
-				jsonObject.put(
-					"activeSegmentsExperience",
-					jsonArray.get(jsonArray.length() - 1));
+				continue;
 			}
+
+			jsonObject.put(
+				"activeSegmentsExperience",
+				jsonArray.get(jsonArray.length() - 1));
 		}
 
 		jsonObject.put("segmentsExperiences", jsonArray);
@@ -1162,7 +1211,7 @@ public class GetEntryRenderDataMVCResourceCommand
 
 		if (assignedToUserId) {
 			for (WorkflowTransition workflowTransition :
-					WorkflowTaskManagerUtil.getWorkflowTaskWorkflowTransitions(
+					WorkflowTaskManagerUtil.liberalGetNextWorkflowTransitions(
 						workflowTask.getWorkflowTaskId())) {
 
 				jsonArray = jsonArray.put(

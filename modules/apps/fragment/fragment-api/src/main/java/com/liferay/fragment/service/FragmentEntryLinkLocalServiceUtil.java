@@ -56,6 +56,20 @@ public class FragmentEntryLinkLocalServiceUtil {
 
 	public static FragmentEntryLink addFragmentEntryLink(
 			String externalReferenceCode, long userId, long groupId,
+			String fragmentEntryERC, String fragmentEntryScopeERC,
+			long segmentsExperienceId, long plid, String editableValues,
+			String rendererKey,
+			com.liferay.portal.kernel.service.ServiceContext serviceContext)
+		throws PortalException {
+
+		return getService().addFragmentEntryLink(
+			externalReferenceCode, userId, groupId, fragmentEntryERC,
+			fragmentEntryScopeERC, segmentsExperienceId, plid, editableValues,
+			rendererKey, serviceContext);
+	}
+
+	public static FragmentEntryLink addFragmentEntryLink(
+			String externalReferenceCode, long userId, long groupId,
 			String originalFragmentEntryLinkERC, String fragmentEntryERC,
 			String fragmentEntryScopeERC, long segmentsExperienceId, long plid,
 			String css, String html, String js, String configuration,
@@ -126,14 +140,6 @@ public class FragmentEntryLinkLocalServiceUtil {
 		throws PortalException {
 
 		return getService().deleteFragmentEntryLink(fragmentEntryLinkId);
-	}
-
-	public static FragmentEntryLink deleteFragmentEntryLink(
-			String externalReferenceCode, long groupId)
-		throws PortalException {
-
-		return getService().deleteFragmentEntryLink(
-			externalReferenceCode, groupId);
 	}
 
 	public static void deleteFragmentEntryLinks(long groupId) {
@@ -337,12 +343,33 @@ public class FragmentEntryLinkLocalServiceUtil {
 			fragmentEntry, start, end, orderByComparator);
 	}
 
+	public static List<FragmentEntryLink>
+			getAllFragmentEntryLinksByFragmentEntry(
+				long groupId,
+				com.liferay.fragment.model.FragmentEntry fragmentEntry,
+				int start, int end,
+				OrderByComparator<FragmentEntryLink> orderByComparator)
+		throws PortalException {
+
+		return getService().getAllFragmentEntryLinksByFragmentEntry(
+			groupId, fragmentEntry, start, end, orderByComparator);
+	}
+
 	public static int getAllFragmentEntryLinksCountByFragmentEntry(
 			com.liferay.fragment.model.FragmentEntry fragmentEntry)
 		throws PortalException {
 
 		return getService().getAllFragmentEntryLinksCountByFragmentEntry(
 			fragmentEntry);
+	}
+
+	public static int getAllFragmentEntryLinksCountByFragmentEntry(
+			long groupId,
+			com.liferay.fragment.model.FragmentEntry fragmentEntry)
+		throws PortalException {
+
+		return getService().getAllFragmentEntryLinksCountByFragmentEntry(
+			groupId, fragmentEntry);
 	}
 
 	public static List<FragmentEntryLink>
@@ -356,12 +383,33 @@ public class FragmentEntryLinkLocalServiceUtil {
 			fragmentEntry, start, end, orderByComparator);
 	}
 
+	public static List<FragmentEntryLink>
+			getAllLayoutFragmentEntryLinksByFragmentEntry(
+				long groupId,
+				com.liferay.fragment.model.FragmentEntry fragmentEntry,
+				int start, int end,
+				OrderByComparator<FragmentEntryLink> orderByComparator)
+		throws PortalException {
+
+		return getService().getAllLayoutFragmentEntryLinksByFragmentEntry(
+			groupId, fragmentEntry, start, end, orderByComparator);
+	}
+
 	public static int getAllLayoutFragmentEntryLinksCountByFragmentEntry(
 			com.liferay.fragment.model.FragmentEntry fragmentEntry)
 		throws PortalException {
 
 		return getService().getAllLayoutFragmentEntryLinksCountByFragmentEntry(
 			fragmentEntry);
+	}
+
+	public static int getAllLayoutFragmentEntryLinksCountByFragmentEntry(
+			long groupId,
+			com.liferay.fragment.model.FragmentEntry fragmentEntry)
+		throws PortalException {
+
+		return getService().getAllLayoutFragmentEntryLinksCountByFragmentEntry(
+			groupId, fragmentEntry);
 	}
 
 	public static List<FragmentEntryLink>
@@ -377,6 +425,20 @@ public class FragmentEntryLinkLocalServiceUtil {
 				orderByComparator);
 	}
 
+	public static List<FragmentEntryLink>
+			getAllLayoutPageTemplateFragmentEntryLinksByFragmentEntry(
+				long groupId,
+				com.liferay.fragment.model.FragmentEntry fragmentEntry,
+				int layoutPageTemplateType, int start, int end,
+				OrderByComparator<FragmentEntryLink> orderByComparator)
+		throws PortalException {
+
+		return getService().
+			getAllLayoutPageTemplateFragmentEntryLinksByFragmentEntry(
+				groupId, fragmentEntry, layoutPageTemplateType, start, end,
+				orderByComparator);
+	}
+
 	public static int
 			getAllLayoutPageTemplateFragmentEntryLinksCountByFragmentEntry(
 				com.liferay.fragment.model.FragmentEntry fragmentEntry,
@@ -388,16 +450,16 @@ public class FragmentEntryLinkLocalServiceUtil {
 				fragmentEntry, layoutPageTemplateType);
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x), replaced by {@link
-	 #getFragmentEntryLinksCountByPlid(long, long)}
-	 */
-	@Deprecated
-	public static int getClassedModelFragmentEntryLinksCount(
-		long groupId, long classNameId, long classPK) {
+	public static int
+			getAllLayoutPageTemplateFragmentEntryLinksCountByFragmentEntry(
+				long groupId,
+				com.liferay.fragment.model.FragmentEntry fragmentEntry,
+				int layoutPageTemplateType)
+		throws PortalException {
 
-		return getService().getClassedModelFragmentEntryLinksCount(
-			groupId, classNameId, classPK);
+		return getService().
+			getAllLayoutPageTemplateFragmentEntryLinksCountByFragmentEntry(
+				groupId, fragmentEntry, layoutPageTemplateType);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
@@ -420,14 +482,6 @@ public class FragmentEntryLinkLocalServiceUtil {
 		throws PortalException {
 
 		return getService().getFragmentEntryLink(fragmentEntryLinkId);
-	}
-
-	public static FragmentEntryLink getFragmentEntryLink(
-			long groupId, String originalFragmentEntryLinkERC, long plid)
-		throws PortalException {
-
-		return getService().getFragmentEntryLink(
-			groupId, originalFragmentEntryLinkERC, plid);
 	}
 
 	public static FragmentEntryLink getFragmentEntryLinkByExternalReferenceCode(
@@ -500,12 +554,6 @@ public class FragmentEntryLinkLocalServiceUtil {
 		long companyId, String[] rendererKeys) {
 
 		return getService().getFragmentEntryLinks(companyId, rendererKeys);
-	}
-
-	public static List<FragmentEntryLink> getFragmentEntryLinks(
-		String rendererKey) {
-
-		return getService().getFragmentEntryLinks(rendererKey);
 	}
 
 	public static List<FragmentEntryLink> getFragmentEntryLinksByFragmentEntry(
@@ -606,16 +654,6 @@ public class FragmentEntryLinkLocalServiceUtil {
 	 */
 	public static int getFragmentEntryLinksCount() {
 		return getService().getFragmentEntryLinksCount();
-	}
-
-	public static int getFragmentEntryLinksCountByFragmentEntry(
-			long groupId,
-			com.liferay.fragment.model.FragmentEntry fragmentEntry,
-			boolean deleted)
-		throws PortalException {
-
-		return getService().getFragmentEntryLinksCountByFragmentEntry(
-			groupId, fragmentEntry, deleted);
 	}
 
 	public static int getFragmentEntryLinksCountByPlid(
@@ -732,4 +770,4 @@ public class FragmentEntryLinkLocalServiceUtil {
 			FragmentEntryLinkLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1136128694
+// LIFERAY-SERVICE-BUILDER-HASH:1566799282

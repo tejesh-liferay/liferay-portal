@@ -5,8 +5,11 @@
 
 package com.liferay.jenkins.results.parser.monitor;
 
+import com.liferay.jenkins.results.parser.JenkinsMaster;
+import com.liferay.jenkins.results.parser.JenkinsMasterTestUtil;
 import com.liferay.jenkins.results.parser.JenkinsResultsParserUtil;
 import com.liferay.jenkins.results.parser.RandomTestUtil;
+import com.liferay.jenkins.results.parser.ReflectionTestUtil;
 
 import java.io.IOException;
 
@@ -34,11 +37,29 @@ public class ResourceThresholdMonitorTest
 	}
 
 	@Test
+	public void testExecuteBlacklistedJenkinsMaster() throws Exception {
+		mockURLReaders();
+
+		setShellCommandExitValue("cat /proc/meminfo", mockShell(), 255);
+		setURLReaderException(
+			new IOException(RandomTestUtil.randomString()), "/prometheus");
+
+		_testExecuteBlacklistedJenkinsMaster("disk", false);
+		_testExecuteBlacklistedJenkinsMaster("disk", true);
+		_testExecuteBlacklistedJenkinsMaster("executor.utilization", false);
+		_testExecuteBlacklistedJenkinsMaster("executor.utilization", true);
+		_testExecuteBlacklistedJenkinsMaster("queue.depth", false);
+		_testExecuteBlacklistedJenkinsMaster("queue.depth", true);
+		_testExecuteBlacklistedJenkinsMaster("ram", false);
+		_testExecuteBlacklistedJenkinsMaster("ram", true);
+	}
+
+	@Test
 	public void testExecuteCapacityBound() throws Exception {
 		_testExecuteCapacityBound(
 			"1.125899906842623E15", MonitorResult.Status.OK);
 		_testExecuteCapacityBound(
-			"1.125899906842624E15", MonitorResult.Status.UNKNOWN);
+			"1.125899906842624E15", MonitorResult.Status.WARN);
 	}
 
 	@Test
@@ -100,7 +121,7 @@ public class ResourceThresholdMonitorTest
 
 		monitorProperties.setProperty("monitor[a].threshold[warn]", "1");
 
-		_assertUnknown(monitorProperties);
+		_assertIndeterminate(monitorProperties);
 	}
 
 	@Test
@@ -159,6 +180,27 @@ public class ResourceThresholdMonitorTest
 	}
 
 	@Test
+	public void testExecuteIndeterminateMessage() throws Exception {
+		String label = RandomTestUtil.randomString();
+
+		Properties monitorProperties = _newScrapeProperties(
+			"queue.depth",
+			MonitorTestUtil.newScrape(MonitorTestUtil.newMetricName() + " 1.0"),
+			"label", label);
+
+		monitorProperties.setProperty("monitor[a].threshold[warn]", "25");
+
+		MonitorResult monitorResult = _execute(monitorProperties);
+
+		testEquals(MonitorResult.Status.WARN, monitorResult.getStatus());
+
+		String message = monitorResult.getMessage();
+
+		Assert.assertTrue(message, message.contains("queue depth metric"));
+		Assert.assertTrue(message, message.contains(label));
+	}
+
+	@Test
 	public void testExecuteMetricAbsent() throws Exception {
 		Properties monitorProperties = _newScrapeProperties(
 			"queue.depth",
@@ -170,21 +212,21 @@ public class ResourceThresholdMonitorTest
 
 		monitorProperties.setProperty("monitor[a].threshold[warn]", "25");
 
-		_assertUnknown(monitorProperties);
+		_assertIndeterminate(monitorProperties);
 	}
 
 	@Test
 	public void testExecuteMetricAbsentPartial() throws Exception {
 		String label = RandomTestUtil.randomString();
 
-		_assertUnknownWithThreshold(
+		_assertIndeterminateWithThreshold(
 			_newDiskProperties(
 				MonitorTestUtil.newScrape(
 					MonitorTestUtil.newSample(
 						"file_store", MonitorTestUtil.FILE_STORE,
 						"default_jenkins_file_store_capacity_bytes",
 						"7.7849452544E10"))));
-		_assertUnknownWithThreshold(
+		_assertIndeterminateWithThreshold(
 			_newScrapeProperties(
 				"executor.utilization",
 				MonitorTestUtil.newScrape(
@@ -349,34 +391,13 @@ public class ResourceThresholdMonitorTest
 	}
 
 	@Test
-	public void testExecuteUnknownMessage() throws Exception {
-		String label = RandomTestUtil.randomString();
-
-		Properties monitorProperties = _newScrapeProperties(
-			"queue.depth",
-			MonitorTestUtil.newScrape(MonitorTestUtil.newMetricName() + " 1.0"),
-			"label", label);
-
-		monitorProperties.setProperty("monitor[a].threshold[warn]", "25");
-
-		MonitorResult monitorResult = _execute(monitorProperties);
-
-		testEquals(MonitorResult.Status.UNKNOWN, monitorResult.getStatus());
-
-		String message = monitorResult.getMessage();
-
-		Assert.assertTrue(message, message.contains("queue depth metric"));
-		Assert.assertTrue(message, message.contains(label));
-	}
-
-	@Test
 	public void testExecuteZeroDenominator() throws Exception {
-		_assertUnknownWithThreshold(
+		_assertIndeterminateWithThreshold(
 			_newDiskProperties(_newFileStoreScrape("0.0", "0.0")));
 
 		String label = RandomTestUtil.randomString();
 
-		_assertUnknownWithThreshold(
+		_assertIndeterminateWithThreshold(
 			_newScrapeProperties(
 				"executor.utilization",
 				MonitorTestUtil.newScrape(
@@ -389,6 +410,26 @@ public class ResourceThresholdMonitorTest
 				"label", label));
 
 		_assertRAMUnavailable(MonitorTestUtil.newMemoryInfo(0L, 0L));
+	}
+
+	@Test
+	public void testGetLinkURLs() {
+		String masterName = RandomTestUtil.randomString();
+
+		String masterRemoteURL = JenkinsResultsParserUtil.combine(
+			"https://", masterName, ".liferay.com/");
+
+		JenkinsMasterTestUtil.getJenkinsMaster(
+			masterName, masterRemoteURL, "http://" + masterName);
+
+		Properties monitorProperties = _newMonitorProperties(masterName, "ram");
+
+		monitorProperties.setProperty("monitor[a].threshold[warn]", "50");
+
+		Monitor monitor = _newMonitor(monitorProperties);
+
+		testEquals(
+			Collections.singletonList(masterRemoteURL), monitor.getLinkURLs());
 	}
 
 	@Test
@@ -447,6 +488,34 @@ public class ResourceThresholdMonitorTest
 		}
 	}
 
+	@Test
+	public void testNewMonitorUnknownMaster() {
+		Properties monitorProperties = _newMonitorProperties(
+			RandomTestUtil.randomString(), "ram");
+
+		monitorProperties.setProperty("monitor[a].threshold[warn]", "50");
+
+		_newMonitor(monitorProperties);
+	}
+
+	private void _assertIndeterminate(Properties monitorProperties) {
+		MonitorResult monitorResult = _execute(monitorProperties);
+
+		testEquals(MonitorResult.Status.WARN, monitorResult.getStatus());
+
+		Map<String, String> metrics = monitorResult.getMetrics();
+
+		Assert.assertTrue(metrics.isEmpty());
+	}
+
+	private void _assertIndeterminateWithThreshold(
+		Properties monitorProperties) {
+
+		monitorProperties.setProperty("monitor[a].threshold[warn]", "50");
+
+		_assertIndeterminate(monitorProperties);
+	}
+
 	private void _assertRAMUnavailable(String memoryInfo) throws Exception {
 		_mockMemoryInfo(memoryInfo);
 
@@ -456,29 +525,13 @@ public class ResourceThresholdMonitorTest
 
 		monitorProperties.setProperty("monitor[a].threshold[warn]", "50");
 
-		_assertUnknown(monitorProperties);
+		_assertIndeterminate(monitorProperties);
 
 		MonitorResult monitorResult = _execute(monitorProperties);
 
 		testEquals(
 			"Unable to determine the RAM metric for " + masterName,
 			monitorResult.getMessage());
-	}
-
-	private void _assertUnknown(Properties monitorProperties) {
-		MonitorResult monitorResult = _execute(monitorProperties);
-
-		testEquals(MonitorResult.Status.UNKNOWN, monitorResult.getStatus());
-
-		Map<String, String> metrics = monitorResult.getMetrics();
-
-		Assert.assertTrue(metrics.isEmpty());
-	}
-
-	private void _assertUnknownWithThreshold(Properties monitorProperties) {
-		monitorProperties.setProperty("monitor[a].threshold[warn]", "50");
-
-		_assertUnknown(monitorProperties);
 	}
 
 	private MonitorResult _execute(Properties monitorProperties) {
@@ -547,6 +600,50 @@ public class ResourceThresholdMonitorTest
 			"monitor[a].parameter[" + selectorName + "]", selectorValue);
 
 		return monitorProperties;
+	}
+
+	private void _testExecuteBlacklistedJenkinsMaster(
+		String metric, boolean whitelisted) {
+
+		String masterName = MonitorTestUtil.newJenkinsMasterName();
+
+		Properties monitorProperties = _newMonitorProperties(
+			masterName, metric);
+
+		monitorProperties.setProperty(
+			"monitor[a].parameter[device]", MonitorTestUtil.DEVICE);
+		monitorProperties.setProperty(
+			"monitor[a].parameter[label]", RandomTestUtil.randomString());
+		monitorProperties.setProperty(
+			"monitor[a].parameter[mount]", MonitorTestUtil.MOUNT);
+		monitorProperties.setProperty("monitor[a].threshold[warn]", "1");
+
+		JenkinsMaster jenkinsMaster = JenkinsMaster.getInstance(masterName);
+
+		ReflectionTestUtil.setFieldValue(jenkinsMaster, "_blacklisted", true);
+		ReflectionTestUtil.setFieldValue(
+			jenkinsMaster, "_whitelisted", whitelisted);
+
+		MonitorResult monitorResult = _execute(monitorProperties);
+
+		if (!whitelisted) {
+			String message = monitorResult.getMessage();
+
+			Assert.assertTrue(message.startsWith("Unable to read the "));
+
+			testEquals(
+				MonitorResult.Status.CRITICAL, monitorResult.getStatus());
+
+			return;
+		}
+
+		testEquals(masterName + " is blacklisted", monitorResult.getMessage());
+
+		Map<String, String> metrics = monitorResult.getMetrics();
+
+		Assert.assertTrue(metrics.isEmpty());
+
+		testEquals(MonitorResult.Status.OK, monitorResult.getStatus());
 	}
 
 	private void _testExecuteCapacityBound(

@@ -637,9 +637,11 @@ public class DDMIndexerImpl implements DDMIndexer {
 				while (iterator.hasNext()) {
 					sb.append(titleMapJSONObject.getString(iterator.next()));
 
-					if (iterator.hasNext()) {
-						sb.append(StringPool.SPACE);
+					if (!iterator.hasNext()) {
+						continue;
 					}
+
+					sb.append(StringPool.SPACE);
 				}
 			}
 			else if (jsonObject.has("title")) {
@@ -858,14 +860,16 @@ public class DDMIndexerImpl implements DDMIndexer {
 			String valueString = String.valueOf(value);
 
 			if (type.equals(DDMFormFieldTypeConstants.GEOLOCATION)) {
-				JSONObject jsonObject = _jsonFactory.createJSONObject(
-					valueString);
+				if (Validator.isNotNull(valueString)) {
+					JSONObject jsonObject = _jsonFactory.createJSONObject(
+						valueString);
 
-				double latitude = jsonObject.getDouble("lat", 0);
-				double longitude = jsonObject.getDouble("lng", 0);
+					double latitude = jsonObject.getDouble("lat", 0);
+					double longitude = jsonObject.getDouble("lng", 0);
 
-				document.addGeoLocation(
-					name.concat("_geolocation"), latitude, longitude);
+					document.addGeoLocation(
+						name.concat("_geolocation"), latitude, longitude);
+				}
 			}
 			else if (type.equals(DDMFormFieldTypeConstants.CHECKBOX_MULTIPLE) ||
 					 type.equals(DDMFormFieldTypeConstants.SELECT)) {
@@ -1060,13 +1064,15 @@ public class DDMIndexerImpl implements DDMIndexer {
 				}
 			}
 
-			if (ListUtil.isNotEmpty(
+			if (ListUtil.isEmpty(
 					ddmFormFieldValue.getNestedDDMFormFieldValues())) {
 
-				_extractIndexableAttributes(
-					ddmFormFieldValue.getNestedDDMFormFieldValues(),
-					ddmStructure, defaultLocale, locale, sb);
+				continue;
 			}
+
+			_extractIndexableAttributes(
+				ddmFormFieldValue.getNestedDDMFormFieldValues(), ddmStructure,
+				defaultLocale, locale, sb);
 		}
 	}
 

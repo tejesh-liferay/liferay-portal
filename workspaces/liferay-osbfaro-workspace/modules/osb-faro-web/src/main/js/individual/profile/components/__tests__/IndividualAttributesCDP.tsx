@@ -3,8 +3,6 @@ import React from 'react';
 import {fromJS} from 'immutable';
 import {render} from '@testing-library/react';
 
-jest.unmock('react-dom');
-
 describe('IndividualAttributesCDP', () => {
 	const mockProperties = {
 		birthDate: '2020-01-01T00:00:00.000Z',
@@ -62,12 +60,13 @@ describe('IndividualAttributesCDP', () => {
 		expect(getByText('Mar 4, 2026')).toBeTruthy();
 	});
 
-	it('should display the fallback dash for missing values', () => {
+	it('should display no data for missing values', () => {
 		const {getAllByText} = render(
 			<IndividualAttributesCDP propertiesData={fromJS({})} />
 		);
 
-		const dashes = getAllByText('-');
-		expect(dashes.length).toBeGreaterThan(0);
+		const noDataValues = getAllByText('–');
+
+		expect(noDataValues.length).toBeGreaterThan(0);
 	});
 });

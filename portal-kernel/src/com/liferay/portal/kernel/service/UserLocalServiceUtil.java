@@ -510,47 +510,6 @@ public class UserLocalServiceUtil {
 	}
 
 	/**
-	 * Attempts to authenticate the user using HTTP basic access authentication,
-	 * without using the AuthPipeline. Primarily used for authenticating users
-	 * of <code>tunnel-web</code>.
-	 *
-	 * <p>
-	 * Authentication type specifies what <code>login</code> contains.The valid
-	 * values are:
-	 * </p>
-	 *
-	 * <ul>
-	 * <li>
-	 * <code>CompanyConstants.AUTH_TYPE_EA</code> - <code>login</code> is the
-	 * user's email address
-	 * </li>
-	 * <li>
-	 * <code>CompanyConstants.AUTH_TYPE_SN</code> - <code>login</code> is the
-	 * user's screen name
-	 * </li>
-	 * <li>
-	 * <code>CompanyConstants.AUTH_TYPE_ID</code> - <code>login</code> is the
-	 * user's primary key
-	 * </li>
-	 * </ul>
-	 *
-	 * @param companyId the primary key of the user's company
-	 * @param authType the type of authentication to perform
-	 * @param login either the user's email address, screen name, or primary
-	 key depending on the value of <code>authType</code>
-	 * @param password the user's password
-	 * @return the user's primary key if authentication is successful;
-	 <code>0</code> otherwise
-	 */
-	public static long authenticateForBasic(
-			long companyId, String authType, String login, String password)
-		throws PortalException {
-
-		return getService().authenticateForBasic(
-			companyId, authType, login, password);
-	}
-
-	/**
 	 * Attempts to authenticate the user using HTTP digest access
 	 * authentication, without using the AuthPipeline. Primarily used for
 	 * authenticating users of <code>tunnel-web</code>.
@@ -633,17 +592,6 @@ public class UserLocalServiceUtil {
 		throws PortalException {
 
 		getService().checkLoginFailureByScreenName(companyId, screenName);
-	}
-
-	/**
-	 * Checks if the user's password is expired based on the password policy,
-	 * and performs maintenance on the user's grace login and password reset
-	 * data.
-	 *
-	 * @param user the user
-	 */
-	public static void checkPasswordExpired(User user) throws PortalException {
-		getService().checkPasswordExpired(user);
 	}
 
 	public static void clearGroupUsers(long groupId) {
@@ -947,17 +895,6 @@ public class UserLocalServiceUtil {
 	}
 
 	/**
-	 * Encrypts the primary key of the user. Used when encrypting the user's
-	 * credentials for storage in an automatic login cookie.
-	 *
-	 * @param name the primary key of the user
-	 * @return the user's encrypted primary key
-	 */
-	public static String encryptUserId(String name) throws PortalException {
-		return getService().encryptUserId(name);
-	}
-
-	/**
 	 * Returns the guest user for the company.
 	 *
 	 * @param companyId the primary key of the company
@@ -1069,39 +1006,6 @@ public class UserLocalServiceUtil {
 		getActionableDynamicQuery() {
 
 		return getService().getActionableDynamicQuery();
-	}
-
-	/**
-	 * Returns a range of all the users belonging to the company.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param companyId the primary key of the company
-	 * @param start the lower bound of the range of users
-	 * @param end the upper bound of the range of users (not inclusive)
-	 * @return the range of users belonging to the company
-	 */
-	public static List<User> getCompanyUsers(
-		long companyId, int start, int end) {
-
-		return getService().getCompanyUsers(companyId, start, end);
-	}
-
-	/**
-	 * Returns the number of users belonging to the company.
-	 *
-	 * @param companyId the primary key of the company
-	 * @return the number of users belonging to the company
-	 */
-	public static int getCompanyUsersCount(long companyId) {
-		return getService().getCompanyUsersCount(companyId);
 	}
 
 	/**
@@ -1258,27 +1162,6 @@ public class UserLocalServiceUtil {
 
 		return getService().getInheritedRoleUsers(
 			roleId, start, end, orderByComparator);
-	}
-
-	/**
-	 * Returns all the users who have not had any announcements of the type
-	 * delivered, excluding the default user.
-	 *
-	 * @param type the type of announcement
-	 * @return the users who have not had any annoucements of the type delivered
-	 */
-	public static List<User> getNoAnnouncementsDeliveries(String type) {
-		return getService().getNoAnnouncementsDeliveries(type);
-	}
-
-	/**
-	 * Returns all the users who do not belong to any groups, excluding the
-	 * default user.
-	 *
-	 * @return the users who do not belong to any groups
-	 */
-	public static List<User> getNoGroups() {
-		return getService().getNoGroups();
 	}
 
 	/**
@@ -1554,20 +1437,6 @@ public class UserLocalServiceUtil {
 	}
 
 	/**
-	 * Returns the number of users with a mutual social relation with both of
-	 * the given users.
-	 *
-	 * @param userId1 the primary key of the first user
-	 * @param userId2 the primary key of the second user
-	 * @return the number of users with a mutual social relation with the user
-	 */
-	public static int getSocialUsersCount(long userId1, long userId2)
-		throws PortalException {
-
-		return getService().getSocialUsersCount(userId1, userId2);
-	}
-
-	/**
 	 * Returns the number of users with a mutual social relation of the type
 	 * with both of the given users.
 	 *
@@ -1805,9 +1674,7 @@ public class UserLocalServiceUtil {
 			companyId, status, start, end, orderByComparator);
 	}
 
-	public static List<User> getUsersByRoleId(long roleId, int start, int end)
-		throws PortalException {
-
+	public static List<User> getUsersByRoleId(long roleId, int start, int end) {
 		return getService().getUsersByRoleId(roleId, start, end);
 	}
 
@@ -2217,56 +2084,6 @@ public class UserLocalServiceUtil {
 		return getService().searchCounts(companyId, status, groupIds);
 	}
 
-	public static com.liferay.portal.kernel.search.BaseModelSearchResult<User>
-			searchUsers(
-				long companyId, String keywords, int status,
-				java.util.LinkedHashMap<String, Object> params, int start,
-				int end, com.liferay.portal.kernel.search.Sort sort)
-		throws PortalException {
-
-		return getService().searchUsers(
-			companyId, keywords, status, params, start, end, sort);
-	}
-
-	public static com.liferay.portal.kernel.search.BaseModelSearchResult<User>
-			searchUsers(
-				long companyId, String keywords, int status,
-				java.util.LinkedHashMap<String, Object> params, int start,
-				int end, com.liferay.portal.kernel.search.Sort[] sorts)
-		throws PortalException {
-
-		return getService().searchUsers(
-			companyId, keywords, status, params, start, end, sorts);
-	}
-
-	public static com.liferay.portal.kernel.search.BaseModelSearchResult<User>
-			searchUsers(
-				long companyId, String firstName, String middleName,
-				String lastName, String screenName, String emailAddress,
-				int status, java.util.LinkedHashMap<String, Object> params,
-				boolean andSearch, int start, int end,
-				com.liferay.portal.kernel.search.Sort sort)
-		throws PortalException {
-
-		return getService().searchUsers(
-			companyId, firstName, middleName, lastName, screenName,
-			emailAddress, status, params, andSearch, start, end, sort);
-	}
-
-	public static com.liferay.portal.kernel.search.BaseModelSearchResult<User>
-			searchUsers(
-				long companyId, String firstName, String middleName,
-				String lastName, String screenName, String emailAddress,
-				int status, java.util.LinkedHashMap<String, Object> params,
-				boolean andSearch, int start, int end,
-				com.liferay.portal.kernel.search.Sort[] sorts)
-		throws PortalException {
-
-		return getService().searchUsers(
-			companyId, firstName, middleName, lastName, screenName,
-			emailAddress, status, params, andSearch, start, end, sorts);
-	}
-
 	/**
 	 * Sends an email address verification to the user.
 	 *
@@ -2560,19 +2377,6 @@ public class UserLocalServiceUtil {
 	}
 
 	/**
-	 * Updates the user's creation date.
-	 *
-	 * @param userId the primary key of the user
-	 * @param createDate the new creation date
-	 * @return the user
-	 */
-	public static User updateCreateDate(long userId, java.util.Date createDate)
-		throws PortalException {
-
-		return getService().updateCreateDate(userId, createDate);
-	}
-
-	/**
 	 * Updates the user's email address.
 	 *
 	 * @param userId the primary key of the user
@@ -2635,8 +2439,7 @@ public class UserLocalServiceUtil {
 	}
 
 	public static User updateExternalReferenceCode(
-			User user, String externalReferenceCode)
-		throws PortalException {
+		User user, String externalReferenceCode) {
 
 		return getService().updateExternalReferenceCode(
 			user, externalReferenceCode);
@@ -2711,19 +2514,6 @@ public class UserLocalServiceUtil {
 			updateUserInformation, sendEmail, serviceContext);
 	}
 
-	/**
-	 * Updates the user's job title.
-	 *
-	 * @param userId the primary key of the user
-	 * @param jobTitle the user's job title
-	 * @return the user
-	 */
-	public static User updateJobTitle(long userId, String jobTitle)
-		throws PortalException {
-
-		return getService().updateJobTitle(userId, jobTitle);
-	}
-
 	public static User updateLanguageId(long userId, String languageId)
 		throws PortalException {
 
@@ -2743,9 +2533,7 @@ public class UserLocalServiceUtil {
 		return getService().updateLastLogin(userId, loginIP);
 	}
 
-	public static User updateLastLogin(User user, String loginIP)
-		throws PortalException {
-
+	public static User updateLastLogin(User user, String loginIP) {
 		return getService().updateLastLogin(user, loginIP);
 	}
 
@@ -2878,28 +2666,6 @@ public class UserLocalServiceUtil {
 
 		return getService().updatePassword(
 			userId, password1, password2, passwordReset, silentUpdate);
-	}
-
-	/**
-	 * Updates the user's password with manually input information. This method
-	 * should only be used when performing maintenance.
-	 *
-	 * @param userId the primary key of the user
-	 * @param password the user's new password
-	 * @param passwordEncrypted the user's new encrypted password
-	 * @param passwordReset whether the user should be asked to reset their
-	 password the next time they login
-	 * @param passwordModifiedDate the new password modified date
-	 * @return the user
-	 */
-	public static User updatePasswordManually(
-			long userId, String password, boolean passwordEncrypted,
-			boolean passwordReset, java.util.Date passwordModifiedDate)
-		throws PortalException {
-
-		return getService().updatePasswordManually(
-			userId, password, passwordEncrypted, passwordReset,
-			passwordModifiedDate);
 	}
 
 	/**
@@ -3097,4 +2863,4 @@ public class UserLocalServiceUtil {
 	private static volatile UserLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:575660936
+// LIFERAY-SERVICE-BUILDER-HASH:-20189340

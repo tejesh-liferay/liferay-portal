@@ -82,7 +82,7 @@ public class CommercePriceListHierarchyDiscoveryTest {
 			_user.getUserId());
 
 		CommerceAccountTestUtil.addAccountGroupAndAccountRel(
-			_group.getCompanyId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(),
 			AccountConstants.ACCOUNT_GROUP_TYPE_STATIC,
 			_accountEntry1.getAccountEntryId(), _serviceContext);
 
@@ -127,11 +127,11 @@ public class CommercePriceListHierarchyDiscoveryTest {
 			_serviceContext);
 
 		CommerceAccountTestUtil.addAccountGroupAndAccountRel(
-			_group.getCompanyId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(),
 			AccountConstants.ACCOUNT_GROUP_TYPE_STATIC,
 			_accountEntry4.getAccountEntryId(), _serviceContext);
 		CommerceAccountTestUtil.addAccountGroupAndAccountRel(
-			_group.getCompanyId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(),
 			AccountConstants.ACCOUNT_GROUP_TYPE_STATIC,
 			_accountEntry5.getAccountEntryId(), _serviceContext);
 
@@ -192,9 +192,13 @@ public class CommercePriceListHierarchyDiscoveryTest {
 	public void tearDown() throws Exception {
 		List<CommercePriceList> commercePriceLists =
 			_commercePriceListLocalService.getCommercePriceLists(
-				_group.getCompanyId(), QueryUtil.ALL_POS, QueryUtil.ALL_POS);
+				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
 		for (CommercePriceList commercePriceList : commercePriceLists) {
+			if (commercePriceList.getCompanyId() != _group.getCompanyId()) {
+				continue;
+			}
+
 			_commercePriceListLocalService.forceDeleteCommercePriceList(
 				commercePriceList);
 		}

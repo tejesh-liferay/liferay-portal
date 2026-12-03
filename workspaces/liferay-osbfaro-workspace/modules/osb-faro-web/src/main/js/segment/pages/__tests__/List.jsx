@@ -2,7 +2,6 @@ import * as API from 'shared/api';
 import * as data from 'test/data';
 import List from '../List';
 import mockStore, {mockStoreData, mockStoreDataLDP} from 'test/mock-store';
-import ModalRenderer from 'shared/components/ModalRenderer';
 import React from 'react';
 import {act} from '@testing-library/react';
 import {ChannelContext} from 'shared/context/channel';
@@ -18,8 +17,6 @@ import {UnassignedSegmentsContext} from 'shared/context/unassignedSegments';
 import {User} from 'shared/util/records';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
 
-jest.unmock('react-dom');
-
 const MOCK_UNASSIGNED_SEGMENTS_CONTEXT = {
 	showUnassignedAlert: false,
 	unassignedSegments: [],
@@ -32,8 +29,6 @@ const DefaultComponent = ({
 	...otherProps
 }) => (
 	<Provider store={mockStore(storeData)}>
-		<ModalRenderer />
-
 		<MemoryRouter
 			initialEntries={[
 				`/workspace/23/123/contacts/segments${queryString}`
@@ -89,16 +84,15 @@ describe('List', () => {
 			jest.runAllTimers();
 		});
 
-		const batchOption = screen.getByTestId('batch-segment-dropdown-item');
-		expect(batchOption.closest('a')).not.toHaveClass('disabled');
-
-		const realTimeOption = screen.getByTestId(
-			'real-time-segment-dropdown-item'
-		);
-		expect(realTimeOption.closest('a')).not.toHaveClass('disabled');
+		expect(
+			screen.getByTestId('batch-segment-dropdown-item')
+		).not.toHaveAttribute('disabled');
+		expect(
+			screen.getByTestId('real-time-segment-dropdown-item')
+		).not.toHaveAttribute('disabled');
 
 		expect(
-			screen.getByText('New Segment').closest('button')
+			screen.getByText(/^new segment$/i).closest('button')
 		).not.toBeDisabled();
 
 		expect(API.projects.fetchFeatureUsages).not.toHaveBeenCalled();
@@ -109,7 +103,7 @@ describe('List', () => {
 
 		await waitForLoadingToBeRemoved(document.body);
 
-		expect(screen.getByText('Segments')).toBeInTheDocument();
+		expect(screen.getByText(/^segments$/i)).toBeInTheDocument();
 	});
 
 	it('should show the sequential info icon for real time sequential segments', async () => {
@@ -192,8 +186,8 @@ describe('List', () => {
 			.closest('.dropdown-menu')
 			.querySelectorAll('.dropdown-subheader');
 
-		expect(accountGroup).toHaveTextContent('Account');
-		expect(individualGroup).toHaveTextContent('Individual');
+		expect(accountGroup).toHaveTextContent(/account/i);
+		expect(individualGroup).toHaveTextContent(/individual/i);
 	});
 
 	it('links straight to an individual batch segment for non-LDP plans', async () => {
@@ -215,7 +209,7 @@ describe('List', () => {
 
 		const newSegmentLink = screen.getByTestId('new-segment-link');
 
-		expect(newSegmentLink).toHaveTextContent('New Segment');
+		expect(newSegmentLink).toHaveTextContent(/new segment/i);
 		expect(newSegmentLink).toHaveAttribute(
 			'href',
 			'/workspace/23/123/contacts/segments/create?type=BATCH'
@@ -241,7 +235,7 @@ describe('List', () => {
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getByText('Account')).toBeInTheDocument();
+		expect(within(row).getByText(/^account$/i)).toBeInTheDocument();
 		expect(within(row).getByText('1.8K accounts')).toBeInTheDocument();
 	});
 
@@ -264,11 +258,11 @@ describe('List', () => {
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getByText('Individual')).toBeInTheDocument();
+		expect(within(row).getByText(/^individual$/i)).toBeInTheDocument();
 		expect(within(row).getByText('2.3K individuals')).toBeInTheDocument();
 	});
 
-	it('shows a dash as the membership of a segment without members', async () => {
+	it('shows zero as the membership of a segment without members', async () => {
 		API.projects.fetchFeatureUsages.mockResolvedValueOnce([]);
 		API.individualSegment.search.mockReturnValue(
 			Promise.resolve(
@@ -287,11 +281,10 @@ describe('List', () => {
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getByText('-')).toBeInTheDocument();
-		expect(within(row).queryByText('0 individuals')).toBeNull();
+		expect(within(row).getByText('0 individuals')).toBeInTheDocument();
 	});
 
-	it('shows a dash as the membership of an account segment without accounts', async () => {
+	it('shows zero as the membership of an account segment without accounts', async () => {
 		API.projects.fetchFeatureUsages.mockResolvedValueOnce([]);
 		API.individualSegment.search.mockReturnValue(
 			Promise.resolve(
@@ -310,8 +303,7 @@ describe('List', () => {
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getByText('-')).toBeInTheDocument();
-		expect(within(row).queryByText('0 accounts')).toBeNull();
+		expect(within(row).getByText('0 accounts')).toBeInTheDocument();
 	});
 
 	it('shows both columns as processing when the segment has never been counted', async () => {
@@ -333,8 +325,8 @@ describe('List', () => {
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getAllByText('Processing')).toHaveLength(2);
-		expect(within(row).queryByText('-')).toBeNull();
+		expect(within(row).getAllByText(/^processing$/i)).toHaveLength(2);
+		expect(within(row).queryByText('0 individuals')).toBeNull();
 	});
 
 	it('hides a stale count behind processing when the segment has never been counted', async () => {
@@ -356,7 +348,7 @@ describe('List', () => {
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getAllByText('Processing')).toHaveLength(2);
+		expect(within(row).getAllByText(/^processing$/i)).toHaveLength(2);
 		expect(within(row).queryByText('2.3K individuals')).toBeNull();
 	});
 
@@ -439,7 +431,7 @@ describe('List', () => {
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getAllByText('Processing')).toHaveLength(2);
+		expect(within(row).getAllByText(/^processing$/i)).toHaveLength(2);
 	});
 
 	it('opens the manage notifications modal from the row actions', async () => {
@@ -453,14 +445,14 @@ describe('List', () => {
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		fireEvent.click(within(row).getByRole('button', {name: 'Menu'}));
+		fireEvent.click(within(row).getByRole('button', {name: /^menu$/i}));
 
 		fireEvent.click(
-			screen.getByRole('menuitem', {name: 'Manage Notifications'})
+			screen.getByRole('menuitem', {name: /^manage notifications$/i})
 		);
 
 		expect(
-			screen.getByText('Manage Segment Notifications')
+			await screen.findByText(/^manage segment notifications$/i)
 		).toBeInTheDocument();
 	});
 });

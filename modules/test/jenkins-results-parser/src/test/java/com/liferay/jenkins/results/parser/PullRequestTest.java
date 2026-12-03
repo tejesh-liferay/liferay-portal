@@ -5,14 +5,21 @@
 
 package com.liferay.jenkins.results.parser;
 
+import java.io.File;
+
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.Properties;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import org.junit.Assert;
 import org.junit.Test;
+
+import org.mockito.ArgumentMatchers;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
 
 /**
  * @author Kenji Heigel
@@ -54,6 +61,30 @@ public class PullRequestTest extends com.liferay.jenkins.results.parser.Test {
 	}
 
 	@Test
+	public void testGetUpstreamRemoteGitBranch() {
+		String repositoryName = RandomTestUtil.randomString();
+
+		PullRequest pullRequest = _newPullRequest(
+			RandomTestUtil.randomInt(), RandomTestUtil.randomString(),
+			repositoryName);
+
+		try (MockedStatic<GitUtil> gitUtilMockedStatic = Mockito.mockStatic(
+				GitUtil.class)) {
+
+			pullRequest.getUpstreamRemoteGitBranch();
+
+			gitUtilMockedStatic.verify(
+				() -> GitUtil.getRemoteGitBranch(
+					ArgumentMatchers.eq("master"),
+					ArgumentMatchers.any(File.class),
+					ArgumentMatchers.eq(
+						JenkinsResultsParserUtil.combine(
+							"git@github.com:liferay/", repositoryName,
+							".git"))));
+		}
+	}
+
+	@Test
 	public void testHasRequiredCompletedTestSuites() throws Exception {
 		PullRequest pullRequest = _newPullRequestWithRequiredTestSuites(
 			"required.completed.suites");
@@ -71,6 +102,55 @@ public class PullRequestTest extends com.liferay.jenkins.results.parser.Test {
 		Assert.assertFalse(pullRequest.hasRequiredPassingTestSuites(true));
 	}
 
+	@Test
+	public void testRemoveLabel() throws Exception {
+		Properties buildProperties = new Properties();
+
+		buildProperties.setProperty(
+			"github.pull.request.update.enabled", "true");
+
+		JenkinsResultsParserUtil.setBuildProperties(buildProperties);
+
+		mockURLReaders();
+
+		String labelNamePrefix = RandomTestUtil.randomString();
+		String labelNameSuffix = RandomTestUtil.randomString();
+
+		String labelName = JenkinsResultsParserUtil.combine(
+			labelNamePrefix, "/%20", labelNameSuffix);
+
+		int number = RandomTestUtil.randomInt();
+
+		setURLReaderOutput(
+			String.valueOf(
+				new JSONObject(
+				).put(
+					"labels",
+					new JSONArray(
+					).put(
+						new JSONObject(
+						).put(
+							"name", labelName
+						)
+					)
+				)),
+			"/pulls/" + number);
+
+		String labelURLPath = JenkinsResultsParserUtil.combine(
+			"/issues/", String.valueOf(number), "/labels/", labelNamePrefix,
+			"%2F%2520", labelNameSuffix);
+
+		setURLReaderOutput("", labelURLPath);
+
+		PullRequest pullRequest = _newPullRequest(
+			number, RandomTestUtil.randomString(),
+			RandomTestUtil.randomString());
+
+		pullRequest.removeLabel(labelName);
+
+		verifyURLReaderAttemptsCount(1, labelURLPath);
+	}
+
 	private PullRequest _newPullRequest() {
 		BuildDatabase buildDatabase =
 			BuildDatabaseTestUtil.newBuildDatabaseWithPullRequest();
@@ -85,6 +165,40 @@ public class PullRequestTest extends com.liferay.jenkins.results.parser.Test {
 		Iterator<String> iterator = pullRequestsJSONObject.keys();
 
 		return PullRequestFactory.newPullRequest(iterator.next(), null);
+	}
+
+	private PullRequest _newPullRequest(
+		int number, String ownerUsername, String repositoryName) {
+
+		String htmlURL = JenkinsResultsParserUtil.combine(
+			"https://github.com/", ownerUsername, "/", repositoryName, "/pull/",
+			String.valueOf(number));
+
+		return PullRequestFactory.newPullRequest(
+			new JSONObject(
+			).put(
+				"base",
+				new JSONObject(
+				).put(
+					"ref", "master"
+				).put(
+					"repo",
+					new JSONObject(
+					).put(
+						"name", repositoryName
+					).put(
+						"owner",
+						new JSONObject(
+						).put(
+							"login", ownerUsername
+						)
+					)
+				)
+			).put(
+				"html_url", htmlURL
+			).put(
+				"number", number
+			));
 	}
 
 	private PullRequest _newPullRequestWithRequiredTestSuites(

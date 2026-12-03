@@ -425,10 +425,6 @@ public class DropZoneFragmentEntryLinkListenerTest {
 		List<String> childrenItemIds =
 			fragmentStyledLayoutStructureItem.getChildrenItemIds();
 
-		Assert.assertEquals(
-			childrenItemIds.toString(), dropZoneIdItemIdKeyValuePairs.length,
-			childrenItemIds.size());
-
 		for (int i = 0; i < dropZoneIdItemIdKeyValuePairs.length; i++) {
 			LayoutStructureItem layoutStructureItem =
 				layoutStructure.getLayoutStructureItem(childrenItemIds.get(i));
@@ -453,10 +449,16 @@ public class DropZoneFragmentEntryLinkListenerTest {
 
 			String itemId = dropZoneIdItemIdKeyValuePairs[i].getValue();
 
-			if (!Validator.isBlank(itemId)) {
-				Assert.assertEquals(itemId, layoutStructureItem.getItemId());
+			if (Validator.isBlank(itemId)) {
+				continue;
 			}
+
+			Assert.assertEquals(itemId, layoutStructureItem.getItemId());
 		}
+
+		Assert.assertEquals(
+			childrenItemIds.toString(), dropZoneIdItemIdKeyValuePairs.length,
+			childrenItemIds.size());
 
 		for (String deletedItemId : deletedItemIds) {
 			Assert.assertTrue(

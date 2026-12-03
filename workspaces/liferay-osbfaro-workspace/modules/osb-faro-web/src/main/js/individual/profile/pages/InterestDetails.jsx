@@ -1,5 +1,5 @@
 import Card from 'shared/components/Card';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import ClayNavigationBar from '@clayui/navigation-bar';
 import InterestPagesList from 'contacts/components/InterestPagesList';
@@ -9,8 +9,8 @@ import {getSafeDecodedURIComponent} from 'shared/util/util';
 import {Individual} from 'shared/util/records';
 import {PropTypes} from 'prop-types';
 import {Routes, toRoute} from 'shared/util/router';
-import {setUriQueryValue} from 'shared/util/router';
 import {sub} from 'shared/util/lang';
+import {setUriQueryValue} from 'shared/util/url';
 
 export default class InterestDetails extends React.Component {
 	static defaultProps = {

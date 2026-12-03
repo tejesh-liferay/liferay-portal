@@ -24,11 +24,13 @@ import com.liferay.asset.publisher.web.internal.display.context.AssetPublisherDi
 import com.liferay.asset.publisher.web.internal.helper.AssetPublisherWebHelper;
 import com.liferay.asset.publisher.web.internal.util.AssetPublisherUtil;
 import com.liferay.document.library.kernel.model.DLFileEntry;
+import com.liferay.document.library.kernel.model.DLFileEntryMetadata;
 import com.liferay.document.library.kernel.model.DLFileEntryType;
 import com.liferay.document.library.kernel.service.DLFileEntryTypeLocalService;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
 import com.liferay.dynamic.data.mapping.service.DDMStructureLocalService;
 import com.liferay.dynamic.data.mapping.util.DDMIndexer;
+import com.liferay.exportimport.kernel.lar.ExportImportProcessCallbackRegistry;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.exportimport.kernel.lar.PortletDataContext;
 import com.liferay.exportimport.kernel.lar.PortletDataException;
@@ -42,6 +44,7 @@ import com.liferay.exportimport.portlet.preferences.processor.ExportImportPortle
 import com.liferay.exportimport.portlet.preferences.processor.ExportImportPortletPreferencesProcessorHelper;
 import com.liferay.exportimport.portlet.preferences.processor.base.BaseExportImportPortletPreferencesProcessor;
 import com.liferay.journal.model.JournalArticle;
+import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -71,6 +74,7 @@ import com.liferay.portal.kernel.service.OrganizationLocalService;
 import com.liferay.portal.kernel.service.PortletLocalService;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MapUtil;
@@ -91,6 +95,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
@@ -133,22 +138,13 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 		try {
 			exportImportPortletPreferencesProcessorHelper.
 				updateGroupExportPortletPreferencesExternalReferenceCode(
-					companyId, "displayStyleGroupExternalReferenceCode",
-					portletPreferences);
-			exportImportPortletPreferencesProcessorHelper.
-				updateGroupExportPortletPreferencesExternalReferenceCode(
 					companyId, "assetListEntryGroupExternalReferenceCode",
 					portletPreferences);
 
-			_updateExportClassTypeIds(companyId, portletPreferences);
-			exportImportPortletPreferencesProcessorHelper.
-				updateExportPortletPreferencesClassPKs(
-					portletPreferences, "assetVocabularyId",
-					AssetVocabulary.class.getName(),
-					primaryKey -> _getExportReferenceValue(
-						companyId, AssetVocabulary.class.getName(),
-						GetterUtil.getLong(primaryKey)));
-			_updateExportCategoryQueryValues(companyId, portletPreferences);
+			_updateExportClassNameIds(portletPreferences, "anyAssetType");
+			_updateExportClassNameIds(portletPreferences, "classNameIds");
+			_updateExportReferenceValues(companyId, portletPreferences);
+			_updateExportScopeIds(companyId, portletPreferences);
 		}
 		catch (Exception exception) {
 			PortletDataException portletDataException =
@@ -209,14 +205,61 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 		throws PortletDataException {
 
 		try {
-			_updateImportClassTypeIds(companyId, portletPreferences);
 			exportImportPortletPreferencesProcessorHelper.
-				updateImportPortletPreferencesClassPKs(
-					portletPreferences, "assetVocabularyId",
-					portletPreferencesOldValue -> _getImportReferenceValue(
-						companyId, AssetVocabulary.class.getName(),
-						portletPreferencesOldValue));
-			_updateImportCategoryQueryValues(companyId, portletPreferences);
+				updateGroupImportPortletPreferencesExternalReferenceCode(
+					companyId, "assetListEntryGroupExternalReferenceCode",
+					portletPreferences);
+
+			_updateImportClassNameIds(portletPreferences, "anyAssetType");
+			_updateImportClassNameIds(portletPreferences, "classNameIds");
+			_updateImportReferenceValues(companyId, portletPreferences);
+			_updateImportScopeIds(companyId, portletPreferences);
+
+			Map<String, String> orderByColumns = new HashMap<>();
+
+			for (String key : _ORDER_BY_COLUMN_KEYS) {
+				if (!_hasImportReferenceValue(portletPreferences, key)) {
+					continue;
+				}
+
+				orderByColumns.put(key, portletPreferences.getValue(key, null));
+
+				portletPreferences.reset(key);
+			}
+
+			if (orderByColumns.isEmpty() &&
+				!_hasImportReferenceValues(portletPreferences)) {
+
+				return;
+			}
+
+			exportImportProcessCallbackRegistry.registerCallback(
+				String.valueOf(
+					ExportImportThreadLocal.getExportImportConfigurationId()),
+				() -> {
+					for (Map.Entry<String, String> entry :
+							orderByColumns.entrySet()) {
+
+						portletPreferences.setValue(
+							entry.getKey(), entry.getValue());
+					}
+
+					_updateImportReferenceValues(companyId, portletPreferences);
+
+					for (String key : orderByColumns.keySet()) {
+						if (!_hasImportReferenceValue(
+								portletPreferences, key)) {
+
+							continue;
+						}
+
+						portletPreferences.reset(key);
+					}
+
+					portletPreferences.store();
+
+					return null;
+				});
 		}
 		catch (Exception exception) {
 			PortletDataException portletDataException =
@@ -523,6 +566,10 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 		exportImportPortletPreferencesProcessorHelper;
 
 	@Reference
+	protected ExportImportProcessCallbackRegistry
+		exportImportProcessCallbackRegistry;
+
+	@Reference
 	protected GroupLocalService groupLocalService;
 
 	@Reference(target = "(name=CommonPortletDisplayTemplateImportCapability)")
@@ -636,13 +683,15 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 				continue;
 			}
 
-			if (!portletDataContext.addPrimaryKey(
+			if (portletDataContext.addPrimaryKey(
 					AssetEntry.class, assetRenderer.getUuid())) {
 
-				StagedModelDataHandlerUtil.exportReferenceStagedModel(
-					portletDataContext, portletDataContext.getPortletId(),
-					(StagedModel)assetRenderer.getAssetObject());
+				continue;
 			}
+
+			StagedModelDataHandlerUtil.exportReferenceStagedModel(
+				portletDataContext, portletDataContext.getPortletId(),
+				(StagedModel)assetRenderer.getAssetObject());
 		}
 	}
 
@@ -695,16 +744,17 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 	private String _getExportReferenceValue(
 		long companyId, String className, long primaryKeyLong) {
 
-		String uuid = null;
+		String classTypeKey = null;
 		long groupId = 0L;
+		String uuid = null;
 
 		if (className.equals(AssetCategory.class.getName())) {
 			AssetCategory assetCategory =
 				assetCategoryLocalService.fetchCategory(primaryKeyLong);
 
 			if (assetCategory != null) {
-				uuid = assetCategory.getUuid();
 				groupId = assetCategory.getGroupId();
+				uuid = assetCategory.getUuid();
 			}
 		}
 		else if (className.equals(AssetVocabulary.class.getName())) {
@@ -713,8 +763,8 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 					primaryKeyLong);
 
 			if (assetVocabulary != null) {
-				uuid = assetVocabulary.getUuid();
 				groupId = assetVocabulary.getGroupId();
+				uuid = assetVocabulary.getUuid();
 			}
 		}
 		else if (className.equals(DDMStructure.class.getName())) {
@@ -722,8 +772,20 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 				primaryKeyLong);
 
 			if (ddmStructure != null) {
-				uuid = ddmStructure.getUuid();
+				classTypeKey = ddmStructure.getStructureKey();
 				groupId = ddmStructure.getGroupId();
+				uuid = ddmStructure.getUuid();
+			}
+		}
+		else if (className.equals(DLFileEntryType.class.getName())) {
+			DLFileEntryType dlFileEntryType =
+				dlFileEntryTypeLocalService.fetchDLFileEntryType(
+					primaryKeyLong);
+
+			if (dlFileEntryType != null) {
+				classTypeKey = dlFileEntryType.getFileEntryTypeKey();
+				groupId = dlFileEntryType.getGroupId();
+				uuid = dlFileEntryType.getUuid();
 			}
 		}
 
@@ -737,14 +799,45 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 			return null;
 		}
 
-		return StringUtil.merge(
-			new Object[] {
-				uuid,
+		String groupExternalReferenceCode =
+			exportImportPortletPreferencesProcessorHelper.
+				getGroupExportPortletPreferencesExternalReferenceCode(
+					companyId, group.getExternalReferenceCode());
+
+		String value = StringUtil.merge(
+			new Object[] {uuid, groupExternalReferenceCode}, StringPool.POUND);
+
+		if (group.isCompany() && Validator.isNotNull(classTypeKey) &&
+			!Validator.isNumber(classTypeKey)) {
+
+			return StringBundler.concat(value, StringPool.POUND, classTypeKey);
+		}
+
+		return value;
+	}
+
+	private String _getExportScopeId(long companyId, String scopeId) {
+		for (String scopeIdPrefix : _SCOPE_ID_GROUP_PREFIXES) {
+			if (!scopeId.startsWith(scopeIdPrefix)) {
+				continue;
+			}
+
+			Group group = groupLocalService.fetchGroup(
+				GetterUtil.getLong(scopeId.substring(scopeIdPrefix.length())));
+
+			if (group == null) {
+				return scopeId;
+			}
+
+			String externalReferenceCode =
 				exportImportPortletPreferencesProcessorHelper.
 					getGroupExportPortletPreferencesExternalReferenceCode(
-						companyId, group.getExternalReferenceCode())
-			},
-			StringPool.POUND);
+						companyId, group.getExternalReferenceCode());
+
+			return scopeIdPrefix + externalReferenceCode;
+		}
+
+		return scopeId;
 	}
 
 	private String _getExportScopeId(
@@ -891,7 +984,10 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 		}
 
 		Group group = groupLocalService.fetchGroupByExternalReferenceCode(
-			oldValues[1], companyId);
+			exportImportPortletPreferencesProcessorHelper.
+				getGroupImportPortletPreferencesExternalReferenceCode(
+					companyId, oldValues[1]),
+			companyId);
 
 		if (group == null) {
 			return null;
@@ -923,12 +1019,160 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 				ddmStructureLocalService.fetchStructureByUuidAndGroupId(
 					uuid, groupId, true);
 
+			if ((ddmStructure == null) && (oldValues.length > 2)) {
+				ddmStructure = ddmStructureLocalService.fetchStructure(
+					groupId, portal.getClassNameId(JournalArticle.class),
+					oldValues[2]);
+
+				if (ddmStructure == null) {
+					ddmStructure = ddmStructureLocalService.fetchStructure(
+						groupId,
+						portal.getClassNameId(DLFileEntryMetadata.class),
+						oldValues[2]);
+				}
+			}
+
 			if (ddmStructure != null) {
 				return ddmStructure.getStructureId();
 			}
 		}
+		else if (className.equals(DLFileEntryType.class.getName())) {
+			DLFileEntryType dlFileEntryType =
+				dlFileEntryTypeLocalService.
+					fetchDLFileEntryTypeByUuidAndGroupId(uuid, groupId);
+
+			if ((dlFileEntryType == null) && (oldValues.length > 2)) {
+				dlFileEntryType =
+					dlFileEntryTypeLocalService.fetchFileEntryType(
+						groupId, oldValues[2]);
+			}
+
+			if (dlFileEntryType != null) {
+				return dlFileEntryType.getFileEntryTypeId();
+			}
+		}
 
 		return null;
+	}
+
+	private String _getImportScopeId(long companyId, String scopeId) {
+		for (String scopeIdPrefix : _SCOPE_ID_GROUP_PREFIXES) {
+			if (!scopeId.startsWith(scopeIdPrefix)) {
+				continue;
+			}
+
+			String externalReferenceCode = scopeId.substring(
+				scopeIdPrefix.length());
+
+			if (externalReferenceCode.equals(GroupConstants.DEFAULT) ||
+				Validator.isNumber(externalReferenceCode)) {
+
+				return scopeId;
+			}
+
+			Group group = groupLocalService.fetchGroupByExternalReferenceCode(
+				externalReferenceCode, companyId);
+
+			if (group == null) {
+				if (_log.isInfoEnabled()) {
+					_log.info(
+						StringBundler.concat(
+							"Ignoring scope ", scopeId, " because the ",
+							"referenced group was not found"));
+				}
+
+				return null;
+			}
+
+			return scopeIdPrefix + group.getGroupId();
+		}
+
+		return scopeId;
+	}
+
+	private Map<String, String> _getReferenceClassNames(
+		PortletPreferences portletPreferences) {
+
+		Map<String, String> referenceClassNames = new TreeMap<>(
+			_referenceClassNames);
+
+		String anyAssetType = portletPreferences.getValue("anyAssetType", null);
+
+		if (Objects.equals(anyAssetType, "false")) {
+			String[] classNameIds = portletPreferences.getValues(
+				"classNameIds", StringPool.EMPTY_ARRAY);
+
+			if (classNameIds.length == 1) {
+				anyAssetType = classNameIds[0];
+			}
+		}
+
+		if (Objects.equals(anyAssetType, DLFileEntry.class.getName()) ||
+			Objects.equals(
+				anyAssetType,
+				String.valueOf(portal.getClassNameId(DLFileEntry.class)))) {
+
+			referenceClassNames.put(
+				"classTypeIds", DLFileEntryType.class.getName());
+		}
+		else if (Objects.equals(anyAssetType, JournalArticle.class.getName()) ||
+				 Objects.equals(
+					 anyAssetType,
+					 String.valueOf(
+						 portal.getClassNameId(JournalArticle.class)))) {
+
+			referenceClassNames.put(
+				"classTypeIds", DDMStructure.class.getName());
+		}
+
+		Enumeration<String> enumeration = portletPreferences.getNames();
+
+		while (enumeration.hasMoreElements()) {
+			String name = enumeration.nextElement();
+
+			if (!name.startsWith("queryName") ||
+				!StringUtil.equalsIgnoreCase(
+					portletPreferences.getValue(name, null),
+					"assetCategories")) {
+
+				continue;
+			}
+
+			referenceClassNames.put(
+				"queryValues" + name.substring(9),
+				AssetCategory.class.getName());
+		}
+
+		return referenceClassNames;
+	}
+
+	private boolean _hasImportReferenceValue(
+		PortletPreferences portletPreferences, String key) {
+
+		for (String value :
+				portletPreferences.getValues(key, StringPool.EMPTY_ARRAY)) {
+
+			if (value.contains(StringPool.POUND)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private boolean _hasImportReferenceValues(
+		PortletPreferences portletPreferences) {
+
+		Map<String, String> referenceClassNames = _getReferenceClassNames(
+			portletPreferences);
+
+		for (String key : referenceClassNames.keySet()) {
+			if (_hasImportReferenceValue(portletPreferences, key)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private void _importLayoutReferences(PortletDataContext portletDataContext)
@@ -1002,12 +1246,14 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 			long[] newAnyCategoryIds = new long[0];
 
 			for (long originalAnyCategoryId : originalAnyCategoryIds) {
-				if (ArrayUtil.contains(
+				if (!ArrayUtil.contains(
 						vocabularyCategoryIds, originalAnyCategoryId)) {
 
-					newAnyCategoryIds = ArrayUtil.append(
-						newAnyCategoryIds, originalAnyCategoryId);
+					continue;
 				}
+
+				newAnyCategoryIds = ArrayUtil.append(
+					newAnyCategoryIds, originalAnyCategoryId);
 			}
 
 			assetEntryQuery.setAnyCategoryIds(newAnyCategoryIds);
@@ -1036,36 +1282,18 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 		portletPreferences.setValues(name, values);
 	}
 
-	private void _updateExportCategoryQueryValues(
-			long companyId, PortletPreferences portletPreferences)
-		throws Exception {
-
-		Enumeration<String> enumeration = portletPreferences.getNames();
-
-		while (enumeration.hasMoreElements()) {
-			String name = enumeration.nextElement();
-
-			if (!name.startsWith("queryName") ||
-				!StringUtil.equalsIgnoreCase(
-					portletPreferences.getValue(name, null),
-					"assetCategories")) {
-
-				continue;
-			}
-
-			exportImportPortletPreferencesProcessorHelper.
-				updateExportPortletPreferencesClassPKs(
-					portletPreferences, "queryValues" + name.substring(9),
-					AssetCategory.class.getName(),
-					primaryKey -> _getExportReferenceValue(
-						companyId, AssetCategory.class.getName(),
-						GetterUtil.getLong(primaryKey)));
-		}
-	}
-
 	private void _updateExportClassNameIds(
 			PortletPreferences portletPreferences, String key)
 		throws Exception {
+
+		if (key.equals("classNameIds") &&
+			!Objects.equals(
+				portletPreferences.getValue("anyAssetType", null), "false")) {
+
+			portletPreferences.reset(key);
+
+			return;
+		}
 
 		String[] oldValues = portletPreferences.getValues(key, null);
 
@@ -1096,45 +1324,16 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 			catch (Exception exception) {
 				if (_log.isWarnEnabled()) {
 					_log.warn(
-						"Unable to get class name ID for class name " +
+						"Unable to get class name for class name ID " +
 							oldValue,
 						exception);
 				}
+
+				newValues[i++] = oldValue;
 			}
 		}
 
 		portletPreferences.setValues(key, newValues);
-	}
-
-	private void _updateExportClassTypeIds(
-			long companyId, PortletPreferences portletPreferences)
-		throws Exception {
-
-		exportImportPortletPreferencesProcessorHelper.
-			updateExportPortletPreferencesClassPKs(
-				portletPreferences,
-				"classTypeIdsJournalArticleAssetRendererFactory",
-				DDMStructure.class.getName(),
-				primaryKey -> _getExportReferenceValue(
-					companyId, DDMStructure.class.getName(),
-					GetterUtil.getLong(primaryKey)));
-
-		long anyAssetType = GetterUtil.getLong(
-			portletPreferences.getValue("anyAssetType", null));
-
-		if ((anyAssetType > 0) &&
-			Objects.equals(
-				portal.getClassName(anyAssetType),
-				JournalArticle.class.getName())) {
-
-			exportImportPortletPreferencesProcessorHelper.
-				updateExportPortletPreferencesClassPKs(
-					portletPreferences, "classTypeIds",
-					DDMStructure.class.getName(),
-					primaryKey -> _getExportReferenceValue(
-						companyId, DDMStructure.class.getName(),
-						GetterUtil.getLong(primaryKey)));
-		}
 	}
 
 	private void _updateExportOrderByColumnClassPKs(
@@ -1142,39 +1341,31 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 			PortletPreferences portletPreferences, String key)
 		throws Exception {
 
-		String oldValue = portletPreferences.getValue(key, null);
+		_updateOrderByColumnClassPKs(
+			portletPreferences, key,
+			primaryKey -> {
+				if (!Validator.isNumber(primaryKey)) {
+					return null;
+				}
 
-		String[] ddmStructureFieldNameParts = StringUtil.split(
-			oldValue, DDMIndexer.DDM_FIELD_SEPARATOR);
+				long primaryKeyLong = GetterUtil.getLong(primaryKey);
 
-		String primaryKey = ddmStructureFieldNameParts[2];
+				String newPreferencesValue = getExportPortletPreferencesValue(
+					portletDataContext, portlet, DDMStructure.class.getName(),
+					primaryKeyLong);
 
-		if (!Validator.isNumber(primaryKey)) {
-			return;
-		}
+				if (Validator.isNull(newPreferencesValue) &&
+					_log.isWarnEnabled()) {
 
-		long primaryKeyLong = GetterUtil.getLong(primaryKey);
+					_log.warn(
+						StringBundler.concat(
+							"Unable to export portlet preferences value for ",
+							"class ", DDMStructure.class.getName(),
+							" with primary key ", primaryKeyLong));
+				}
 
-		String newPreferencesValue = getExportPortletPreferencesValue(
-			portletDataContext, portlet, DDMStructure.class.getName(),
-			primaryKeyLong);
-
-		if (Validator.isNull(newPreferencesValue)) {
-			if (_log.isWarnEnabled()) {
-				_log.warn(
-					StringBundler.concat(
-						"Unable to export portlet preferences value for class ",
-						DDMStructure.class.getName(), " with primary key ",
-						primaryKeyLong));
-			}
-
-			return;
-		}
-
-		String newValue = StringUtil.replace(
-			oldValue, primaryKey, newPreferencesValue);
-
-		portletPreferences.setValue(key, newValue);
+				return newPreferencesValue;
+			});
 	}
 
 	private PortletPreferences _updateExportPortletPreferences(
@@ -1233,15 +1424,7 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 				portletPreferences.getValue(name, null));
 
 			if (name.equals("anyAssetType") || name.equals("classNameIds")) {
-				if (name.equals("classNameIds") &&
-					Validator.isNotNull(anyAssetTypeString) &&
-					!anyAssetTypeString.equals("false")) {
-
-					portletPreferences.reset(name);
-				}
-				else {
-					_updateExportClassNameIds(portletPreferences, name);
-				}
+				_updateExportClassNameIds(portletPreferences, name);
 			}
 			else if (name.equals(
 						"anyClassTypeDLFileEntryAssetRendererFactory") ||
@@ -1427,6 +1610,55 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 		return portletPreferences;
 	}
 
+	private void _updateExportReferenceValues(
+			long companyId, PortletPreferences portletPreferences)
+		throws Exception {
+
+		Map<String, String> referenceClassNames = _getReferenceClassNames(
+			portletPreferences);
+
+		for (Map.Entry<String, String> entry : referenceClassNames.entrySet()) {
+			String value = entry.getValue();
+
+			exportImportPortletPreferencesProcessorHelper.
+				updateExportPortletPreferencesClassPKs(
+					portletPreferences, entry.getKey(), value,
+					primaryKey -> _getExportReferenceValue(
+						companyId, value, GetterUtil.getLong(primaryKey)));
+		}
+
+		for (String key : _ORDER_BY_COLUMN_KEYS) {
+			_updateOrderByColumnClassPKs(
+				portletPreferences, key,
+				primaryKey -> {
+					if (!Validator.isNumber(primaryKey)) {
+						return null;
+					}
+
+					return _getExportReferenceValue(
+						companyId, DDMStructure.class.getName(),
+						GetterUtil.getLong(primaryKey));
+				});
+		}
+	}
+
+	private void _updateExportScopeIds(
+			long companyId, PortletPreferences portletPreferences)
+		throws Exception {
+
+		String[] oldValues = portletPreferences.getValues("scopeIds", null);
+
+		if (oldValues == null) {
+			return;
+		}
+
+		portletPreferences.setValues(
+			"scopeIds",
+			TransformUtil.transform(
+				oldValues, oldValue -> _getExportScopeId(companyId, oldValue),
+				String.class));
+	}
+
 	private void _updateExportScopeIds(
 			PortletDataContext portletDataContext,
 			PortletPreferences portletPreferences, String key, long plid)
@@ -1456,32 +1688,6 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 		portletPreferences.setValues(key, newValues);
 	}
 
-	private void _updateImportCategoryQueryValues(
-			long companyId, PortletPreferences portletPreferences)
-		throws Exception {
-
-		Enumeration<String> enumeration = portletPreferences.getNames();
-
-		while (enumeration.hasMoreElements()) {
-			String name = enumeration.nextElement();
-
-			if (!name.startsWith("queryName") ||
-				!StringUtil.equalsIgnoreCase(
-					portletPreferences.getValue(name, null),
-					"assetCategories")) {
-
-				continue;
-			}
-
-			exportImportPortletPreferencesProcessorHelper.
-				updateImportPortletPreferencesClassPKs(
-					portletPreferences, "queryValues" + name.substring(9),
-					portletPreferencesOldValue -> _getImportReferenceValue(
-						companyId, AssetCategory.class.getName(),
-						portletPreferencesOldValue));
-		}
-	}
-
 	private void _updateImportClassNameIds(
 			PortletPreferences portletPreferences, String key)
 		throws Exception {
@@ -1505,6 +1711,12 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 				continue;
 			}
 
+			if (Validator.isNumber(oldValue)) {
+				newValues[i++] = oldValue;
+
+				continue;
+			}
+
 			try {
 				newValues[i++] = String.valueOf(
 					portal.getClassNameId(oldValue));
@@ -1522,61 +1734,29 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 		portletPreferences.setValues(key, newValues);
 	}
 
-	private void _updateImportClassTypeIds(
-			long companyId, PortletPreferences portletPreferences)
-		throws Exception {
-
-		exportImportPortletPreferencesProcessorHelper.
-			updateImportPortletPreferencesClassPKs(
-				portletPreferences,
-				"classTypeIdsJournalArticleAssetRendererFactory",
-				portletPreferencesOldValue -> _getImportReferenceValue(
-					companyId, DDMStructure.class.getName(),
-					portletPreferencesOldValue));
-
-		exportImportPortletPreferencesProcessorHelper.
-			updateImportPortletPreferencesClassPKs(
-				portletPreferences, "classTypeIds",
-				portletPreferencesOldValue -> _getImportReferenceValue(
-					companyId, DDMStructure.class.getName(),
-					portletPreferencesOldValue));
-	}
-
 	private void _updateImportOrderByColumnClassPKs(
 			PortletDataContext portletDataContext,
 			PortletPreferences portletPreferences, String key,
 			long companyGroupId)
 		throws Exception {
 
-		String oldValue = portletPreferences.getValue(key, null);
+		_updateOrderByColumnClassPKs(
+			portletPreferences, key,
+			portletPreferencesOldValue -> {
+				Long newPrimaryKey = getImportPortletPreferencesNewValue(
+					portletDataContext, DDMStructure.class, companyGroupId,
+					(Map<Long, Long>)portletDataContext.getNewPrimaryKeysMap(
+						DDMStructure.class),
+					portletPreferencesOldValue);
 
-		Map<Long, Long> primaryKeys =
-			(Map<Long, Long>)portletDataContext.getNewPrimaryKeysMap(
-				DDMStructure.class);
+				if (Validator.isNull(newPrimaryKey) && _log.isInfoEnabled()) {
+					_log.info(
+						"Unable to import portlet preferences value " +
+							portletPreferencesOldValue);
+				}
 
-		String[] ddmStructureFieldNameParts = StringUtil.split(
-			oldValue, DDMIndexer.DDM_FIELD_SEPARATOR);
-
-		String portletPreferencesOldValue = ddmStructureFieldNameParts[2];
-
-		Long newPrimaryKey = getImportPortletPreferencesNewValue(
-			portletDataContext, DDMStructure.class, companyGroupId, primaryKeys,
-			portletPreferencesOldValue);
-
-		if (Validator.isNull(newPrimaryKey)) {
-			if (_log.isInfoEnabled()) {
-				_log.info(
-					"Unable to import portlet preferences value " +
-						portletPreferencesOldValue);
-			}
-
-			return;
-		}
-
-		String newValue = StringUtil.replace(
-			oldValue, portletPreferencesOldValue, newPrimaryKey.toString());
-
-		portletPreferences.setValue(key, newValue);
+				return newPrimaryKey;
+			});
 	}
 
 	private PortletPreferences _updateImportPortletPreferences(
@@ -1666,6 +1846,49 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 			portletDataContext, "notifiedAssetEntryIds", portletPreferences);
 
 		return portletPreferences;
+	}
+
+	private void _updateImportReferenceValues(
+			long companyId, PortletPreferences portletPreferences)
+		throws Exception {
+
+		Map<String, String> referenceClassNames = _getReferenceClassNames(
+			portletPreferences);
+
+		for (Map.Entry<String, String> entry : referenceClassNames.entrySet()) {
+			String value = entry.getValue();
+
+			exportImportPortletPreferencesProcessorHelper.
+				updateImportPortletPreferencesClassPKs(
+					portletPreferences, entry.getKey(),
+					portletPreferencesOldValue -> _getImportReferenceValue(
+						companyId, value, portletPreferencesOldValue));
+		}
+
+		for (String key : _ORDER_BY_COLUMN_KEYS) {
+			_updateOrderByColumnClassPKs(
+				portletPreferences, key,
+				portletPreferencesOldValue -> _getImportReferenceValue(
+					companyId, DDMStructure.class.getName(),
+					portletPreferencesOldValue));
+		}
+	}
+
+	private void _updateImportScopeIds(
+			long companyId, PortletPreferences portletPreferences)
+		throws Exception {
+
+		String[] oldValues = portletPreferences.getValues("scopeIds", null);
+
+		if (oldValues == null) {
+			return;
+		}
+
+		portletPreferences.setValues(
+			"scopeIds",
+			TransformUtil.transform(
+				oldValues, oldValue -> _getImportScopeId(companyId, oldValue),
+				String.class));
 	}
 
 	private void _updateImportScopeIds(
@@ -1787,8 +2010,72 @@ public class AssetPublisherExportImportPortletPreferencesProcessor
 		portletPreferences.setValues(key, newValues.toArray(new String[0]));
 	}
 
+	private void _updateOrderByColumnClassPKs(
+			PortletPreferences portletPreferences, String key,
+			UnsafeFunction<String, Object, Exception> unsafeFunction)
+		throws Exception {
+
+		String value = portletPreferences.getValue(key, null);
+
+		if (!StringUtil.startsWith(value, DDMIndexer.DDM_FIELD_PREFIX)) {
+			return;
+		}
+
+		String[] ddmStructureFieldNameParts = StringUtil.split(
+			value, DDMIndexer.DDM_FIELD_SEPARATOR);
+
+		if (ddmStructureFieldNameParts.length < 4) {
+			return;
+		}
+
+		Object newValue = unsafeFunction.apply(ddmStructureFieldNameParts[2]);
+
+		if (Validator.isNull(newValue)) {
+			return;
+		}
+
+		portletPreferences.setValue(
+			key,
+			StringUtil.replaceFirst(
+				value,
+				StringBundler.concat(
+					DDMIndexer.DDM_FIELD_SEPARATOR,
+					ddmStructureFieldNameParts[2],
+					DDMIndexer.DDM_FIELD_SEPARATOR),
+				StringBundler.concat(
+					DDMIndexer.DDM_FIELD_SEPARATOR, newValue,
+					DDMIndexer.DDM_FIELD_SEPARATOR)));
+	}
+
+	private static final String[] _ORDER_BY_COLUMN_KEYS = {
+		"orderByColumn1", "orderByColumn2"
+	};
+
+	private static final String[] _SCOPE_ID_GROUP_PREFIXES = {
+		AssetPublisherHelper.SCOPE_ID_CHILD_GROUP_PREFIX,
+		AssetPublisherHelper.SCOPE_ID_GROUP_PREFIX,
+		AssetPublisherHelper.SCOPE_ID_PARENT_GROUP_PREFIX
+	};
+
 	private static final Log _log = LogFactoryUtil.getLog(
 		AssetPublisherExportImportPortletPreferencesProcessor.class);
+
+	private static final Map<String, String> _referenceClassNames =
+		HashMapBuilder.put(
+			"anyClassTypeDLFileEntryAssetRendererFactory",
+			DLFileEntryType.class.getName()
+		).put(
+			"anyClassTypeJournalArticleAssetRendererFactory",
+			DDMStructure.class.getName()
+		).put(
+			"assetVocabularyId", AssetVocabulary.class.getName()
+		).put(
+			"classTypeIdsDLFileEntryAssetRendererFactory",
+			DLFileEntryType.class.getName()
+		).put(
+			"classTypeIdsJournalArticleAssetRendererFactory",
+			DDMStructure.class.getName()
+		).build();
 
 	private volatile AssetPublisherWebConfiguration
 		_assetPublisherWebConfiguration;

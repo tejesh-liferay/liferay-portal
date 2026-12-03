@@ -6,6 +6,11 @@
 package com.liferay.object.rest.internal.manager.v1_0;
 
 import com.liferay.account.exception.NoSuchGroupException;
+import com.liferay.asset.entry.rel.service.AssetEntryAssetCategoryRelLocalService;
+import com.liferay.asset.kernel.service.AssetCategoryLocalService;
+import com.liferay.asset.kernel.service.AssetEntryLocalService;
+import com.liferay.asset.kernel.service.AssetTagLocalService;
+import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
 import com.liferay.depot.constants.DepotConstants;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.model.DepotEntryModel;
@@ -13,8 +18,10 @@ import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.document.library.kernel.service.DLAppService;
 import com.liferay.exportimport.attachment.ExportImportAttachmentManager;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
+import com.liferay.friendly.url.service.FriendlyURLEntryLocalService;
 import com.liferay.object.action.engine.ObjectActionEngine;
 import com.liferay.object.comment.ObjectEntryComment;
+import com.liferay.object.configuration.ObjectConfiguration;
 import com.liferay.object.constants.ObjectActionKeys;
 import com.liferay.object.constants.ObjectActionTriggerConstants;
 import com.liferay.object.constants.ObjectDefinitionConstants;
@@ -56,6 +63,9 @@ import com.liferay.object.rest.dto.v1_0.Status;
 import com.liferay.object.rest.dto.v1_0.SystemProperties;
 import com.liferay.object.rest.filter.factory.FilterFactory;
 import com.liferay.object.rest.filter.parser.ObjectDefinitionFilterParser;
+import com.liferay.object.rest.internal.loader.AssetCategorizationLoader;
+import com.liferay.object.rest.internal.loader.FriendlyURLEntryUrlTitlesLoader;
+import com.liferay.object.rest.internal.loader.UsersLoader;
 import com.liferay.object.rest.internal.resource.v1_0.ObjectEntryRelatedObjectsResourceImpl;
 import com.liferay.object.rest.internal.resource.v1_0.ObjectEntryResourceImpl;
 import com.liferay.object.rest.internal.util.ObjectEntryValuesUtil;
@@ -71,7 +81,6 @@ import com.liferay.object.scope.ObjectScopeProvider;
 import com.liferay.object.scope.ObjectScopeProviderRegistry;
 import com.liferay.object.service.ObjectActionLocalService;
 import com.liferay.object.service.ObjectDefinitionLocalService;
-import com.liferay.object.service.ObjectDefinitionSettingLocalService;
 import com.liferay.object.service.ObjectEntryFolderLocalService;
 import com.liferay.object.service.ObjectEntryFolderService;
 import com.liferay.object.service.ObjectEntryLocalService;
@@ -87,11 +96,13 @@ import com.liferay.object.util.comparator.ObjectEntryVersionVersionComparator;
 import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.io.StreamUtil;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.sql.dsl.Column;
 import com.liferay.petra.sql.dsl.Table;
 import com.liferay.petra.sql.dsl.expression.Predicate;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
@@ -117,13 +128,12 @@ import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.InlineSQLHelper;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
+import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermissionRegistryUtil;
+import com.liferay.portal.kernel.security.permission.resource.PortletResourcePermission;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.PersistedModelLocalService;
-import com.liferay.portal.kernel.service.ResourceActionLocalService;
-import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
-import com.liferay.portal.kernel.service.RoleService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.permission.ModelPermissions;
@@ -134,6 +144,7 @@ import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.GroupThreadLocal;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.Http;
+import com.liferay.portal.kernel.util.InetAddressUtil;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MapUtil;
@@ -166,7 +177,7 @@ import com.liferay.portal.vulcan.scope.Scope;
 import com.liferay.portal.vulcan.util.ActionUtil;
 import com.liferay.portal.vulcan.util.ObjectMapperUtil;
 import com.liferay.portal.vulcan.util.SearchUtil;
-import com.liferay.roles.admin.role.type.contributor.provider.RoleTypeContributorProvider;
+import com.liferay.portlet.documentlibrary.constants.DLConstants;
 import com.liferay.sharing.configuration.SharingConfiguration;
 import com.liferay.sharing.configuration.SharingConfigurationFactory;
 import com.liferay.sharing.security.permission.SharingPermission;
@@ -181,15 +192,19 @@ import java.io.IOException;
 import java.io.Serializable;
 
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
 import java.net.URL;
 import java.net.URLConnection;
+import java.net.UnknownHostException;
 
 import java.text.ParseException;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -708,7 +723,7 @@ public class DefaultObjectEntryManagerImpl
 	}
 
 	@Override
-	public ObjectEntry fetchRelatedManyToOneObjectEntry(
+	public ObjectEntry fetchRelatedObjectEntry(
 			DTOConverterContext dtoConverterContext,
 			ObjectDefinition objectDefinition, Long objectEntryId,
 			String objectRelationshipName)
@@ -802,11 +817,9 @@ public class DefaultObjectEntryManagerImpl
 				companyId, objectDefinition, groupIds, dtoConverterContext,
 				predicate, pagination, search, sorts);
 
-		List<ObjectEntry> objectEntries = TransformUtil.transform(
-			new ArrayList<>(serviceBuilderObjectEntriesPage.getItems()),
-			serviceBuilderObjectEntry -> _getObjectEntry(
-				dtoConverterContext, objectDefinition,
-				serviceBuilderObjectEntry));
+		List<ObjectEntry> objectEntries = _getObjectEntries(
+			dtoConverterContext, objectDefinition,
+			serviceBuilderObjectEntriesPage.getItems());
 
 		return Page.of(
 			HashMapBuilder.put(
@@ -1729,7 +1742,7 @@ public class DefaultObjectEntryManagerImpl
 			_addOrUpdateNestedObjectEntries(
 				dtoConverterContext, objectDefinition, objectEntry,
 				_getObjectRelationships(objectDefinition, objectEntry), false,
-				serviceBuilderObjectEntry, scopeKey),
+				scopeKey, serviceBuilderObjectEntry),
 			null);
 	}
 
@@ -1738,266 +1751,201 @@ public class DefaultObjectEntryManagerImpl
 				DTOConverterContext dtoConverterContext,
 				ObjectDefinition objectDefinition, ObjectEntry objectEntry,
 				Map<String, ObjectRelationship> objectRelationships,
-				boolean partialUpdate,
-				com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry,
-				String scopeKey)
+				boolean partialUpdate, String scopeKey,
+				com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry)
 		throws Exception {
 
 		if (objectRelationships.isEmpty()) {
 			return serviceBuilderObjectEntry;
 		}
 
-		Map<String, Object> properties = objectEntry.getProperties();
+		if (ObjectEntryThreadLocal.getMissingObjectEntryIds() != null) {
+			return _doAddOrUpdateNestedObjectEntries(
+				dtoConverterContext, objectDefinition, objectEntry,
+				objectRelationships, partialUpdate, scopeKey,
+				serviceBuilderObjectEntry);
+		}
 
-		for (Map.Entry<String, ObjectRelationship> entry :
-				objectRelationships.entrySet()) {
+		List<Long> missingObjectEntryIds = new ArrayList<>();
 
-			ObjectRelationship objectRelationship = objectRelationships.get(
-				entry.getKey());
+		try (SafeCloseable safeCloseable =
+				ObjectEntryThreadLocal.
+					setMissingObjectEntryIdsWithSafeCloseable(
+						missingObjectEntryIds)) {
 
-			ObjectDefinition relatedObjectDefinition =
-				_getRelatedObjectDefinition(
-					objectDefinition, objectRelationship);
+			serviceBuilderObjectEntry = _doAddOrUpdateNestedObjectEntries(
+				dtoConverterContext, objectDefinition, objectEntry,
+				objectRelationships, partialUpdate, scopeKey,
+				serviceBuilderObjectEntry);
+		}
 
-			ObjectRelationshipElementsParser objectRelationshipElementsParser =
-				_objectRelationshipElementsParserRegistry.
-					getObjectRelationshipElementsParser(
-						relatedObjectDefinition.getClassName(),
-						relatedObjectDefinition.getCompanyId(),
-						objectRelationship.getType());
+		try (SafeCloseable safeCloseable =
+				ObjectEntryThreadLocal.
+					setSkipRootObjectEntryVersionWithSafeCloseable(true)) {
 
-			List<?> nestedObjectEntries =
-				objectRelationshipElementsParser.parse(
-					objectRelationship, properties.get(entry.getKey()));
-
-			List<String> nestedExternalReferenceCodes = new ArrayList<>();
-
-			if (relatedObjectDefinition.isUnmodifiableSystemObject()) {
-				SystemObjectDefinitionManager systemObjectDefinitionManager =
-					_systemObjectDefinitionManagerRegistry.
-						getSystemObjectDefinitionManager(
-							relatedObjectDefinition.getName());
-
-				for (Object item : nestedObjectEntries) {
-					Map<String, Object> nestedObjectEntry =
-						(Map<String, Object>)item;
-
-					long nestedObjectEntryId = 0;
-
-					try {
-						nestedObjectEntryId =
-							systemObjectDefinitionManager.upsertBaseModel(
-								String.valueOf(
-									nestedObjectEntry.get(
-										"externalReferenceCode")),
-								relatedObjectDefinition.getCompanyId(),
-								dtoConverterContext.getUser(),
-								nestedObjectEntry);
-					}
-					catch (PortalException portalException) {
-						if (!LazyReferencingThreadLocal.isEnabled()) {
-							throw portalException;
-						}
-
-						BaseModel<?> baseModel =
-							systemObjectDefinitionManager.
-								getOrAddEmptyBaseModel(
-									String.valueOf(
-										nestedObjectEntry.get(
-											"externalReferenceCode")),
-									dtoConverterContext.getUser());
-
-						nestedObjectEntryId =
-							(long)baseModel.getPrimaryKeyObj();
-					}
-
-					_relateNestedObjectEntry(
-						objectDefinition, objectRelationship,
-						serviceBuilderObjectEntry.getPrimaryKey(),
-						nestedObjectEntryId, new ServiceContext());
-
-					nestedExternalReferenceCodes.add(
-						systemObjectDefinitionManager.
-							getBaseModelExternalReferenceCode(
-								nestedObjectEntryId));
-				}
+			for (long missingObjectEntryId : missingObjectEntryIds) {
+				_objectEntryService.deleteObjectEntry(missingObjectEntryId);
 			}
-			else {
-				ObjectEntryManager objectEntryManager =
-					_objectEntryManagerRegistry.getObjectEntryManager(
-						objectDefinition.getCompanyId(),
-						relatedObjectDefinition.getStorageType());
+		}
 
-				boolean oneToManyObjectRelationship =
-					_isOneToManyObjectRelationship(
-						objectDefinition, objectRelationship,
-						relatedObjectDefinition);
+		if (!ObjectEntryThreadLocal.isSkipRootObjectEntryVersion()) {
+			objectEntryLocalService.updateLatestRootObjectEntryVersion(
+				dtoConverterContext.getUserId(),
+				serviceBuilderObjectEntry.getObjectEntryId());
+		}
 
-				for (Object item : nestedObjectEntries) {
-					ObjectEntry nestedObjectEntry = (ObjectEntry)item;
-
-					if (oneToManyObjectRelationship) {
-						Map<String, Object> nestedObjectEntryProperties =
-							nestedObjectEntry.getProperties();
-
-						nestedObjectEntryProperties.put(
-							ObjectRelationshipUtil.
-								getObjectRelationshipFieldName(
-									objectDefinition,
-									objectRelationship.getName()),
-							serviceBuilderObjectEntry.getPrimaryKey());
-					}
-
-					long groupId = 0;
-					String nestedScopeKey = scopeKey;
-
-					if (!Objects.equals(
-							relatedObjectDefinition.getScope(),
-							ObjectDefinitionConstants.SCOPE_COMPANY)) {
-
-						if (Objects.equals(
-								objectDefinition.getScope(),
-								ObjectDefinitionConstants.SCOPE_COMPANY)) {
-
-							nestedScopeKey = MapUtil.getString(
-								nestedObjectEntry.getProperties(), "scopeKey",
-								null);
-
-							groupId = getGroupId(
-								relatedObjectDefinition, nestedScopeKey);
-						}
-						else {
-							groupId = serviceBuilderObjectEntry.getGroupId();
-						}
-					}
-
-					// Root model check must precede lazy reference check
-
-					if (objectRelationship.isEdge()) {
-						com.liferay.object.model.ObjectEntry
-							nestedServiceBuilderObjectEntry =
-								_objectEntryService.fetchObjectEntry(
-									nestedObjectEntry.
-										getExternalReferenceCode(),
-									groupId,
-									relatedObjectDefinition.
-										getObjectDefinitionId());
-
-						if (nestedServiceBuilderObjectEntry == null) {
-							nestedObjectEntry = addRelatedObjectEntry(
-								dtoConverterContext,
-								serviceBuilderObjectEntry.
-									getExternalReferenceCode(),
-								nestedObjectEntry, objectRelationship,
-								nestedScopeKey);
-						}
-						else {
-							nestedObjectEntry = _updateRelatedObjectEntry(
-								dtoConverterContext,
-								nestedObjectEntry.getExternalReferenceCode(),
-								nestedObjectEntry, objectRelationship,
-								serviceBuilderObjectEntry.
-									getExternalReferenceCode(),
-								partialUpdate, nestedScopeKey);
-						}
-					}
-					else if (LazyReferencingThreadLocal.isEnabled()) {
-						nestedObjectEntry = _toObjectEntry(
-							dtoConverterContext, relatedObjectDefinition,
-							_objectEntryService.getOrAddEmptyObjectEntry(
-								nestedObjectEntry.getExternalReferenceCode(),
-								groupId,
-								relatedObjectDefinition.
-									getObjectDefinitionId()),
-							null);
-					}
-					else {
-						com.liferay.object.model.ObjectEntry
-							nestedServiceBuilderObjectEntry = null;
-
-						if (partialUpdate) {
-							nestedServiceBuilderObjectEntry =
-								_objectEntryService.fetchObjectEntry(
-									nestedObjectEntry.
-										getExternalReferenceCode(),
-									groupId,
-									relatedObjectDefinition.
-										getObjectDefinitionId());
-						}
-
-						if (nestedServiceBuilderObjectEntry == null) {
-							nestedObjectEntry =
-								objectEntryManager.updateObjectEntry(
-									objectDefinition.getCompanyId(),
-									dtoConverterContext,
-									nestedObjectEntry.
-										getExternalReferenceCode(),
-									relatedObjectDefinition, nestedObjectEntry,
-									nestedScopeKey);
-						}
-						else {
-							nestedObjectEntry = _updateObjectEntry(
-								0L, dtoConverterContext,
-								relatedObjectDefinition, nestedObjectEntry,
-								nestedServiceBuilderObjectEntry.
-									getObjectEntryId(),
-								true, true);
-						}
-					}
-
-					if (!oneToManyObjectRelationship) {
-						_relateNestedObjectEntry(
-							objectDefinition, objectRelationship,
-							serviceBuilderObjectEntry.getPrimaryKey(),
-							nestedObjectEntry.getId(),
-							ServiceContextUtil.createServiceContext(
-								objectDefinition.getCompanyId(),
-								relatedObjectDefinition.
-									isEnableCategorization(),
-								groupId, nestedObjectEntry,
-								dtoConverterContext.getUserId()));
-					}
-
-					nestedExternalReferenceCodes.add(
-						nestedObjectEntry.getExternalReferenceCode());
-				}
-			}
-
-			long[] toDisassociatePrimaryKeys =
-				TransformUtil.transformToLongArray(
-					_getRelatedModels(
-						objectDefinition, objectRelationship,
-						serviceBuilderObjectEntry.getPrimaryKey(),
-						relatedObjectDefinition),
-					relatedModel -> {
-						ExternalReferenceCodeModel externalReferenceCodeModel =
-							(ExternalReferenceCodeModel)relatedModel;
-
-						if (nestedExternalReferenceCodes.contains(
-								externalReferenceCodeModel.
-									getExternalReferenceCode())) {
-
-							return null;
-						}
-
-						return relatedModel.getPrimaryKeyObj();
-					});
-
-			if (toDisassociatePrimaryKeys.length > 0) {
-				_disassociateRelatedModels(
-					objectDefinition, objectRelationship,
-					serviceBuilderObjectEntry.getPrimaryKey(),
-					toDisassociatePrimaryKeys, relatedObjectDefinition,
-					dtoConverterContext.getUserId());
-			}
-
-			if (properties.containsKey(entry.getKey())) {
-				NestedFieldsSupplier.addNestedField(entry.getKey());
-			}
+		if (missingObjectEntryIds.isEmpty()) {
+			return serviceBuilderObjectEntry;
 		}
 
 		return objectEntryLocalService.getObjectEntry(
 			serviceBuilderObjectEntry.getPrimaryKey());
+	}
+
+	private ObjectEntry _addOrUpdateNestedObjectEntry(
+			DTOConverterContext dtoConverterContext,
+			boolean hasRelationshipObjectField, ObjectEntry nestedObjectEntry,
+			ObjectDefinition objectDefinition,
+			ObjectEntryManager objectEntryManager,
+			ObjectRelationship objectRelationship, boolean partialUpdate,
+			ObjectDefinition relatedObjectDefinition, String scopeKey,
+			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry)
+		throws Exception {
+
+		if (hasRelationshipObjectField) {
+			Map<String, Object> nestedObjectEntryProperties =
+				nestedObjectEntry.getProperties();
+
+			nestedObjectEntryProperties.put(
+				ObjectRelationshipUtil.getObjectRelationshipFieldName(
+					objectDefinition, objectRelationship.getName()),
+				serviceBuilderObjectEntry.getPrimaryKey());
+		}
+
+		long groupId = 0;
+		String nestedScopeKey = scopeKey;
+
+		if (!Objects.equals(
+				relatedObjectDefinition.getScope(),
+				ObjectDefinitionConstants.SCOPE_COMPANY)) {
+
+			if (Objects.equals(
+					objectDefinition.getScope(),
+					ObjectDefinitionConstants.SCOPE_COMPANY)) {
+
+				nestedScopeKey = MapUtil.getString(
+					nestedObjectEntry.getProperties(), "scopeKey", null);
+
+				groupId = getGroupId(relatedObjectDefinition, nestedScopeKey);
+			}
+			else {
+				groupId = serviceBuilderObjectEntry.getGroupId();
+			}
+		}
+
+		// Root model check must precede lazy reference check
+
+		if (objectRelationship.isEdge()) {
+			com.liferay.object.model.ObjectEntry
+				nestedServiceBuilderObjectEntry =
+					_objectEntryService.fetchObjectEntry(
+						nestedObjectEntry.getExternalReferenceCode(), groupId,
+						relatedObjectDefinition.getObjectDefinitionId());
+
+			try (SafeCloseable safeCloseable =
+					ObjectEntryThreadLocal.
+						setSkipRootObjectEntryVersionWithSafeCloseable(true)) {
+
+				if (nestedServiceBuilderObjectEntry == null) {
+					nestedObjectEntry = addRelatedObjectEntry(
+						dtoConverterContext,
+						serviceBuilderObjectEntry.getExternalReferenceCode(),
+						nestedObjectEntry, objectRelationship, nestedScopeKey);
+				}
+				else {
+					nestedObjectEntry = _updateRelatedObjectEntry(
+						dtoConverterContext,
+						nestedObjectEntry.getExternalReferenceCode(),
+						nestedObjectEntry, objectRelationship,
+						serviceBuilderObjectEntry.getExternalReferenceCode(),
+						partialUpdate, nestedScopeKey);
+				}
+			}
+		}
+		else if (LazyReferencingThreadLocal.isEnabled()) {
+			nestedObjectEntry = _toObjectEntry(
+				dtoConverterContext, relatedObjectDefinition,
+				_objectEntryService.getOrAddEmptyObjectEntry(
+					nestedObjectEntry.getExternalReferenceCode(), groupId,
+					relatedObjectDefinition.getObjectDefinitionId()),
+				null);
+		}
+		else {
+			com.liferay.object.model.ObjectEntry
+				nestedServiceBuilderObjectEntry = null;
+
+			if (partialUpdate) {
+				nestedServiceBuilderObjectEntry =
+					_objectEntryService.fetchObjectEntry(
+						nestedObjectEntry.getExternalReferenceCode(), groupId,
+						relatedObjectDefinition.getObjectDefinitionId());
+			}
+
+			if (nestedServiceBuilderObjectEntry == null) {
+				nestedObjectEntry = objectEntryManager.updateObjectEntry(
+					objectDefinition.getCompanyId(), dtoConverterContext,
+					nestedObjectEntry.getExternalReferenceCode(),
+					relatedObjectDefinition, nestedObjectEntry, nestedScopeKey);
+			}
+			else {
+				nestedObjectEntry = _updateObjectEntry(
+					0L, dtoConverterContext, relatedObjectDefinition,
+					nestedObjectEntry,
+					nestedServiceBuilderObjectEntry.getObjectEntryId(), true,
+					true);
+			}
+		}
+
+		if (!hasRelationshipObjectField) {
+			_relateNestedObjectEntry(
+				objectDefinition, objectRelationship,
+				serviceBuilderObjectEntry.getPrimaryKey(),
+				nestedObjectEntry.getId(),
+				ServiceContextUtil.createServiceContext(
+					objectDefinition.getCompanyId(),
+					relatedObjectDefinition.isEnableCategorization(), groupId,
+					nestedObjectEntry, dtoConverterContext.getUserId()));
+		}
+
+		return nestedObjectEntry;
+	}
+
+	private long _addOrUpdateNestedSystemObjectEntry(
+			DTOConverterContext dtoConverterContext,
+			Map<String, Object> nestedObjectEntry,
+			ObjectDefinition relatedObjectDefinition,
+			SystemObjectDefinitionManager systemObjectDefinitionManager)
+		throws Exception {
+
+		try {
+			return systemObjectDefinitionManager.upsertBaseModel(
+				String.valueOf(nestedObjectEntry.get("externalReferenceCode")),
+				relatedObjectDefinition.getCompanyId(),
+				dtoConverterContext.getUser(), nestedObjectEntry);
+		}
+		catch (PortalException portalException) {
+			if (!LazyReferencingThreadLocal.isEnabled()) {
+				throw portalException;
+			}
+
+			BaseModel<?> baseModel =
+				systemObjectDefinitionManager.getOrAddEmptyBaseModel(
+					String.valueOf(
+						nestedObjectEntry.get("externalReferenceCode")),
+					dtoConverterContext.getUser());
+
+			return (long)baseModel.getPrimaryKeyObj();
+		}
 	}
 
 	private ObjectEntry _addRelatedObjectEntry(
@@ -2031,6 +1979,7 @@ public class DefaultObjectEntryManagerImpl
 			_addOrUpdateNestedObjectEntries(
 				dtoConverterContext, objectDefinition, objectEntry,
 				_getObjectRelationships(objectDefinition, objectEntry), false,
+				scopeKey,
 				_objectEntryService.addObjectEntry(
 					groupId, objectDefinition.getObjectDefinitionId(),
 					GetterUtil.getLong(objectEntry.getObjectEntryFolderId()),
@@ -2039,9 +1988,23 @@ public class DefaultObjectEntryManagerImpl
 						objectField.getObjectFieldId(),
 						dtoConverterContext.getLocale(), objectDefinition,
 						objectEntry, scopeKey, serviceContext),
-					serviceContext),
-				scopeKey),
+					serviceContext)),
 			_objectEntryService.fetchObjectEntry(objectEntryId));
+	}
+
+	private void _checkAddDocumentPermission(
+			long groupId, ObjectDefinition objectDefinition, String scopeKey,
+			ServiceContext serviceContext)
+		throws Exception {
+
+		if (groupId == getGroupId(objectDefinition, scopeKey, true)) {
+			return;
+		}
+
+		_dlPortletResourcePermission.check(
+			permissionCheckerFactory.create(
+				userLocalService.getUser(serviceContext.getUserId())),
+			groupId, ActionKeys.ADD_DOCUMENT);
 	}
 
 	private void _checkAllowStandaloneObjectEntry(
@@ -2077,7 +2040,9 @@ public class DefaultObjectEntryManagerImpl
 		throws Exception {
 
 		if (!preferApproved) {
-			_checkHeadObjectEntry(serviceBuilderObjectEntry);
+			if (!serviceBuilderObjectEntry.isTypeDraft()) {
+				_checkHeadObjectEntry(serviceBuilderObjectEntry);
+			}
 
 			return;
 		}
@@ -2152,9 +2117,7 @@ public class DefaultObjectEntryManagerImpl
 		if (objectEntry.getPermissions() != null) {
 			modelPermissions = ModelPermissionsUtil.toModelPermissions(
 				objectDefinition.getCompanyId(), objectEntry.getPermissions(),
-				GetterUtil.getLong(objectEntry.getId()),
-				objectDefinition.getClassName(), _resourceActionLocalService,
-				_resourcePermissionLocalService, _roleLocalService);
+				objectDefinition.getClassName(), _roleLocalService);
 		}
 
 		List<ObjectEntryComment> objectEntryComments = null;
@@ -2201,7 +2164,10 @@ public class DefaultObjectEntryManagerImpl
 			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry)
 		throws Exception {
 
-		_checkHeadObjectEntry(serviceBuilderObjectEntry);
+		if (!serviceBuilderObjectEntry.isTypeDraft()) {
+			_checkHeadObjectEntry(serviceBuilderObjectEntry);
+		}
+
 		_checkObjectEntryObjectDefinitionId(
 			objectDefinition, serviceBuilderObjectEntry);
 		_checkRootDescendantNode(serviceBuilderObjectEntry, false);
@@ -2209,7 +2175,7 @@ public class DefaultObjectEntryManagerImpl
 		DepotEntry depotEntry = _depotEntryLocalService.fetchGroupDepotEntry(
 			serviceBuilderObjectEntry.getGroupId());
 
-		if ((depotEntry != null) &&
+		if ((depotEntry != null) && !serviceBuilderObjectEntry.isTypeDraft() &&
 			_trashHelper.isTrashEnabled(
 				serviceBuilderObjectEntry.getGroupId()) &&
 			(serviceBuilderObjectEntry.getStatus() !=
@@ -2267,7 +2233,7 @@ public class DefaultObjectEntryManagerImpl
 
 		ObjectRelatedModelsProvider<?> objectRelatedModelsProvider = null;
 
-		if (_isOneToManyObjectRelationship(
+		if (_hasRelationshipObjectField(
 				relatedObjectDefinition, objectRelationship,
 				objectDefinition)) {
 
@@ -2308,6 +2274,117 @@ public class DefaultObjectEntryManagerImpl
 					primaryKey1, primaryKey2);
 			}
 		}
+	}
+
+	private com.liferay.object.model.ObjectEntry
+			_doAddOrUpdateNestedObjectEntries(
+				DTOConverterContext dtoConverterContext,
+				ObjectDefinition objectDefinition, ObjectEntry objectEntry,
+				Map<String, ObjectRelationship> objectRelationships,
+				boolean partialUpdate, String scopeKey,
+				com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry)
+		throws Exception {
+
+		Map<String, Object> properties = objectEntry.getProperties();
+
+		for (Map.Entry<String, ObjectRelationship> entry :
+				objectRelationships.entrySet()) {
+
+			ObjectRelationship objectRelationship = objectRelationships.get(
+				entry.getKey());
+
+			ObjectDefinition relatedObjectDefinition =
+				_getRelatedObjectDefinition(
+					objectDefinition, objectRelationship);
+
+			ObjectRelationshipElementsParser objectRelationshipElementsParser =
+				_objectRelationshipElementsParserRegistry.
+					getObjectRelationshipElementsParser(
+						relatedObjectDefinition.getClassName(),
+						relatedObjectDefinition.getCompanyId(),
+						objectRelationship.getType());
+
+			List<?> nestedObjectEntries =
+				objectRelationshipElementsParser.parse(
+					objectRelationship, properties.get(entry.getKey()));
+
+			List<String> nestedExternalReferenceCodes = new ArrayList<>();
+
+			boolean hasRelationshipObjectField = _hasRelationshipObjectField(
+				objectDefinition, objectRelationship, relatedObjectDefinition);
+
+			if (relatedObjectDefinition.isUnmodifiableSystemObject()) {
+				SystemObjectDefinitionManager systemObjectDefinitionManager =
+					_systemObjectDefinitionManagerRegistry.
+						getSystemObjectDefinitionManager(
+							relatedObjectDefinition.getName());
+
+				for (Object item : nestedObjectEntries) {
+					long nestedObjectEntryId =
+						_addOrUpdateNestedSystemObjectEntry(
+							dtoConverterContext, (Map<String, Object>)item,
+							relatedObjectDefinition,
+							systemObjectDefinitionManager);
+
+					_relateNestedObjectEntry(
+						objectDefinition, objectRelationship,
+						serviceBuilderObjectEntry.getPrimaryKey(),
+						nestedObjectEntryId, new ServiceContext());
+
+					nestedExternalReferenceCodes.add(
+						systemObjectDefinitionManager.
+							getBaseModelExternalReferenceCode(
+								nestedObjectEntryId));
+				}
+			}
+			else {
+				ObjectEntryManager objectEntryManager =
+					_objectEntryManagerRegistry.getObjectEntryManager(
+						objectDefinition.getCompanyId(),
+						relatedObjectDefinition.getStorageType());
+
+				for (Object item : nestedObjectEntries) {
+					ObjectEntry nestedObjectEntry =
+						_addOrUpdateNestedObjectEntry(
+							dtoConverterContext, hasRelationshipObjectField,
+							(ObjectEntry)item, objectDefinition,
+							objectEntryManager, objectRelationship,
+							partialUpdate, relatedObjectDefinition, scopeKey,
+							serviceBuilderObjectEntry);
+
+					nestedExternalReferenceCodes.add(
+						nestedObjectEntry.getExternalReferenceCode());
+				}
+			}
+
+			long[] missingPrimaryKeys = _getMissingPrimaryKeys(
+				nestedExternalReferenceCodes, objectDefinition,
+				objectRelationship, relatedObjectDefinition,
+				serviceBuilderObjectEntry);
+
+			if (objectRelationship.isEdge() && hasRelationshipObjectField) {
+				for (long objectEntryId : missingPrimaryKeys) {
+					ObjectEntryThreadLocal.addMissingObjectEntryId(
+						objectEntryId);
+				}
+			}
+			else if (missingPrimaryKeys.length > 0) {
+				_disassociateRelatedModels(
+					objectDefinition, objectRelationship,
+					serviceBuilderObjectEntry.getPrimaryKey(),
+					missingPrimaryKeys, relatedObjectDefinition,
+					dtoConverterContext.getUserId());
+			}
+
+			if (!properties.containsKey(entry.getKey())) {
+				continue;
+			}
+
+			NestedFieldsSupplier.addNestedField(entry.getKey());
+		}
+
+		return objectEntryLocalService.getObjectEntry(
+			serviceBuilderObjectEntry.getPrimaryKey());
 	}
 
 	private void _executeObjectAction(
@@ -2483,33 +2560,32 @@ public class DefaultObjectEntryManagerImpl
 		return groupIdsList.toArray(new Long[0]);
 	}
 
-	private BaseModel<ExternalReferenceCodeModel> _getManyToOneRelatedModel(
-			ObjectRelationship objectRelationship, long primaryKey,
-			ObjectDefinition relatedObjectDefinition)
+	private long[] _getMissingPrimaryKeys(
+			List<String> nestedExternalReferenceCodes,
+			ObjectDefinition objectDefinition,
+			ObjectRelationship objectRelationship,
+			ObjectDefinition relatedObjectDefinition,
+			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry)
 		throws Exception {
 
-		if (relatedObjectDefinition.isUnmodifiableSystemObject()) {
-			ObjectRelatedModelsProvider objectRelatedModelsProvider =
-				_objectRelatedModelsProviderRegistry.
-					getObjectRelatedModelsProvider(
-						relatedObjectDefinition.getClassName(),
-						relatedObjectDefinition.getCompanyId(),
-						objectRelationship.getType());
+		return TransformUtil.transformToLongArray(
+			_getRelatedModels(
+				objectDefinition, objectRelationship,
+				serviceBuilderObjectEntry.getPrimaryKey(),
+				relatedObjectDefinition),
+			relatedModel -> {
+				ExternalReferenceCodeModel externalReferenceCodeModel =
+					(ExternalReferenceCodeModel)relatedModel;
 
-			return objectRelatedModelsProvider.fetchRelatedModel(
-				relatedObjectDefinition.getCompanyId(),
-				objectRelationship.getObjectRelationshipId(), primaryKey);
-		}
+				if (nestedExternalReferenceCodes.contains(
+						externalReferenceCodeModel.
+							getExternalReferenceCode())) {
 
-		ObjectRelatedModelsProvider objectRelatedModelsProvider =
-			_objectRelatedModelsProviderRegistry.getObjectRelatedModelsProvider(
-				relatedObjectDefinition.getClassName(),
-				relatedObjectDefinition.getCompanyId(),
-				objectRelationship.getType());
+					return null;
+				}
 
-		return objectRelatedModelsProvider.fetchRelatedModel(
-			GroupThreadLocal.getGroupId(),
-			objectRelationship.getObjectRelationshipId(), primaryKey);
+				return relatedModel.getPrimaryKeyObj();
+			});
 	}
 
 	private String _getNewValue(
@@ -2539,6 +2615,54 @@ public class DefaultObjectEntryManagerImpl
 				return false;
 			},
 			value);
+	}
+
+	private List<ObjectEntry> _getObjectEntries(
+		DTOConverterContext dtoConverterContext,
+		ObjectDefinition objectDefinition,
+		Collection<com.liferay.object.model.ObjectEntry>
+			serviceBuilderObjectEntries) {
+
+		long classNameId = _classNameLocalService.getClassNameId(
+			objectDefinition.getClassName());
+		long[] objectEntryIds = TransformUtil.transformToLongArray(
+			serviceBuilderObjectEntries,
+			com.liferay.object.model.ObjectEntry::getObjectEntryId);
+
+		dtoConverterContext.setAttribute(
+			"assetCategorizationLoader",
+			new AssetCategorizationLoader(
+				_assetCategoryLocalService,
+				_assetEntryAssetCategoryRelLocalService,
+				_assetEntryLocalService, _assetTagLocalService,
+				_assetVocabularyLocalService, classNameId,
+				objectDefinition.getCompanyId(), objectEntryIds));
+		dtoConverterContext.setAttribute(
+			"friendlyURLEntryUrlTitlesLoader",
+			new FriendlyURLEntryUrlTitlesLoader(
+				classNameId, _friendlyURLEntryLocalService, objectEntryIds));
+
+		dtoConverterContext.setAttribute(
+			"usersLoader",
+			new UsersLoader(
+				TransformUtil.transformToLongArray(
+					serviceBuilderObjectEntries,
+					com.liferay.object.model.ObjectEntry::getUserId),
+				_userLocalService));
+
+		try {
+			return TransformUtil.transform(
+				serviceBuilderObjectEntries,
+				serviceBuilderObjectEntry -> _getObjectEntry(
+					dtoConverterContext, objectDefinition,
+					serviceBuilderObjectEntry));
+		}
+		finally {
+			dtoConverterContext.removeAttribute("assetCategorizationLoader");
+			dtoConverterContext.removeAttribute(
+				"friendlyURLEntryUrlTitlesLoader");
+			dtoConverterContext.removeAttribute("usersLoader");
+		}
 	}
 
 	private ObjectEntry _getObjectEntry(
@@ -2867,17 +2991,25 @@ public class DefaultObjectEntryManagerImpl
 		Map<String, ObjectRelationship> objectRelationships =
 			new LinkedHashMap<>();
 
+		ObjectFieldBag objectFieldBag = objectDefinition.getObjectFieldBag();
+
 		Map<String, Object> properties = objectEntry.getProperties();
 
 		for (String key : properties.keySet()) {
+			if (objectFieldBag.getObjectField(key) != null) {
+				continue;
+			}
+
 			ObjectRelationship objectRelationship =
 				_objectRelationshipLocalService.
 					fetchObjectRelationshipByObjectDefinitionId(
 						objectDefinition.getObjectDefinitionId(), key);
 
-			if (objectRelationship != null) {
-				objectRelationships.put(key, objectRelationship);
+			if (objectRelationship == null) {
+				continue;
 			}
+
+			objectRelationships.put(key, objectRelationship);
 		}
 
 		return objectRelationships;
@@ -2901,17 +3033,46 @@ public class DefaultObjectEntryManagerImpl
 			ObjectEntryVersionTable.INSTANCE.getTableName(), columns.toArray());
 	}
 
+	private BaseModel<ExternalReferenceCodeModel> _getRelatedModel(
+			ObjectRelationship objectRelationship, long primaryKey,
+			ObjectDefinition relatedObjectDefinition)
+		throws Exception {
+
+		if (relatedObjectDefinition.isUnmodifiableSystemObject()) {
+			ObjectRelatedModelsProvider objectRelatedModelsProvider =
+				_objectRelatedModelsProviderRegistry.
+					getObjectRelatedModelsProvider(
+						relatedObjectDefinition.getClassName(),
+						relatedObjectDefinition.getCompanyId(),
+						objectRelationship.getType());
+
+			return objectRelatedModelsProvider.fetchRelatedModel(
+				relatedObjectDefinition.getCompanyId(),
+				objectRelationship.getObjectRelationshipId(), primaryKey);
+		}
+
+		ObjectRelatedModelsProvider objectRelatedModelsProvider =
+			_objectRelatedModelsProviderRegistry.getObjectRelatedModelsProvider(
+				relatedObjectDefinition.getClassName(),
+				relatedObjectDefinition.getCompanyId(),
+				objectRelationship.getType());
+
+		return objectRelatedModelsProvider.fetchRelatedModel(
+			GroupThreadLocal.getGroupId(),
+			objectRelationship.getObjectRelationshipId(), primaryKey);
+	}
+
 	private List<? extends BaseModel<?>> _getRelatedModels(
 			ObjectDefinition objectDefinition,
 			ObjectRelationship objectRelationship, long primaryKey,
 			ObjectDefinition relatedObjectDefinition)
 		throws Exception {
 
-		if (_isOneToManyObjectRelationship(
+		if (_hasRelationshipObjectField(
 				relatedObjectDefinition, objectRelationship,
 				objectDefinition)) {
 
-			BaseModel<?> baseModel = _getManyToOneRelatedModel(
+			BaseModel<?> baseModel = _getRelatedModel(
 				objectRelationship, primaryKey, relatedObjectDefinition);
 
 			if (baseModel == null) {
@@ -3080,12 +3241,40 @@ public class DefaultObjectEntryManagerImpl
 				groupIds, objectDefinition, predicate, preferApproved, search,
 				sorts)) {
 
+			List<Long> primaryKeys = objectEntryLocalService.getPrimaryKeys(
+				groupIds, companyId, dtoConverterContext.getUserId(),
+				objectDefinition.getObjectDefinitionId(), predicate,
+				preferApproved, search, start, end, sorts);
+
+			Map<Serializable, com.liferay.object.model.ObjectEntry>
+				objectEntries = objectEntryLocalService.fetchPersistedModels(
+					new HashSet<>(primaryKeys));
+
+			ModelResourcePermission<com.liferay.object.model.ObjectEntry>
+				modelResourcePermission =
+					ModelResourcePermissionRegistryUtil.
+						getModelResourcePermission(
+							objectDefinition.getClassName());
+
 			serviceBuilderObjectEntries = TransformUtil.transform(
-				objectEntryLocalService.getPrimaryKeys(
-					groupIds, companyId, dtoConverterContext.getUserId(),
-					objectDefinition.getObjectDefinitionId(), predicate,
-					preferApproved, search, start, end, sorts),
-				primaryKey -> _objectEntryService.getObjectEntry(primaryKey));
+				primaryKeys,
+				primaryKey -> {
+					com.liferay.object.model.ObjectEntry
+						serviceBuilderObjectEntry = objectEntries.get(
+							primaryKey);
+
+					if ((serviceBuilderObjectEntry != null) &&
+						!ObjectEntryThreadLocal.
+							isSkipObjectEntryResourcePermission()) {
+
+						_objectEntryService.checkModelResourcePermission(
+							modelResourcePermission, serviceBuilderObjectEntry,
+							ActionKeys.VIEW);
+					}
+
+					return serviceBuilderObjectEntry;
+				});
+
 			objectEntriesCount = objectEntryLocalService.getValuesListCount(
 				groupIds, companyId, dtoConverterContext.getUserId(),
 				objectDefinition.getObjectDefinitionId(), predicate,
@@ -3232,6 +3421,23 @@ public class DefaultObjectEntryManagerImpl
 		return (Serializable)value;
 	}
 
+	private boolean _hasRelationshipObjectField(
+		ObjectDefinition objectDefinition,
+		ObjectRelationship objectRelationship,
+		ObjectDefinition relatedObjectDefinition) {
+
+		if (objectRelationship.hasRelationshipObjectField() &&
+			(objectRelationship.getObjectDefinitionId1() ==
+				objectDefinition.getObjectDefinitionId()) &&
+			(objectRelationship.getObjectDefinitionId2() ==
+				relatedObjectDefinition.getObjectDefinitionId())) {
+
+			return true;
+		}
+
+		return false;
+	}
+
 	private boolean _isDefaultSort(Sort[] sorts) {
 		if (sorts == null) {
 			return true;
@@ -3253,25 +3459,6 @@ public class DefaultObjectEntryManagerImpl
 	private boolean _isObjectEntryDraft(Status status) {
 		if ((status != null) &&
 			(status.getCode() == WorkflowConstants.STATUS_DRAFT)) {
-
-			return true;
-		}
-
-		return false;
-	}
-
-	private boolean _isOneToManyObjectRelationship(
-		ObjectDefinition objectDefinition,
-		ObjectRelationship objectRelationship,
-		ObjectDefinition relatedObjectDefinition) {
-
-		if (Objects.equals(
-				objectRelationship.getType(),
-				ObjectRelationshipConstants.TYPE_ONE_TO_MANY) &&
-			(objectRelationship.getObjectDefinitionId1() ==
-				objectDefinition.getObjectDefinitionId()) &&
-			(objectRelationship.getObjectDefinitionId2() ==
-				relatedObjectDefinition.getObjectDefinitionId())) {
 
 			return true;
 		}
@@ -3349,8 +3536,7 @@ public class DefaultObjectEntryManagerImpl
 		}
 
 		Set<String> allowedFileSources =
-			ObjectFieldSettingUtil.getAllowedFileSources(
-				objectField.getCompanyId());
+			ObjectFieldSettingUtil.getAllowedFileSources();
 		String fileSource = ObjectFieldSettingUtil.getValue(
 			ObjectFieldSettingConstants.NAME_FILE_SOURCE, objectField);
 
@@ -3370,6 +3556,29 @@ public class DefaultObjectEntryManagerImpl
 			return serviceBuilderFileEntry.getFileEntryId();
 		}
 
+		boolean documentLibraryFileSource = false;
+
+		if (StringUtil.equals(
+				fileSource,
+				ObjectFieldSettingConstants.VALUE_CMS_BASIC_DOCUMENT) ||
+			StringUtil.equals(
+				fileSource, ObjectFieldSettingConstants.VALUE_DOCS_AND_MEDIA)) {
+
+			documentLibraryFileSource = true;
+		}
+
+		String groupExternalReferenceCode = _getGroupExternalReferenceCode(
+			fileEntry);
+		long groupId = 0;
+
+		if (!documentLibraryFileSource) {
+			groupId = _getFileEntryGroupId(
+				groupExternalReferenceCode, objectDefinition, scopeKey);
+
+			_checkAddDocumentPermission(
+				groupId, objectDefinition, scopeKey, serviceContext);
+		}
+
 		byte[] fileContent = {};
 
 		if (fileEntry.getFileBase64() != null) {
@@ -3380,26 +3589,26 @@ public class DefaultObjectEntryManagerImpl
 				URL url = _exportImportAttachmentManager.getURL(
 					fileEntry.getFileURL());
 
-				if (Objects.equals(url.getProtocol(), "file")) {
-					throw new UnsupportedOperationException(
-						StringBundler.concat(
-							"Unable to download file from ",
-							fileEntry.getFileURL(), ", unsupported protocol: ",
-							url.getProtocol()));
-				}
+				_validateFileURL(
+					objectField.getCompanyId(), fileEntry.getFileURL(), url);
 
 				URLConnection urlConnection = url.openConnection();
 
-				if ((urlConnection instanceof
-						HttpURLConnection httpURLConnection) &&
-					(httpURLConnection.getResponseCode() !=
-						HttpURLConnection.HTTP_OK)) {
+				if (urlConnection instanceof
+						HttpURLConnection httpURLConnection) {
 
-					throw new IllegalArgumentException(
-						StringBundler.concat(
-							"Unable to download file from ",
-							fileEntry.getFileURL(), ", unexpected HTTP code: ",
-							httpURLConnection.getResponseCode()));
+					httpURLConnection.setInstanceFollowRedirects(false);
+
+					if (httpURLConnection.getResponseCode() !=
+							HttpURLConnection.HTTP_OK) {
+
+						throw new IllegalArgumentException(
+							StringBundler.concat(
+								"Unable to download file from ",
+								fileEntry.getFileURL(),
+								" because of unexpected HTTP response code ",
+								httpURLConnection.getResponseCode()));
+					}
 				}
 
 				fileContent = StreamUtil.toByteArray(
@@ -3421,15 +3630,7 @@ public class DefaultObjectEntryManagerImpl
 			throw new IllegalArgumentException("File content is empty");
 		}
 
-		String groupExternalReferenceCode = _getGroupExternalReferenceCode(
-			fileEntry);
-
-		if (StringUtil.equals(
-				fileSource,
-				ObjectFieldSettingConstants.VALUE_CMS_BASIC_DOCUMENT) ||
-			StringUtil.equals(
-				fileSource, ObjectFieldSettingConstants.VALUE_DOCS_AND_MEDIA)) {
-
+		if (documentLibraryFileSource) {
 			Folder folder = fileEntry.getFolder();
 
 			String folderExternalReferenceCode = null;
@@ -3461,10 +3662,8 @@ public class DefaultObjectEntryManagerImpl
 			serviceBuilderFileEntry = _attachmentManager.getOrAddFileEntry(
 				objectField.getCompanyId(),
 				fileEntry.getExternalReferenceCode(), fileContent,
-				fileEntry.getName(),
-				_getFileEntryGroupId(
-					groupExternalReferenceCode, objectDefinition, scopeKey),
-				objectField.getObjectFieldId(), serviceContext);
+				fileEntry.getName(), groupId, objectField.getObjectFieldId(),
+				serviceContext);
 		}
 
 		return serviceBuilderFileEntry.getFileEntryId();
@@ -3490,9 +3689,11 @@ public class DefaultObjectEntryManagerImpl
 						objectDefinition, objectField, entry.getValue(),
 						scopeKey, serviceContext);
 
-					if (fileEntryId > 0) {
-						entry.setValue(fileEntryId);
+					if (fileEntryId <= 0) {
+						continue;
 					}
+
+					entry.setValue(fileEntryId);
 				}
 
 				return;
@@ -3576,12 +3777,14 @@ public class DefaultObjectEntryManagerImpl
 				objectDefinition.getObjectDefinitionId());
 
 		for (ObjectField objectField : objectFields) {
-			if (ObjectFieldUtil.isReadOnly(
+			if (!ObjectFieldUtil.isReadOnly(
 					ddmExpressionFactory, objectField,
 					objectEntry.getProperties())) {
 
-				properties.remove(objectField.getName());
+				continue;
 			}
+
+			properties.remove(objectField.getName());
 		}
 	}
 
@@ -4054,11 +4257,10 @@ public class DefaultObjectEntryManagerImpl
 			_addOrUpdateNestedObjectEntries(
 				dtoConverterContext, objectDefinition, objectEntry,
 				_getObjectRelationships(objectDefinition, objectEntry),
-				partialUpdateNestedObjectEntries,
+				partialUpdateNestedObjectEntries, scopeKey,
 				_updateStatus(
 					dtoConverterContext, objectEntry, serviceBuilderObjectEntry,
-					serviceContext),
-				scopeKey),
+					serviceContext)),
 			null);
 	}
 
@@ -4337,11 +4539,98 @@ public class DefaultObjectEntryManagerImpl
 			serviceContext);
 	}
 
+	private void _validateFileURL(long companyId, String fileURL, URL url)
+		throws Exception {
+
+		String protocol = url.getProtocol();
+
+		if (Objects.equals(protocol, "lar")) {
+			return;
+		}
+
+		if (!Objects.equals(protocol, Http.HTTP) &&
+			!Objects.equals(protocol, Http.HTTPS)) {
+
+			throw new UnsupportedOperationException(
+				StringBundler.concat(
+					"Unable to download file from ", fileURL,
+					" because protocol ", protocol, " is not supported"));
+		}
+
+		String host = url.getHost();
+
+		if (Validator.isBlank(host)) {
+			throw new IllegalArgumentException(
+				"Unable to download file from " + fileURL +
+					" because host is not defined");
+		}
+
+		ObjectConfiguration objectConfiguration =
+			_configurationProvider.getCompanyConfiguration(
+				ObjectConfiguration.class, companyId);
+
+		String[] attachmentFileURLHostsAllowed =
+			objectConfiguration.attachmentFileURLHostsAllowed();
+
+		if (ArrayUtil.isNotEmpty(attachmentFileURLHostsAllowed) &&
+			!ArrayUtil.contains(attachmentFileURLHostsAllowed, host, true)) {
+
+			throw new IllegalArgumentException(
+				StringBundler.concat(
+					"Unable to download file from ", fileURL, " because host ",
+					host, " is not allowed"));
+		}
+
+		if (objectConfiguration.attachmentFileURLLocalNetworkAccessEnabled()) {
+			return;
+		}
+
+		try {
+			InetAddress inetAddress = InetAddressUtil.getInetAddressByName(
+				host);
+
+			if ((inetAddress == null) ||
+				InetAddressUtil.isLocalInetAddress(inetAddress)) {
+
+				throw new IllegalArgumentException(
+					StringBundler.concat(
+						"Unable to download file from ", fileURL,
+						" because host ", host, " is not allowed"));
+			}
+		}
+		catch (UnknownHostException unknownHostException) {
+			if (_log.isWarnEnabled()) {
+				_log.warn(unknownHostException);
+			}
+
+			throw new IllegalArgumentException(
+				StringBundler.concat(
+					"Unable to download file from ", fileURL, " because host ",
+					host, " is unknown"));
+		}
+	}
+
 	private static final Log _log = LogFactoryUtil.getLog(
 		DefaultObjectEntryManagerImpl.class);
 
 	@Reference
 	private Aggregations _aggregations;
+
+	@Reference
+	private AssetCategoryLocalService _assetCategoryLocalService;
+
+	@Reference
+	private AssetEntryAssetCategoryRelLocalService
+		_assetEntryAssetCategoryRelLocalService;
+
+	@Reference
+	private AssetEntryLocalService _assetEntryLocalService;
+
+	@Reference
+	private AssetTagLocalService _assetTagLocalService;
+
+	@Reference
+	private AssetVocabularyLocalService _assetVocabularyLocalService;
 
 	@Reference
 	private AttachmentManager _attachmentManager;
@@ -4350,10 +4639,16 @@ public class DefaultObjectEntryManagerImpl
 	private ClassNameLocalService _classNameLocalService;
 
 	@Reference
+	private ConfigurationProvider _configurationProvider;
+
+	@Reference
 	private DepotEntryLocalService _depotEntryLocalService;
 
 	@Reference
 	private DLAppService _dlAppService;
+
+	@Reference(target = "(resource.name=" + DLConstants.RESOURCE_NAME + ")")
+	private PortletResourcePermission _dlPortletResourcePermission;
 
 	@Reference
 	private DTOConverterRegistry _dtoConverterRegistry;
@@ -4367,10 +4662,10 @@ public class DefaultObjectEntryManagerImpl
 	private FilterFactory<Predicate> _filterFactory;
 
 	@Reference
-	private GroupLocalService _groupLocalService;
+	private FriendlyURLEntryLocalService _friendlyURLEntryLocalService;
 
 	@Reference
-	private Http _http;
+	private GroupLocalService _groupLocalService;
 
 	@Reference
 	private InlineSQLHelper _inlineSQLHelper;
@@ -4392,10 +4687,6 @@ public class DefaultObjectEntryManagerImpl
 
 	@Reference
 	private ObjectDefinitionLocalService _objectDefinitionLocalService;
-
-	@Reference
-	private ObjectDefinitionSettingLocalService
-		_objectDefinitionSettingLocalService;
 
 	@Reference(
 		target = "(component.name=com.liferay.object.rest.internal.dto.v1_0.converter.ObjectEntryDTOConverter)"
@@ -4460,19 +4751,7 @@ public class DefaultObjectEntryManagerImpl
 	private Portal _portal;
 
 	@Reference
-	private ResourceActionLocalService _resourceActionLocalService;
-
-	@Reference
-	private ResourcePermissionLocalService _resourcePermissionLocalService;
-
-	@Reference
 	private RoleLocalService _roleLocalService;
-
-	@Reference
-	private RoleService _roleService;
-
-	@Reference
-	private RoleTypeContributorProvider _roleTypeContributorProvider;
 
 	@Reference
 	private SearchRequestBuilderFactory _searchRequestBuilderFactory;

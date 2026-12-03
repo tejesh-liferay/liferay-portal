@@ -7,9 +7,13 @@ package com.liferay.site.cms.site.initializer.internal.struts.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.object.admin.rest.dto.v1_0.ObjectDefinition;
+import com.liferay.object.admin.rest.dto.v1_0.ObjectField;
 import com.liferay.object.admin.rest.dto.v1_0.ObjectRelationship;
+import com.liferay.object.admin.rest.dto.v1_0.Status;
 import com.liferay.object.admin.rest.resource.v1_0.ObjectDefinitionResource;
+import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectRelationshipConstants;
+import com.liferay.object.exception.NoSuchObjectDefinitionException;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.object.service.ObjectRelationshipLocalService;
@@ -22,6 +26,7 @@ import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
@@ -39,10 +44,17 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.WebKeys;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.vulcan.util.LocalizedMapUtil;
+
+import java.util.Collections;
+import java.util.List;
 
 import org.junit.Assert;
 import org.junit.ClassRule;
@@ -136,7 +148,7 @@ public class UpdateStructureStrutsActionTest {
 		JSONObject jsonObject = _jsonFactory.createJSONObject(
 			mockHttpServletResponse.getContentAsString());
 
-		Assert.assertEquals(jsonObject.toString(), 0, jsonObject.length());
+		Assert.assertFalse(jsonObject.has("error"));
 
 		Assert.assertNull(
 			_objectRelationshipLocalService.fetchObjectRelationship(
@@ -146,6 +158,146 @@ public class UpdateStructureStrutsActionTest {
 			serviceBuilderObjectDefinition1.getObjectDefinitionId());
 		_objectDefinitionLocalService.deleteObjectDefinition(
 			serviceBuilderObjectDefinition2.getObjectDefinitionId());
+	}
+
+	@Test
+	@TestInfo("LPD-106947")
+	public void testExecuteAddsObjectDefinition() throws Exception {
+		MockHttpServletRequest mockHttpServletRequest =
+			_getMockHttpServletRequest(TestPropsValues.getUser());
+
+		ObjectDefinition objectDefinition = _createObjectDefinition();
+
+		mockHttpServletRequest.setParameter(
+			"objectDefinition", objectDefinition.toString());
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		_updateStructureStrutsAction.execute(
+			mockHttpServletRequest, mockHttpServletResponse);
+
+		JSONObject jsonObject = _jsonFactory.createJSONObject(
+			mockHttpServletResponse.getContentAsString());
+
+		com.liferay.object.model.ObjectDefinition
+			serviceBuilderObjectDefinition =
+				_objectDefinitionLocalService.
+					fetchObjectDefinitionByExternalReferenceCode(
+						objectDefinition.getExternalReferenceCode(),
+						TestPropsValues.getCompanyId());
+
+		Assert.assertEquals(
+			jsonObject.toString(),
+			serviceBuilderObjectDefinition.getObjectDefinitionId(),
+			jsonObject.getLong("id"));
+	}
+
+	@Test
+	@TestInfo("LPD-106947")
+	public void testExecuteDeletesAddedObjectDefinitions() throws Exception {
+		ObjectDefinition objectDefinition1 = _createObjectDefinition();
+		ObjectDefinition objectDefinition2 = _createObjectDefinition();
+
+		objectDefinition1.setObjectRelationships(
+			new ObjectRelationship[] {
+				new ObjectRelationship() {
+					{
+						deletionType = DeletionType.CASCADE;
+						edge = true;
+						label = Collections.singletonMap(
+							"en_US", RandomTestUtil.randomString());
+						name = StringUtil.randomId();
+						objectDefinitionExternalReferenceCode1 =
+							objectDefinition1.getExternalReferenceCode();
+						objectDefinitionExternalReferenceCode2 =
+							objectDefinition2.getExternalReferenceCode();
+						type = Type.ONE_TO_MANY;
+					}
+				}
+			});
+
+		MockHttpServletRequest mockHttpServletRequest =
+			_getMockHttpServletRequest(TestPropsValues.getUser());
+
+		mockHttpServletRequest.setParameter(
+			"objectDefinition", objectDefinition1.toString());
+		mockHttpServletRequest.setParameter(
+			"objectRelationships",
+			_getObjectRelationshipsJSON(
+				objectDefinition1.getExternalReferenceCode()));
+		mockHttpServletRequest.setParameter(
+			"repeatableGroupObjectDefinitions",
+			JSONUtil.putAll(
+				_jsonFactory.createJSONObject(objectDefinition2.toString())
+			).toString());
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		_execute(
+			NoSuchObjectDefinitionException.class, mockHttpServletRequest,
+			mockHttpServletResponse);
+
+		JSONObject jsonObject = _jsonFactory.createJSONObject(
+			mockHttpServletResponse.getContentAsString());
+
+		Assert.assertTrue(jsonObject.has("error"));
+
+		Assert.assertNull(
+			_objectDefinitionLocalService.
+				fetchObjectDefinitionByExternalReferenceCode(
+					objectDefinition1.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId()));
+		Assert.assertNull(
+			_objectDefinitionLocalService.
+				fetchObjectDefinitionByExternalReferenceCode(
+					objectDefinition2.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId()));
+	}
+
+	@Test
+	@TestInfo("LPD-106947")
+	public void testExecuteDeletesAddedRepeatableGroupObjectDefinitions()
+		throws Exception {
+
+		_serviceBuilderObjectDefinition1 =
+			ObjectDefinitionTestUtil.publishObjectDefinition();
+
+		MockHttpServletRequest mockHttpServletRequest =
+			_getMockHttpServletRequest(
+				_serviceBuilderObjectDefinition1, TestPropsValues.getUser());
+
+		mockHttpServletRequest.setParameter(
+			"objectRelationships",
+			_getObjectRelationshipsJSON(
+				_serviceBuilderObjectDefinition1.getExternalReferenceCode()));
+
+		ObjectDefinition objectDefinition = _createObjectDefinition();
+
+		mockHttpServletRequest.setParameter(
+			"repeatableGroupObjectDefinitions",
+			JSONUtil.putAll(
+				_jsonFactory.createJSONObject(objectDefinition.toString())
+			).toString());
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		_execute(
+			NoSuchObjectDefinitionException.class, mockHttpServletRequest,
+			mockHttpServletResponse);
+
+		JSONObject jsonObject = _jsonFactory.createJSONObject(
+			mockHttpServletResponse.getContentAsString());
+
+		Assert.assertTrue(jsonObject.has("error"));
+
+		Assert.assertNull(
+			_objectDefinitionLocalService.
+				fetchObjectDefinitionByExternalReferenceCode(
+					objectDefinition.getExternalReferenceCode(),
+					TestPropsValues.getCompanyId()));
 	}
 
 	@Test
@@ -223,7 +375,7 @@ public class UpdateStructureStrutsActionTest {
 		JSONObject jsonObject = _jsonFactory.createJSONObject(
 			mockHttpServletResponse.getContentAsString());
 
-		Assert.assertEquals(jsonObject.toString(), 0, jsonObject.length());
+		Assert.assertFalse(jsonObject.has("error"));
 
 		Assert.assertNull(
 			_objectRelationshipLocalService.fetchObjectRelationship(
@@ -314,7 +466,7 @@ public class UpdateStructureStrutsActionTest {
 		JSONObject jsonObject = _jsonFactory.createJSONObject(
 			mockHttpServletResponse.getContentAsString());
 
-		Assert.assertEquals(jsonObject.toString(), 0, jsonObject.length());
+		Assert.assertFalse(jsonObject.has("error"));
 
 		com.liferay.object.model.ObjectRelationship
 			serviceBuilderObjectRelationship =
@@ -355,7 +507,7 @@ public class UpdateStructureStrutsActionTest {
 		JSONObject jsonObject = _jsonFactory.createJSONObject(
 			mockHttpServletResponse.getContentAsString());
 
-		Assert.assertEquals(jsonObject.toString(), 0, jsonObject.length());
+		Assert.assertFalse(jsonObject.has("error"));
 
 		Assert.assertNotNull(
 			_objectFieldLocalService.fetchObjectField(
@@ -419,7 +571,8 @@ public class UpdateStructureStrutsActionTest {
 		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
 				_user)) {
 
-			_updateStructureStrutsAction.execute(
+			_execute(
+				PrincipalException.MustHavePermission.class,
 				mockHttpServletRequest, mockHttpServletResponse);
 		}
 
@@ -435,6 +588,43 @@ public class UpdateStructureStrutsActionTest {
 				serviceBuilderObjectRelationship.getObjectRelationshipId()));
 
 		_deleteEdgeObjectRelationship(serviceBuilderObjectRelationship);
+	}
+
+	@Test
+	@TestInfo("LPD-106947")
+	public void testExecuteSkipsMissingObjectDefinitionsOrObjectRelationships()
+		throws Exception {
+
+		_serviceBuilderObjectDefinition1 =
+			ObjectDefinitionTestUtil.publishObjectDefinition();
+
+		MockHttpServletRequest mockHttpServletRequest =
+			_getMockHttpServletRequest(
+				_serviceBuilderObjectDefinition1, TestPropsValues.getUser());
+
+		mockHttpServletRequest.setParameter(
+			"deletedGroupERCs", RandomTestUtil.randomString());
+		mockHttpServletRequest.setParameter(
+			"deletedObjectRelationships",
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"objectDefinitionERC",
+					_serviceBuilderObjectDefinition1.getExternalReferenceCode()
+				).put(
+					"objectRelationshipERC", RandomTestUtil.randomString()
+				)
+			).toString());
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		_updateStructureStrutsAction.execute(
+			mockHttpServletRequest, mockHttpServletResponse);
+
+		JSONObject jsonObject = _jsonFactory.createJSONObject(
+			mockHttpServletResponse.getContentAsString());
+
+		Assert.assertFalse(jsonObject.has("error"));
 	}
 
 	private com.liferay.object.model.ObjectRelationship
@@ -463,6 +653,35 @@ public class UpdateStructureStrutsActionTest {
 		return serviceBuilderObjectRelationship;
 	}
 
+	private ObjectDefinition _createObjectDefinition() {
+		return new ObjectDefinition() {
+			{
+				externalReferenceCode = RandomTestUtil.randomString();
+				label = Collections.singletonMap(
+					"en_US", RandomTestUtil.randomString());
+				name = ObjectDefinitionTestUtil.getRandomName();
+				objectFields = new ObjectField[] {
+					new ObjectField() {
+						{
+							businessType = BusinessType.TEXT;
+							label = Collections.singletonMap(
+								"en_US", RandomTestUtil.randomString());
+							name = "a" + RandomTestUtil.randomString();
+						}
+					}
+				};
+				pluralLabel = Collections.singletonMap(
+					"en_US", RandomTestUtil.randomString());
+				scope = ObjectDefinitionConstants.SCOPE_COMPANY;
+				status = new Status() {
+					{
+						code = WorkflowConstants.STATUS_APPROVED;
+					}
+				};
+			}
+		};
+	}
+
 	private void _deleteEdgeObjectRelationship(
 			com.liferay.object.model.ObjectRelationship
 				serviceBuilderObjectRelationship)
@@ -483,10 +702,52 @@ public class UpdateStructureStrutsActionTest {
 			updatedServiceBuilderObjectRelationship);
 	}
 
+	private void _execute(
+			Class<?> exceptionClass,
+			MockHttpServletRequest mockHttpServletRequest,
+			MockHttpServletResponse mockHttpServletResponse)
+		throws Exception {
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.site.cms.site.initializer.internal.struts." +
+					"UpdateStructureStrutsAction",
+				LoggerTestUtil.ERROR)) {
+
+			_updateStructureStrutsAction.execute(
+				mockHttpServletRequest, mockHttpServletResponse);
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			LogEntry logEntry = logEntries.get(0);
+
+			Assert.assertEquals(LoggerTestUtil.ERROR, logEntry.getPriority());
+
+			Throwable throwable = logEntry.getThrowable();
+
+			Assert.assertEquals(exceptionClass, throwable.getClass());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
+		}
+	}
+
 	private MockHttpServletRequest _getMockHttpServletRequest(
 			com.liferay.object.model.ObjectDefinition
 				serviceBuilderObjectDefinition,
 			User user)
+		throws Exception {
+
+		MockHttpServletRequest mockHttpServletRequest =
+			_getMockHttpServletRequest(user);
+
+		mockHttpServletRequest.setParameter(
+			"objectDefinition",
+			_getObjectDefinitionJSON(
+				serviceBuilderObjectDefinition.getObjectDefinitionId()));
+
+		return mockHttpServletRequest;
+	}
+
+	private MockHttpServletRequest _getMockHttpServletRequest(User user)
 		throws Exception {
 
 		MockHttpServletRequest mockHttpServletRequest =
@@ -501,11 +762,6 @@ public class UpdateStructureStrutsActionTest {
 
 		mockHttpServletRequest.setAttribute(
 			WebKeys.THEME_DISPLAY, themeDisplay);
-
-		mockHttpServletRequest.setParameter(
-			"objectDefinition",
-			_getObjectDefinitionJSON(
-				serviceBuilderObjectDefinition.getObjectDefinitionId()));
 
 		return mockHttpServletRequest;
 	}
@@ -545,6 +801,27 @@ public class UpdateStructureStrutsActionTest {
 		jsonObject.put("objectRelationships", _jsonFactory.createJSONArray());
 
 		return jsonObject.toString();
+	}
+
+	private String _getObjectRelationshipsJSON(
+		String objectDefinitionExternalReferenceCode2) {
+
+		return JSONUtil.putAll(
+			JSONUtil.put(
+				"deletionType",
+				ObjectRelationshipConstants.DELETION_TYPE_DISASSOCIATE
+			).put(
+				"name", StringUtil.randomId()
+			).put(
+				"objectDefinitionExternalReferenceCode1",
+				RandomTestUtil.randomString()
+			).put(
+				"objectDefinitionExternalReferenceCode2",
+				objectDefinitionExternalReferenceCode2
+			).put(
+				"type", ObjectRelationshipConstants.TYPE_ONE_TO_MANY
+			)
+		).toString();
 	}
 
 	@Inject

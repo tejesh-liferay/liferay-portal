@@ -5,8 +5,6 @@ import {fromJS} from 'immutable';
 import {Provider} from 'react-redux';
 import {render} from '@testing-library/react';
 
-jest.unmock('react-dom');
-
 const renderWithStore = (children: React.ReactNode) =>
 	render(<Provider store={mockStore()}>{children}</Provider>);
 
@@ -54,13 +52,41 @@ describe('Account Membership', () => {
 		expect(getByText('Jan 1, 2020')).toBeTruthy();
 	});
 
-	it('should display the fallback dash for missing account values', () => {
+	it('should display no data for missing account values', () => {
 		const {getAllByText} = renderWithStore(
 			<AccountMembership accountData={fromJS({})} />
 		);
 
-		const dashes = getAllByText('-');
-		expect(dashes.length).toBeGreaterThan(0);
+		const noDataValues = getAllByText('–');
+
+		expect(noDataValues.length).toBeGreaterThan(0);
+	});
+
+	it('should display a missing annual revenue as no data', () => {
+		const {getByText} = renderWithStore(
+			<AccountMembership
+				accountData={fromJS({...mockData, annualRevenue: null})}
+			/>
+		);
+
+		expect(
+			getByText(/^annual revenue$/i).nextElementSibling
+		).toHaveTextContent('–');
+	});
+
+	it('should display a zero annual revenue', () => {
+		const {getByText} = renderWithStore(
+			<AccountMembership
+				accountData={fromJS({...mockData, annualRevenue: 0})}
+			/>
+		);
+
+		expect(
+			getByText(/^annual revenue$/i).nextElementSibling
+		).not.toHaveTextContent('–');
+		expect(
+			getByText(/^annual revenue$/i).nextElementSibling
+		).toHaveTextContent('0');
 	});
 
 	it('should render annualRevenue without throwing when currencyCode is null', () => {

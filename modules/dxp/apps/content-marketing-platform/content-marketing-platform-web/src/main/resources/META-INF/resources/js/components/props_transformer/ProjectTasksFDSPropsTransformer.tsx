@@ -11,11 +11,10 @@ import {
 } from '@liferay/frontend-data-set-web';
 import {
 	SimpleActionLinkRenderer,
+	StateLabel,
 	addOnClickToCreationMenuItems,
-	deleteAssetEntriesBulkAction,
 	deleteItemAction,
 } from '@liferay/site-cms-site-initializer';
-import {sub} from 'frontend-js-web';
 import React from 'react';
 
 import {styleActions, styleBulkActions} from '../../utils/actionStyles';
@@ -23,12 +22,17 @@ import {
 	installCMPTabPersistence,
 	registerTabFDS,
 } from '../../utils/cmpTabPersistence';
+import deleteTasksBulkAction from '../../utils/deleteTasksBulkAction';
 import getCMPProjectObjectEntryIds from '../../utils/getCMPProjectObjectEntryIds';
 import {getFormattedLabel} from '../../utils/getFormattedText';
 import {openCMPModal} from '../../utils/openCMPModal';
+import {addSubtaskWatchActions} from '../../utils/subtaskWatchActions';
+import {
+	getDeleteTaskConfirmationMessage,
+	getSubtasksCount,
+} from '../../utils/subtasksUtil';
 import {transformFDSBulkActions} from '../../utils/transformFDSBulkActions';
 import {ProjectTaskItemData, TaskAction} from '../../utils/types';
-import StateLabel from '../StateLabel';
 import BulkEditAssigneeModalContent from '../modal/BulkEditAssigneeModalContent';
 import BulkEditDueDateModalContent from '../modal/BulkEditDueDateModalContent';
 import BulkEditStateModalContent from '../modal/BulkEditStateModalContent';
@@ -103,6 +107,7 @@ export default function ProjectTasksFDSPropsTransformer({
 				cmpProjectObjectEntryId:
 					additionalProps.cmpProjectObjectEntryId,
 				hasAddTaskPermission: additionalProps.hasAddTaskPermission,
+				states: additionalProps.states,
 			}),
 		default: false,
 		initialPaginationDelta: FDS_PAGINATION_DELTA_ALL,
@@ -209,7 +214,7 @@ export default function ProjectTasksFDSPropsTransformer({
 		},
 		hideManagementBarInEmptyState: true,
 		id,
-		itemsActions: styleActions(itemsActions),
+		itemsActions: addSubtaskWatchActions(styleActions(itemsActions)),
 		async onActionDropdownItemClick({
 			action,
 			itemData,
@@ -221,9 +226,9 @@ export default function ProjectTasksFDSPropsTransformer({
 		}) {
 			if (action?.data?.id === 'delete') {
 				await deleteItemAction(
-					sub(
-						Liferay.Language.get('delete-task-confirmation-body'),
-						getFormattedLabel(itemData.embedded.title)
+					getDeleteTaskConfirmationMessage(
+						getFormattedLabel(itemData.embedded.title),
+						await getSubtasksCount(itemData.embedded)
 					),
 					itemData,
 					loadData
@@ -304,45 +309,10 @@ export default function ProjectTasksFDSPropsTransformer({
 				});
 			}
 			else if (action?.data?.id === 'delete') {
-				deleteAssetEntriesBulkAction({
+				await deleteTasksBulkAction({
 					apiURL: otherProps.apiURL,
 					dataSetId: id,
-					getCustomBulkDeleteMessage: (selectedData) => {
-						if (selectedData.selectAll) {
-							return {
-								messages: [
-									Liferay.Language.get(
-										'delete-tasks-confirmation'
-									),
-								],
-								title: Liferay.Language.get('delete-all-tasks'),
-							};
-						}
-						else if (selectedData.items.length > 1) {
-							return {
-								messages: [
-									Liferay.Language.get(
-										'delete-tasks-confirmation'
-									),
-								],
-								title: sub(
-									Liferay.Language.get('delete-x-tasks'),
-									[selectedData.items.length]
-								),
-							};
-						}
-
-						return {
-							messages: [
-								Liferay.Language.get(
-									'delete-tasks-confirmation'
-								),
-							],
-							title: Liferay.Language.get('delete-task'),
-						};
-					},
 					selectedData,
-					showConfirmationModal: true,
 				});
 			}
 			else if (action?.data?.id === 'update-due-date') {

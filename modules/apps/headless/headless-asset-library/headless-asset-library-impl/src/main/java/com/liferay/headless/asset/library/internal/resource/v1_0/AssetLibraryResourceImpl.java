@@ -27,7 +27,6 @@ import com.liferay.petra.function.UnsafeSupplier;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.DuplicateGroupExternalReferenceCodeException;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.search.Field;
@@ -60,6 +59,7 @@ import com.liferay.portal.vulcan.util.LocalizedMapUtil;
 import com.liferay.portal.vulcan.util.SearchUtil;
 import com.liferay.sharing.constants.SharingConfigurationConstants;
 
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.MultivaluedMap;
 
 import java.util.ArrayList;
@@ -347,6 +347,18 @@ public class AssetLibraryResourceImpl extends BaseAssetLibraryResourceImpl {
 			assetLibrary.setSettings(() -> new Settings());
 		}
 
+		Settings settings = assetLibrary.getSettings();
+
+		String mapProviderKey = settings.getMapProviderKey();
+
+		if (Validator.isNotNull(mapProviderKey) &&
+			!mapProviderKey.equals("GoogleMaps") &&
+			!mapProviderKey.equals("OpenStreetMap")) {
+
+			throw new BadRequestException(
+				"Invalid map provider key " + mapProviderKey);
+		}
+
 		Group group = null;
 
 		if (Validator.isNotNull(externalReferenceCode)) {
@@ -559,18 +571,10 @@ public class AssetLibraryResourceImpl extends BaseAssetLibraryResourceImpl {
 			true
 		).put(
 			MapProviderWebKeys.MAP_PROVIDER_KEY,
-			() -> {
-				if (!FeatureFlagManagerUtil.isEnabled(
-						contextCompany.getCompanyId(), "LPD-11388")) {
-
-					return null;
-				}
-
-				return GetterUtil.getString(
-					settings.getMapProviderKeyAsString(),
-					unicodeProperties.getProperty(
-						MapProviderWebKeys.MAP_PROVIDER_KEY));
-			}
+			GetterUtil.getString(
+				settings.getMapProviderKey(),
+				unicodeProperties.getProperty(
+					MapProviderWebKeys.MAP_PROVIDER_KEY))
 		).put(
 			"autoTaggingEnabled",
 			_getBooleanValue(
@@ -578,17 +582,9 @@ public class AssetLibraryResourceImpl extends BaseAssetLibraryResourceImpl {
 				settings.getAutoTaggingEnabled())
 		).put(
 			"googleMapsAPIKey",
-			() -> {
-				if (!FeatureFlagManagerUtil.isEnabled(
-						contextCompany.getCompanyId(), "LPD-11388")) {
-
-					return null;
-				}
-
-				return GetterUtil.getString(
-					settings.getGoogleMapsAPIKey(),
-					unicodeProperties.getProperty("googleMapsAPIKey"));
-			}
+			GetterUtil.getString(
+				settings.getGoogleMapsAPIKey(),
+				unicodeProperties.getProperty("googleMapsAPIKey"))
 		).put(
 			"inheritLocales",
 			() -> {
@@ -629,10 +625,15 @@ public class AssetLibraryResourceImpl extends BaseAssetLibraryResourceImpl {
 				settings.getTrashEnabled())
 		).put(
 			"trashEntriesMaxAge",
-			GetterUtil.getInteger(
-				settings.getTrashEntriesMaxAge(),
-				GetterUtil.getInteger(
-					unicodeProperties.getProperty("trashEntriesMaxAge")))
+			() -> {
+				Integer trashEntriesMaxAge = settings.getTrashEntriesMaxAge();
+
+				if (trashEntriesMaxAge == null) {
+					return unicodeProperties.getProperty("trashEntriesMaxAge");
+				}
+
+				return String.valueOf(trashEntriesMaxAge);
+			}
 		).build();
 	}
 
@@ -644,30 +645,12 @@ public class AssetLibraryResourceImpl extends BaseAssetLibraryResourceImpl {
 		return UnicodePropertiesBuilder.create(
 			true
 		).put(
-			MapProviderWebKeys.MAP_PROVIDER_KEY,
-			() -> {
-				if (!FeatureFlagManagerUtil.isEnabled(
-						contextCompany.getCompanyId(), "LPD-11388")) {
-
-					return null;
-				}
-
-				return settings.getMapProviderKeyAsString();
-			}
+			MapProviderWebKeys.MAP_PROVIDER_KEY, settings.getMapProviderKey()
 		).put(
 			"autoTaggingEnabled",
 			GetterUtil.getBoolean(settings.getAutoTaggingEnabled())
 		).put(
-			"googleMapsAPIKey",
-			() -> {
-				if (!FeatureFlagManagerUtil.isEnabled(
-						contextCompany.getCompanyId(), "LPD-11388")) {
-
-					return null;
-				}
-
-				return settings.getGoogleMapsAPIKey();
-			}
+			"googleMapsAPIKey", settings.getGoogleMapsAPIKey()
 		).put(
 			"inheritLocales",
 			!GetterUtil.getBoolean(settings.getUseCustomLanguages())
@@ -688,7 +671,15 @@ public class AssetLibraryResourceImpl extends BaseAssetLibraryResourceImpl {
 			GetterUtil.getBoolean(settings.getTrashEnabled(), true)
 		).put(
 			"trashEntriesMaxAge",
-			GetterUtil.getInteger(settings.getTrashEntriesMaxAge())
+			() -> {
+				Integer trashEntriesMaxAge = settings.getTrashEntriesMaxAge();
+
+				if (trashEntriesMaxAge == null) {
+					return null;
+				}
+
+				return String.valueOf(trashEntriesMaxAge);
+			}
 		).build();
 	}
 
@@ -832,11 +823,12 @@ public class AssetLibraryResourceImpl extends BaseAssetLibraryResourceImpl {
 		for (MimeTypeLimit mimeTypeLimit : mimeTypeLimits) {
 			String mimeType = mimeTypeLimit.getMimeType();
 
-			if (Validator.isNotNull(mimeType)) {
-				mimeTypeSizeLimits.put(
-					mimeType,
-					GetterUtil.getLong(mimeTypeLimit.getMaximumSize()));
+			if (Validator.isNull(mimeType)) {
+				continue;
 			}
+
+			mimeTypeSizeLimits.put(
+				mimeType, GetterUtil.getLong(mimeTypeLimit.getMaximumSize()));
 		}
 
 		_dlSizeLimitConfigurationProvider.updateGroupSizeLimit(

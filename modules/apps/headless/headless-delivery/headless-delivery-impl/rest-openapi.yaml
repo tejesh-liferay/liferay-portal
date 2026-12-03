@@ -6295,7 +6295,7 @@ components:
             type: object
 info:
     description:
-        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.delivery.client', and version '4.0.110'."
+        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.delivery.client', and version '4.0.111'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -6434,6 +6434,14 @@ paths:
                     schema:
                         type: string
                 -   in: query
+                    description:
+                        The external reference codes of the audiences the user matches, as detected in the browser. When present, they replace the audiences read from the com.liferay.frontend.js.audiences cookie.
+                    name: audienceExternalReferenceCodes
+                    schema:
+                        items:
+                            type: string
+                        type: array
+                -   in: query
                     name: fields
                     schema:
                         type: string
@@ -6478,6 +6486,14 @@ paths:
                     required: true
                     schema:
                         type: string
+                -   in: query
+                    description:
+                        The external reference codes of the audiences the user matches, as detected in the browser. When present, they replace the audiences read from the com.liferay.frontend.js.audiences cookie.
+                    name: audienceExternalReferenceCodes
+                    schema:
+                        items:
+                            type: string
+                        type: array
                 -   in: query
                     name: fields
                     schema:
@@ -8620,6 +8636,14 @@ paths:
                     schema:
                         format: int64
                         type: integer
+                -   in: query
+                    description:
+                        The external reference codes of the audiences the user matches, as detected in the browser. When present, they replace the audiences read from the com.liferay.frontend.js.audiences cookie.
+                    name: audienceExternalReferenceCodes
+                    schema:
+                        items:
+                            type: string
+                        type: array
                 -   in: query
                     name: fields
                     schema:
@@ -13124,6 +13148,7 @@ paths:
                                     $ref: "#/components/schemas/ContentSetElement"
                                 type: array
             tags: ["ContentSetElement"]
+            x-feature-flag: LPD-32867
     "/sites/{siteId}/content-sets/by-key/{key}/content-set-elements":
         get:
             description:
@@ -13141,6 +13166,14 @@ paths:
                     required: true
                     schema:
                         type: string
+                -   in: query
+                    description:
+                        The external reference codes of the audiences the user matches, as detected in the browser. When present, they replace the audiences read from the com.liferay.frontend.js.audiences cookie.
+                    name: audienceExternalReferenceCodes
+                    schema:
+                        items:
+                            type: string
+                        type: array
                 -   in: query
                     name: fields
                     schema:
@@ -13188,6 +13221,14 @@ paths:
                     required: true
                     schema:
                         type: string
+                -   in: query
+                    description:
+                        The external reference codes of the audiences the user matches, as detected in the browser. When present, they replace the audiences read from the com.liferay.frontend.js.audiences cookie.
+                    name: audienceExternalReferenceCodes
+                    schema:
+                        items:
+                            type: string
+                        type: array
                 -   in: query
                     name: fields
                     schema:
@@ -16147,6 +16188,7 @@ paths:
                         default response
             # @review
             tags: ["SitePage"]
+            x-feature-flag: LPS-178052
     "/sites/{siteId}/site-pages/{friendlyUrlPath}":
         get:
             # @review

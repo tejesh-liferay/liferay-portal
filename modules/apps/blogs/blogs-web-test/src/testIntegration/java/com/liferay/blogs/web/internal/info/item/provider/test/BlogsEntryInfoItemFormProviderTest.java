@@ -7,7 +7,7 @@ package com.liferay.blogs.web.internal.info.item.provider.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.blogs.model.BlogsEntry;
-import com.liferay.blogs.service.BlogsEntryLocalService;
+import com.liferay.blogs.test.util.BlogsTestUtil;
 import com.liferay.info.field.InfoField;
 import com.liferay.info.field.InfoFieldSet;
 import com.liferay.info.form.InfoForm;
@@ -61,7 +61,7 @@ public class BlogsEntryInfoItemFormProviderTest {
 				_infoItemServiceRegistry.getFirstInfoItemService(
 					InfoItemFormProvider.class, BlogsEntry.class.getName());
 
-		BlogsEntry blogsEntry = _blogsEntryLocalService.addEntry(
+		BlogsEntry blogsEntry = BlogsTestUtil.addEntry(
 			TestPropsValues.getUserId(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(),
 			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
@@ -93,10 +93,6 @@ public class BlogsEntryInfoItemFormProviderTest {
 
 		List<InfoField<?>> infoFields = infoFieldSet.getAllInfoFields();
 
-		Assert.assertEquals(
-			infoFields.toString(), expectedInfoFieldLabels.length,
-			infoFields.size());
-
 		for (int i = 0; i < expectedInfoFieldLabels.length; i++) {
 			InfoField<?> infoField = infoFields.get(i);
 
@@ -104,10 +100,11 @@ public class BlogsEntryInfoItemFormProviderTest {
 				expectedInfoFieldLabels[i],
 				infoField.getLabel(LocaleUtil.getSiteDefault()));
 		}
-	}
 
-	@Inject
-	private BlogsEntryLocalService _blogsEntryLocalService;
+		Assert.assertEquals(
+			infoFields.toString(), expectedInfoFieldLabels.length,
+			infoFields.size());
+	}
 
 	@DeleteAfterTestRun
 	private Group _group;

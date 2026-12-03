@@ -17,12 +17,14 @@ import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.license.util.App;
 import com.liferay.portal.kernel.license.util.LicenseManagerUtil;
+import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.Sync;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LinkedHashMapBuilder;
 import com.liferay.portal.test.rule.FeatureFlag;
+import com.liferay.portal.test.rule.FeatureFlags;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -89,10 +91,6 @@ public class ViewContentsSectionDisplayContextTest
 				"post", bulkActionDropdownItems.remove(8));
 		}
 
-		Assert.assertEquals(
-			bulkActionDropdownItems.toString(), 15,
-			bulkActionDropdownItems.size());
-
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"trash", "delete", "Delete", null, bulkActionDropdownItems.get(0));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
@@ -137,47 +135,47 @@ public class ViewContentsSectionDisplayContextTest
 			"password-policies", "reset-to-default-permissions",
 			"Reset to Default Permissions", null,
 			bulkActionDropdownItems.get(14));
+
+		Assert.assertEquals(
+			bulkActionDropdownItems.toString(), 15,
+			bulkActionDropdownItems.size());
 	}
 
+	@FeatureFlag(enable = false, value = "LPD-114063")
 	@Test
 	public void testGetFDSActionDropdownItems() throws Exception {
 		List<FDSActionDropdownItem> fdsActionDropdownItems =
 			getFDSActionDropdownItems();
 
-		Assert.assertEquals(
-			fdsActionDropdownItems.toString(), 18,
-			fdsActionDropdownItems.size());
-
-		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
-			"view", "actionLinkFolder", "View Folder", "get",
-			HashMapBuilder.<String, Object>put(
-				"entryClassName", ObjectEntryFolder.class.getName()
-			).build(),
-			fdsActionDropdownItems.get(0));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"pencil", "editFolder", "Edit", "get",
 			HashMapBuilder.<String, Object>put(
 				"entryClassName", ObjectEntryFolder.class.getName()
 			).build(),
-			fdsActionDropdownItems.get(1));
+			fdsActionDropdownItems.get(0));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"pencil", "actionLink", "Edit", "get",
-			fdsActionDropdownItems.get(2));
+			fdsActionDropdownItems.get(1));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"view", "view-content", "View", null,
-			fdsActionDropdownItems.get(3));
+			fdsActionDropdownItems.get(2));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
-			"view", "view-file", "View", null, fdsActionDropdownItems.get(4));
+			"view", "view-file", "View", null, fdsActionDropdownItems.get(3));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
-			"automatic-translate", "translate", "Translate", "get",
-			fdsActionDropdownItems.get(5));
-		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
-			"share", "share", "Share", "get", fdsActionDropdownItems.get(6));
+			"view", "actionLinkFolder", "View Folder", "get",
+			HashMapBuilder.<String, Object>put(
+				"entryClassName", ObjectEntryFolder.class.getName()
+			).build(),
+			fdsActionDropdownItems.get(4));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"info-circle-open", "show-details", "Show Details", null,
-			fdsActionDropdownItems.get(7));
+			fdsActionDropdownItems.get(5));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
-			"time", "expire", "Expire", "post", fdsActionDropdownItems.get(8));
+			"automatic-translate", "translate", "Translate", "get",
+			fdsActionDropdownItems.get(6));
+		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
+			"time", "expire", "Expire", "post", fdsActionDropdownItems.get(7));
+		assertUpdateDatesFDSActionDropdownItem(fdsActionDropdownItems.get(8));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"date-time", "version-history", "View History", "get",
 			fdsActionDropdownItems.get(9));
@@ -195,15 +193,15 @@ public class ViewContentsSectionDisplayContextTest
 		List<FDSActionDropdownItem> copyFDSActionDropdownItems =
 			(List<FDSActionDropdownItem>)copyFDSActionDropdownItem.get("items");
 
-		Assert.assertEquals(
-			copyFDSActionDropdownItems.toString(), 2,
-			copyFDSActionDropdownItems.size());
-
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"copy", "copy", "Copy To", null, copyFDSActionDropdownItems.get(0));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"copy", "duplicate", "Duplicate", null,
 			copyFDSActionDropdownItems.get(1));
+
+		Assert.assertEquals(
+			copyFDSActionDropdownItems.toString(), 2,
+			copyFDSActionDropdownItems.size());
 
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"upload", "export-for-translation", "Export for Translation", null,
@@ -211,9 +209,11 @@ public class ViewContentsSectionDisplayContextTest
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"download", "import-translation", "Import Translation", null,
 			fdsActionDropdownItems.get(13));
+		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
+			"share", "share", "Share", "get", fdsActionDropdownItems.get(14));
 
 		FDSActionDropdownItem permissionsFDSActionDropdownItem =
-			fdsActionDropdownItems.get(14);
+			fdsActionDropdownItems.get(15);
 
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"password-policies", "permissions-menu", "Permissions", null,
@@ -222,10 +222,6 @@ public class ViewContentsSectionDisplayContextTest
 		List<FDSActionDropdownItem> permissionsFDSActionDropdownItems =
 			(List<FDSActionDropdownItem>)permissionsFDSActionDropdownItem.get(
 				"items");
-
-		Assert.assertEquals(
-			permissionsFDSActionDropdownItems.toString(), 4,
-			permissionsFDSActionDropdownItems.size());
 
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"password-policies", "permissions", "Permissions", "get",
@@ -249,17 +245,24 @@ public class ViewContentsSectionDisplayContextTest
 			"Reset to Default Permissions", null,
 			permissionsFDSActionDropdownItems.get(3));
 
+		Assert.assertEquals(
+			permissionsFDSActionDropdownItems.toString(), 4,
+			permissionsFDSActionDropdownItems.size());
+
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
-			"trash", "delete", "Delete", null, fdsActionDropdownItems.get(15));
-		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
-			"date-time", "update-expiration-date", "Update Expiration Date",
-			null, fdsActionDropdownItems.get(16));
-		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
-			"date-time", "update-review-date", "Update Review Date", null,
-			fdsActionDropdownItems.get(17));
+			"trash", "delete", "Delete", null, fdsActionDropdownItems.get(16));
+
+		Assert.assertEquals(
+			fdsActionDropdownItems.toString(), 17,
+			fdsActionDropdownItems.size());
 	}
 
-	@FeatureFlag("LPD-72278")
+	@FeatureFlags(
+		featureFlags = {
+			@FeatureFlag(enable = false, value = "LPD-114063"),
+			@FeatureFlag("LPD-72278")
+		}
+	)
 	@Test
 	@TestInfo("LPD-100130")
 	public void testGetFDSActionDropdownItemsWithAddToLaunchEnabled()
@@ -268,13 +271,49 @@ public class ViewContentsSectionDisplayContextTest
 		List<FDSActionDropdownItem> fdsActionDropdownItems =
 			getFDSActionDropdownItems();
 
-		Assert.assertEquals(
-			fdsActionDropdownItems.toString(), 19,
-			fdsActionDropdownItems.size());
-
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"rocket", "addToLaunch", "Add to Launch", "get",
-			fdsActionDropdownItems.get(16));
+			fdsActionDropdownItems.get(7));
+		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
+			"time", "expire", "Expire", "post", fdsActionDropdownItems.get(8));
+
+		Assert.assertEquals(
+			fdsActionDropdownItems.toString(), 18,
+			fdsActionDropdownItems.size());
+	}
+
+	@FeatureFlag("LPD-114063")
+	@Test
+	@TestInfo("LPD-116791")
+	public void testGetFDSActionDropdownItemsWithManagePermissionsEnabled()
+		throws Exception {
+
+		List<FDSActionDropdownItem> fdsActionDropdownItems =
+			getFDSActionDropdownItems();
+
+		FDSActionDropdownItem managePermissionsFDSActionDropdownItem =
+			fdsActionDropdownItems.get(15);
+
+		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
+			"password-policies", "manage-permissions", "Manage Permissions",
+			"get", managePermissionsFDSActionDropdownItem);
+
+		String href = (String)managePermissionsFDSActionDropdownItem.get(
+			"href");
+
+		Assert.assertTrue(
+			href.contains(
+				GroupConstants.CMS_FRIENDLY_URL +
+					"/permissions?className={entryClassName}&classPK=" +
+						"{embedded.id}&redirect="));
+
+		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
+			"password-policies", "permissions-menu", "Permissions", null,
+			"contextual", null, fdsActionDropdownItems.get(16));
+
+		Assert.assertEquals(
+			fdsActionDropdownItems.toString(), 18,
+			fdsActionDropdownItems.size());
 	}
 
 	@Override

@@ -1,8 +1,10 @@
 import ChannelsMenu, {Channel} from '../channels-menu';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import getCN from 'classnames';
 import React, {useLayoutEffect} from 'react';
-import {ACCOUNTS, Routes, SEGMENTS, toRoute} from 'shared/util/router';
+import SidePanelBackdrop from 'shared/components/SidePanelBackdrop';
+import {ACCOUNTS, SEGMENTS} from 'shared/util/constants';
+import {Routes, toRoute} from 'shared/util/router';
 import {Map} from 'immutable';
 import {matchPath} from 'react-router-dom';
 import {useIsMobile} from 'shared/hooks/useIsMobile';
@@ -81,7 +83,7 @@ const Sidebar: React.FC<ISidebarProps> = ({
 }) => {
 	const isMobile = useIsMobile();
 
-	const LDPEnabled = useLDPEnabled({groupId});
+	const ldpEnabled = useLDPEnabled({groupId});
 
 	/**
 	 * On mobile the panel overlays the page and traps focus while it is open,
@@ -97,14 +99,14 @@ const Sidebar: React.FC<ISidebarProps> = ({
 		{
 			id: 'touchpoints',
 			items: [
-				LDPEnabled && {
+				ldpEnabled && {
 					icon: 'plant',
 					id: 'lifecycles',
 					label: Liferay.Language.get('lifecycles'),
 					route: Routes.LIFECYCLE,
 					url: toRoute(Routes.LIFECYCLE, {channelId, groupId}),
 				},
-				LDPEnabled && {
+				ldpEnabled && {
 					icon: 'megaphone',
 					id: 'campaigns',
 					label: Liferay.Language.get('campaigns'),
@@ -155,7 +157,7 @@ const Sidebar: React.FC<ISidebarProps> = ({
 						type: SEGMENTS,
 					}),
 				},
-				LDPEnabled && {
+				ldpEnabled && {
 					icon: 'briefcase',
 					id: 'accounts',
 					label: Liferay.Language.get('accounts'),
@@ -245,6 +247,10 @@ const Sidebar: React.FC<ISidebarProps> = ({
 			panelWidth={280}
 			position="fixed"
 		>
+			{!collapsed && (
+				<SidePanelBackdrop onClick={() => onCollapsedChange(true)} />
+			)}
+
 			{isMobile ? (
 				<SidePanel.Header
 					className="my-4 px-3 py-0"

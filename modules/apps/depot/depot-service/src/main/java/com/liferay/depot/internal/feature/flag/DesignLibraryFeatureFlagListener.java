@@ -5,8 +5,10 @@
 
 package com.liferay.depot.internal.feature.flag;
 
-import com.liferay.depot.internal.roles.DepotDesignLibraryRolesHelper;
+import com.liferay.depot.internal.roles.DepotDesignLibraryRolesUtil;
 import com.liferay.depot.security.permission.contributor.DepotRolePermissionsContributor;
+import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
+import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerListFactory;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -19,14 +21,11 @@ import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 
-import java.util.List;
-import java.util.Objects;
-
+import org.osgi.framework.BundleContext;
+import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
-import org.osgi.service.component.annotations.ReferenceCardinality;
-import org.osgi.service.component.annotations.ReferencePolicy;
-import org.osgi.service.component.annotations.ReferencePolicyOption;
 
 /**
  * @author Gabriel Prates
@@ -40,38 +39,42 @@ public class DesignLibraryFeatureFlagListener implements FeatureFlagListener {
 	public void onValue(
 		long companyId, String featureFlagKey, boolean enabled) {
 
-		if (!enabled || !Objects.equals(featureFlagKey, "LPD-57283")) {
+		if (!enabled) {
 			return;
 		}
 
 		try (SafeCloseable safeCloseable =
 				CTCollectionThreadLocal.setProductionModeWithSafeCloseable()) {
 
-			DepotDesignLibraryRolesHelper depotDesignLibraryRolesHelper =
-				new DepotDesignLibraryRolesHelper(
-					_language, _resourceLocalService,
-					_resourcePermissionLocalService, _roleLocalService,
-					_userLocalService);
+			DepotDesignLibraryRolesUtil.setUpDesignLibraryRoles(
+				companyId, _language, _resourceLocalService,
+				_resourcePermissionLocalService, _roleLocalService,
+				_userLocalService);
 
-			depotDesignLibraryRolesHelper.setUpDesignLibraryRoles(companyId);
-
-			depotDesignLibraryRolesHelper.setUpResourcePermissions(
-				companyId, _depotRolePermissionsContributors);
+			DepotDesignLibraryRolesUtil.setUpResourcePermissions(
+				companyId, _depotRolePermissionsContributors,
+				_resourcePermissionLocalService, _roleLocalService);
 		}
 		catch (PortalException portalException) {
 			_log.error(portalException);
 		}
 	}
 
+	@Activate
+	protected void activate(BundleContext bundleContext) {
+		_depotRolePermissionsContributors = ServiceTrackerListFactory.open(
+			bundleContext, DepotRolePermissionsContributor.class);
+	}
+
+	@Deactivate
+	protected void deactivate() {
+		_depotRolePermissionsContributors.close();
+	}
+
 	private static final Log _log = LogFactoryUtil.getLog(
 		DesignLibraryFeatureFlagListener.class);
 
-	@Reference(
-		cardinality = ReferenceCardinality.MULTIPLE,
-		policy = ReferencePolicy.DYNAMIC,
-		policyOption = ReferencePolicyOption.GREEDY
-	)
-	private volatile List<DepotRolePermissionsContributor>
+	private ServiceTrackerList<DepotRolePermissionsContributor>
 		_depotRolePermissionsContributors;
 
 	@Reference

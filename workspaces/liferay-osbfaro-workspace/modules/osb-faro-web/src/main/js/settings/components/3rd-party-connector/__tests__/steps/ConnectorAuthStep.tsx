@@ -3,8 +3,6 @@ import {ConnectorConfig} from '../../types';
 import {render} from '@testing-library/react';
 import {updateSearchParams} from 'settings/components/base-page/utis';
 
-jest.unmock('react-dom');
-
 const useHistoryMock = jest.fn();
 const useWizardPageMock = jest.fn();
 
@@ -65,7 +63,6 @@ describe('ConnectorAuthStep', () => {
 	it('renders ConnectorAuth without a dataSource when the wizard has none', () => {
 		render(
 			<ConnectorAuthStep
-				addAlert={jest.fn() as any}
 				config={buildConfig()}
 				groupId="23"
 				onNext={jest.fn()}
@@ -84,7 +81,6 @@ describe('ConnectorAuthStep', () => {
 
 		render(
 			<ConnectorAuthStep
-				addAlert={jest.fn() as any}
 				config={buildConfig()}
 				groupId="23"
 				onNext={onNext}
@@ -111,7 +107,6 @@ describe('ConnectorAuthStep', () => {
 
 		render(
 			<ConnectorAuthStep
-				addAlert={jest.fn() as any}
 				config={buildConfig()}
 				groupId="23"
 				onNext={onNext}
@@ -127,7 +122,6 @@ describe('ConnectorAuthStep', () => {
 	it('navigates to the data source list when canceling', () => {
 		render(
 			<ConnectorAuthStep
-				addAlert={jest.fn() as any}
 				config={buildConfig()}
 				groupId="23"
 				onNext={jest.fn()}

@@ -6,19 +6,22 @@
 import ClayButton from '@clayui/button';
 import {ClayCheckbox, ClayRadio} from '@clayui/form';
 import ClayLayout from '@clayui/layout';
+import {PageTreePickerModal} from '@liferay/layout-js-components-web';
 import {sub} from 'frontend-js-web';
 import React, {useId, useState} from 'react';
 
 import {
 	LayoutSetSelection,
+	LayoutSetVisibility,
 	PortletDataHandlerSelection,
 	isAllLayoutsSelected,
 } from '../../../utils/contentSelection';
-import PageTreeModal, {PageTreeModalConfiguration} from '../../PageTreeModal';
+import {PageTreeModalConfiguration} from '../../PageTreeModal';
 import SectionTags from './SectionTags';
 
 interface Props {
 	additionCount?: number;
+	availableLayoutSetVisibilities: LayoutSetVisibility[];
 	deletionCount?: number;
 	label: string;
 	onChange: (value: PortletDataHandlerSelection | undefined) => void;
@@ -93,30 +96,37 @@ function LayoutVisibilitySelector({
 
 export default function LayoutSetControl({
 	additionCount,
+	availableLayoutSetVisibilities,
 	deletionCount,
 	label,
 	onChange,
 	pageTreeModalConfiguration,
 	portletDataHandlerSelection,
 }: Props) {
-	const {privateLayoutsAvailable, ...modalConfiguration} =
+	const {pageSize, siteExternalReferenceCode, title} =
 		pageTreeModalConfiguration;
 
 	const checkboxId = useId();
 
 	const [showModal, setShowModal] = useState(false);
 
-	const {layoutIds = [], privateLayout = false} = (
+	const layoutSetSelection = (
 		typeof portletDataHandlerSelection === 'object'
 			? portletDataHandlerSelection
 			: {}
 	) as LayoutSetSelection;
 
+	const [defaultLayoutSetVisibility] = availableLayoutSetVisibilities;
+
+	const {privateLayout = defaultLayoutSetVisibility === 'private'} =
+		layoutSetSelection;
+
 	const isAll = isAllLayoutsSelected(portletDataHandlerSelection);
 
-	const selected = typeof portletDataHandlerSelection === 'object';
+	const multipleLayoutSetVisibilities =
+		availableLayoutSetVisibilities.length > 1;
 
-	const openModal = () => setShowModal(true);
+	const selected = typeof portletDataHandlerSelection === 'object';
 
 	return (
 		<div className="p-3">
@@ -125,9 +135,11 @@ export default function LayoutSetControl({
 					<ClayCheckbox
 						checked={isAll}
 						id={checkboxId}
-						indeterminate={!isAll && !!layoutIds.length}
+						indeterminate={selected && !isAll}
 						onChange={() =>
-							onChange(isAll ? undefined : {privateLayout})
+							onChange(
+								isAll ? undefined : {all: true, privateLayout}
+							)
 						}
 					/>
 				</ClayLayout.ContentCol>
@@ -149,37 +161,51 @@ export default function LayoutSetControl({
 						</div>
 
 						<SelectPagesButton
-							onClick={openModal}
-							privateLayout={privateLayout}
+							onClick={() => setShowModal(true)}
+							privateLayout={
+								multipleLayoutSetVisibilities
+									? privateLayout
+									: undefined
+							}
 						/>
 					</div>
 				</ClayLayout.ContentCol>
 			</ClayLayout.ContentRow>
 
-			{privateLayoutsAvailable && selected && (
+			{multipleLayoutSetVisibilities && selected && (
 				<LayoutVisibilitySelector
 					label={label}
 					onSetMode={(nextPrivateLayout) =>
-						onChange({privateLayout: nextPrivateLayout})
+						onChange({all: true, privateLayout: nextPrivateLayout})
 					}
 					privateLayout={privateLayout}
 				/>
 			)}
 
 			{showModal && (
-				<PageTreeModal
-					{...modalConfiguration}
-					initialAll={isAll}
-					initialSelectedIds={layoutIds.map(String)}
+				<PageTreePickerModal
+					initialSelection={
+						selected ? {...layoutSetSelection, privateLayout} : null
+					}
 					onClose={() => setShowModal(false)}
-					onSubmit={(selectedPortletDataHandlerSelection) => {
+					onSubmit={(sitePageTreeSelection) => {
 						setShowModal(false);
 
 						onChange(
-							selectedPortletDataHandlerSelection ?? undefined
+							(sitePageTreeSelection ?? undefined) as
+								| PortletDataHandlerSelection
+								| undefined
 						);
 					}}
+					pageSize={pageSize}
 					privateLayout={privateLayout}
+					rootLabel={
+						multipleLayoutSetVisibilities
+							? undefined
+							: Liferay.Language.get('pages')
+					}
+					siteExternalReferenceCode={siteExternalReferenceCode}
+					title={title}
 				/>
 			)}
 		</div>

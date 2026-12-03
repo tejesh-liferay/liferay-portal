@@ -105,6 +105,8 @@ import com.liferay.headless.admin.site.client.dto.v1_0.URLImageValue;
 import com.liferay.headless.admin.site.client.dto.v1_0.WidgetInstance;
 import com.liferay.headless.admin.site.client.dto.v1_0.WidgetInstancePageElementDefinition;
 import com.liferay.headless.admin.site.client.dto.v1_0.WidgetPermission;
+import com.liferay.headless.admin.site.client.pagination.Page;
+import com.liferay.headless.admin.site.client.resource.v1_0.PageElementResource;
 import com.liferay.headless.admin.site.client.scope.Scope;
 import com.liferay.headless.admin.site.client.serdes.v1_0.PageElementSerDes;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.FragmentConfigurationFieldValueTestUtil;
@@ -146,6 +148,7 @@ import com.liferay.portal.kernel.model.GroupedModel;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.Role;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.PortletIdCodec;
 import com.liferay.portal.kernel.repository.model.FileEntry;
@@ -158,8 +161,10 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.permission.PortletPermissionUtil;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -168,6 +173,7 @@ import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.MimeTypesUtil;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.ScopeUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
@@ -277,20 +283,23 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 
 	@Override
 	@Test
-	@TestInfo("LPD-96206")
+	@TestInfo({"LPD-96206", "LPD-107120"})
 	public void testGetSitePageSpecificationPageExperiencePageElement()
 		throws Exception {
 
-		_testGetSitePageSpecificationPageExperiencePageElement();
+		super.testGetSitePageSpecificationPageExperiencePageElement();
+
 		_testGetSitePageSpecificationPageExperiencePageElementWithMismatchedPageSpecification();
+		_testGetSitePageSpecificationPageExperiencePageElementWithNonexistentPageElement();
 		_testGetSitePageSpecificationPageExperiencePageElementWithNonexistentPageExperience();
 		_testGetSitePageSpecificationPageExperiencePageElementWithOrphanedFragmentEntryLink();
 		_testGetSitePageSpecificationPageExperiencePageElementWithPageRoot();
+		_testGetSitePageSpecificationPageExperiencePageElementWithoutViewPermission();
 	}
 
 	@Override
 	@Test
-	@TestInfo("LPD-96206")
+	@TestInfo({"LPD-96206", "LPD-107120"})
 	public void testGetSitePageSpecificationPageExperiencePageElementPageElementsPage()
 		throws Exception {
 
@@ -298,6 +307,18 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 			testGetSitePageSpecificationPageExperiencePageElementPageElementsPage();
 
 		_testGetSitePageSpecificationPageExperiencePageElementPageElementsPageWithNonexistentPageElement();
+		_testGetSitePageSpecificationPageExperiencePageElementPageElementsPageWithoutViewPermission();
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-107120")
+	public void testGetSitePageSpecificationPageExperiencePageElementsPage()
+		throws Exception {
+
+		super.testGetSitePageSpecificationPageExperiencePageElementsPage();
+
+		_testGetSitePageSpecificationPageExperiencePageElementsPageWithoutViewPermission();
 	}
 
 	@Override
@@ -341,7 +362,9 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 
 	@Override
 	@Test
-	@TestInfo({"LPD-83090", "LPD-85565", "LPD-96206", "LPD-104316"})
+	@TestInfo(
+		{"LPD-83090", "LPD-85565", "LPD-96206", "LPD-104316", "LPD-107120"}
+	)
 	public void testPostSitePageSpecificationPageExperiencePageElement()
 		throws Exception {
 
@@ -375,11 +398,12 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 		_testPostSitePageSpecificationPageExperiencePageElementWithoutExternalReferenceCode();
 		_testPostSitePageSpecificationPageExperiencePageElementWithoutFormContainerReference();
 		_testPostSitePageSpecificationPageExperiencePageElementWithoutPageElementDefinition();
+		_testPostSitePageSpecificationPageExperiencePageElementWithoutViewPermission();
 	}
 
 	@Override
 	@Test
-	@TestInfo({"LPD-83090", "LPD-85565"})
+	@TestInfo({"LPD-83090", "LPD-85565", "LPD-112749"})
 	public void testPutSitePageSpecificationPageExperiencePageElement()
 		throws Exception {
 
@@ -457,9 +481,6 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 		PageElement[] collectionDisplayChildPageElements =
 			pageElement.getPageElements();
 
-		Assert.assertEquals(
-			Arrays.toString(collectionDisplayChildPageElements), 1,
-			collectionDisplayChildPageElements.length);
 		Assert.assertNotNull(
 			collectionDisplayChildPageElements[0].getExternalReferenceCode());
 
@@ -471,6 +492,10 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 		Assert.assertEquals(
 			PageElementDefinition.Type.COLLECTION_ITEM,
 			collectionItemPageElementDefinition.getType());
+
+		Assert.assertEquals(
+			Arrays.toString(collectionDisplayChildPageElements), 1,
+			collectionDisplayChildPageElements.length);
 	}
 
 	@Override
@@ -485,6 +510,31 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 	protected PageElement randomPageElement() throws Exception {
 		return _randomPageElement(
 			PageElementDefinition.Type.CONTAINER, StringPool.BLANK);
+	}
+
+	@Override
+	protected PageElement
+			testGetSitePageSpecificationPageExperiencePageElement_addPageElement()
+		throws Exception {
+
+		return testPostSitePageSpecificationPageExperiencePageElement_addPageElement(
+			randomPageElement());
+	}
+
+	@Override
+	protected String
+			testGetSitePageSpecificationPageExperiencePageElement_getPageExperienceExternalReferenceCode()
+		throws Exception {
+
+		return testGetSitePageSpecificationPageExperiencePageElementsPage_getPageExperienceExternalReferenceCode();
+	}
+
+	@Override
+	protected String
+			testGetSitePageSpecificationPageExperiencePageElement_getPageSpecificationExternalReferenceCode()
+		throws Exception {
+
+		return _draftLayout.getExternalReferenceCode();
 	}
 
 	@Override
@@ -1953,6 +2003,22 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 		return pageElement;
 	}
 
+	private PageElementResource _getPageElementResource() throws Exception {
+		String password = RandomTestUtil.randomString();
+
+		User user = UserTestUtil.addUser(testCompany, password);
+
+		return PageElementResource.builder(
+		).authentication(
+			user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+	}
+
 	private FragmentInlineValue _getRandomFragmentInlineValue() {
 		return new FragmentInlineValue() {
 			{
@@ -2278,40 +2344,11 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 		return pageElement;
 	}
 
-	private void _testGetSitePageSpecificationPageExperiencePageElement()
-		throws Exception {
-
-		PageElement postPageElement =
-			testPostSitePageSpecificationPageExperiencePageElement_addPageElement(
-				randomPageElement());
-
-		SegmentsExperience segmentsExperience =
-			_segmentsExperienceLocalService.fetchSegmentsExperience(
-				testGroup.getGroupId(), SegmentsExperienceConstants.KEY_DEFAULT,
-				_layout.getPlid());
-
-		PageElement getPageElement =
-			pageElementResource.
-				getSitePageSpecificationPageExperiencePageElement(
-					testGroup.getExternalReferenceCode(),
-					_draftLayout.getExternalReferenceCode(),
-					segmentsExperience.getExternalReferenceCode(),
-					postPageElement.getExternalReferenceCode());
-
-		assertEquals(postPageElement, getPageElement);
-		assertValid(getPageElement);
-
-		String pageElementExternalReferenceCode = RandomTestUtil.randomString();
-
-		ProblemExceptionTestUtil.assertProblemException(
-			"NOT_FOUND", null,
-			() ->
-				pageElementResource.
-					getSitePageSpecificationPageExperiencePageElement(
-						testGroup.getExternalReferenceCode(),
-						_draftLayout.getExternalReferenceCode(),
-						segmentsExperience.getExternalReferenceCode(),
-						pageElementExternalReferenceCode));
+	private void _removeGuestViewPermission() throws Exception {
+		RoleTestUtil.removeResourcePermission(
+			RoleConstants.GUEST, Layout.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(_layout.getPlid()), ActionKeys.VIEW);
 	}
 
 	private void _testGetSitePageSpecificationPageExperiencePageElementPageElementsPageWithNonexistentPageElement()
@@ -2323,6 +2360,44 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 				_layout.getPlid());
 
 		String pageElementExternalReferenceCode = RandomTestUtil.randomString();
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() ->
+				pageElementResource.
+					getSitePageSpecificationPageExperiencePageElementPageElementsPage(
+						testGroup.getExternalReferenceCode(),
+						_draftLayout.getExternalReferenceCode(),
+						segmentsExperience.getExternalReferenceCode(),
+						pageElementExternalReferenceCode, null));
+	}
+
+	private void _testGetSitePageSpecificationPageExperiencePageElementPageElementsPageWithoutViewPermission()
+		throws Exception {
+
+		PageElement pageElement =
+			testGetSitePageSpecificationPageExperiencePageElement_addPageElement();
+
+		String pageElementExternalReferenceCode =
+			testGetSitePageSpecificationPageExperiencePageElementPageElementsPage_getPageElementExternalReferenceCode();
+		PageElementResource pageElementResource = _getPageElementResource();
+		SegmentsExperience segmentsExperience =
+			_segmentsExperienceLocalService.fetchSegmentsExperience(
+				testGroup.getGroupId(), SegmentsExperienceConstants.KEY_DEFAULT,
+				_layout.getPlid());
+
+		Page<PageElement> pageElementsPage =
+			pageElementResource.
+				getSitePageSpecificationPageExperiencePageElementPageElementsPage(
+					testGroup.getExternalReferenceCode(),
+					_draftLayout.getExternalReferenceCode(),
+					segmentsExperience.getExternalReferenceCode(),
+					pageElementExternalReferenceCode, null);
+
+		assertContains(
+			pageElement, (List<PageElement>)pageElementsPage.getItems());
+
+		_removeGuestViewPermission();
 
 		ProblemExceptionTestUtil.assertProblemException(
 			"NOT_FOUND", null,
@@ -2348,6 +2423,25 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST",
 			"The page experience does not belong to this page specification",
+			() ->
+				pageElementResource.
+					getSitePageSpecificationPageExperiencePageElement(
+						testGroup.getExternalReferenceCode(),
+						_draftLayout.getExternalReferenceCode(),
+						segmentsExperience.getExternalReferenceCode(),
+						RandomTestUtil.randomString()));
+	}
+
+	private void _testGetSitePageSpecificationPageExperiencePageElementWithNonexistentPageElement()
+		throws Exception {
+
+		SegmentsExperience segmentsExperience =
+			_segmentsExperienceLocalService.fetchSegmentsExperience(
+				testGroup.getGroupId(), SegmentsExperienceConstants.KEY_DEFAULT,
+				_layout.getPlid());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
 			() ->
 				pageElementResource.
 					getSitePageSpecificationPageExperiencePageElement(
@@ -2434,6 +2528,74 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 						_draftLayout.getExternalReferenceCode(),
 						segmentsExperience.getExternalReferenceCode(),
 						mainItemId));
+	}
+
+	private void _testGetSitePageSpecificationPageExperiencePageElementWithoutViewPermission()
+		throws Exception {
+
+		PageElementResource pageElementResource = _getPageElementResource();
+		PageElement postPageElement =
+			testGetSitePageSpecificationPageExperiencePageElement_addPageElement();
+		SegmentsExperience segmentsExperience =
+			_segmentsExperienceLocalService.fetchSegmentsExperience(
+				testGroup.getGroupId(), SegmentsExperienceConstants.KEY_DEFAULT,
+				_layout.getPlid());
+
+		PageElement getPageElement =
+			pageElementResource.
+				getSitePageSpecificationPageExperiencePageElement(
+					testGroup.getExternalReferenceCode(),
+					_draftLayout.getExternalReferenceCode(),
+					segmentsExperience.getExternalReferenceCode(),
+					postPageElement.getExternalReferenceCode());
+
+		assertEquals(postPageElement, getPageElement);
+
+		_removeGuestViewPermission();
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() ->
+				pageElementResource.
+					getSitePageSpecificationPageExperiencePageElement(
+						testGroup.getExternalReferenceCode(),
+						_draftLayout.getExternalReferenceCode(),
+						segmentsExperience.getExternalReferenceCode(),
+						postPageElement.getExternalReferenceCode()));
+	}
+
+	private void _testGetSitePageSpecificationPageExperiencePageElementsPageWithoutViewPermission()
+		throws Exception {
+
+		PageElement pageElement =
+			testGetSitePageSpecificationPageExperiencePageElement_addPageElement();
+
+		PageElementResource pageElementResource = _getPageElementResource();
+		SegmentsExperience segmentsExperience =
+			_segmentsExperienceLocalService.fetchSegmentsExperience(
+				testGroup.getGroupId(), SegmentsExperienceConstants.KEY_DEFAULT,
+				_layout.getPlid());
+
+		Page<PageElement> pageElementsPage =
+			pageElementResource.
+				getSitePageSpecificationPageExperiencePageElementsPage(
+					testGroup.getExternalReferenceCode(),
+					_draftLayout.getExternalReferenceCode(),
+					segmentsExperience.getExternalReferenceCode(), null);
+
+		assertContains(
+			pageElement, (List<PageElement>)pageElementsPage.getItems());
+
+		_removeGuestViewPermission();
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() ->
+				pageElementResource.
+					getSitePageSpecificationPageExperiencePageElementsPage(
+						testGroup.getExternalReferenceCode(),
+						_draftLayout.getExternalReferenceCode(),
+						segmentsExperience.getExternalReferenceCode(), null));
 	}
 
 	private void _testMissingOptionalReference(
@@ -2864,9 +3026,10 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 			widgetInstance.getWidgetPermissions();
 
 		Assert.assertEquals(
-			Arrays.toString(widgetPermissions), 1, widgetPermissions.length);
-		Assert.assertEquals(
 			RoleConstants.GUEST, widgetPermissions[0].getRoleName());
+
+		Assert.assertEquals(
+			Arrays.toString(widgetPermissions), 1, widgetPermissions.length);
 
 		Role guestRole = _roleLocalService.getRole(
 			TestPropsValues.getCompanyId(), RoleConstants.GUEST);
@@ -3182,6 +3345,38 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 						_draftLayout.getExternalReferenceCode(),
 						segmentsExperience.getExternalReferenceCode(),
 						pageElement));
+	}
+
+	private void _testPostSitePageSpecificationPageExperiencePageElementWithoutViewPermission()
+		throws Exception {
+
+		_removeGuestViewPermission();
+
+		PageElementResource pageElementResource = _getPageElementResource();
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() ->
+				pageElementResource.
+					postSitePageSpecificationPageExperiencePageElement(
+						testGroup.getExternalReferenceCode(),
+						_draftLayout.getExternalReferenceCode(),
+						RandomTestUtil.randomString(), randomPageElement()));
+
+		SegmentsExperience segmentsExperience =
+			_segmentsExperienceLocalService.fetchSegmentsExperience(
+				testGroup.getGroupId(), SegmentsExperienceConstants.KEY_DEFAULT,
+				_layout.getPlid());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() ->
+				pageElementResource.
+					postSitePageSpecificationPageExperiencePageElement(
+						testGroup.getExternalReferenceCode(),
+						_draftLayout.getExternalReferenceCode(),
+						segmentsExperience.getExternalReferenceCode(),
+						randomPageElement()));
 	}
 
 	private PageElement _testPutSitePageSpecificationPageExperiencePageElement(
@@ -3830,6 +4025,7 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 
 		_testPutSitePageSpecificationPageExperiencePageElementWithCollectionFilterFragmentRendererConfiguration();
 		_testPutSitePageSpecificationPageExperiencePageElementWithFragmentPageElementWithConfiguration();
+		_testPutSitePageSpecificationPageExperiencePageElementWithFragmentPageElementWithConfigurationDependentEditableElements();
 		_testPutSitePageSpecificationPageExperiencePageElementWithFragmentPageElementWithFragmentEditableElements();
 
 		_testPutSitePageSpecificationPageExperiencePageElementWithFragmentPageElementAndMissingOptionalReference(
@@ -4417,8 +4613,6 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertEquals(
@@ -4426,6 +4620,8 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 					"Invalid configuration value \"", invalidSelectValue,
 					"\" for field \"", selectFieldName, "\""),
 				logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 	}
 
@@ -4453,6 +4649,88 @@ public class PageElementResourceTest extends BasePageElementResourceTestCase {
 							testGroup.getGroupId()),
 					externalReferenceCode));
 		}
+	}
+
+	private void _testPutSitePageSpecificationPageExperiencePageElementWithFragmentPageElementWithConfigurationDependentEditableElements()
+		throws Exception {
+
+		String editableId1 = RandomTestUtil.randomString();
+		String editableId2 = RandomTestUtil.randomString();
+		String selectFieldName = RandomTestUtil.randomString();
+		String selectValue1 = RandomTestUtil.randomString();
+		String selectValue2 = RandomTestUtil.randomString();
+
+		FragmentEntry fragmentEntry = _addFragmentEntry(
+			JSONUtil.put(
+				"fieldSets",
+				JSONUtil.put(
+					JSONUtil.put(
+						"fields",
+						JSONUtil.put(
+							JSONUtil.put(
+								"dataType", "string"
+							).put(
+								"defaultValue", selectValue1
+							).put(
+								"name", selectFieldName
+							).put(
+								"type", "select"
+							).put(
+								"typeOptions",
+								JSONUtil.put(
+									"validValues",
+									JSONUtil.putAll(
+										JSONUtil.put("value", selectValue1),
+										JSONUtil.put("value", selectValue2)))
+							))))
+			).toString(),
+			testGroup.getGroupId(),
+			StringBundler.concat(
+				"[#if configuration[\"", selectFieldName, "\"] == \"",
+				selectValue1, "\"]<span data-lfr-editable-id=\"", editableId1,
+				"\" data-lfr-editable-type=\"text\">",
+				RandomTestUtil.randomString(), "</span>[#else]<span ",
+				"data-lfr-editable-id=\"", editableId2,
+				"\" data-lfr-editable-type=\"text\">",
+				RandomTestUtil.randomString(), "</span>[/#if]"),
+			ServiceContextTestUtil.getServiceContext(testGroup.getGroupId()));
+
+		PageElement pageElement =
+			_testPutSitePageSpecificationPageExperiencePageElement(
+				_getFragmentInstancePageElement(
+					PageElementsTestUtil.
+						getBasicFragmentInstancePageElementDefinition(
+							null,
+							HashMapBuilder.<String, Object>put(
+								selectFieldName, selectValue2
+							).build(),
+							new FragmentEditableElement[0], fragmentEntry,
+							testGroup.getGroupId()),
+					RandomTestUtil.randomString()));
+
+		BasicFragmentInstancePageElementDefinition
+			basicFragmentInstancePageElementDefinition =
+				(BasicFragmentInstancePageElementDefinition)
+					pageElement.getPageElementDefinition();
+
+		FragmentInstance fragmentInstance =
+			basicFragmentInstancePageElementDefinition.getFragmentInstance();
+
+		FragmentEntryLink fragmentEntryLink =
+			_fragmentEntryLinkLocalService.
+				getFragmentEntryLinkByExternalReferenceCode(
+					fragmentInstance.getFragmentInstanceExternalReferenceCode(),
+					testGroup.getGroupId());
+
+		JSONObject editableValuesJSONObject =
+			fragmentEntryLink.getEditableValuesJSONObject();
+
+		JSONObject editableJSONObject = editableValuesJSONObject.getJSONObject(
+			FragmentEntryProcessorConstants.
+				KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR);
+
+		Assert.assertFalse(editableJSONObject.has(editableId1));
+		Assert.assertTrue(editableJSONObject.has(editableId2));
 	}
 
 	private void _testPutSitePageSpecificationPageExperiencePageElementWithFragmentPageElementWithFragmentEditableElements()

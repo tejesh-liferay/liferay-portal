@@ -35,6 +35,14 @@ public interface DesignLibraryResourceTypeContributor {
 		return Collections.emptyList();
 	}
 
+	public default String getCreationItemsCategoryKey() {
+		return getKey();
+	}
+
+	public default String getCreationItemsSubmenuLabel(Locale locale) {
+		return getLabel(locale);
+	}
+
 	public String getDefaultActionId();
 
 	public String getEntryClassName();

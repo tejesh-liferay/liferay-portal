@@ -6,6 +6,7 @@
 package com.liferay.portal.kernel.security.fips;
 
 import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.security.SecureRandomUtil;
 import com.liferay.portal.kernel.security.xml.SecureXMLFactoryProvider;
@@ -17,10 +18,18 @@ import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsUtil;
+import com.liferay.portal.kernel.util.SystemProperties;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import java.security.Provider;
 import java.security.Security;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -136,6 +145,23 @@ public class FIPSModeValidatorTest {
 	}
 
 	@Test
+	public void testIsNotAllowedPassword() {
+		String password = RandomTestUtil.randomString(13);
+
+		Assert.assertFalse(FIPSModeValidator.isNotAllowedPassword(password));
+
+		try (SafeCloseable safeCloseable =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"FIPS_ENABLED", true)) {
+
+			Assert.assertFalse(
+				FIPSModeValidator.isNotAllowedPassword(
+					RandomTestUtil.randomString(14)));
+			Assert.assertTrue(FIPSModeValidator.isNotAllowedPassword(password));
+		}
+	}
+
+	@Test
 	public void testReadChannelPropertiesDocument() throws Exception {
 		Document document = ReflectionTestUtil.invoke(
 			FIPSModeValidator.class, "_readChannelPropertiesDocument",
@@ -156,6 +182,12 @@ public class FIPSModeValidatorTest {
 			authElement.getAttribute("auth_class"));
 
 		_assertSecurityException(
+			"The cluster link channel properties " +
+				"\"jgroups/secure/sym_encrypt/udp_control.xml\" must be a " +
+					"file in FIPS mode",
+			"_readChannelPropertiesDocument", new Class<?>[] {String.class},
+			"jgroups/secure/sym_encrypt/udp_control.xml");
+		_assertSecurityException(
 			"Unable to parse the cluster link channel properties",
 			"_readChannelPropertiesDocument", new Class<?>[] {String.class},
 			String.valueOf(
@@ -163,9 +195,12 @@ public class FIPSModeValidatorTest {
 					FIPSModeValidatorTest.class,
 					"cluster-link-channel-properties-malformed.xml")));
 		_assertSecurityException(
-			"Unable to read the cluster link channel properties",
-			"_readChannelPropertiesDocument", new Class<?>[] {String.class},
-			RandomTestUtil.randomString());
+			"must be a file in FIPS mode", "_readChannelPropertiesDocument",
+			new Class<?>[] {String.class}, "\u0000");
+		_assertSecurityException(
+			"must be a file in FIPS mode", "_readChannelPropertiesDocument",
+			new Class<?>[] {String.class},
+			SystemProperties.get(SystemProperties.TMP_DIR));
 	}
 
 	@Test
@@ -474,7 +509,9 @@ public class FIPSModeValidatorTest {
 					"FIPS_ENABLED", false)) {
 
 			FIPSModeValidator.validateJWSAlgorithm("HS256");
+			FIPSModeValidator.validateJWSAlgorithm("HS256", new byte[1]);
 			FIPSModeValidator.validateJWSAlgorithm(null);
+			FIPSModeValidator.validateJWSAlgorithm(null, null);
 		}
 
 		try (SafeCloseable safeCloseable =
@@ -485,6 +522,9 @@ public class FIPSModeValidatorTest {
 			FIPSModeValidator.validateJWSAlgorithm("ES384");
 			FIPSModeValidator.validateJWSAlgorithm("ES512");
 			FIPSModeValidator.validateJWSAlgorithm("EdDSA");
+			FIPSModeValidator.validateJWSAlgorithm("HS256", new byte[32]);
+			FIPSModeValidator.validateJWSAlgorithm("HS384", new byte[48]);
+			FIPSModeValidator.validateJWSAlgorithm("HS512", new byte[64]);
 			FIPSModeValidator.validateJWSAlgorithm("PS256");
 			FIPSModeValidator.validateJWSAlgorithm("PS384");
 			FIPSModeValidator.validateJWSAlgorithm("PS512");
@@ -492,18 +532,24 @@ public class FIPSModeValidatorTest {
 			FIPSModeValidator.validateJWSAlgorithm("RS384");
 			FIPSModeValidator.validateJWSAlgorithm("RS512");
 
-			_assertJWSAlgorithmNotAllowed(StringPool.BLANK);
 			_assertJWSAlgorithmNotAllowed("ES256K");
 			_assertJWSAlgorithmNotAllowed("HS1");
 			_assertJWSAlgorithmNotAllowed("HS256");
+			_assertJWSAlgorithmNotAllowed("HS256", new byte[31]);
+			_assertJWSAlgorithmNotAllowed("HS256", null);
 			_assertJWSAlgorithmNotAllowed("HS384");
+			_assertJWSAlgorithmNotAllowed("HS384", new byte[47]);
 			_assertJWSAlgorithmNotAllowed("HS512");
+			_assertJWSAlgorithmNotAllowed("HS512", new byte[63]);
 			_assertJWSAlgorithmNotAllowed("RS1");
+			_assertJWSAlgorithmNotAllowed("RS256", new byte[64]);
 			_assertJWSAlgorithmNotAllowed("RSA1_5");
 			_assertJWSAlgorithmNotAllowed("garbage");
 			_assertJWSAlgorithmNotAllowed("none");
 			_assertJWSAlgorithmNotAllowed("rs256");
+			_assertJWSAlgorithmNotAllowed(StringPool.BLANK);
 			_assertJWSAlgorithmNotAllowed(null);
+			_assertJWSAlgorithmNotAllowed(null, new byte[64]);
 		}
 	}
 
@@ -530,6 +576,24 @@ public class FIPSModeValidatorTest {
 	}
 
 	@Test
+	public void testValidatePassword() {
+		String password = RandomTestUtil.randomString(13);
+
+		FIPSModeValidator.validatePassword(password);
+
+		try (SafeCloseable safeCloseable =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"FIPS_ENABLED", true)) {
+
+			FIPSModeValidator.validatePassword(RandomTestUtil.randomString(14));
+
+			FIPSModeTestUtil.assertSecurityException(
+				"Password must be at least 14 bytes in FIPS mode",
+				() -> FIPSModeValidator.validatePassword(password));
+		}
+	}
+
+	@Test
 	public void testValidatePasswordsEncryptionAlgorithm() {
 		ReflectionTestUtil.invoke(
 			FIPSModeValidator.class, "_validatePasswordsEncryptionAlgorithm",
@@ -552,21 +616,75 @@ public class FIPSModeValidatorTest {
 	}
 
 	@Test
+	public void testValidatePasswordsMinLength() {
+		try (SafeCloseable safeCloseable1 =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"DEFAULT_ADMIN_PASSWORD", RandomTestUtil.randomString(14));
+			SafeCloseable safeCloseable2 =
+				PropsValuesTestUtil.swapWithSafeCloseable("FIPS_ENABLED", true);
+			SafeCloseable safeCloseable3 =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"PASSWORDS_DEFAULT_POLICY_MIN_LENGTH", 14)) {
+
+			ReflectionTestUtil.invoke(
+				FIPSModeValidator.class, "_validatePasswordsMinLength",
+				new Class<?>[0]);
+
+			try (SafeCloseable safeCloseable4 =
+					PropsValuesTestUtil.swapWithSafeCloseable(
+						"DEFAULT_ADMIN_PASSWORD", StringPool.BLANK)) {
+
+				ReflectionTestUtil.invoke(
+					FIPSModeValidator.class, "_validatePasswordsMinLength",
+					new Class<?>[0]);
+			}
+
+			try (SafeCloseable safeCloseable4 =
+					PropsValuesTestUtil.swapWithSafeCloseable(
+						"DEFAULT_ADMIN_PASSWORD",
+						RandomTestUtil.randomString(13))) {
+
+				_assertSecurityException(
+					"FIPS mode requires the property \"" +
+						PropsKeys.DEFAULT_ADMIN_PASSWORD + "\" to be at least",
+					"_validatePasswordsMinLength", new Class<?>[0]);
+			}
+
+			try (SafeCloseable safeCloseable4 =
+					PropsValuesTestUtil.swapWithSafeCloseable(
+						"PASSWORDS_DEFAULT_POLICY_MIN_LENGTH", 13)) {
+
+				_assertSecurityException(
+					"FIPS mode requires the property \"" +
+						PropsKeys.PASSWORDS_DEFAULT_POLICY_MIN_LENGTH +
+							"\" to be at least",
+					"_validatePasswordsMinLength", new Class<?>[0]);
+			}
+		}
+	}
+
+	@Test
 	public void testValidatePortalProperties() {
 		try (SafeCloseable safeCloseable1 =
 				PropsValuesTestUtil.swapWithSafeCloseable(
 					"COMPANY_ENCRYPTION_ALGORITHM", "AES", false);
 			SafeCloseable safeCloseable2 =
-				PropsValuesTestUtil.swapWithSafeCloseable("FIPS_ENABLED", true);
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"DEFAULT_ADMIN_PASSWORD", RandomTestUtil.randomString(14));
 			SafeCloseable safeCloseable3 =
+				PropsValuesTestUtil.swapWithSafeCloseable("FIPS_ENABLED", true);
+			SafeCloseable safeCloseable4 =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"PASSWORDS_DEFAULT_POLICY_MIN_LENGTH", 14);
+			SafeCloseable safeCloseable5 =
 				PropsValuesTestUtil.swapWithSafeCloseable(
 					"PASSWORDS_ENCRYPTION_ALGORITHM",
 					"PBKDF2WithHmacSHA256/256/1300000", false);
-			SafeCloseable safeCloseable4 =
+			SafeCloseable safeCloseable6 =
 				PropsValuesTestUtil.swapWithSafeCloseable(
 					"TUNNELING_SERVLET_ENCRYPTION_ALGORITHM", "AES")) {
 
-			try (SafeCloseable safeCloseable5 =
+			try (SafeCloseable safeCloseable7 =
 					PropsValuesTestUtil.swapWithSafeCloseable(
 						"TUNNEL_UTIL_VERIFY_SSL_HOSTNAME", "true", false)) {
 
@@ -575,7 +693,7 @@ public class FIPSModeValidatorTest {
 					new Class<?>[0]);
 			}
 
-			try (SafeCloseable safeCloseable5 =
+			try (SafeCloseable safeCloseable7 =
 					PropsValuesTestUtil.swapWithSafeCloseable(
 						"TUNNEL_UTIL_VERIFY_SSL_HOSTNAME", StringPool.BLANK,
 						false)) {
@@ -586,7 +704,7 @@ public class FIPSModeValidatorTest {
 					"_validatePortalProperties", new Class<?>[0]);
 			}
 
-			try (SafeCloseable safeCloseable5 =
+			try (SafeCloseable safeCloseable7 =
 					PropsValuesTestUtil.swapWithSafeCloseable(
 						"TUNNEL_UTIL_VERIFY_SSL_HOSTNAME", "false", false)) {
 
@@ -769,6 +887,47 @@ public class FIPSModeValidatorTest {
 		}
 	}
 
+	@Test
+	public void testWarnPlaintextSecrets() throws Exception {
+		String obfuscatedKey = RandomTestUtil.randomString();
+		Path path = Files.createTempFile(null, ".properties");
+
+		try (SafeCloseable safeCloseable =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"ADMIN_OBFUSCATED_PROPERTIES",
+					new String[] {obfuscatedKey});
+			LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				FIPSModeValidator.class.getName(), LoggerTestUtil.WARN)) {
+
+			Files.write(
+				path,
+				Collections.singletonList(
+					StringBundler.concat(
+						obfuscatedKey, StringPool.EQUAL,
+						RandomTestUtil.randomString())));
+
+			ReflectionTestUtil.invoke(
+				FIPSModeValidator.class, "_warnPlaintextSecrets",
+				new Class<?>[] {List.class},
+				Collections.singletonList(String.valueOf(path.toUri())));
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			LogEntry logEntry = logEntries.get(0);
+
+			Assert.assertEquals(
+				StringBundler.concat(
+					"A value for property \"", obfuscatedKey, "\" in \"",
+					path.getFileName(), "\" is stored in plaintext"),
+				logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
+		}
+		finally {
+			Files.delete(path);
+		}
+	}
+
 	private void _assertClusterLinkConfigurationSecurityException(
 			String expectedMessage, String fileName, String key)
 		throws Exception {
@@ -788,6 +947,12 @@ public class FIPSModeValidatorTest {
 		FIPSModeTestUtil.assertSecurityException(
 			"is not allowed in FIPS mode",
 			() -> FIPSModeValidator.validateJWSAlgorithm(algorithm));
+	}
+
+	private void _assertJWSAlgorithmNotAllowed(String algorithm, byte[] key) {
+		FIPSModeTestUtil.assertSecurityException(
+			"is not allowed in FIPS mode",
+			() -> FIPSModeValidator.validateJWSAlgorithm(algorithm, key));
 	}
 
 	private void _assertSecurityException(

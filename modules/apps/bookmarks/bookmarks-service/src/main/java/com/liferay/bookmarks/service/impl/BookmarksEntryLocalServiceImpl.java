@@ -9,7 +9,7 @@ import com.liferay.asset.kernel.model.AssetEntry;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.asset.link.constants.AssetLinkConstants;
 import com.liferay.asset.link.service.AssetLinkLocalService;
-import com.liferay.bookmarks.configuration.BookmarksGroupServiceOverriddenConfiguration;
+import com.liferay.bookmarks.configuration.BookmarksGroupServiceConfiguration;
 import com.liferay.bookmarks.constants.BookmarksConstants;
 import com.liferay.bookmarks.constants.BookmarksPortletKeys;
 import com.liferay.bookmarks.exception.EntryURLException;
@@ -17,7 +17,6 @@ import com.liferay.bookmarks.model.BookmarksEntry;
 import com.liferay.bookmarks.model.BookmarksFolder;
 import com.liferay.bookmarks.service.base.BookmarksEntryLocalServiceBaseImpl;
 import com.liferay.bookmarks.social.BookmarksActivityKeys;
-import com.liferay.bookmarks.util.comparator.EntryModifiedDateComparator;
 import com.liferay.expando.kernel.service.ExpandoRowLocalService;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -56,12 +55,9 @@ import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.settings.LocalizedValuesMap;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.transaction.Transactional;
-import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.GroupSubscriptionCheckSubscriptionSender;
-import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.Localization;
-import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.SubscriptionSender;
 import com.liferay.portal.kernel.util.Validator;
@@ -182,11 +178,13 @@ public class BookmarksEntryLocalServiceImpl
 			groupId, folderId);
 
 		for (BookmarksEntry entry : entries) {
-			if (includeTrashedEntries ||
-				!_trashHelper.isInTrashExplicitly(entry)) {
+			if (!includeTrashedEntries &&
+				_trashHelper.isInTrashExplicitly(entry)) {
 
-				bookmarksEntryLocalService.deleteEntry(entry);
+				continue;
 			}
+
+			bookmarksEntryLocalService.deleteEntry(entry);
 		}
 	}
 
@@ -260,46 +258,6 @@ public class BookmarksEntryLocalServiceImpl
 	}
 
 	@Override
-	public List<BookmarksEntry> getEntries(
-		long groupId, long folderId, int start, int end) {
-
-		return getEntries(
-			groupId, folderId, WorkflowConstants.STATUS_APPROVED, start, end);
-	}
-
-	@Override
-	public List<BookmarksEntry> getEntries(
-		long groupId, long folderId, int status, int start, int end) {
-
-		return getEntries(groupId, folderId, status, start, end, null);
-	}
-
-	@Override
-	public List<BookmarksEntry> getEntries(
-		long groupId, long folderId, int status, int start, int end,
-		OrderByComparator<BookmarksEntry> orderByComparator) {
-
-		return bookmarksEntryPersistence.findByG_F_S(
-			groupId, folderId, status, start, end, orderByComparator);
-	}
-
-	@Override
-	public List<BookmarksEntry> getEntries(
-		long groupId, long folderId, int start, int end,
-		OrderByComparator<BookmarksEntry> orderByComparator) {
-
-		return getEntries(
-			groupId, folderId, WorkflowConstants.STATUS_APPROVED, start, end,
-			orderByComparator);
-	}
-
-	@Override
-	public int getEntriesCount(long groupId, long folderId) {
-		return getEntriesCount(
-			groupId, folderId, WorkflowConstants.STATUS_APPROVED);
-	}
-
-	@Override
 	public int getEntriesCount(long groupId, long folderId, int status) {
 		return bookmarksEntryPersistence.countByG_F_S(
 			groupId, folderId, status);
@@ -308,60 +266,6 @@ public class BookmarksEntryLocalServiceImpl
 	@Override
 	public BookmarksEntry getEntry(long entryId) throws PortalException {
 		return bookmarksEntryPersistence.findByPrimaryKey(entryId);
-	}
-
-	@Override
-	public int getFoldersEntriesCount(long groupId, List<Long> folderIds) {
-		if (ListUtil.isEmpty(folderIds)) {
-			return 0;
-		}
-
-		return bookmarksEntryPersistence.countByG_F_S(
-			groupId, ArrayUtil.toArray(folderIds.toArray(new Long[0])),
-			WorkflowConstants.STATUS_APPROVED);
-	}
-
-	@Override
-	public List<BookmarksEntry> getGroupEntries(
-		long groupId, int start, int end) {
-
-		return bookmarksEntryPersistence.findByG_S(
-			groupId, WorkflowConstants.STATUS_APPROVED, start, end,
-			new EntryModifiedDateComparator());
-	}
-
-	@Override
-	public List<BookmarksEntry> getGroupEntries(
-		long groupId, long userId, int start, int end) {
-
-		OrderByComparator<BookmarksEntry> orderByComparator =
-			new EntryModifiedDateComparator();
-
-		if (userId <= 0) {
-			return bookmarksEntryPersistence.findByG_S(
-				groupId, WorkflowConstants.STATUS_APPROVED, start, end,
-				orderByComparator);
-		}
-
-		return bookmarksEntryPersistence.findByG_U_S(
-			groupId, userId, WorkflowConstants.STATUS_APPROVED, start, end,
-			orderByComparator);
-	}
-
-	@Override
-	public int getGroupEntriesCount(long groupId) {
-		return bookmarksEntryPersistence.countByG_S(
-			groupId, WorkflowConstants.STATUS_APPROVED);
-	}
-
-	@Override
-	public int getGroupEntriesCount(long groupId, long userId) {
-		if (userId <= 0) {
-			return getGroupEntriesCount(groupId);
-		}
-
-		return bookmarksEntryPersistence.countByG_U_S(
-			groupId, userId, WorkflowConstants.STATUS_APPROVED);
 	}
 
 	@Indexable(type = IndexableType.REINDEX)
@@ -765,19 +669,16 @@ public class BookmarksEntryLocalServiceImpl
 			return;
 		}
 
-		BookmarksGroupServiceOverriddenConfiguration
-			bookmarksGroupServiceOverriddenConfiguration =
-				_configurationProvider.getConfiguration(
-					BookmarksGroupServiceOverriddenConfiguration.class,
-					new GroupServiceSettingsLocator(
-						entry.getGroupId(), BookmarksConstants.SERVICE_NAME));
+		BookmarksGroupServiceConfiguration bookmarksGroupServiceConfiguration =
+			_configurationProvider.getConfiguration(
+				BookmarksGroupServiceConfiguration.class,
+				new GroupServiceSettingsLocator(
+					entry.getGroupId(), BookmarksConstants.SERVICE_NAME));
 
 		if ((serviceContext.isCommandAdd() &&
-			 !bookmarksGroupServiceOverriddenConfiguration.
-				 emailEntryAddedEnabled()) ||
+			 !bookmarksGroupServiceConfiguration.emailEntryAddedEnabled()) ||
 			(serviceContext.isCommandUpdate() &&
-			 !bookmarksGroupServiceOverriddenConfiguration.
-				 emailEntryUpdatedEnabled())) {
+			 !bookmarksGroupServiceConfiguration.emailEntryUpdatedEnabled())) {
 
 			return;
 		}
@@ -798,29 +699,24 @@ public class BookmarksEntryLocalServiceImpl
 
 		String entryURL = _getBookmarksEntryURL(entry, serviceContext);
 
-		String fromName =
-			bookmarksGroupServiceOverriddenConfiguration.emailFromName();
+		String fromName = bookmarksGroupServiceConfiguration.emailFromName();
 		String fromAddress =
-			bookmarksGroupServiceOverriddenConfiguration.emailFromAddress();
+			bookmarksGroupServiceConfiguration.emailFromAddress();
 
 		LocalizedValuesMap subjectLocalizedValuesMap = null;
 		LocalizedValuesMap bodyLocalizedValuesMap = null;
 
 		if (serviceContext.isCommandUpdate()) {
 			subjectLocalizedValuesMap =
-				bookmarksGroupServiceOverriddenConfiguration.
-					emailEntryUpdatedSubject();
+				bookmarksGroupServiceConfiguration.emailEntryUpdatedSubject();
 			bodyLocalizedValuesMap =
-				bookmarksGroupServiceOverriddenConfiguration.
-					emailEntryUpdatedBody();
+				bookmarksGroupServiceConfiguration.emailEntryUpdatedBody();
 		}
 		else {
 			subjectLocalizedValuesMap =
-				bookmarksGroupServiceOverriddenConfiguration.
-					emailEntryAddedSubject();
+				bookmarksGroupServiceConfiguration.emailEntryAddedSubject();
 			bodyLocalizedValuesMap =
-				bookmarksGroupServiceOverriddenConfiguration.
-					emailEntryAddedBody();
+				bookmarksGroupServiceConfiguration.emailEntryAddedBody();
 		}
 
 		SubscriptionSender subscriptionSender =

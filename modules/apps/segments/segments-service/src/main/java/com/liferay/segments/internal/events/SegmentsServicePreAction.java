@@ -44,7 +44,6 @@ import org.osgi.service.component.annotations.Reference;
  * @author Eduardo García
  */
 @Component(
-	configurationPid = "com.liferay.segments.configuration.SegmentsConfiguration",
 	property = "key=servlet.service.events.pre", service = LifecycleAction.class
 )
 public class SegmentsServicePreAction extends Action {
@@ -99,9 +98,11 @@ public class SegmentsServicePreAction extends Action {
 
 				long segmentsEntryId = segmentsExperience.getSegmentsEntryId();
 
-				if (segmentsEntryId != SegmentsEntryConstants.ID_MISSING) {
-					segmentsExperienceIdsSegmentsEntryIds.add(segmentsEntryId);
+				if (segmentsEntryId == SegmentsEntryConstants.ID_MISSING) {
+					continue;
 				}
+
+				segmentsExperienceIdsSegmentsEntryIds.add(segmentsEntryId);
 			}
 
 			long[] cachedSegmentsEntryIds =
@@ -165,27 +166,28 @@ public class SegmentsServicePreAction extends Action {
 		PermissionChecker permissionChecker =
 			themeDisplay.getPermissionChecker();
 
-		String portletNamespace = _portal.getPortletNamespace(
-			ContentPageEditorPortletKeys.CONTENT_PAGE_EDITOR_PORTLET);
-
-		SegmentsExperience segmentsExperience =
-			_segmentsExperienceLocalService.fetchSegmentsExperience(
-				ParamUtil.getLong(
-					httpServletRequest,
-					portletNamespace + "segmentsExperienceId"));
-
 		if (permissionChecker.isGroupAdmin(themeDisplay.getScopeGroupId()) &&
 			Objects.equals(
 				ParamUtil.getString(
 					httpServletRequest, "p_l_mode", Constants.VIEW),
-				Constants.EDIT) &&
-			(segmentsExperience != null)) {
+				Constants.EDIT)) {
 
-			httpServletRequest.setAttribute(
-				SegmentsWebKeys.SEGMENTS_EXPERIENCE_IDS,
-				new long[] {segmentsExperience.getSegmentsExperienceId()});
+			String portletNamespace = _portal.getPortletNamespace(
+				ContentPageEditorPortletKeys.CONTENT_PAGE_EDITOR_PORTLET);
 
-			return;
+			SegmentsExperience segmentsExperience =
+				_segmentsExperienceLocalService.fetchSegmentsExperience(
+					ParamUtil.getLong(
+						httpServletRequest,
+						portletNamespace + "segmentsExperienceId"));
+
+			if (segmentsExperience != null) {
+				httpServletRequest.setAttribute(
+					SegmentsWebKeys.SEGMENTS_EXPERIENCE_IDS,
+					new long[] {segmentsExperience.getSegmentsExperienceId()});
+
+				return;
+			}
 		}
 
 		if (!themeDisplay.isLifecycleRender()) {

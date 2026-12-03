@@ -2,7 +2,7 @@ import * as API from 'shared/api';
 import autobind from 'autobind-decorator';
 import Checkbox from 'shared/components/Checkbox';
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import DataTransformationList from './data-transformation-list';
 import FormNavigation from './FormNavigation';
 import getCN from 'classnames';
@@ -11,12 +11,14 @@ import NavigationWarning from 'shared/components/NavigationWarning';
 import NoResultsDisplay from 'shared/components/NoResultsDisplay';
 import React, {Fragment} from 'react';
 import Sheet from 'shared/components/Sheet';
-import {addAlert} from 'shared/actions/alerts';
+import {addAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
 import {autoCancel, hasRequest} from 'shared/util/request-decorator';
 import {compose} from 'redux';
 import {connect} from 'react-redux';
 import {fromJS, List, Map} from 'immutable';
+import {getSubscriptionName} from 'shared/hooks/useSubscriptionName';
+import {isLDPPlan} from 'shared/util/subscriptions';
 import {hasChanges} from 'shared/util/react';
 import {mapValues, noop, values} from 'lodash';
 import {PropTypes} from 'prop-types';
@@ -98,7 +100,6 @@ export class DataTransformation extends React.Component {
 	};
 
 	static propTypes = {
-		addAlert: PropTypes.func.isRequired,
 		cancelHref: PropTypes.string,
 		fileVersionId: PropTypes.oneOfType([
 			PropTypes.string,
@@ -111,6 +112,7 @@ export class DataTransformation extends React.Component {
 			mappingSuggestions: PropTypes.object,
 			sourceFields: PropTypes.object
 		}),
+		ldpEnabled: PropTypes.bool,
 		name: PropTypes.string,
 		navigationWarning: PropTypes.bool,
 		onPrevious: PropTypes.func,
@@ -168,7 +170,7 @@ export class DataTransformation extends React.Component {
 
 	@autoCancel
 	fetchMappings() {
-		const {addAlert, groupId} = this.props;
+		const {groupId} = this.props;
 
 		this.setState({
 			loading: true
@@ -455,9 +457,15 @@ export class DataTransformation extends React.Component {
 								sourceFieldPlaceholder={sourceFieldPlaceholder}
 								sourceFields={sourceFields}
 								sourceTitle={sourceTitle}
-								suggestionsTitle={Liferay.Language.get(
-									'analytics-cloud-field'
-								)}
+								suggestionsTitle={
+									this.props.ldpEnabled
+										? Liferay.Language.get(
+												'liferay-data-platform-field'
+											)
+										: Liferay.Language.get(
+												'analytics-cloud-field'
+											)
+								}
 							/>
 						)}
 
@@ -507,9 +515,13 @@ export class DataTransformation extends React.Component {
 								Liferay.Language.get(
 									'all-fields-have-been-mapped-automatically-to-the-best-possible-match'
 								),
-								Liferay.Language.get(
-									'please-confirm-the-data-mapping-below-and-make-any-changes-if-necessary.-you-may-only-map-one-source-data-field-to-a-single-analytics-cloud-field'
-								)
+								this.props.ldpEnabled
+									? Liferay.Language.get(
+											'please-confirm-the-data-mapping-below-and-make-any-changes-if-necessary.-you-may-only-map-one-source-data-field-to-a-single-liferay-data-platform-field'
+										)
+									: Liferay.Language.get(
+											'please-confirm-the-data-mapping-below-and-make-any-changes-if-necessary.-you-may-only-map-one-source-data-field-to-a-single-analytics-cloud-field'
+										)
 							].join(' ')}
 						</p>
 					)}
@@ -538,6 +550,8 @@ export class DataTransformation extends React.Component {
 }
 
 export default compose(
-	connect(null, {addAlert}),
+	connect((state, {groupId}) => ({
+		ldpEnabled: isLDPPlan(getSubscriptionName(state, groupId))
+	})),
 	hasRequest
 )(DataTransformation);

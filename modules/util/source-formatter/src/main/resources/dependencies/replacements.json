@@ -4821,10 +4821,9 @@
 		"to": "${variableName}.isPersonalAccount()"
 	},
 	{
-		"from": "ZipWriterFactory.getZipWriter",
+		"from": "ZipWriter.getZipWriter",
 		"issueKey": "LPD-48770",
-		"newReference": "ZipWriterFactory _zipWriterFactory",
-		"to": "_zipWriterFactory.getZipWriter"
+		"to": "new ZipWriter"
 	},
 	{
 		"from": "AccountConstants.ACCOUNT_TYPE_BUSINESS",
@@ -5620,6 +5619,14 @@
 		"to": "addUserWithWorkflow(param#0#, param#1#, param#2#, param#3#, param#4#, param#5#, param#6#, param#7#, param#8#, param#9#, param#10#, param#11#, param#12#, param#13#, param#14#, param#15#, param#16#, param#17#, param#18#, UserConstants.TYPE_REGULAR, param#19#, param#20#, param#21#, param#22#, param#23#, param#24#)"
 	},
 	{
+		"classNames": [
+			"FileAttachment"
+		],
+		"from": "getFile()",
+		"hasMessage": true,
+		"issueKey": "LPD-61485"
+	},
+	{
 		"from": "new FileAttachment(File paramName, String paramName)",
 		"hasMessage": true,
 		"issueKey": "LPD-61487"
@@ -5660,11 +5667,11 @@
 				"to": "FileAvailabilityUtil.isAvailable(getServletContext(), ${page})"
 			},
 			{
-				"from": "servletContext = ServletContextUtil.getServletContext()",
+				"from": "regex:(?<=\\t)servletContext = ServletContextUtil\\.getServletContext\\(\\)",
 				"to": "setServletContext(ServletContextUtil.getServletContext())"
 			},
 			{
-				"from": "setAttributes(request)",
+				"from": "regex:(?<=\\t)setAttributes\\(request\\)",
 				"to": "setAttributes(getRequest())"
 			}
 		]
@@ -5925,6 +5932,18 @@
 	{
 		"classNames": [
 			"AssetVocabularyLocalService",
+			"AssetVocabularyLocalServiceUtil"
+		],
+		"from": "addVocabulary(long paramName, long paramName, String paramName, String paramName, Map<Locale, String> paramName, Map<Locale, String> paramName, String paramName, int paramName, ServiceContext paramName)",
+		"issueKey": "LPD-80774",
+		"newImports": [
+			"com.liferay.petra.string.StringPool"
+		],
+		"to": "addVocabulary(StringPool.BLANK, param#0#, param#1#, param#2#, param#3#, param#4#, param#5#, param#6#, param#7#, param#8#)"
+	},
+	{
+		"classNames": [
+			"AssetVocabularyLocalService",
 			"AssetVocabularyLocalServiceUtil",
 			"AssetVocabularyService",
 			"AssetVocabularyServiceUtil"
@@ -6045,6 +6064,53 @@
 	},
 	{
 		"classNames": [
+			"AccountEntryLocalService",
+			"AccountEntryLocalServiceUtil",
+			"AccountEntryService",
+			"AccountEntryServiceUtil"
+		],
+		"from": "addAccountEntry(long paramName, long paramName, String paramName, String paramName, String[] paramName, String paramName, byte[] paramName, String paramName, String paramName, int paramName, ServiceContext paramName)",
+		"issueKey": "LPD-99279",
+		"to": "addAccountEntry(null, param#0#, param#1#, param#2#, param#3#, param#4#, param#5#, param#6#, param#7#, param#8#, param#9#, param#10#)"
+	},
+	{
+		"classNames": [
+			"CPAttachmentFileEntryService",
+			"CPAttachmentFileEntryServiceUtil"
+		],
+		"from": "addCPAttachmentFileEntry(long paramName, long paramName, long paramName, long paramName, boolean paramName, String paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, boolean paramName, Map<Locale, String> paramName, String paramName, double paramName, int paramName, ServiceContext paramName)",
+		"issueKey": "LPD-99282",
+		"to": "addCPAttachmentFileEntry(param#0#, param#1#, param#2#, param#3#, param#4#, param#5#, param#6#, param#7#, param#8#, param#9#, param#10#, param#11#, param#12#, param#13#, param#14#, param#15#, param#16#, true, param#17#, param#18#, param#19#, param#20#, param#21#)"
+	},
+	{
+		"classNames": [
+			"CPAttachmentFileEntryLocalService",
+			"CPAttachmentFileEntryLocalServiceUtil"
+		],
+		"from": "addCPAttachmentFileEntry(String paramName, long paramName, long paramName, long paramName, long paramName, long paramName, boolean paramName, String paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, boolean paramName, Map<Locale, String> paramName, String paramName, double paramName, int paramName, ServiceContext paramName)",
+		"issueKey": "LPD-99282",
+		"to": "addCPAttachmentFileEntry(param#0#, param#1#, param#2#, param#3#, param#4#, param#5#, param#6#, param#7#, param#8#, param#9#, param#10#, param#11#, param#12#, param#13#, param#14#, param#15#, param#16#, param#17#, param#18#, true, param#19#, param#20#, param#21#, param#22#, param#23#)"
+	},
+	{
+		"classNames": [
+			"CPAttachmentFileEntryService",
+			"CPAttachmentFileEntryServiceUtil"
+		],
+		"from": "updateCPAttachmentFileEntry(long paramName, long paramName, boolean paramName, String paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, boolean paramName, Map<Locale, String> paramName, String paramName, double paramName, int paramName, ServiceContext paramName)",
+		"issueKey": "LPD-99282",
+		"to": "updateCPAttachmentFileEntry(param#0#, param#1#, param#2#, param#3#, param#4#, param#5#, param#6#, param#7#, param#8#, param#9#, param#10#, param#11#, param#12#, param#13#, param#14#, true, param#15#, param#16#, param#17#, param#18#, param#19#)"
+	},
+	{
+		"classNames": [
+			"CPAttachmentFileEntryLocalService",
+			"CPAttachmentFileEntryLocalServiceUtil"
+		],
+		"from": "updateCPAttachmentFileEntry(long paramName, long paramName, long paramName, boolean paramName, String paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, boolean paramName, Map<Locale, String> paramName, String paramName, double paramName, int paramName, ServiceContext paramName)",
+		"issueKey": "LPD-99282",
+		"to": "updateCPAttachmentFileEntry(param#0#, param#1#, param#2#, param#3#, param#4#, param#5#, param#6#, param#7#, param#8#, param#9#, param#10#, param#11#, param#12#, param#13#, param#14#, param#15#, true, param#16#, param#17#, param#18#, param#19#, param#20#)"
+	},
+	{
+		"classNames": [
 			"CPDefinitionSpecificationOptionValueLocalService",
 			"CPDefinitionSpecificationOptionValueLocalServiceUtil",
 			"CPDefinitionSpecificationOptionValueService",
@@ -6065,6 +6131,15 @@
 		"from": "fetchLayoutPageTemplateEntry(long paramName, String paramName, int paramName)",
 		"issueKey": "LPD-99284",
 		"to": "fetchLayoutPageTemplateEntry(param#0#, 0L, param#1#, param#2#)"
+	},
+	{
+		"classNames": [
+			"CommerceVirtualOrderItemLocalService",
+			"CommerceVirtualOrderItemLocalServiceUtil"
+		],
+		"from": "regex:(?<variableName>\\w+)\\.addCommerceVirtualOrderItem\\(\\s*(?<commerceOrderItemId>[\\w.]+(?:\\(\\))?),\\s*(?<cpDefinitionVirtualSetting>\\w+)\\.getFileEntryId\\(\\),\\s*\\k<cpDefinitionVirtualSetting>\\.getUrl\\(\\),\\s*(?<activationStatus>[\\w.]+(?:\\(\\))?),\\s*(?<duration>[\\w.]+(?:\\(\\))?),\\s*(?<usages>[\\w.]+(?:\\(\\))?),\\s*(?<maxUsages>[\\w.]+(?:\\(\\))?),\\s*(?<serviceContext>[\\w.]+(?:\\(\\))?)\\s*\\)",
+		"issueKey": "LPD-99286",
+		"to": "${variableName}.addCommerceVirtualOrderItem(${commerceOrderItemId}, ${cpDefinitionVirtualSetting}.getCPDVirtualSettingFileEntries(), ${activationStatus}, ${duration}, ${maxUsages}, ${serviceContext})"
 	},
 	{
 		"from": "PanelCategoryKeys.APPLICATIONS_MENU_APPLICATIONS_BATCH_PLANNER",
@@ -6334,6 +6409,58 @@
 	},
 	{
 		"classNames": [
+			"BaseCTDisplayRenderer"
+		],
+		"classStructurePattern": true,
+		"issueKey": "LPD-101820",
+		"methodsToFormat": [
+			{
+				"from": "regex:@Override\\s+public String getContent\\(\\s*HttpServletRequest (?<httpServletRequest>\\w+),\\s*HttpServletResponse (?<httpServletResponse>\\w+),\\s*Locale (?<locale>\\w+),\\s*(?<modelClassName>\\w+) (?<model>\\w+)\\)\\s*throws Exception \\{\\n",
+				"to": "@Override\n\tpublic String renderPreview(DisplayContext<${modelClassName}> displayContext)\n\t\tthrows Exception {\n\n\t\t${modelClassName} ${model} = displayContext.getModel();\n\n\t\tHttpServletRequest ${httpServletRequest} =\n\t\t\tdisplayContext.getHttpServletRequest();\n\n\t\tHttpServletResponse ${httpServletResponse} =\n\t\t\tdisplayContext.getHttpServletResponse();\n\n\t\tLocale ${locale} = displayContext.getLocale();\n"
+			},
+			{
+				"from": "regex:\\n\\t\\t\\w+ (?<name>\\w+) = displayContext\\.getModel\\(\\);\\n(?!(?:(?!\\n\\t\\})[\\s\\S])*\\b\\k<name>\\b)",
+				"to": ""
+			},
+			{
+				"from": "regex:\\n\\t\\tHttpServletRequest (?<name>\\w+) =\\n\\t\\t\\tdisplayContext\\.getHttpServletRequest\\(\\);\\n(?!(?:(?!\\n\\t\\})[\\s\\S])*\\b\\k<name>\\b)",
+				"to": ""
+			},
+			{
+				"from": "regex:\\n\\t\\tHttpServletResponse (?<name>\\w+) =\\n\\t\\t\\tdisplayContext\\.getHttpServletResponse\\(\\);\\n(?!(?:(?!\\n\\t\\})[\\s\\S])*\\b\\k<name>\\b)",
+				"to": ""
+			},
+			{
+				"from": "regex:\\n\\t\\tLocale (?<name>\\w+) = displayContext\\.getLocale\\(\\);\\n(?!(?:(?!\\n\\t\\})[\\s\\S])*\\b\\k<name>\\b)",
+				"to": ""
+			}
+		],
+		"newImports": [
+			"com.liferay.change.tracking.spi.display.context.DisplayContext"
+		]
+	},
+	{
+		"classNames": [
+			"AssetTagLocalService",
+			"AssetTagLocalServiceUtil",
+			"AssetTagLocalServiceWrapper"
+		],
+		"from": "addTag(long paramName, long paramName, String paramName, ServiceContext paramName)",
+		"issueKey": "LPD-101848",
+		"to": "addTag(null, param#0#, param#1#, param#2#, param#3#)"
+	},
+	{
+		"classNames": [
+			"AssetTagService",
+			"AssetTagServiceUtil",
+			"AssetTagServiceWrapper"
+		],
+		"from": "addTag(long paramName, String paramName, ServiceContext paramName)",
+		"issueKey": "LPD-101848",
+		"to": "addTag(null, param#0#, param#1#, param#2#)"
+	},
+	{
+		"classNames": [
 			"CommerceOrderHttpHelper"
 		],
 		"from": "getCommerceCartPortletURL(HttpServletRequest paramName)",
@@ -6355,6 +6482,59 @@
 		"from": "getCommerceCartPortletURL(long paramName, HttpServletRequest paramName, CommerceOrder paramName)",
 		"hasMessage": true,
 		"issueKey": "LPD-102414"
+	},
+	{
+		"classNames": [
+			"LayoutLocalService",
+			"LayoutLocalServiceUtil",
+			"LayoutService",
+			"LayoutServiceUtil"
+		],
+		"from": "updateLayout(long paramName, boolean paramName, long paramName, String paramName)",
+		"issueKey": "LPD-102569",
+		"to": "updateTypeSettings(param#0#, param#1#, param#2#, param#3#)"
+	},
+	{
+		"classNames": [
+			"CPDefinitionInventoryEngine"
+		],
+		"from": "getMinStockQuantity(CPInstance paramName)",
+		"issueKey": "LPD-102781",
+		"to": "getMinStockQuantity(0, param#0#)"
+	},
+	{
+		"classNames": [
+			"CommerceInventoryEngine"
+		],
+		"from": "getAvailabilityStatus(long paramName, long paramName, long paramName, BigDecimal paramName, String paramName, String paramName)",
+		"issueKey": "LPD-102782",
+		"to": "getAvailabilityStatus(param#0#, 0, param#1#, param#2#, param#3#, param#4#, param#5#)"
+	},
+	{
+		"classNames": [
+			"CommerceOrderLocalService",
+			"CommerceOrderLocalServiceUtil",
+			"CommerceOrderLocalServiceWrapper"
+		],
+		"from": "addCommerceOrder(long paramName, long paramName, long paramName, long paramName, long paramName, long paramName, long paramName, long paramName, String paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, String paramName, BigDecimal paramName, String paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, ServiceContext paramName)",
+		"issueKey": "LPD-102917",
+		"newImports": [
+			"com.liferay.commerce.currency.service.CommerceCurrencyLocalServiceUtil"
+		],
+		"to": "addCommerceOrder(param#0#, param#1#, param#2#, param#3#, CommerceCurrencyLocalServiceUtil.fetchCommerceCurrency(param#4#).getCode(), param#5#, param#6#, param#7#, param#8#, null, param#9#, param#10#, param#11#, param#12#, param#13#, param#14#, param#15#, param#16#, param#17#, param#18#, param#19#, param#20#, param#21#, param#22#, param#23#, param#24#, param#25#)"
+	},
+	{
+		"classNames": [
+			"CommerceOrderLocalService",
+			"CommerceOrderLocalServiceUtil",
+			"CommerceOrderLocalServiceWrapper"
+		],
+		"from": "addCommerceOrder(long paramName, long paramName, long paramName, long paramName, long paramName, long paramName, long paramName, long paramName, String paramName, String paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, String paramName, BigDecimal paramName, String paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, ServiceContext paramName)",
+		"issueKey": "LPD-102917",
+		"newImports": [
+			"com.liferay.commerce.currency.service.CommerceCurrencyLocalServiceUtil"
+		],
+		"to": "addCommerceOrder(param#0#, param#1#, param#2#, param#3#, CommerceCurrencyLocalServiceUtil.fetchCommerceCurrency(param#4#).getCode(), param#5#, param#6#, param#7#, param#8#, param#9#, param#10#, param#11#, param#12#, param#13#, param#14#, param#15#, param#16#, param#17#, param#18#, param#19#, param#20#, param#21#, param#22#, param#23#, param#24#, param#25#, param#26#)"
 	},
 	{
 		"classNames": [
@@ -6412,6 +6592,40 @@
 		"validExtensions": [
 			"json"
 		]
+	},
+	{
+		"classNames": [
+			"ZipReaderFactory"
+		],
+		"from": "regex:(?<![\\w.])(?<variableName>\\w+)\\.getZipReader\\(",
+		"issueKey": "LPD-117105",
+		"newImports": [
+			"com.liferay.portal.kernel.zip.ZipReader"
+		],
+		"to": "new ZipReader("
+	},
+	{
+		"classNames": [
+			"ZipWriterFactory"
+		],
+		"from": "regex:(?<![\\w.])(?<variableName>\\w+)\\.getZipWriter\\(",
+		"issueKey": "LPD-117105",
+		"newImports": [
+			"com.liferay.portal.kernel.zip.ZipWriter"
+		],
+		"to": "new ZipWriter("
+	},
+	{
+		"from": "regex:\\A(?s)(?=.*?(?:\\t@(?:Inject|Reference)\\n)?\\tprivate (?:static )?(?:final )?ZipReaderFactory (\\w+);)(?!(?:.*?\\b\\1\\b){2})(.*?)(?:\\t@(?:Inject|Reference)\\n)?\\tprivate (?:static )?(?:final )?ZipReaderFactory \\1;(?:\\n\\n?)?",
+		"issueKey": "LPD-117105",
+		"skipParametersValidation": true,
+		"to": "$2"
+	},
+	{
+		"from": "regex:\\A(?s)(?=.*?(?:\\t@(?:Inject|Reference)\\n)?\\tprivate (?:static )?(?:final )?ZipWriterFactory (\\w+);)(?!(?:.*?\\b\\1\\b){2})(.*?)(?:\\t@(?:Inject|Reference)\\n)?\\tprivate (?:static )?(?:final )?ZipWriterFactory \\1;(?:\\n\\n?)?",
+		"issueKey": "LPD-117105",
+		"skipParametersValidation": true,
+		"to": "$2"
 	},
 	{
 		"from": "regex:MultiVMPoolUtil\\s*.\\s*getPortalCache\\(\\s*(?<prefixMethodName>[\\s\\S]*?)\\)",
@@ -7125,15 +7339,6 @@
 		"from": "SUBSCRIPTION_STATUS",
 		"issueKey": "LPS-197981",
 		"to": "COMMERCE_SUBSCRIPTION_STATUS"
-	},
-	{
-		"classNames": [
-			"CommerceOrderLocalService",
-			"CommerceOrderLocalServiceUtil"
-		],
-		"from": "addCommerceOrder(long paramName, long paramName, long paramName, long paramName, long paramName, long paramName, long paramName, long paramName, String paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, int paramName, String paramName, BigDecimal paramName, String paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, BigDecimal paramName, ServiceContext paramName)",
-		"issueKey": "LPS-198138",
-		"to": "addCommerceOrder(param#0#, param#1#, param#2#, param#3#, param#4#, param#5#, param#6#, param#7#, param#8#, param#9#, param#10#, param#11#, param#12#, param#13#, param#14#, param#15#, param#16#, param#17#, param#18#)"
 	},
 	{
 		"classNames": [

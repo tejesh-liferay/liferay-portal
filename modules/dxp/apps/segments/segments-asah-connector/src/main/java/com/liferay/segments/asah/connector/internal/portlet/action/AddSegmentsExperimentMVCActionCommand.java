@@ -31,7 +31,6 @@ import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.segments.asah.connector.internal.client.AsahFaroBackendClient;
-import com.liferay.segments.asah.connector.internal.client.AsahFaroBackendClientImpl;
 import com.liferay.segments.asah.connector.internal.client.model.Experiment;
 import com.liferay.segments.asah.connector.internal.client.model.util.ExperimentUtil;
 import com.liferay.segments.asah.connector.internal.util.SegmentsExperimentUtil;
@@ -52,7 +51,6 @@ import jakarta.portlet.ActionResponse;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.Callable;
 
 import org.osgi.service.component.annotations.Activate;
@@ -74,8 +72,8 @@ public class AddSegmentsExperimentMVCActionCommand
 	extends BaseMVCActionCommand {
 
 	@Activate
-	protected void activate(Map<String, Object> properties) {
-		_asahFaroBackendClient = new AsahFaroBackendClientImpl(
+	protected void activate() {
+		_asahFaroBackendClient = new AsahFaroBackendClient(
 			_analyticsSettingsManager, _http);
 	}
 

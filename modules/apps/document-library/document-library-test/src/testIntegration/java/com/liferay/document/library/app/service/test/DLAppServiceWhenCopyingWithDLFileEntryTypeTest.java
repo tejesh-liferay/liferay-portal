@@ -179,6 +179,34 @@ public class DLAppServiceWhenCopyingWithDLFileEntryTypeTest
 			dlFileEntry2.getFileEntryTypeId());
 	}
 
+	@Test
+	public void testCopyFileEntryShouldNotCopyDLFileEntryTypeFromUnrelatedGroup()
+		throws Exception {
+
+		FileEntry fileEntry1 = _addFileEntry(
+			group.getGroupId(), DLFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		DLFileEntry dlFileEntry1 = (DLFileEntry)fileEntry1.getModel();
+
+		Assert.assertEquals(
+			_dlFileEntryType.getFileEntryTypeId(),
+			dlFileEntry1.getFileEntryTypeId());
+
+		FileEntry fileEntry2 = dlAppService.copyFileEntry(
+			fileEntry1.getFileEntryId(), _targetParentFolder.getFolderId(),
+			_targetParentFolder.getGroupId(),
+			DLFileEntryTypeConstants.FILE_ENTRY_TYPE_ID_BASIC_DOCUMENT,
+			new long[] {_targetParentFolder.getGroupId()},
+			ServiceContextTestUtil.getServiceContext(
+				_targetParentFolder.getGroupId()));
+
+		DLFileEntry dlFileEntry2 = (DLFileEntry)fileEntry2.getModel();
+
+		Assert.assertEquals(
+			DLFileEntryTypeConstants.FILE_ENTRY_TYPE_ID_BASIC_DOCUMENT,
+			dlFileEntry2.getFileEntryTypeId());
+	}
+
 	@Test(expected = InvalidFileEntryTypeException.class)
 	public void testCopyFileEntryShouldNotCopyDLFileEntryTypeUnlessDLFileEntryTypeAvailable()
 		throws Exception {
@@ -242,8 +270,6 @@ public class DLAppServiceWhenCopyingWithDLFileEntryTypeTest
 		List<FileEntry> fileEntries = dlAppService.getFileEntries(
 			_childGroup.getGroupId(), folder.getFolderId());
 
-		Assert.assertEquals(fileEntries.toString(), 1, fileEntries.size());
-
 		FileEntry fileEntry2 = fileEntries.get(0);
 
 		DLFileEntry dlFileEntry2 = (DLFileEntry)fileEntry2.getModel();
@@ -251,6 +277,8 @@ public class DLAppServiceWhenCopyingWithDLFileEntryTypeTest
 		Assert.assertEquals(
 			dlFileEntry1.getFileEntryTypeId(),
 			dlFileEntry2.getFileEntryTypeId());
+
+		Assert.assertEquals(fileEntries.toString(), 1, fileEntries.size());
 	}
 
 	@Test
@@ -275,8 +303,6 @@ public class DLAppServiceWhenCopyingWithDLFileEntryTypeTest
 		List<FileEntry> fileEntries = dlAppService.getFileEntries(
 			targetGroup.getGroupId(), folder.getFolderId());
 
-		Assert.assertEquals(fileEntries.toString(), 1, fileEntries.size());
-
 		FileEntry fileEntry2 = fileEntries.get(0);
 
 		DLFileEntry dlFileEntry2 = (DLFileEntry)fileEntry2.getModel();
@@ -284,6 +310,8 @@ public class DLAppServiceWhenCopyingWithDLFileEntryTypeTest
 		Assert.assertEquals(
 			DLFileEntryTypeConstants.FILE_ENTRY_TYPE_ID_BASIC_DOCUMENT,
 			dlFileEntry2.getFileEntryTypeId());
+
+		Assert.assertEquals(fileEntries.toString(), 1, fileEntries.size());
 	}
 
 	private FileEntry _addFileEntry(long groupId, long parentFolder)

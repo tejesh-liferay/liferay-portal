@@ -2,29 +2,29 @@ import React from 'react';
 import StageConfigurationPanel from '../StageConfigurationPanel';
 import {
 	createStageCondition,
-	DEFAULT_MAX_DAYS,
 	IStageCondition,
 	IStageConfig,
 	MatchLogic,
 } from 'lifecycle/utils/stageConfiguration';
+import {LIFECYCLE_STAGE_DEFAULT_MAX_DAYS} from 'lifecycle/utils/constants';
 import {ICatalogField} from 'shared/api/catalog';
 import {fireEvent, render, screen} from '@testing-library/react';
-import {LifecycleStages} from 'contacts/pages/account/utils/constants';
+import {MemoryRouter} from 'react-router-dom';
 
 jest.mock('shared/util/date', () => ({
 	...jest.requireActual('shared/util/date'),
 	getDateNow: () => jest.requireActual('moment').utc('2026-03-01'),
 }));
 
-jest.unmock('react-dom');
-
 const baseValue: IStageConfig = {
 	conditions: [createStageCondition()],
 	description: '',
 	id: null,
+	key: 'stage-key',
 	matchLogic: MatchLogic.All,
-	maxTimeDays: DEFAULT_MAX_DAYS,
+	maxTimeDays: LIFECYCLE_STAGE_DEFAULT_MAX_DAYS,
 	maxTimeEnabled: true,
+	name: 'Aware',
 };
 
 const withCondition = (
@@ -93,23 +93,23 @@ const renderPanel = (
 	props: Partial<React.ComponentProps<typeof StageConfigurationPanel>> = {}
 ) =>
 	render(
-		<StageConfigurationPanel
-			defaultExpanded
-			fields={mockFields}
-			index={1}
-			onChange={jest.fn()}
-			stageType={LifecycleStages.AWARE}
-			value={baseValue}
-			{...props}
-		/>
+		<MemoryRouter>
+			<StageConfigurationPanel
+				fields={mockFields}
+				lifecycleName="Growth and Retention Hub"
+				onChange={jest.fn()}
+				value={baseValue}
+				{...props}
+			/>
+		</MemoryRouter>
 	);
 
 describe('StageConfigurationPanel', () => {
 	it('shows "Unconfigured" until the condition value is selected', () => {
 		renderPanel();
 
-		expect(screen.getByText('Unconfigured')).toBeInTheDocument();
-		expect(screen.queryByText('Configured')).toBeNull();
+		expect(screen.getByText(/^unconfigured$/i)).toBeInTheDocument();
+		expect(screen.queryByText(/^configured$/i)).toBeNull();
 	});
 
 	it('shows "Configured" once the condition value is selected', () => {
@@ -124,14 +124,118 @@ describe('StageConfigurationPanel', () => {
 			),
 		});
 
-		expect(screen.getByText('Configured')).toBeInTheDocument();
+		expect(screen.getByText(/^configured$/i)).toBeInTheDocument();
 	});
 
-	it('renders the stage name and trigger', () => {
+	it('shows the lifecycle and the stage in the breadcrumb', () => {
 		renderPanel();
 
-		expect(screen.getByText('Aware')).toBeInTheDocument();
-		expect(screen.getByText('Trigger')).toBeInTheDocument();
+		const breadcrumb = screen.getByRole('navigation', {
+			name: /breadcrumb/i,
+		});
+
+		expect(breadcrumb).toHaveTextContent(/growth and retention hub/i);
+		expect(breadcrumb).toHaveTextContent(/aware/i);
+	});
+
+	it('goes back to the summary from the lifecycle in the breadcrumb', () => {
+		const onSelectSummary = jest.fn();
+
+		renderPanel({onSelectSummary});
+
+		fireEvent.click(
+			screen.getByRole('button', {name: /growth and retention hub/i})
+		);
+
+		expect(onSelectSummary).toHaveBeenCalled();
+	});
+
+	it('edits the stage name', () => {
+		const onChange = jest.fn();
+
+		renderPanel({onChange});
+
+		const nameInput = screen.getByLabelText(/^name/i);
+
+		expect(nameInput).toHaveValue('Aware');
+		expect(nameInput).toHaveAttribute(
+			'placeholder',
+			expect.stringMatching(/new stage/i)
+		);
+
+		fireEvent.change(nameInput, {target: {value: 'Qualified'}});
+
+		expect(onChange).toHaveBeenCalledWith(
+			expect.objectContaining({name: 'Qualified'})
+		);
+	});
+
+	it('asks for a unique name once a duplicate name is left', () => {
+		renderPanel({isFieldErrorVisible: () => true, nameTaken: true});
+
+		expect(screen.getByText(/enter a unique name/i)).toBeInTheDocument();
+	});
+
+	it('shows the required error before the unique name error', () => {
+		renderPanel({
+			isFieldErrorVisible: () => true,
+			nameTaken: true,
+			value: {...baseValue, name: ''},
+		});
+
+		expect(
+			screen.getByText(/^the name field is required/i)
+		).toBeInTheDocument();
+		expect(screen.queryByText(/enter a unique name/i)).toBeNull();
+	});
+
+	it('stops the stage name at the character limit', () => {
+		renderPanel({value: {...baseValue, name: 'a'.repeat(24)}});
+
+		expect(screen.getByLabelText(/^name/i)).toHaveAttribute(
+			'maxLength',
+			'24'
+		);
+		expect(
+			screen.getByText(/the character limit has been reached/i)
+		).toBeInTheDocument();
+	});
+
+	it('stops the stage description at the character limit', () => {
+		renderPanel({value: {...baseValue, description: 'a'.repeat(120)}});
+
+		expect(screen.getByLabelText(/^description/i)).toHaveAttribute(
+			'maxLength',
+			'120'
+		);
+		expect(
+			screen.getByText(/the character limit has been reached/i)
+		).toBeInTheDocument();
+	});
+
+	it('groups the stage conditions into progression and triggers', () => {
+		renderPanel();
+
+		expect(screen.getByText(/stage conditions/i)).toBeInTheDocument();
+		expect(
+			screen.getByText(/define how accounts move/i)
+		).toBeInTheDocument();
+		expect(screen.getByText(/define entry triggers/i)).toBeInTheDocument();
+		expect(
+			screen.getByRole('switch', {name: /enable max time in stage/i})
+		).toBeInTheDocument();
+	});
+
+	it('collapses a section from its header', () => {
+		renderPanel();
+
+		const progression = screen.getByRole('button', {name: /progression/i});
+
+		expect(progression).toHaveAttribute('aria-expanded', 'true');
+
+		fireEvent.click(progression);
+
+		expect(progression).toHaveAttribute('aria-expanded', 'false');
 	});
 
 	it('renders the stage description input and persists typed text', () => {
@@ -139,7 +243,7 @@ describe('StageConfigurationPanel', () => {
 
 		renderPanel({onChange});
 
-		const descriptionInput = screen.getByLabelText('Description');
+		const descriptionInput = screen.getByLabelText(/^description$/i);
 
 		expect(descriptionInput).toBeInTheDocument();
 
@@ -155,10 +259,12 @@ describe('StageConfigurationPanel', () => {
 	it('renders the Account entity label and the field picker', () => {
 		renderPanel();
 
-		expect(screen.getByText('Account')).toBeInTheDocument();
+		expect(screen.getByText(/^account$/i)).toBeInTheDocument();
 		expect(screen.queryByText('Select Entity')).toBeNull();
 		expect(screen.getByText('Select Attribute')).toBeInTheDocument();
-		expect(screen.getByRole('spinbutton')).toHaveValue(DEFAULT_MAX_DAYS);
+		expect(screen.getByRole('spinbutton')).toHaveValue(
+			LIFECYCLE_STAGE_DEFAULT_MAX_DAYS
+		);
 	});
 
 	it('does not cap the max-time value at the default number of days', () => {
@@ -185,7 +291,7 @@ describe('StageConfigurationPanel', () => {
 	it('renders the selected catalog field display name', () => {
 		renderPanel({value: withCondition({field: 'account.annualRevenue'})});
 
-		expect(screen.getByText('Annual Revenue')).toBeInTheDocument();
+		expect(screen.getByText(/^annual revenue$/i)).toBeInTheDocument();
 	});
 
 	it('reveals the next condition picker once the previous is filled', () => {
@@ -223,7 +329,9 @@ describe('StageConfigurationPanel', () => {
 		});
 
 		expect(screen.getByText('is before')).toBeInTheDocument();
-		expect(screen.getByPlaceholderText('YYYY-MM-DD')).toBeInTheDocument();
+		expect(
+			screen.getByPlaceholderText(/^yyyy-mm-dd$/i)
+		).toBeInTheDocument();
 		expect(screen.queryByLabelText(/value/i)).toBeNull();
 	});
 
@@ -239,7 +347,7 @@ describe('StageConfigurationPanel', () => {
 
 		renderPanel({onChange, value: dateFieldValue});
 
-		fireEvent.change(screen.getByPlaceholderText('YYYY-MM-DD'), {
+		fireEvent.change(screen.getByPlaceholderText(/^yyyy-mm-dd$/i), {
 			target: {value: '2026-03-15'},
 		});
 
@@ -327,7 +435,7 @@ describe('StageConfigurationPanel', () => {
 		});
 
 		expect(screen.queryByLabelText(/value/i)).toBeNull();
-		expect(screen.getByText('Configured')).toBeInTheDocument();
+		expect(screen.getByText(/^configured$/i)).toBeInTheDocument();
 	});
 
 	it('hides the value input and marks configured for a value-less operator', () => {
@@ -344,7 +452,7 @@ describe('StageConfigurationPanel', () => {
 		});
 
 		expect(screen.queryByLabelText(/value/i)).toBeNull();
-		expect(screen.getByText('Configured')).toBeInTheDocument();
+		expect(screen.getByText(/^configured$/i)).toBeInTheDocument();
 	});
 
 	it('resets the operator and value when the field changes', () => {
@@ -361,8 +469,8 @@ describe('StageConfigurationPanel', () => {
 			}),
 		});
 
-		fireEvent.click(screen.getByText('Industry'));
-		fireEvent.click(screen.getByText('Annual Revenue'));
+		fireEvent.click(screen.getByText(/^industry$/i));
+		fireEvent.click(screen.getByText(/^annual revenue$/i));
 
 		expect(onChange).toHaveBeenCalledWith(
 			expect.objectContaining({
@@ -415,7 +523,7 @@ describe('StageConfigurationPanel', () => {
 
 		fireEvent.click(screen.getByText('Select Attribute'));
 
-		expect(screen.getByText('Industry')).toBeInTheDocument();
+		expect(screen.getByText(/^industry$/i)).toBeInTheDocument();
 	});
 
 	it('leaves out a field no condition can be built from', () => {
@@ -423,7 +531,7 @@ describe('StageConfigurationPanel', () => {
 
 		fireEvent.click(screen.getByText('Select Attribute'));
 
-		expect(screen.getByText('Industry')).toBeInTheDocument();
+		expect(screen.getByText(/^industry$/i)).toBeInTheDocument();
 		expect(screen.queryByText('Uncategorized Field')).toBeNull();
 	});
 
@@ -497,8 +605,8 @@ describe('StageConfigurationPanel', () => {
 	it('joins the conditions with AND while matching on all', () => {
 		renderPanel({value: withConditions([textCondition, textCondition])});
 
-		expect(screen.getByText('And')).toBeInTheDocument();
-		expect(screen.queryByText('Or')).toBeNull();
+		expect(screen.getByText(/^and$/i)).toBeInTheDocument();
+		expect(screen.queryByText(/^or$/i)).toBeNull();
 	});
 
 	it('joins the conditions with OR while matching on any', () => {
@@ -508,15 +616,15 @@ describe('StageConfigurationPanel', () => {
 			}),
 		});
 
-		expect(screen.getByText('Or')).toBeInTheDocument();
-		expect(screen.queryByText('And')).toBeNull();
+		expect(screen.getByText(/^or$/i)).toBeInTheDocument();
+		expect(screen.queryByText(/^and$/i)).toBeNull();
 	});
 
 	it('shows no connector while the stage holds a single condition', () => {
 		renderPanel({value: withCondition(textCondition)});
 
-		expect(screen.queryByText('And')).toBeNull();
-		expect(screen.queryByText('Or')).toBeNull();
+		expect(screen.queryByText(/^and$/i)).toBeNull();
+		expect(screen.queryByText(/^or$/i)).toBeNull();
 	});
 
 	it('disables the match logic picker while a stage holds one condition', () => {
@@ -540,7 +648,7 @@ describe('StageConfigurationPanel', () => {
 		});
 
 		fireEvent.click(screen.getByLabelText(/match.logic/i));
-		fireEvent.click(screen.getByText('Any'));
+		fireEvent.click(screen.getByText(/^any$/i));
 
 		expect(onChange).toHaveBeenCalledWith(
 			expect.objectContaining({matchLogic: MatchLogic.Any})

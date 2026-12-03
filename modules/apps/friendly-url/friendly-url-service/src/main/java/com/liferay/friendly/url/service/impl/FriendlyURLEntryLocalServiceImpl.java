@@ -20,6 +20,7 @@ import com.liferay.friendly.url.exception.NoSuchFriendlyURLEntryLocalizationExce
 import com.liferay.friendly.url.model.FriendlyURLEntry;
 import com.liferay.friendly.url.model.FriendlyURLEntryLocalization;
 import com.liferay.friendly.url.model.FriendlyURLEntryMapping;
+import com.liferay.friendly.url.model.FriendlyURLEntryUrlTitles;
 import com.liferay.friendly.url.service.base.FriendlyURLEntryLocalServiceBaseImpl;
 import com.liferay.friendly.url.service.persistence.FriendlyURLEntryMappingPersistence;
 import com.liferay.friendly.url.util.comparator.FriendlyURLEntryCreateDateComparator;
@@ -49,11 +50,13 @@ import java.io.Serializable;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -410,19 +413,6 @@ public class FriendlyURLEntryLocalServiceImpl
 
 	@Override
 	public FriendlyURLEntryLocalization getFriendlyURLEntryLocalization(
-			long groupId, long classNameId, String urlTitle)
-		throws NoSuchFriendlyURLEntryLocalizationException {
-
-		return friendlyURLEntryLocalizationPersistence.findByG_C_P_L_U(
-			groupId, classNameId,
-			FriendlyURLEntryConstants.
-				FRIENDLY_URL_ENTRY_PARENT_CLASS_PK_DEFAULT,
-			LocaleUtil.toLanguageId(LocaleUtil.getSiteDefault()),
-			_friendlyURLNormalizer.normalizeWithEncoding(urlTitle));
-	}
-
-	@Override
-	public FriendlyURLEntryLocalization getFriendlyURLEntryLocalization(
 			long groupId, long classNameId, String languageId, String urlTitle)
 		throws NoSuchFriendlyURLEntryLocalizationException {
 
@@ -454,6 +444,86 @@ public class FriendlyURLEntryLocalServiceImpl
 
 		return friendlyURLEntryPersistence.findByPrimaryKey(
 			friendlyURLEntryMapping.getFriendlyURLEntryId());
+	}
+
+	@Override
+	public Map<Long, FriendlyURLEntryUrlTitles>
+		getMainFriendlyURLEntryUrlTitlesMap(long classNameId, long[] classPKs) {
+
+		if (classPKs.length == 0) {
+			return Collections.emptyMap();
+		}
+
+		List<FriendlyURLEntryMapping> friendlyURLEntryMappings =
+			_friendlyURLEntryMappingPersistence.findByC_C(
+				classNameId, classPKs);
+
+		if (friendlyURLEntryMappings.isEmpty()) {
+			return Collections.emptyMap();
+		}
+
+		Set<Serializable> mappedFriendlyURLEntryIds = new HashSet<>();
+
+		for (FriendlyURLEntryMapping friendlyURLEntryMapping :
+				friendlyURLEntryMappings) {
+
+			mappedFriendlyURLEntryIds.add(
+				friendlyURLEntryMapping.getFriendlyURLEntryId());
+		}
+
+		Map<Serializable, FriendlyURLEntry> friendlyURLEntries =
+			friendlyURLEntryPersistence.fetchByPrimaryKeys(
+				mappedFriendlyURLEntryIds);
+
+		if (friendlyURLEntries.isEmpty()) {
+			return Collections.emptyMap();
+		}
+
+		Map<Long, FriendlyURLEntryUrlTitles> mainFriendlyURLEntryUrlTitlesMap =
+			new HashMap<>();
+
+		Set<Serializable> friendlyURLEntryIds = friendlyURLEntries.keySet();
+
+		List<FriendlyURLEntryLocalization> friendlyURLEntryLocalizations =
+			friendlyURLEntryLocalizationPersistence.findByFriendlyURLEntryId(
+				ArrayUtil.toArray(friendlyURLEntryIds.toArray(new Long[0])));
+
+		Map<Long, Map<String, String>> languageIdToUrlTitleMaps =
+			new HashMap<>();
+
+		for (FriendlyURLEntryLocalization friendlyURLEntryLocalization :
+				friendlyURLEntryLocalizations) {
+
+			Map<String, String> languageIdToUrlTitleMap =
+				languageIdToUrlTitleMaps.computeIfAbsent(
+					friendlyURLEntryLocalization.getFriendlyURLEntryId(),
+					friendlyURLEntryId -> new HashMap<>());
+
+			languageIdToUrlTitleMap.put(
+				friendlyURLEntryLocalization.getLanguageId(),
+				friendlyURLEntryLocalization.getUrlTitle());
+		}
+
+		for (FriendlyURLEntryMapping friendlyURLEntryMapping :
+				friendlyURLEntryMappings) {
+
+			FriendlyURLEntry friendlyURLEntry = friendlyURLEntries.get(
+				friendlyURLEntryMapping.getFriendlyURLEntryId());
+
+			if (friendlyURLEntry == null) {
+				continue;
+			}
+
+			mainFriendlyURLEntryUrlTitlesMap.put(
+				friendlyURLEntryMapping.getClassPK(),
+				new FriendlyURLEntryUrlTitles(
+					friendlyURLEntry.getDefaultLanguageId(),
+					languageIdToUrlTitleMaps.getOrDefault(
+						friendlyURLEntry.getFriendlyURLEntryId(),
+						Collections.emptyMap())));
+		}
+
+		return mainFriendlyURLEntryUrlTitlesMap;
 	}
 
 	@Override
@@ -512,15 +582,17 @@ public class FriendlyURLEntryLocalServiceImpl
 		Map<String, String> urlTitleMap = new HashMap<>();
 
 		for (Map.Entry<Locale, String> entry : titleMap.entrySet()) {
-			if (Validator.isNotNull(entry.getValue())) {
-				String languageId = LocaleUtil.toLanguageId(entry.getKey());
-
-				urlTitleMap.put(
-					languageId,
-					friendlyURLEntryLocalService.getUniqueUrlTitle(
-						groupId, classNameId, parentClassPK, classPK,
-						entry.getValue()));
+			if (Validator.isNull(entry.getValue())) {
+				continue;
 			}
+
+			String languageId = LocaleUtil.toLanguageId(entry.getKey());
+
+			urlTitleMap.put(
+				languageId,
+				friendlyURLEntryLocalService.getUniqueUrlTitle(
+					groupId, classNameId, parentClassPK, classPK,
+					entry.getValue()));
 		}
 
 		return urlTitleMap;
@@ -600,17 +672,6 @@ public class FriendlyURLEntryLocalServiceImpl
 	@Override
 	public FriendlyURLEntry updateFriendlyURLEntry(
 			long friendlyURLEntryId, long classNameId, long classPK,
-			String defaultLanguageId, Map<String, String> urlTitleMap)
-		throws PortalException {
-
-		return updateFriendlyURLEntry(
-			friendlyURLEntryId, classNameId, classPK, defaultLanguageId,
-			urlTitleMap, null);
-	}
-
-	@Override
-	public FriendlyURLEntry updateFriendlyURLEntry(
-			long friendlyURLEntryId, long classNameId, long classPK,
 			String defaultLanguageId, Map<String, String> urlTitleMap,
 			ServiceContext serviceContext)
 		throws PortalException {
@@ -627,25 +688,6 @@ public class FriendlyURLEntryLocalServiceImpl
 	@Override
 	public FriendlyURLEntryLocalization updateFriendlyURLLocalization(
 		FriendlyURLEntryLocalization friendlyURLEntryLocalization) {
-
-		return friendlyURLEntryLocalizationPersistence.update(
-			friendlyURLEntryLocalization);
-	}
-
-	@Override
-	public FriendlyURLEntryLocalization updateFriendlyURLLocalization(
-			long friendlyURLLocalizationId, String urlTitle)
-		throws PortalException {
-
-		FriendlyURLEntryLocalization friendlyURLEntryLocalization =
-			friendlyURLEntryLocalizationPersistence.fetchByPrimaryKey(
-				friendlyURLLocalizationId);
-
-		if (friendlyURLEntryLocalization == null) {
-			return null;
-		}
-
-		friendlyURLEntryLocalization.setUrlTitle(urlTitle);
 
 		return friendlyURLEntryLocalizationPersistence.update(
 			friendlyURLEntryLocalization);

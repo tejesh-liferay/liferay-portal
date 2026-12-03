@@ -1,27 +1,21 @@
 import * as API from 'shared/api';
 import Card from 'shared/components/Card';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import ClayNavigationBar from '@clayui/navigation-bar';
 import InterestPagesList from 'contacts/components/InterestPagesList';
 import React from 'react';
 import SearchableEntityTable from 'shared/components/SearchableEntityTable';
 import {Account, Segment} from 'shared/util/records';
-import {
-	ACCOUNTS,
-	INDIVIDUALS,
-	PAGES,
-	Routes,
-	SEGMENTS,
-	setUriQueryValue,
-	toRoute,
-} from 'shared/util/router';
+import {ACCOUNTS, INDIVIDUALS, PAGES, SEGMENTS} from 'shared/util/constants';
 import {createOrderIOMap, NAME} from 'shared/util/pagination';
 import {formatUTCDateFromUnix} from 'shared/util/date';
 import {getSafeDecodedURIComponent} from 'shared/util/util';
 import {individualsListColumns} from 'shared/util/table-columns';
 import {sub} from 'shared/util/lang';
 import {useQueryPagination} from 'shared/hooks/useQueryPagination';
+import {setUriQueryValue} from 'shared/util/url';
+import {Routes, toRoute} from 'shared/util/router';
 
 const tabIds = {
 	INDIVIDUALS,
@@ -231,7 +225,7 @@ const BaseInterestDetails: React.FC<IBaseInterestDetailsProps> = ({
 						))}
 					</ClayNavigationBar>
 
-					<div className="h4 list-title">
+					<div className="h4 list-title pb-3 pt-4 px-0">
 						{tabId === tabIds.INDIVIDUALS
 							? sub(
 									Liferay.Language.get(

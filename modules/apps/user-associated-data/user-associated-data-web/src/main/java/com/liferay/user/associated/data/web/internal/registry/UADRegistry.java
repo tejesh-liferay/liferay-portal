@@ -23,7 +23,6 @@ import java.util.Set;
 
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
-import org.osgi.framework.FrameworkUtil;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -119,20 +118,18 @@ public class UADRegistry {
 	@Activate
 	protected void activate(BundleContext bundleContext) {
 		_bundleUADAnonymizerServiceTrackerMap = _getMultiValueServiceTrackerMap(
-			bundleContext,
-			(Class<UADAnonymizer<?>>)(Class<?>)UADAnonymizer.class);
+			bundleContext, UADAnonymizer.class);
 		_bundleUADDisplayServiceTrackerMap = _getMultiValueServiceTrackerMap(
-			bundleContext, (Class<UADDisplay<?>>)(Class<?>)UADDisplay.class);
+			bundleContext, UADDisplay.class);
 		_bundleUADHierarchyDeclarationServiceTrackerMap =
 			_getUADHierachyDeclarationServiceTrackerMap(
 				bundleContext, UADHierarchyDeclaration.class);
 		_uadAnonymizerServiceTrackerMap = _getSingleValueServiceTrackerMap(
-			bundleContext,
-			(Class<UADAnonymizer<?>>)(Class<?>)UADAnonymizer.class);
+			bundleContext, UADAnonymizer.class);
 		_uadDisplayServiceTrackerMap = _getSingleValueServiceTrackerMap(
-			bundleContext, (Class<UADDisplay<?>>)(Class<?>)UADDisplay.class);
+			bundleContext, UADDisplay.class);
 		_uadExporterServiceTrackerMap = _getSingleValueServiceTrackerMap(
-			bundleContext, (Class<UADExporter<?>>)(Class<?>)UADExporter.class);
+			bundleContext, UADExporter.class);
 	}
 
 	@Deactivate
@@ -147,18 +144,15 @@ public class UADRegistry {
 
 	private <T extends UADComponent> ServiceTrackerMap<String, List<T>>
 		_getMultiValueServiceTrackerMap(
-			BundleContext bundleContext, Class<T> clazz) {
+			BundleContext bundleContext, Class<? super T> clazz) {
 
 		return ServiceTrackerMapFactory.openMultiValueMap(
 			bundleContext, clazz, null,
-			ServiceReferenceMapperFactory.create(
-				bundleContext,
-				(uadDisplay, emitter) -> {
-					Bundle bundle = FrameworkUtil.getBundle(
-						uadDisplay.getClass());
+			(serviceReference, emitter) -> {
+				Bundle bundle = serviceReference.getBundle();
 
-					emitter.emit(bundle.getSymbolicName());
-				}));
+				emitter.emit(bundle.getSymbolicName());
+			});
 	}
 
 	private Collection<UADAnonymizer<?>> _getNonreviewableUADAnonymizers(
@@ -175,9 +169,11 @@ public class UADRegistry {
 			uadAnonymizers);
 
 		for (UADAnonymizer<?> uadAnonymizer : uadAnonymizers) {
-			if (uadDisplayTypeKeys.contains(uadAnonymizer.getTypeKey())) {
-				nonreviewableUADAnonymizers.remove(uadAnonymizer);
+			if (!uadDisplayTypeKeys.contains(uadAnonymizer.getTypeKey())) {
+				continue;
 			}
+
+			nonreviewableUADAnonymizers.remove(uadAnonymizer);
 		}
 
 		return nonreviewableUADAnonymizers;
@@ -185,7 +181,7 @@ public class UADRegistry {
 
 	private <T extends UADComponent> ServiceTrackerMap<String, T>
 		_getSingleValueServiceTrackerMap(
-			BundleContext bundleContext, Class<T> clazz) {
+			BundleContext bundleContext, Class<? super T> clazz) {
 
 		return ServiceTrackerMapFactory.openSingleValueMap(
 			bundleContext, clazz, null,
@@ -201,14 +197,11 @@ public class UADRegistry {
 
 		return ServiceTrackerMapFactory.openSingleValueMap(
 			bundleContext, clazz, null,
-			ServiceReferenceMapperFactory.create(
-				bundleContext,
-				(uadHierachyDeclaration, emitter) -> {
-					Bundle bundle = FrameworkUtil.getBundle(
-						uadHierachyDeclaration.getClass());
+			(serviceReference, emitter) -> {
+				Bundle bundle = serviceReference.getBundle();
 
-					emitter.emit(bundle.getSymbolicName());
-				}));
+				emitter.emit(bundle.getSymbolicName());
+			});
 	}
 
 	private UADHierarchyDeclaration _getUADHierarchyDeclaration(

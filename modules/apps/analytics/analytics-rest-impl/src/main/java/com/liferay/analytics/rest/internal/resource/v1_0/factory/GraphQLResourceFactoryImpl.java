@@ -19,7 +19,6 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ResourceActionLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -51,7 +50,7 @@ import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ReferenceScope;
 
 /**
- * @author Marcos Martins
+ * @author Ivica Cardic
  * @generated
  */
 @Component(
@@ -263,9 +262,6 @@ public class GraphQLResourceFactoryImpl implements GraphQLResource.Factory {
 	@Reference
 	private SortParserProvider _sortParserProvider;
 
-	@Reference
-	private UserLocalService _userLocalService;
-
 	private static class ResourceProxyProviderFunctionHolder {
 
 		private static final Function<InvocationHandler, GraphQLResource>
@@ -324,4 +320,4 @@ public class GraphQLResourceFactoryImpl implements GraphQLResource.Factory {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-700597743
+// LIFERAY-REST-BUILDER-HASH:830792073

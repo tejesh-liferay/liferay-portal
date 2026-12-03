@@ -191,6 +191,10 @@ public class TaxonomyCategoryResourceImpl
 					return true;
 				}
 
+				if ((group != null) && group.isLayoutPrototype()) {
+					return false;
+				}
+
 				return ExportImportDescriptor.super.isScopeSupported(
 					companyId, groupId);
 			}
@@ -1022,11 +1026,6 @@ public class TaxonomyCategoryResourceImpl
 		if (siteId != null) {
 			dynamicQuery.add(RestrictionsFactoryUtil.eq("groupId", siteId));
 		}
-
-		dynamicQuery.add(
-			RestrictionsFactoryUtil.sqlRestriction(
-				"exists (select 1 from AssetEntryAssetCategoryRel where " +
-					"assetCategoryId = this_.categoryId)"));
 
 		return _assetCategoryLocalService.dynamicQueryCount(dynamicQuery);
 	}

@@ -8,7 +8,6 @@ package com.liferay.commerce.product.internal.permission;
 import com.liferay.account.model.AccountGroupRel;
 import com.liferay.account.service.AccountGroupLocalService;
 import com.liferay.account.service.AccountGroupRelLocalService;
-import com.liferay.commerce.product.discovery.CPConfigurationListDiscovery;
 import com.liferay.commerce.product.model.CPDefinition;
 import com.liferay.commerce.product.model.CommerceChannel;
 import com.liferay.commerce.product.model.CommerceChannelRel;
@@ -16,8 +15,11 @@ import com.liferay.commerce.product.permission.CommerceProductViewPermission;
 import com.liferay.commerce.product.service.CPDefinitionLocalService;
 import com.liferay.commerce.product.service.CommerceChannelLocalService;
 import com.liferay.commerce.product.service.CommerceChannelRelLocalService;
+import com.liferay.commerce.util.CommerceChannelConfigurationUtil;
+import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
@@ -77,9 +79,14 @@ public class CommerceProductViewPermissionImpl
 			long cpDefinitionId)
 		throws PortalException {
 
-		return _isAccountEnabled(
-			commerceAccountId,
-			_cpDefinitionLocalService.getCPDefinition(cpDefinitionId));
+		CPDefinition cpDefinition = _cpDefinitionLocalService.getCPDefinition(
+			cpDefinitionId);
+
+		if (!_isGuestBrowsingEnabled(permissionChecker, cpDefinition)) {
+			return false;
+		}
+
+		return _isAccountEnabled(commerceAccountId, cpDefinition);
 	}
 
 	@Override
@@ -87,6 +94,12 @@ public class CommerceProductViewPermissionImpl
 			PermissionChecker permissionChecker, long commerceAccountId,
 			long groupId, long cpDefinitionId)
 		throws PortalException {
+
+		if (!CommerceChannelConfigurationUtil.isGuestBrowsingEnabled(
+				permissionChecker, groupId)) {
+
+			return false;
+		}
 
 		CPDefinition cpDefinition = _cpDefinitionLocalService.getCPDefinition(
 			cpDefinitionId);
@@ -168,6 +181,48 @@ public class CommerceProductViewPermissionImpl
 		return false;
 	}
 
+	private boolean _isGuestBrowsingEnabled(
+		PermissionChecker permissionChecker, CPDefinition cpDefinition) {
+
+		if (((permissionChecker != null) && permissionChecker.isSignedIn()) ||
+			!FeatureFlagManagerUtil.isEnabled(
+				cpDefinition.getCompanyId(), "LPD-109588")) {
+
+			return true;
+		}
+
+		List<CommerceChannel> commerceChannels = null;
+
+		if (cpDefinition.isChannelFilterEnabled()) {
+			commerceChannels = TransformUtil.transform(
+				_commerceChannelRelLocalService.getCommerceChannelRels(
+					CPDefinition.class.getName(),
+					cpDefinition.getCPDefinitionId(), QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, null),
+				commerceChannelRel ->
+					_commerceChannelLocalService.fetchCommerceChannel(
+						commerceChannelRel.getCommerceChannelId()));
+		}
+		else {
+			commerceChannels = _commerceChannelLocalService.getCommerceChannels(
+				cpDefinition.getCompanyId());
+		}
+
+		if (commerceChannels.isEmpty()) {
+			return true;
+		}
+
+		for (CommerceChannel commerceChannel : commerceChannels) {
+			if (CommerceChannelConfigurationUtil.isGuestBrowsingEnabled(
+					commerceChannel.getGroupId())) {
+
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	@Reference
 	private AccountGroupLocalService _accountGroupLocalService;
 
@@ -179,9 +234,6 @@ public class CommerceProductViewPermissionImpl
 
 	@Reference
 	private CommerceChannelRelLocalService _commerceChannelRelLocalService;
-
-	@Reference
-	private CPConfigurationListDiscovery _cpConfigurationListDiscovery;
 
 	@Reference
 	private CPDefinitionLocalService _cpDefinitionLocalService;

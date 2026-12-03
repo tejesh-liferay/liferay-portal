@@ -36,7 +36,6 @@ import java.util.Set;
 import jodd.bean.BeanUtil;
 
 import jodd.json.BeanSerializer;
-import jodd.json.JsonContext;
 import jodd.json.JsonSerializer;
 
 /**
@@ -166,6 +165,38 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 
 	}
 
+	private static Map<String, Object> _toJSONMap(Object object) {
+		if (object == null) {
+			return new LinkedHashMap<>();
+		}
+
+		if (object instanceof Map) {
+			return (Map<String, Object>)object;
+		}
+
+		JSONFactoryUtil.looseSerialize(object);
+
+		Map<String, Object> map = new LinkedHashMap<>();
+
+		BeanSerializer beanSerializer = new BeanSerializer(
+			_jsonSerializer.createJsonContext(null), object) {
+
+			@Override
+			protected void onSerializableProperty(
+				String propertyName,
+				@SuppressWarnings("rawtypes") Class propertyClass,
+				Object value) {
+
+				map.put(propertyName, value);
+			}
+
+		};
+
+		beanSerializer.serialize();
+
+		return map;
+	}
+
 	private void _addInclude(Statement statement, String name) {
 		if (_includes == null) {
 			_includes = new ArrayList<>();
@@ -200,11 +231,10 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 
 		result = _populateFlags(statement, result);
 
+		Map<String, Object> map = _convertObjectToMap(result, null, statement);
+
 		String name = variableStatement.getName();
-
 		Object variableResult = _executeStatement(variableStatement);
-
-		Map<String, Object> map = _convertObjectToMap(statement, result, null);
 
 		if (!variableStatement.isInner()) {
 			map.put(name.substring(1), variableResult);
@@ -232,7 +262,7 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 
 			for (Object innerListElement : innerList) {
 				Map<String, Object> newInnerListElement = _convertObjectToMap(
-					statement, innerListElement, innerObjectName);
+					innerListElement, innerObjectName, statement);
 
 				newInnerListElement.put(innerPropertyName, variableResult);
 
@@ -243,7 +273,7 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 		}
 		else {
 			Map<String, Object> innerMap = _convertObjectToMap(
-				statement, innerObject, innerObjectName);
+				innerObject, innerObjectName, statement);
 
 			innerMap.put(innerPropertyName, variableResult);
 
@@ -322,38 +352,21 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 	}
 
 	private Map<String, Object> _convertObjectToMap(
-		final Statement statement, Object object, final String prefix) {
+		Object object, String prefix, Statement statement) {
 
 		if (object instanceof Map) {
 			return (Map<String, Object>)object;
 		}
 
-		JsonContext jsonContext = _jsonSerializer.createJsonContext(null);
-		final Map<String, Object> map = new LinkedHashMap<>();
+		Map<String, Object> map = _toJSONMap(object);
 
-		BeanSerializer beanSerializer = new BeanSerializer(
-			jsonContext, object) {
-
-			@Override
-			protected void onSerializableProperty(
-				String propertyName,
-				@SuppressWarnings("rawtypes") Class propertyClass,
-				Object value) {
-
-				map.put(propertyName, value);
-
-				String include = propertyName;
-
-				if (prefix != null) {
-					include = prefix + "." + include;
-				}
-
-				_addInclude(statement, include);
+		for (String name : map.keySet()) {
+			if (prefix != null) {
+				name = prefix + StringPool.PERIOD + name;
 			}
 
-		};
-
-		beanSerializer.serialize();
+			_addInclude(statement, name);
+		}
 
 		return map;
 	}
@@ -444,7 +457,7 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 			return result;
 		}
 
-		Map<String, Object> map = _convertObjectToMap(statement, result, null);
+		Map<String, Object> map = _convertObjectToMap(result, null, statement);
 
 		Map<String, Object> whitelistMap = new HashMap<>();
 
@@ -619,7 +632,7 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 					Map<String, Object> parameterMap =
 						statement.getParameterMap();
 
-					Object propertyValue = BeanUtil.declared.getProperty(
+					Object propertyValue = _resolveJSONProperty(
 						object, value.substring(name.length()));
 
 					parameterMap.put(flag.getKey(), propertyValue);
@@ -628,7 +641,7 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 					Map<String, Object> parameterMap =
 						statement.getParameterMap();
 
-					Object propertyValue = BeanUtil.declared.getProperty(
+					Object propertyValue = _resolveJSONProperty(
 						statement._pushTarget,
 						value.substring(pushedName.length()));
 
@@ -636,6 +649,23 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 				}
 			}
 		}
+	}
+
+	private Object _resolveJSONProperty(Object object, String propertyName) {
+		if (object == null) {
+			return null;
+		}
+
+		int index = propertyName.indexOf(CharPool.PERIOD);
+		Map<String, Object> map = _toJSONMap(object);
+
+		if (index == -1) {
+			return map.get(propertyName);
+		}
+
+		return _resolveJSONProperty(
+			map.get(propertyName.substring(0, index)),
+			propertyName.substring(index + 1));
 	}
 
 	private static final JsonSerializer _jsonSerializer = new JsonSerializer();
@@ -735,7 +765,14 @@ public class JSONWebServiceInvokerAction implements JSONWebServiceAction {
 
 			String beanName = variableName.substring(0, index);
 
-			result = BeanUtil.declared.getProperty(result, beanName);
+			Map<String, Object> map = _toJSONMap(result);
+
+			if (map.containsKey(beanName)) {
+				result = BeanUtil.declared.getProperty(result, beanName);
+			}
+			else {
+				result = null;
+			}
 
 			statement.setName(
 				statement.getName() + StringPool.PERIOD + beanName);

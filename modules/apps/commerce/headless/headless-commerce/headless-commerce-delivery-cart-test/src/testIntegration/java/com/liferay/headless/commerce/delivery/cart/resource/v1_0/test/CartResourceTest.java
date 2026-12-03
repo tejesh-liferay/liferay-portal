@@ -24,6 +24,7 @@ import com.liferay.commerce.discount.service.CommerceDiscountLocalService;
 import com.liferay.commerce.model.CommerceAddress;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceOrderItem;
+import com.liferay.commerce.order.CommerceOrderHttpHelper;
 import com.liferay.commerce.order.rule.constants.COREntryConstants;
 import com.liferay.commerce.order.rule.model.COREntry;
 import com.liferay.commerce.order.rule.service.COREntryLocalService;
@@ -49,6 +50,7 @@ import com.liferay.list.type.model.ListTypeEntry;
 import com.liferay.list.type.service.ListTypeDefinitionLocalService;
 import com.liferay.list.type.service.ListTypeEntryLocalService;
 import com.liferay.petra.function.UnsafeConsumer;
+import com.liferay.petra.function.UnsafeRunnable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.test.util.CompanyConfigurationTemporarySwapper;
@@ -62,12 +64,14 @@ import com.liferay.portal.kernel.service.CountryLocalService;
 import com.liferay.portal.kernel.service.RegionLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.servlet.HttpHeaders;
 import com.liferay.portal.kernel.settings.FallbackKeysSettingsUtil;
 import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.settings.ModifiableSettings;
 import com.liferay.portal.kernel.settings.Settings;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.CountryTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -78,9 +82,12 @@ import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.URLCodec;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
+import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -88,6 +95,7 @@ import com.liferay.portal.vulcan.util.LocalizedMapUtil;
 
 import java.math.BigDecimal;
 
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
@@ -161,9 +169,11 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 			true, _serviceContext);
 
 		_country = _countryLocalService.addCountry(
-			null, "XY", "XYZ", true, true, RandomTestUtil.randomString(),
+			null, CountryTestUtil.randomA2(testCompany.getCompanyId()),
+			CountryTestUtil.randomA3(testCompany.getCompanyId()), true, true,
 			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			RandomTestUtil.nextDouble(), true, true, false, _serviceContext);
+			RandomTestUtil.randomString(), RandomTestUtil.nextDouble(), true,
+			true, false, _serviceContext);
 
 		_region = _regionLocalService.addRegion(
 			null, _country.getCountryId(), true, RandomTestUtil.randomString(),
@@ -180,15 +190,8 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 			_accountEntryValidatorServiceRegistration.unregister();
 		}
 
-		List<CommerceOrder> commerceOrders =
-			_commerceOrderLocalService.getCommerceOrders(
-				_commerceChannel.getGroupId(),
-				_accountEntry.getAccountEntryId(), -1, -1, null);
-
-		for (CommerceOrder commerceOrder : commerceOrders) {
-			_commerceOrderLocalService.deleteCommerceOrder(
-				commerceOrder.getCommerceOrderId());
-		}
+		_commerceOrderLocalService.deleteCommerceOrders(
+			_commerceChannel.getGroupId());
 
 		if (_accountEntry != null) {
 			_accountEntryLocalService.deleteAccountEntry(_accountEntry);
@@ -200,6 +203,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 	public void testGetCart() throws Exception {
 		super.testGetCart();
 
+		_testGetCartWithGuestAccountEntry();
 		_testGetCartWithOffendedOrderRule();
 	}
 
@@ -226,6 +230,14 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 	public void testGetCartPaymentURL() throws Exception {
 		_testGetCartPaymentURLWithBusinessAccountEntry();
 		_testGetCartPaymentURLWithGuestAccountEntry();
+	}
+
+	@Override
+	@Test
+	public void testGetChannelAccountCartsPage() throws Exception {
+		super.testGetChannelAccountCartsPage();
+
+		_testGetChannelAccountCartsPageWithGuestAccountEntry();
 	}
 
 	@Override
@@ -394,11 +406,14 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 			ArrayUtil.contains(postCart.getErrorMessages(), resultMessage));
 	}
 
+	@FeatureFlag("LPD-109588")
 	@Override
 	@Test
 	public void testPostChannelCart() throws Exception {
 		super.testPostChannelCart();
 
+		_testPostChannelCartByGuest();
+		_testPostChannelCartByGuestWithGuestBrowsingDisabled();
 		_testPostChannelCartByGuestWithGuestCheckoutDisabledOnB2BChannel();
 		_testPostChannelCartWithMoreExternalReferenceCodes();
 		_testPostChannelCartWithoutSkuId();
@@ -681,6 +696,23 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 			_accountEntry.getAccountEntryId(), _commerceCurrency.getCode(), 0);
 	}
 
+	private CommerceOrder _addGuestCommerceOrder() throws Exception {
+		AccountEntry accountEntry =
+			_accountEntryLocalService.getGuestAccountEntry(
+				testCompany.getCompanyId());
+		User user = testCompany.getGuestUser();
+
+		CommerceOrder commerceOrder =
+			_commerceOrderLocalService.addCommerceOrder(
+				user.getUserId(), _commerceChannel.getGroupId(),
+				accountEntry.getAccountEntryId(), _commerceCurrency.getCode(),
+				0);
+
+		_guestCommerceOrders.add(commerceOrder);
+
+		return commerceOrder;
+	}
+
 	private CommerceAddress _addInvalidCommerceAddress() throws Exception {
 		User user = UserTestUtil.addUser(testCompany);
 
@@ -701,13 +733,13 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 			_commerceOrderItemLocalService.getCommerceOrderItems(
 				commerceOrderId, QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			commerceOrderItems.toString(), 1, commerceOrderItems.size());
-
 		CommerceOrderItem commerceOrderItem = commerceOrderItems.get(0);
 
 		Assert.assertEquals(
 			shippingAddressId, commerceOrderItem.getShippingAddressId());
+
+		Assert.assertEquals(
+			commerceOrderItems.toString(), 1, commerceOrderItems.size());
 	}
 
 	private void _assertProblemException(
@@ -717,6 +749,18 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 
 		Problem.ProblemException problemException = Assert.assertThrows(
 			Problem.ProblemException.class, () -> unsafeConsumer.accept(cart));
+
+		Problem problem = problemException.getProblem();
+
+		Assert.assertEquals(expectedStatus, problem.getStatus());
+	}
+
+	private void _assertProblemException(
+			String expectedStatus, UnsafeRunnable<Exception> unsafeRunnable)
+		throws Exception {
+
+		Problem.ProblemException problemException = Assert.assertThrows(
+			Problem.ProblemException.class, unsafeRunnable::run);
 
 		Problem problem = problemException.getProblem();
 
@@ -765,6 +809,35 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 		).build();
 	}
 
+	private CartResource _getCartResource(
+			CommerceOrder commerceOrder, String commerceOrderUUID)
+		throws Exception {
+
+		CartResource.Builder builder = CartResource.builder(
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		);
+
+		if (commerceOrder != null) {
+			builder.header(
+				HttpHeaders.COOKIE,
+				StringBundler.concat(
+					_commerceOrderHttpHelper.getCookieName(
+						commerceOrder.getGroupId()),
+					StringPool.EQUAL, commerceOrder.getUuid(), StringPool.PIPE,
+					RandomTestUtil.randomString()));
+		}
+
+		if (Validator.isNotNull(commerceOrderUUID)) {
+			builder.header("Commerce-Cart-UUID", commerceOrderUUID);
+		}
+
+		return builder.build();
+	}
+
 	private Cart _randomGuestCart() throws Exception {
 		Cart cart = randomCart();
 
@@ -808,25 +881,67 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 	private void _testGetCartPaymentURLWithGuestAccountEntry()
 		throws Exception {
 
-		AccountEntry accountEntry =
-			_accountEntryLocalService.getGuestAccountEntry(
-				testCompany.getCompanyId());
+		CommerceOrder commerceOrder = _addGuestCommerceOrder();
 
-		CommerceOrder commerceOrder =
-			_commerceOrderLocalService.addCommerceOrder(
-				_user.getUserId(), _commerceChannel.getGroupId(),
-				accountEntry.getAccountEntryId(), _commerceCurrency.getCode(),
-				0);
+		User user = UserTestUtil.getAdminUser(testCompany.getCompanyId());
+
+		CartResource cartResource1 = CartResource.builder(
+		).authentication(
+			user.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+
+		String paymentURL = cartResource1.getCartPaymentURL(
+			commerceOrder.getCommerceOrderId(), RandomTestUtil.randomString());
 
 		String guestToken = URLCodec.encodeURL(
 			_encryptor.encrypt(
 				testCompany.getKeyObj(),
 				String.valueOf(commerceOrder.getCommerceOrderId())));
 
-		String paymentURL = cartResource.getCartPaymentURL(
-			commerceOrder.getCommerceOrderId(), RandomTestUtil.randomString());
-
 		Assert.assertTrue(paymentURL.contains("guestToken=" + guestToken));
+
+		CartResource cartResource2 = _getCartResource(commerceOrder, null);
+
+		_assertProblemException(
+			"403",
+			() -> cartResource2.getCartPaymentURL(
+				commerceOrder.getCommerceOrderId(),
+				RandomTestUtil.randomString()));
+	}
+
+	private void _testGetCartWithGuestAccountEntry() throws Exception {
+		CommerceOrder commerceOrder1 = _addGuestCommerceOrder();
+
+		CartResource cartResource1 = _getCartResource(commerceOrder1, null);
+
+		Cart cart = cartResource1.getCart(commerceOrder1.getCommerceOrderId());
+
+		Assert.assertEquals(commerceOrder1.getUuid(), cart.getOrderUUID());
+
+		CommerceOrder commerceOrder2 = _addGuestCommerceOrder();
+
+		_assertProblemException(
+			"NOT_FOUND",
+			() -> cartResource1.getCart(commerceOrder2.getCommerceOrderId()));
+
+		CartResource cartResource2 = _getCartResource(
+			null, commerceOrder2.getUuid());
+
+		cart = cartResource2.getCart(commerceOrder2.getCommerceOrderId());
+
+		Assert.assertEquals(commerceOrder2.getUuid(), cart.getOrderUUID());
+
+		CartResource cartResource3 = _getCartResource(
+			commerceOrder1, commerceOrder2.getUuid());
+
+		_assertProblemException(
+			"NOT_FOUND",
+			() -> cartResource3.getCart(commerceOrder1.getCommerceOrderId()));
 	}
 
 	private void _testGetCartWithOffendedOrderRule() throws Exception {
@@ -872,6 +987,21 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 			Assert.assertNull(pageCart.getErrorMessages());
 			Assert.assertNull(pageCart.getValid());
 		}
+	}
+
+	private void _testGetChannelAccountCartsPageWithGuestAccountEntry()
+		throws Exception {
+
+		CommerceOrder commerceOrder = _addGuestCommerceOrder();
+
+		CartResource cartResource = _getCartResource();
+
+		Page<Cart> cartsPage = cartResource.getChannelAccountCartsPage(
+			commerceOrder.getCommerceAccountId(),
+			_commerceChannel.getCommerceChannelId(), null, null,
+			Pagination.of(1, 10), null);
+
+		Assert.assertEquals(0, cartsPage.getTotalCount());
 	}
 
 	private void _testGetChannelCartsPageWithFilter() throws Exception {
@@ -992,20 +1122,15 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 		CommerceTestUtil.runWithGuestCheckoutDisabledOnB2BChannel(
 			_commerceChannel.getGroupId(),
 			() -> {
-				AccountEntry guestAccountEntry =
-					_accountEntryLocalService.getGuestAccountEntry(
-						testCompany.getCompanyId());
-				User guestUser = testCompany.getGuestUser();
+				CommerceOrder commerceOrder = _addGuestCommerceOrder();
 
-				_commerceOrder = _commerceOrderLocalService.addCommerceOrder(
-					guestUser.getUserId(), _commerceChannel.getGroupId(),
-					guestAccountEntry.getAccountEntryId(),
-					_commerceCurrency.getCode(), 0);
+				CartResource cartResource = _getCartResource(
+					commerceOrder, null);
 
 				Problem.ProblemException problemException = Assert.assertThrows(
 					Problem.ProblemException.class,
 					() -> cartResource.patchCart(
-						_commerceOrder.getCommerceOrderId(),
+						commerceOrder.getCommerceOrderId(),
 						new Cart() {
 							{
 								cartItems = new CartItem[] {
@@ -1130,7 +1255,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 					billingAddressId = commerceAddress1.getCommerceAddressId();
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			patchCart -> cartResource.patchCart(postCart.getId(), patchCart));
 		_assertProblemException(
 			new Cart() {
@@ -1139,7 +1264,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 						commerceAddress1.getExternalReferenceCode();
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			patchCart -> cartResource.patchCart(postCart.getId(), patchCart));
 		_assertProblemException(
 			new Cart() {
@@ -1147,7 +1272,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 					shippingAddressId = commerceAddress1.getCommerceAddressId();
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			patchCart -> cartResource.patchCart(postCart.getId(), patchCart));
 		_assertProblemException(
 			new Cart() {
@@ -1156,7 +1281,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 						commerceAddress1.getExternalReferenceCode();
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			patchCart -> cartResource.patchCart(postCart.getId(), patchCart));
 
 		CPInstance cpInstance = CPTestUtil.addCPInstanceWithRandomSku(
@@ -1183,7 +1308,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 					};
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			patchCart -> cartResource.patchCart(postCart.getId(), patchCart));
 		_assertProblemException(
 			new Cart() {
@@ -1201,7 +1326,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 					};
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			patchCart -> cartResource.patchCart(postCart.getId(), patchCart));
 
 		CommerceAddress commerceAddress2 = _addCommerceAddress(
@@ -1345,6 +1470,56 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 		Assert.assertEquals(
 			serviceBuilderAddress.getExternalReferenceCode(),
 			postCart.getShippingAddressExternalReferenceCode());
+	}
+
+	private void _testPostChannelCartByGuest() throws Exception {
+		CartResource guestCartResource = _getCartResource(null, null);
+
+		Cart cart = guestCartResource.postChannelCart(
+			_commerceChannel.getCommerceChannelId(), _randomGuestCart());
+
+		CommerceOrder commerceOrder =
+			_commerceOrderLocalService.getCommerceOrder(cart.getId());
+
+		_guestCommerceOrders.add(commerceOrder);
+
+		Assert.assertTrue(commerceOrder.isGuestOrder());
+		Assert.assertEquals(commerceOrder.getUuid(), cart.getOrderUUID());
+
+		CartResource cartResource = _getCartResource(commerceOrder, null);
+
+		Cart guestCart = cartResource.getCart(cart.getId());
+
+		Assert.assertEquals(cart.getOrderUUID(), guestCart.getOrderUUID());
+
+		_assertProblemException(
+			"NOT_FOUND", () -> guestCartResource.getCart(cart.getId()));
+	}
+
+	private void _testPostChannelCartByGuestWithGuestBrowsingDisabled()
+		throws Exception {
+
+		CommerceTestUtil.runWithGuestBrowsingDisabled(
+			_commerceChannel.getGroupId(),
+			() -> {
+				CartResource guestCartResource = CartResource.builder(
+				).endpoint(
+					testCompany.getVirtualHostname(),
+					PortalUtil.getPortalServerPort(false), "http"
+				).locale(
+					LocaleUtil.getDefault()
+				).build();
+
+				Problem.ProblemException problemException = Assert.assertThrows(
+					Problem.ProblemException.class,
+					() -> guestCartResource.postChannelCart(
+						_commerceChannel.getCommerceChannelId(),
+						_randomGuestCart()));
+
+				Problem problem = problemException.getProblem();
+
+				Assert.assertEquals("BAD_REQUEST", problem.getStatus());
+			});
 	}
 
 	private void _testPostChannelCartByGuestWithGuestCheckoutDisabledOnB2BChannel()
@@ -1516,7 +1691,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 					billingAddressId = commerceAddress1.getCommerceAddressId();
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			putCart -> cartResource.putCart(postCart.getId(), putCart));
 		_assertProblemException(
 			new Cart() {
@@ -1525,7 +1700,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 						commerceAddress1.getExternalReferenceCode();
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			putCart -> cartResource.putCart(postCart.getId(), putCart));
 		_assertProblemException(
 			new Cart() {
@@ -1533,7 +1708,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 					shippingAddressId = commerceAddress1.getCommerceAddressId();
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			putCart -> cartResource.putCart(postCart.getId(), putCart));
 		_assertProblemException(
 			new Cart() {
@@ -1542,7 +1717,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 						commerceAddress1.getExternalReferenceCode();
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			putCart -> cartResource.putCart(postCart.getId(), putCart));
 
 		CPInstance cpInstance = CPTestUtil.addCPInstanceWithRandomSku(
@@ -1569,7 +1744,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 					};
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			putCart -> cartResource.putCart(postCart.getId(), putCart));
 		_assertProblemException(
 			new Cart() {
@@ -1587,7 +1762,7 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 					};
 				}
 			},
-			"FORBIDDEN",
+			"NOT_FOUND",
 			putCart -> cartResource.putCart(postCart.getId(), putCart));
 
 		CommerceAddress commerceAddress2 = _addCommerceAddress(
@@ -1731,8 +1906,8 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 	@Inject
 	private CommerceDiscountLocalService _commerceDiscountLocalService;
 
-	@DeleteAfterTestRun
-	private CommerceOrder _commerceOrder;
+	@Inject
+	private CommerceOrderHttpHelper _commerceOrderHttpHelper;
 
 	@Inject
 	private CommerceOrderItemLocalService _commerceOrderItemLocalService;
@@ -1754,6 +1929,9 @@ public class CartResourceTest extends BaseCartResourceTestCase {
 
 	@Inject
 	private Encryptor _encryptor;
+
+	@DeleteAfterTestRun
+	private final List<CommerceOrder> _guestCommerceOrders = new ArrayList<>();
 
 	@Inject
 	private ListTypeDefinitionLocalService _listTypeDefinitionLocalService;

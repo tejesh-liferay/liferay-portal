@@ -3,8 +3,6 @@ import React from 'react';
 import {render} from '@testing-library/react';
 import {MemoryRouter} from 'react-router';
 
-jest.unmock('react-dom');
-
 const FilledComponent = props => (
 	<Name
 		data={{id: 'test', name: 'foo'}}
@@ -85,14 +83,45 @@ describe('Name', () => {
 		expect(getByText('foo')).toBeTruthy();
 	});
 
-	it('should render the display name in TextTruncate if the tooltip prop is true', () => {
+	it.each([null, undefined, ''])(
+		'should render a %p name as no data',
+		name => {
+			const {getByText} = render(<Name data={{id: 'test', name}} />);
+
+			expect(getByText('–')).toBeInTheDocument();
+		}
+	);
+
+	it('should render a missing name as no data if the tooltip prop is true', () => {
+		const {getByText} = render(
+			<Name data={{id: 'test', name: null}} tooltip />
+		);
+
+		expect(getByText('–')).toBeInTheDocument();
+	});
+
+	it.each([null, undefined, ''])(
+		'should render a %p secondary info as no data',
+		secondaryInfo => {
+			const {getByText} = render(
+				<Name
+					data={{id: 'test', name: 'foo'}}
+					renderSecondaryInfo={() => secondaryInfo}
+				/>
+			);
+
+			expect(getByText('–')).toBeInTheDocument();
+		}
+	);
+
+	it('should render a zero secondary info', () => {
 		const {getByText} = render(
 			<Name
-				data={{id: 'test', name: 'Name in text-truncate', title: 'foo'}}
-				tooltip
+				data={{id: 'test', name: 'foo'}}
+				renderSecondaryInfo={() => 0}
 			/>
 		);
 
-		expect(getByText('Name in text-truncate')).toHaveClass('text-truncate');
+		expect(getByText('0')).toBeTruthy();
 	});
 });

@@ -98,8 +98,9 @@ public class MethodKeyTest {
 		Map<MethodKey, Method> methods = ReflectionTestUtil.getFieldValue(
 			MethodKey.class, "_methods");
 
-		Assert.assertEquals(methods.toString(), 1, methods.size());
 		Assert.assertEquals(method, methods.get(methodKey));
+
+		Assert.assertEquals(methods.toString(), 1, methods.size());
 
 		MethodKey.resetCache();
 
@@ -175,9 +176,9 @@ public class MethodKeyTest {
 			Assert.fail("IllegalArgumentException was not thrown");
 		}
 		catch (IllegalArgumentException illegalArgumentException) {
-			Assert.assertEquals(
-				"object is not an instance of declaring class",
-				illegalArgumentException.getMessage());
+			String message = illegalArgumentException.getMessage();
+
+			Assert.assertTrue(message.contains("is not an instance of"));
 		}
 
 		Method transformedMethod = transformedMethodKey.getMethod();

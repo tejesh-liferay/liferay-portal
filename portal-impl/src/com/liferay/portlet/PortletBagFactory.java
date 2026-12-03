@@ -185,7 +185,7 @@ public class PortletBagFactory {
 			bundleContext, portlet, properties, serviceRegistrations);
 
 		_registerWorkflowHandlerInstances(
-			bundleContext, portlet, properties, serviceRegistrations);
+			bundleContext, portlet, serviceRegistrations);
 
 		_registerPreferencesValidatorInstances(
 			bundleContext, portlet, properties, serviceRegistrations);
@@ -252,9 +252,7 @@ public class PortletBagFactory {
 		return xml;
 	}
 
-	private String _getPluginPropertyValue(String propertyKey)
-		throws Exception {
-
+	private String _getPluginPropertyValue(String propertyKey) {
 		if (_configuration == null) {
 			_configuration = ConfigurationFactoryUtil.getConfiguration(
 				_classLoader, "portlet");
@@ -322,21 +320,23 @@ public class PortletBagFactory {
 			boolean assetRendererEnabledValue = GetterUtil.getBoolean(
 				assetRendererEnabledPropertyValue, true);
 
-			if (assetRendererEnabledValue) {
-				AssetRendererFactory<?> assetRendererFactory = _newInstance(
-					AssetRendererFactory.class, assetRendererFactoryClass);
-
-				assetRendererFactory.setClassName(
-					assetRendererFactory.getClassName());
-				assetRendererFactory.setPortletId(portlet.getPortletId());
-
-				ServiceRegistration<?> serviceRegistration =
-					bundleContext.registerService(
-						AssetRendererFactory.class, assetRendererFactory,
-						properties);
-
-				serviceRegistrations.add(serviceRegistration);
+			if (!assetRendererEnabledValue) {
+				continue;
 			}
+
+			AssetRendererFactory<?> assetRendererFactory = _newInstance(
+				AssetRendererFactory.class, assetRendererFactoryClass);
+
+			assetRendererFactory.setClassName(
+				assetRendererFactory.getClassName());
+			assetRendererFactory.setPortletId(portlet.getPortletId());
+
+			ServiceRegistration<?> serviceRegistration =
+				bundleContext.registerService(
+					AssetRendererFactory.class, assetRendererFactory,
+					properties);
+
+			serviceRegistrations.add(serviceRegistration);
 		}
 	}
 
@@ -853,7 +853,6 @@ public class PortletBagFactory {
 
 	private void _registerWorkflowHandlerInstances(
 			BundleContext bundleContext, Portlet portlet,
-			Dictionary<String, Object> properties,
 			List<ServiceRegistration<?>> serviceRegistrations)
 		throws Exception {
 
@@ -865,7 +864,13 @@ public class PortletBagFactory {
 
 			ServiceRegistration<?> serviceRegistration =
 				bundleContext.registerService(
-					WorkflowHandler.class, workflowHandlerInstance, properties);
+					WorkflowHandler.class, workflowHandlerInstance,
+					HashMapDictionaryBuilder.<String, Object>put(
+						"jakarta.portlet.name", portlet.getPortletName()
+					).put(
+						"model.class.name",
+						workflowHandlerInstance.getClassName()
+					).build());
 
 			serviceRegistrations.add(serviceRegistration);
 		}

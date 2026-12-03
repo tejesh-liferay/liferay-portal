@@ -9,6 +9,7 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.document.library.constants.DLPortletKeys;
 import com.liferay.document.library.kernel.exception.NoSuchFileEntryException;
 import com.liferay.document.library.kernel.model.DLFileEntry;
+import com.liferay.document.library.kernel.model.DLFileEntryConstants;
 import com.liferay.document.library.kernel.model.DLFileEntryMetadata;
 import com.liferay.document.library.kernel.model.DLFileEntryType;
 import com.liferay.document.library.kernel.model.DLFileEntryTypeConstants;
@@ -213,6 +214,7 @@ public class FileEntryStagedModelDataHandlerTest
 
 			_dlFileEntryLocalService.checkOutFileEntry(
 				TestPropsValues.getUserId(), fileEntry.getFileEntryId(),
+				StringPool.BLANK, DLFileEntryConstants.LOCK_EXPIRATION_TIME,
 				serviceContext);
 
 			exportImportStagedModelFromLiveToStaging(fileEntry);
@@ -797,10 +799,6 @@ public class FileEntryStagedModelDataHandlerTest
 		List<StagedModel> ddmStructureDependentStagedModels =
 			dependentStagedModelsMap.get(DDMStructure.class.getSimpleName());
 
-		Assert.assertEquals(
-			ddmStructureDependentStagedModels.toString(), 1,
-			ddmStructureDependentStagedModels.size());
-
 		DDMStructure ddmStructure =
 			(DDMStructure)ddmStructureDependentStagedModels.get(0);
 
@@ -809,12 +807,12 @@ public class FileEntryStagedModelDataHandlerTest
 			DDMStructureLocalServiceUtil.fetchDDMStructureByUuidAndGroupId(
 				ddmStructure.getUuid(), group.getGroupId()));
 
+		Assert.assertEquals(
+			ddmStructureDependentStagedModels.toString(), 1,
+			ddmStructureDependentStagedModels.size());
+
 		List<StagedModel> dlFileEntryTypesDependentStagedModels =
 			dependentStagedModelsMap.get(DLFileEntryType.class.getSimpleName());
-
-		Assert.assertEquals(
-			dlFileEntryTypesDependentStagedModels.toString(), 1,
-			dlFileEntryTypesDependentStagedModels.size());
 
 		DLFileEntryType dlFileEntryType =
 			(DLFileEntryType)dlFileEntryTypesDependentStagedModels.get(0);
@@ -823,6 +821,10 @@ public class FileEntryStagedModelDataHandlerTest
 			"Company DL file entry dependency should not be imported",
 			_dlFileEntryTypeLocalService.fetchDLFileEntryTypeByUuidAndGroupId(
 				dlFileEntryType.getUuid(), group.getGroupId()));
+
+		Assert.assertEquals(
+			dlFileEntryTypesDependentStagedModels.toString(), 1,
+			dlFileEntryTypesDependentStagedModels.size());
 	}
 
 	@Override
@@ -834,22 +836,18 @@ public class FileEntryStagedModelDataHandlerTest
 		List<StagedModel> ddmStructureDependentStagedModels =
 			dependentStagedModelsMap.get(DDMStructure.class.getSimpleName());
 
-		Assert.assertEquals(
-			ddmStructureDependentStagedModels.toString(), 1,
-			ddmStructureDependentStagedModels.size());
-
 		DDMStructure ddmStructure =
 			(DDMStructure)ddmStructureDependentStagedModels.get(0);
 
 		DDMStructureLocalServiceUtil.getDDMStructureByUuidAndGroupId(
 			ddmStructure.getUuid(), group.getGroupId());
 
+		Assert.assertEquals(
+			ddmStructureDependentStagedModels.toString(), 1,
+			ddmStructureDependentStagedModels.size());
+
 		List<StagedModel> dlFileEntryTypesDependentStagedModels =
 			dependentStagedModelsMap.get(DLFileEntryType.class.getSimpleName());
-
-		Assert.assertEquals(
-			dlFileEntryTypesDependentStagedModels.toString(), 1,
-			dlFileEntryTypesDependentStagedModels.size());
 
 		DLFileEntryType dlFileEntryType =
 			(DLFileEntryType)dlFileEntryTypesDependentStagedModels.get(0);
@@ -857,17 +855,21 @@ public class FileEntryStagedModelDataHandlerTest
 		_dlFileEntryTypeLocalService.getDLFileEntryTypeByUuidAndGroupId(
 			dlFileEntryType.getUuid(), group.getGroupId());
 
+		Assert.assertEquals(
+			dlFileEntryTypesDependentStagedModels.toString(), 1,
+			dlFileEntryTypesDependentStagedModels.size());
+
 		List<StagedModel> foldersDependentStagedModels =
 			dependentStagedModelsMap.get(DLFolder.class.getSimpleName());
-
-		Assert.assertEquals(
-			foldersDependentStagedModels.toString(), 1,
-			foldersDependentStagedModels.size());
 
 		Folder folder = (Folder)foldersDependentStagedModels.get(0);
 
 		_dlFolderLocalService.getDLFolderByUuidAndGroupId(
 			folder.getUuid(), group.getGroupId());
+
+		Assert.assertEquals(
+			foldersDependentStagedModels.toString(), 1,
+			foldersDependentStagedModels.size());
 	}
 
 	@Override

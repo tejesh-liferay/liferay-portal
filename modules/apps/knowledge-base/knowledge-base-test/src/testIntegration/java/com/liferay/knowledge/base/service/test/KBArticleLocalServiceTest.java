@@ -11,6 +11,7 @@ import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.asset.kernel.service.AssetEntryLocalServiceUtil;
 import com.liferay.knowledge.base.constants.KBArticleConstants;
 import com.liferay.knowledge.base.constants.KBFolderConstants;
+import com.liferay.knowledge.base.constants.KBPortletKeys;
 import com.liferay.knowledge.base.exception.DuplicateKBArticleExternalReferenceCodeException;
 import com.liferay.knowledge.base.exception.KBArticleContentException;
 import com.liferay.knowledge.base.exception.KBArticleDisplayDateException;
@@ -33,21 +34,28 @@ import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.json.JSONFactoryUtil;
+import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.lock.Lock;
 import com.liferay.portal.kernel.lock.LockManagerUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.ModelHintsUtil;
 import com.liferay.portal.kernel.model.PersistedModel;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.UserNotificationEvent;
+import com.liferay.portal.kernel.notifications.UserNotificationFeedEntry;
+import com.liferay.portal.kernel.notifications.UserNotificationHandler;
 import com.liferay.portal.kernel.service.ClassNameLocalServiceUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalServiceUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserNotificationEventTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Time;
@@ -114,7 +122,7 @@ public class KBArticleLocalServiceTest {
 
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
 
-		KBArticle parentKBArticle = _addKbArticle();
+		KBArticle parentKBArticle = _addKBArticle();
 
 		_kbArticleLocalService.addKBArticle(
 			null, _user.getUserId(), parentKBArticle.getClassNameId(),
@@ -130,7 +138,7 @@ public class KBArticleLocalServiceTest {
 
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
 
-		KBArticle parentKBArticle = _addKbArticle();
+		KBArticle parentKBArticle = _addKBArticle();
 
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
 
@@ -148,7 +156,7 @@ public class KBArticleLocalServiceTest {
 
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
 
-		KBArticle parentKBArticle = _addKbArticle();
+		KBArticle parentKBArticle = _addKBArticle();
 
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
 
@@ -175,7 +183,7 @@ public class KBArticleLocalServiceTest {
 
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
 
-		KBArticle parentKBArticle = _addKbArticle();
+		KBArticle parentKBArticle = _addKBArticle();
 
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
 
@@ -191,7 +199,7 @@ public class KBArticleLocalServiceTest {
 	public void testAddDraftKBArticleInsideDraftKBArticle() throws Exception {
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
 
-		KBArticle parentKBArticle = _addKbArticle();
+		KBArticle parentKBArticle = _addKBArticle();
 
 		_kbArticleLocalService.addKBArticle(
 			null, _user.getUserId(), parentKBArticle.getClassNameId(),
@@ -205,7 +213,7 @@ public class KBArticleLocalServiceTest {
 	public void testAddDraftKBArticleUpdatesAssetEntry() throws Exception {
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
 
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		Assert.assertNotNull(
 			_assetEntryLocalService.getEntry(
@@ -470,6 +478,46 @@ public class KBArticleLocalServiceTest {
 		Assert.assertEquals(reviewDate, kbArticle.getReviewDate());
 	}
 
+	@Test
+	public void testAddKBArticleWithDuplicateTitleAsDraft() throws Exception {
+		_testAddKBArticleWithDuplicateTitleAsDraft(
+			KBFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			KBFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		KBFolder kbFolder1 = _kbFolderLocalService.addKBFolder(
+			null, _user.getUserId(), _group.getGroupId(), _kbFolderClassNameId,
+			KBFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			StringUtil.randomString(), StringUtil.randomString(),
+			_serviceContext);
+
+		_testAddKBArticleWithDuplicateTitleAsDraft(
+			kbFolder1.getKbFolderId(), kbFolder1.getKbFolderId());
+
+		String name = StringUtil.randomString();
+
+		KBFolder childKBFolder1 = _kbFolderLocalService.addKBFolder(
+			null, _user.getUserId(), _group.getGroupId(), _kbFolderClassNameId,
+			kbFolder1.getKbFolderId(), name, StringUtil.randomString(),
+			_serviceContext);
+
+		KBFolder kbFolder2 = _kbFolderLocalService.addKBFolder(
+			null, _user.getUserId(), _group.getGroupId(), _kbFolderClassNameId,
+			KBFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			StringUtil.randomString(), StringUtil.randomString(),
+			_serviceContext);
+
+		KBFolder childKBFolder2 = _kbFolderLocalService.addKBFolder(
+			null, _user.getUserId(), _group.getGroupId(), _kbFolderClassNameId,
+			kbFolder2.getKbFolderId(), name, StringUtil.randomString(),
+			_serviceContext);
+
+		Assert.assertEquals(
+			childKBFolder1.getUrlTitle(), childKBFolder2.getUrlTitle());
+
+		_testAddKBArticleWithDuplicateTitleAsDraft(
+			childKBFolder1.getKbFolderId(), childKBFolder2.getKbFolderId());
+	}
+
 	@Test(expected = KBArticleUrlTitleException.class)
 	public void testAddKBArticleWithDuplicateURLTitle() throws Exception {
 		String urlTitle = StringUtil.randomString();
@@ -630,7 +678,7 @@ public class KBArticleLocalServiceTest {
 
 	@Test
 	public void testAddKBArticleWithValidParentKBArticle() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_kbArticleLocalService.addKBArticle(
 			null, _user.getUserId(), _kbArticleClassNameId,
@@ -796,7 +844,7 @@ public class KBArticleLocalServiceTest {
 		Date displayDate = new Date(
 			System.currentTimeMillis() + (2 * Time.DAY));
 
-		KBArticle parentKBArticle = _addKbArticle(displayDate);
+		KBArticle parentKBArticle = _addKBArticle(displayDate);
 
 		KBArticle childKBArticle = _kbArticleLocalService.addKBArticle(
 			null, _user.getUserId(), parentKBArticle.getClassNameId(),
@@ -826,7 +874,7 @@ public class KBArticleLocalServiceTest {
 		Date displayDate = new Date(
 			System.currentTimeMillis() + (2 * Time.DAY));
 
-		KBArticle parentKBArticle = _addKbArticle(displayDate);
+		KBArticle parentKBArticle = _addKBArticle(displayDate);
 
 		KBArticle childKBArticle = _kbArticleLocalService.addKBArticle(
 			null, _user.getUserId(), parentKBArticle.getClassNameId(),
@@ -888,7 +936,7 @@ public class KBArticleLocalServiceTest {
 		Date displayDate = new Date(
 			System.currentTimeMillis() + (2 * Time.DAY));
 
-		KBArticle parentKBArticle = _addKbArticle(displayDate);
+		KBArticle parentKBArticle = _addKBArticle(displayDate);
 
 		KBArticle childKBArticle = _kbArticleLocalService.addKBArticle(
 			null, _user.getUserId(), parentKBArticle.getClassNameId(),
@@ -954,7 +1002,7 @@ public class KBArticleLocalServiceTest {
 
 	@Test
 	public void testDeleteGroupKBArticlesDeletesKBArticles() throws Exception {
-		_addKbArticle();
+		_addKBArticle();
 
 		Assert.assertEquals(
 			1,
@@ -973,7 +1021,7 @@ public class KBArticleLocalServiceTest {
 	public void testDeleteGroupKBArticlesDeletesSubscriptions()
 		throws Exception {
 
-		_addKbArticle();
+		_addKBArticle();
 
 		int subscriptionsCount =
 			SubscriptionLocalServiceUtil.getUserSubscriptionsCount(
@@ -997,7 +1045,7 @@ public class KBArticleLocalServiceTest {
 
 	@Test
 	public void testDeleteKBArticleDeletesAssetEntry() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		Assert.assertNotNull(
 			AssetEntryLocalServiceUtil.fetchEntry(
@@ -1012,7 +1060,7 @@ public class KBArticleLocalServiceTest {
 
 	@Test
 	public void testDeleteKBArticleDeletesChildKBArticles() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		KBArticle childKBArticle = _kbArticleLocalService.addKBArticle(
 			null, _user.getUserId(), kbArticle.getClassNameId(),
@@ -1030,7 +1078,7 @@ public class KBArticleLocalServiceTest {
 
 	@Test
 	public void testDeleteKBArticleDeletesKBComments() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_kbCommentLocalService.addKBComment(
 			_user.getUserId(), kbArticle.getClassNameId(),
@@ -1046,7 +1094,7 @@ public class KBArticleLocalServiceTest {
 
 	@Test
 	public void testDeleteKBArticleDeletesRatings() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		RatingsEntryLocalServiceUtil.updateEntry(
 			_user.getUserId(), KBArticleConstants.getClassName(),
@@ -1062,7 +1110,7 @@ public class KBArticleLocalServiceTest {
 	@FeatureFlag("LPD-11003")
 	@Test
 	public void testDeleteKBArticleWithLock() throws PortalException {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_testKBArticleLock(
 			kbArticle.getResourcePrimKey(),
@@ -1072,7 +1120,7 @@ public class KBArticleLocalServiceTest {
 	@FeatureFlag("LPD-11003")
 	@Test
 	public void testDeleteKBArticleWithLockByPreviousUser() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_testKBArticleWithLockByPreviousUser(
 			kbArticle.getResourcePrimKey(),
@@ -1083,7 +1131,7 @@ public class KBArticleLocalServiceTest {
 	public void testDraftKBArticleDoesNotExpire() throws Exception {
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
 
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		Assert.assertEquals(
 			WorkflowConstants.STATUS_DRAFT, kbArticle.getStatus());
@@ -1095,10 +1143,56 @@ public class KBArticleLocalServiceTest {
 			WorkflowConstants.STATUS_DRAFT, kbArticle.getStatus());
 	}
 
+	@Test
+	public void testExpireKBArticleSendsNotificationToSubscriber()
+		throws Exception {
+
+		_serviceContext.setPortletId(KBPortletKeys.KNOWLEDGE_BASE_ADMIN);
+
+		KBArticle kbArticle = _addKBArticle();
+		User user = UserTestUtil.addUser(_group.getGroupId());
+
+		_kbArticleLocalService.subscribeKBArticle(
+			user.getUserId(), _group.getGroupId(),
+			kbArticle.getResourcePrimKey());
+
+		kbArticle = _kbArticleLocalService.expireKBArticle(
+			_user.getUserId(), kbArticle.getResourcePrimKey(), _serviceContext);
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_EXPIRED, kbArticle.getStatus());
+
+		List<UserNotificationEvent> userNotificationEvents =
+			UserNotificationEventTestUtil.getUserNotificationEvents(
+				user.getUserId());
+
+		UserNotificationEvent userNotificationEvent =
+			userNotificationEvents.get(0);
+
+		JSONObject payloadJSONObject = JSONFactoryUtil.createJSONObject(
+			userNotificationEvent.getPayload());
+
+		Assert.assertEquals(
+			kbArticle.getTitle(), payloadJSONObject.getString("entryTitle"));
+
+		UserNotificationFeedEntry userNotificationFeedEntry =
+			_userNotificationHandler.interpret(
+				userNotificationEvent,
+				ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		Assert.assertEquals(
+			"A knowledge base article has expired.",
+			userNotificationFeedEntry.getTitle());
+
+		Assert.assertEquals(
+			userNotificationEvents.toString(), 1,
+			userNotificationEvents.size());
+	}
+
 	@FeatureFlag("LPD-11003")
 	@Test
 	public void testExpireKBArticleWithLock() throws PortalException {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_testKBArticleLock(
 			kbArticle.getResourcePrimKey(),
@@ -1110,7 +1204,7 @@ public class KBArticleLocalServiceTest {
 	@FeatureFlag("LPD-11003")
 	@Test
 	public void testExpireKBArticleWithLockByPreviousUser() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_testKBArticleWithLockByPreviousUser(
 			kbArticle.getResourcePrimKey(),
@@ -1152,8 +1246,67 @@ public class KBArticleLocalServiceTest {
 	}
 
 	@Test
+	@TestInfo("LPD-111094")
+	public void testFetchLatestKBArticleByExternalReferenceCode()
+		throws Exception {
+
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		KBArticle kbArticle = _kbArticleLocalService.addKBArticle(
+			externalReferenceCode, _user.getUserId(), _kbFolderClassNameId,
+			KBFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			StringUtil.randomString(), StringUtil.randomString(),
+			StringUtil.randomString(), StringUtil.randomString(), null,
+			StringPool.BLANK, new Date(), null, null, null, _serviceContext);
+
+		for (int i = 0; i < 2; i++) {
+			kbArticle = _kbArticleLocalService.updateKBArticle(
+				_user.getUserId(), kbArticle.getResourcePrimKey(),
+				StringUtil.randomString(), StringUtil.randomString(),
+				StringUtil.randomString(), null, null,
+				kbArticle.getDisplayDate(), null, null, null, null,
+				_serviceContext);
+		}
+
+		Assert.assertEquals(3, kbArticle.getVersion());
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, kbArticle.getStatus());
+
+		KBArticle latestKBArticle =
+			_kbArticleLocalService.fetchLatestKBArticleByExternalReferenceCode(
+				_group.getGroupId(), externalReferenceCode);
+
+		Assert.assertEquals(3, latestKBArticle.getVersion());
+
+		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		kbArticle = _kbArticleLocalService.updateKBArticle(
+			_user.getUserId(), kbArticle.getResourcePrimKey(),
+			StringUtil.randomString(), StringUtil.randomString(),
+			StringUtil.randomString(), null, null, kbArticle.getDisplayDate(),
+			null, null, null, null, _serviceContext);
+
+		Assert.assertEquals(4, kbArticle.getVersion());
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_DRAFT, kbArticle.getStatus());
+
+		latestKBArticle =
+			_kbArticleLocalService.fetchLatestKBArticleByExternalReferenceCode(
+				_group.getGroupId(), externalReferenceCode);
+
+		Assert.assertEquals(4, latestKBArticle.getVersion());
+
+		latestKBArticle =
+			_kbArticleLocalService.fetchLatestKBArticleByExternalReferenceCode(
+				_group.getGroupId(), externalReferenceCode,
+				WorkflowConstants.STATUS_APPROVED);
+
+		Assert.assertEquals(3, latestKBArticle.getVersion());
+	}
+
+	@Test
 	public void testFetchPersistedModelByResourcePrimKey() throws Exception {
-		KBArticle kBArticle = _addKbArticle();
+		KBArticle kBArticle = _addKBArticle();
 
 		PersistedModel persistedModel =
 			_kbArticleLocalService.fetchPersistedModel(
@@ -1214,10 +1367,6 @@ public class KBArticleLocalServiceTest {
 				WorkflowConstants.STATUS_APPROVED,
 				KBArticlePriorityComparator.getInstance(true));
 
-		Assert.assertEquals(
-			kbArticleAndAllDescendantKBArticles.toString(), 5,
-			kbArticleAndAllDescendantKBArticles.size());
-
 		KBArticle currentChildKBArticle =
 			kbArticleAndAllDescendantKBArticles.get(0);
 		KBArticle currentGrandchildKBArticleA =
@@ -1244,6 +1393,10 @@ public class KBArticleLocalServiceTest {
 		Assert.assertEquals(
 			greatGrandchildKBArticleB.getResourcePrimKey(),
 			currentGreatGrandchildKBArticleB.getResourcePrimKey());
+
+		Assert.assertEquals(
+			kbArticleAndAllDescendantKBArticles.toString(), 5,
+			kbArticleAndAllDescendantKBArticles.size());
 	}
 
 	@Test
@@ -1298,10 +1451,6 @@ public class KBArticleLocalServiceTest {
 				WorkflowConstants.STATUS_APPROVED,
 				KBArticlePriorityComparator.getInstance(true));
 
-		Assert.assertEquals(
-			kbArticleAndAllDescendantKBArticles.toString(), 6,
-			kbArticleAndAllDescendantKBArticles.size());
-
 		KBArticle currentParentKBArticle =
 			kbArticleAndAllDescendantKBArticles.get(0);
 		KBArticle currentChildKBArticle =
@@ -1333,11 +1482,15 @@ public class KBArticleLocalServiceTest {
 		Assert.assertEquals(
 			greatGrandchildKBArticleB.getResourcePrimKey(),
 			currentGreatGrandchildKBArticleB.getResourcePrimKey());
+
+		Assert.assertEquals(
+			kbArticleAndAllDescendantKBArticles.toString(), 6,
+			kbArticleAndAllDescendantKBArticles.size());
 	}
 
 	@Test(expected = KBArticleParentException.class)
 	public void testMoveKBArticleToInvalidParentKBArticle() throws Exception {
-		KBArticle parentKBArticle = _addKbArticle();
+		KBArticle parentKBArticle = _addKBArticle();
 
 		KBArticle childKBArticle = _kbArticleLocalService.addKBArticle(
 			null, _user.getUserId(), _kbArticleClassNameId,
@@ -1363,9 +1516,9 @@ public class KBArticleLocalServiceTest {
 	public void testMoveKBArticleToParentKBArticleInHomeFolder()
 		throws Exception {
 
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
-		KBArticle parentKBArticle = _addKbArticle();
+		KBArticle parentKBArticle = _addKBArticle();
 
 		_kbArticleLocalService.moveKBArticle(
 			_user.getUserId(), kbArticle.getResourcePrimKey(),
@@ -1386,7 +1539,7 @@ public class KBArticleLocalServiceTest {
 	public void testMoveKBArticleToParentKBArticleInKBFolder()
 		throws Exception {
 
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		KBFolder kbFolder = _kbFolderLocalService.addKBFolder(
 			null, _user.getUserId(), _group.getGroupId(), _kbFolderClassNameId,
@@ -1422,7 +1575,7 @@ public class KBArticleLocalServiceTest {
 	public void testMoveKBArticleToParentKBFolderInHomeFolder()
 		throws Exception {
 
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		KBFolder parentKBFolder = _kbFolderLocalService.addKBFolder(
 			null, _user.getUserId(), _group.getGroupId(), _kbFolderClassNameId,
@@ -1450,7 +1603,7 @@ public class KBArticleLocalServiceTest {
 	public void testMoveKBArticleToTrashKBArticleWithLock()
 		throws PortalException {
 
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_testKBArticleLock(
 			kbArticle.getResourcePrimKey(),
@@ -1463,7 +1616,7 @@ public class KBArticleLocalServiceTest {
 	public void testMoveKBArticleToTrashKBArticleWithLockByPreviousUser()
 		throws Exception {
 
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_testKBArticleWithLockByPreviousUser(
 			kbArticle.getResourcePrimKey(),
@@ -1474,8 +1627,8 @@ public class KBArticleLocalServiceTest {
 	@FeatureFlag("LPD-11003")
 	@Test
 	public void testMoveKBArticleWithLock() throws PortalException {
-		KBArticle kbArticle = _addKbArticle();
-		KBArticle parentKBArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
+		KBArticle parentKBArticle = _addKBArticle();
 
 		_testKBArticleLock(
 			kbArticle.getResourcePrimKey(),
@@ -1488,8 +1641,8 @@ public class KBArticleLocalServiceTest {
 	@FeatureFlag("LPD-11003")
 	@Test
 	public void testMoveKBArticleWithLockByPreviousUser() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
-		KBArticle parentKBArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
+		KBArticle parentKBArticle = _addKBArticle();
 
 		_testKBArticleWithLockByPreviousUser(
 			kbArticle.getResourcePrimKey(),
@@ -1497,61 +1650,6 @@ public class KBArticleLocalServiceTest {
 				_user.getUserId(), kbArticle.getResourcePrimKey(),
 				_kbArticleClassNameId, parentKBArticle.getResourcePrimKey(),
 				parentKBArticle.getPriority()));
-	}
-
-	@Test
-	public void testPreviousAndNextKBArticles() throws Exception {
-		KBArticle parentKBArticle = _addKbArticle();
-
-		KBArticle childKBArticle1 = _kbArticleLocalService.addKBArticle(
-			null, _user.getUserId(), parentKBArticle.getClassNameId(),
-			parentKBArticle.getResourcePrimKey(), StringUtil.randomString(),
-			StringUtil.randomString(), StringUtil.randomString(),
-			StringUtil.randomString(), null, null, new Date(), null, null, null,
-			_serviceContext);
-
-		KBArticle childKBArticle2 = _kbArticleLocalService.addKBArticle(
-			null, _user.getUserId(), parentKBArticle.getClassNameId(),
-			parentKBArticle.getResourcePrimKey(), StringUtil.randomString(),
-			StringUtil.randomString(), StringUtil.randomString(),
-			StringUtil.randomString(), null, null, new Date(), null, null, null,
-			_serviceContext);
-
-		KBArticle topLevelKBArticle = _addKbArticle();
-
-		KBArticle[] parentPreviousAndNextKBArticles =
-			_kbArticleLocalService.getPreviousAndNextKBArticles(
-				parentKBArticle.getKbArticleId());
-
-		Assert.assertNull(parentPreviousAndNextKBArticles[0]);
-		Assert.assertEquals(
-			childKBArticle1, parentPreviousAndNextKBArticles[2]);
-
-		KBArticle[] child1PreviousAndNextKBArticles =
-			_kbArticleLocalService.getPreviousAndNextKBArticles(
-				childKBArticle1.getKbArticleId());
-
-		Assert.assertEquals(
-			parentKBArticle, child1PreviousAndNextKBArticles[0]);
-		Assert.assertEquals(
-			childKBArticle2, child1PreviousAndNextKBArticles[2]);
-
-		KBArticle[] child2PreviousAndNextKBArticles =
-			_kbArticleLocalService.getPreviousAndNextKBArticles(
-				childKBArticle2.getKbArticleId());
-
-		Assert.assertEquals(
-			childKBArticle1, child2PreviousAndNextKBArticles[0]);
-		Assert.assertEquals(
-			topLevelKBArticle, child2PreviousAndNextKBArticles[2]);
-
-		KBArticle[] topLevelPreviousAndNextKBArticles =
-			_kbArticleLocalService.getPreviousAndNextKBArticles(
-				topLevelKBArticle.getKbArticleId());
-
-		Assert.assertEquals(
-			childKBArticle2, topLevelPreviousAndNextKBArticles[0]);
-		Assert.assertNull(topLevelPreviousAndNextKBArticles[2]);
 	}
 
 	@Test
@@ -1582,10 +1680,32 @@ public class KBArticleLocalServiceTest {
 		Assert.assertNull(latestKBArticle.getReviewDate());
 	}
 
+	@Test
+	public void testRestoreKBArticleFromTrashWhenKBArticleIsExpired()
+		throws Exception {
+
+		KBArticle kbArticle = _addKBArticle();
+
+		_kbArticleLocalService.expireKBArticle(
+			_user.getUserId(), kbArticle.getResourcePrimKey(), _serviceContext);
+
+		_kbArticleLocalService.moveKBArticleToTrash(
+			_user.getUserId(), kbArticle.getResourcePrimKey());
+
+		_kbArticleLocalService.restoreKBArticleFromTrash(
+			_user.getUserId(), kbArticle.getResourcePrimKey());
+
+		kbArticle = _kbArticleLocalService.getLatestKBArticle(
+			kbArticle.getResourcePrimKey(), WorkflowConstants.STATUS_ANY);
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_EXPIRED, kbArticle.getStatus());
+	}
+
 	@FeatureFlag("LPD-11003")
 	@Test
 	public void testRevertKBArticleWithLock() throws PortalException {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		int firstVersion = kbArticle.getVersion();
 
@@ -1605,7 +1725,7 @@ public class KBArticleLocalServiceTest {
 	@FeatureFlag("LPD-11003")
 	@Test
 	public void testRevertKBArticleWithLockByPreviousUser() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		int firstVersion = kbArticle.getVersion();
 
@@ -1627,7 +1747,7 @@ public class KBArticleLocalServiceTest {
 	public void testUpdateAndUnlockKBArticleWithPreviousLockByCurrentUser()
 		throws Exception {
 
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_kbArticleLocalService.lockKBArticle(
 			_user.getUserId(), kbArticle.getResourcePrimKey());
@@ -1842,7 +1962,7 @@ public class KBArticleLocalServiceTest {
 	public void testUpdateKBArticleUpdatesAssetEntry() throws Exception {
 		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
 
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		AssetEntry assetEntry = _assetEntryLocalService.getEntry(
 			KBArticle.class.getName(), kbArticle.getResourcePrimKey());
@@ -1876,7 +1996,7 @@ public class KBArticleLocalServiceTest {
 	@FeatureFlag("LPD-11003")
 	@Test
 	public void testUpdateKBArticleWithLockByPreviousUser() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_testKBArticleWithLockByPreviousUser(
 			kbArticle.getResourcePrimKey(),
@@ -1892,7 +2012,7 @@ public class KBArticleLocalServiceTest {
 	public void testUpdateKBArticleWithPreviousLockByCurrentUser()
 		throws Exception {
 
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_kbArticleLocalService.lockKBArticle(
 			_user.getUserId(), kbArticle.getResourcePrimKey());
@@ -1914,7 +2034,7 @@ public class KBArticleLocalServiceTest {
 	@FeatureFlag("LPD-11003")
 	@Test
 	public void testUpdateKBArticleWithoutPreviousLock() throws Exception {
-		KBArticle kbArticle = _addKbArticle();
+		KBArticle kbArticle = _addKBArticle();
 
 		_kbArticleLocalService.updateKBArticle(
 			_user.getUserId(), kbArticle.getResourcePrimKey(),
@@ -1952,17 +2072,50 @@ public class KBArticleLocalServiceTest {
 			KBArticle.class.getName(), 0, 0, workflowDefinition);
 	}
 
-	private KBArticle _addKbArticle() throws PortalException {
-		return _addKbArticle(new Date());
+	private KBArticle _addKBArticle() throws PortalException {
+		return _addKBArticle(new Date());
 	}
 
-	private KBArticle _addKbArticle(Date displayDate) throws PortalException {
+	private KBArticle _addKBArticle(Date displayDate) throws PortalException {
 		return _kbArticleLocalService.addKBArticle(
 			null, _user.getUserId(), _kbFolderClassNameId,
 			KBFolderConstants.DEFAULT_PARENT_FOLDER_ID,
 			StringUtil.randomString(), StringUtil.randomString(),
 			StringUtil.randomString(), StringUtil.randomString(), null, null,
 			displayDate, null, null, null, _serviceContext);
+	}
+
+	private void _testAddKBArticleWithDuplicateTitleAsDraft(
+			long kbFolderId1, long kbFolderId2)
+		throws Exception {
+
+		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		String title = StringUtil.randomString();
+
+		KBArticle kbArticle1 = _kbArticleLocalService.addKBArticle(
+			null, _user.getUserId(), _kbFolderClassNameId, kbFolderId1, title,
+			StringPool.BLANK, StringUtil.randomString(),
+			StringUtil.randomString(), null, null, new Date(), null, null, null,
+			_serviceContext);
+		KBArticle kbArticle2 = _kbArticleLocalService.addKBArticle(
+			null, _user.getUserId(), _kbFolderClassNameId, kbFolderId2, title,
+			StringPool.BLANK, StringUtil.randomString(),
+			StringUtil.randomString(), null, null, new Date(), null, null, null,
+			_serviceContext);
+
+		_serviceContext.setWorkflowAction(WorkflowConstants.ACTION_PUBLISH);
+
+		KBArticle kbArticle3 = _kbArticleLocalService.addKBArticle(
+			null, _user.getUserId(), _kbFolderClassNameId, kbFolderId2, title,
+			StringPool.BLANK, StringUtil.randomString(),
+			StringUtil.randomString(), null, null, new Date(), null, null, null,
+			_serviceContext);
+
+		Assert.assertEquals(
+			kbArticle1.getUrlTitle() + "-1", kbArticle2.getUrlTitle());
+		Assert.assertEquals(
+			kbArticle1.getUrlTitle() + "-2", kbArticle3.getUrlTitle());
 	}
 
 	private void _testKBArticleLock(
@@ -2045,5 +2198,10 @@ public class KBArticleLocalServiceTest {
 
 	private ServiceContext _serviceContext;
 	private User _user;
+
+	@Inject(
+		filter = "jakarta.portlet.name=" + KBPortletKeys.KNOWLEDGE_BASE_ADMIN
+	)
+	private UserNotificationHandler _userNotificationHandler;
 
 }

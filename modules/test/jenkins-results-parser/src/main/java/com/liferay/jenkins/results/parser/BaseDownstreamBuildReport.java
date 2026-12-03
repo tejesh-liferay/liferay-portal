@@ -5,11 +5,14 @@
 
 package com.liferay.jenkins.results.parser;
 
+import java.net.MalformedURLException;
 import java.net.URL;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 
 import org.json.JSONArray;
@@ -85,6 +88,11 @@ public abstract class BaseDownstreamBuildReport
 	}
 
 	@Override
+	public String getS3ObjectPath() {
+		return _s3ObjectPath;
+	}
+
+	@Override
 	public int getSkipCount() {
 		JSONObject buildReportJSONObject = getBuildReportJSONObject();
 
@@ -96,30 +104,57 @@ public abstract class BaseDownstreamBuildReport
 	}
 
 	@Override
+	public synchronized TestClassReport getTestClassReport(
+		String testClassName) {
+
+		Map<String, TestClassReport> testClassReportsMap =
+			_getTestClassReportsMap();
+
+		return testClassReportsMap.get(testClassName);
+	}
+
+	@Override
 	public synchronized List<TestClassReport> getTestClassReports() {
-		if (_testClassReportsMap != null) {
-			return new ArrayList<>(_testClassReportsMap.values());
+		Map<String, TestClassReport> testClassReportsMap =
+			_getTestClassReportsMap();
+
+		return new ArrayList<>(testClassReportsMap.values());
+	}
+
+	@Override
+	public synchronized List<TestClassReport> getTestClassReports(
+		String testClassName) {
+
+		String baseTestClassName = _getBaseTestClassName(testClassName);
+
+		if (_groupedTestClassReportsMap != null) {
+			return _groupedTestClassReportsMap.computeIfAbsent(
+				baseTestClassName, key -> new ArrayList<>());
 		}
 
-		_testClassReportsMap = new TreeMap<>();
+		_groupedTestClassReportsMap = new HashMap<>();
 
-		for (TestReport testReport : getTestReports()) {
-			String testClassName = testReport.getTestClassName();
+		for (TestClassReport testClassReport : getTestClassReports()) {
+			String testClassReportName = testClassReport.getTestClassName();
 
-			TestClassReport testClassReport = _testClassReportsMap.get(
-				testClassName);
+			if (!Objects.equals(
+					testClassReportName, "junit.framework.TestSuite")) {
 
-			if (testClassReport == null) {
-				testClassReport = TestReportFactory.newTestClassReport(
-					this, testClassName);
+				_addGroupedTestClassReport(
+					_getBaseTestClassName(testClassReportName),
+					testClassReport);
 
-				_testClassReportsMap.put(testClassName, testClassReport);
+				continue;
 			}
 
-			testClassReport.addTestReport(testReport);
+			for (TestReport testReport : testClassReport.getTestReports()) {
+				_addGroupedTestClassReport(
+					testReport.getTestName(), testClassReport);
+			}
 		}
 
-		return new ArrayList<>(_testClassReportsMap.values());
+		return _groupedTestClassReportsMap.computeIfAbsent(
+			baseTestClassName, key -> new ArrayList<>());
 	}
 
 	@Override
@@ -161,6 +196,29 @@ public abstract class BaseDownstreamBuildReport
 	}
 
 	@Override
+	public URL getTestrayCaseResultURL() {
+		JSONObject buildReportJSONObject = getBuildReportJSONObject();
+
+		if (buildReportJSONObject == null) {
+			return null;
+		}
+
+		String testrayCaseResultURL = buildReportJSONObject.optString(
+			"testrayCaseResultURL");
+
+		if (JenkinsResultsParserUtil.isNullOrEmpty(testrayCaseResultURL)) {
+			return null;
+		}
+
+		try {
+			return new URL(testrayCaseResultURL);
+		}
+		catch (MalformedURLException malformedURLException) {
+			return null;
+		}
+	}
+
+	@Override
 	public TopLevelBuildReport getTopLevelBuildReport() {
 		return _topLevelBuildReport;
 	}
@@ -194,6 +252,11 @@ public abstract class BaseDownstreamBuildReport
 		_buildReportJSONObject.put("axisName", axisName);
 	}
 
+	@Override
+	public void setS3ObjectPath(String s3ObjectPath) {
+		_s3ObjectPath = s3ObjectPath;
+	}
+
 	protected BaseDownstreamBuildReport(DownstreamBuild downstreamBuild) {
 		super(downstreamBuild.getBuildURL());
 
@@ -214,6 +277,26 @@ public abstract class BaseDownstreamBuildReport
 		_topLevelBuildReport = topLevelBuildReport;
 
 		_buildCached = buildReportJSONObject.optBoolean("buildCached", false);
+	}
+
+	private void _addGroupedTestClassReport(
+		String testClassName, TestClassReport testClassReport) {
+
+		List<TestClassReport> testClassReports =
+			_groupedTestClassReportsMap.computeIfAbsent(
+				testClassName, key -> new ArrayList<>());
+
+		if (!testClassReports.contains(testClassReport)) {
+			testClassReports.add(testClassReport);
+		}
+	}
+
+	private String _getBaseTestClassName(String testClassName) {
+		if ((testClassName == null) || !testClassName.contains("$")) {
+			return testClassName;
+		}
+
+		return testClassName.substring(0, testClassName.indexOf("$"));
 	}
 
 	private List<TestReport> _getLiveTestReports() {
@@ -274,6 +357,32 @@ public abstract class BaseDownstreamBuildReport
 		return testReports;
 	}
 
+	private Map<String, TestClassReport> _getTestClassReportsMap() {
+		if (_testClassReportsMap != null) {
+			return _testClassReportsMap;
+		}
+
+		_testClassReportsMap = new TreeMap<>();
+
+		for (TestReport testReport : getTestReports()) {
+			String testClassName = testReport.getTestClassName();
+
+			TestClassReport testClassReport = _testClassReportsMap.get(
+				testClassName);
+
+			if (testClassReport == null) {
+				testClassReport = TestReportFactory.newTestClassReport(
+					this, testClassName);
+
+				_testClassReportsMap.put(testClassName, testClassReport);
+			}
+
+			testClassReport.addTestReport(testReport);
+		}
+
+		return _testClassReportsMap;
+	}
+
 	private JSONObject _toTestResultJSONObject(JSONObject caseJSONObject) {
 		JSONObject testResultJSONObject = new JSONObject(
 		).put(
@@ -319,6 +428,8 @@ public abstract class BaseDownstreamBuildReport
 	private final String _batchName;
 	private final boolean _buildCached;
 	private final JSONObject _buildReportJSONObject;
+	private Map<String, List<TestClassReport>> _groupedTestClassReportsMap;
+	private String _s3ObjectPath;
 	private Map<String, TestClassReport> _testClassReportsMap;
 	private List<TestReport> _testReports;
 	private final TopLevelBuildReport _topLevelBuildReport;

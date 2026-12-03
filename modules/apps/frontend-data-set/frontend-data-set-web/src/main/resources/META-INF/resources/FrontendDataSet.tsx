@@ -103,11 +103,51 @@ import ViewsContext, {
 	ISnapshots,
 	IUserConfiguration,
 } from './views/ViewsContext';
+import {getClientExtensionViewComponent} from './views/client_extension/ClientExtensionView';
 import getViewComponent from './views/getViewComponent';
 import viewsReducer, {EViewsActionTypes} from './views/viewsReducer';
 
+import type {FDSVisualizationMode} from '@liferay/js-api/data-set';
+
 const DEFAULT_PAGINATION_DELTA = 20;
 const DEFAULT_PAGINATION_PAGE_NUMBER = 1;
+
+const getTableFields = (
+	views: Array<IView>
+): Array<IField & {fieldName: string}> | undefined => {
+	const view = views.find(
+		({name}) => name && name.toLowerCase().includes('table')
+	);
+
+	if (!view) {
+		return undefined;
+	}
+
+	const fields = (view.schema as ITableSchema | undefined)?.fields ?? [];
+
+	return fields.map((field: IField) => ({
+		...field,
+		fieldName: String(field.fieldName).replaceAll('.', ','),
+	}));
+};
+
+const getDefaultVisibleFieldNames = (
+	views: Array<IView>
+): VisibleFieldNames => {
+	const defaultVisibleFieldNames: VisibleFieldNames = {};
+
+	const fields = getTableFields(views) ?? [];
+
+	if (!fields.some(({hidden}) => hidden)) {
+		return defaultVisibleFieldNames;
+	}
+
+	fields.forEach(({fieldName, hidden}) => {
+		defaultVisibleFieldNames[fieldName] = !hidden;
+	});
+
+	return defaultVisibleFieldNames;
+};
 
 const getSnapshotByERC = (
 	snapshots: Array<ISnapshots> | undefined,
@@ -165,6 +205,7 @@ const FrontendDataSetContent = ({
 	selectionType,
 	showBulkActionsManagementBar = true,
 	showBulkActionsManagementBarActions = true,
+	showColumnsVisibility = true,
 	showManagementBar = true,
 	showNavBarWhenSelected = false,
 	showPagination = true,
@@ -343,28 +384,18 @@ const FrontendDataSetContent = ({
 	const [getVisibleFields, updateVisibleFields] = useConfigInURL({
 		configInURLBehavior,
 		configReader: (visibleFieldNames: VisibleFieldNames | undefined) => {
-			const view = views.find(
-				({name}) => name && name.toLowerCase().includes('table')
-			);
+			const fields = getTableFields(views);
 
-			if (view && visibleFieldNames) {
-				const tableSchema = view.schema as ITableSchema;
-
+			if (fields && visibleFieldNames) {
 				const updatedVisibleFieldNames: VisibleFieldNames = {};
 
-				tableSchema.fields.forEach((field: IField) => {
-					let fieldName: string = String(field.fieldName);
-
-					if (fieldName.includes('.')) {
-						fieldName = fieldName.replaceAll('.', ',');
-					}
-
+				fields.forEach(({fieldName, hidden}) => {
 					if (visibleFieldNames[fieldName] !== undefined) {
 						updatedVisibleFieldNames[fieldName] =
 							visibleFieldNames[fieldName];
 					}
 					else {
-						updatedVisibleFieldNames[fieldName] = true;
+						updatedVisibleFieldNames[fieldName] = !hidden;
 					}
 				});
 
@@ -550,7 +581,7 @@ const FrontendDataSetContent = ({
 		const remainingNewSorts = [...newSorts];
 
 		return [
-			...oldSorts?.map((sort: TSort) => {
+			...oldSorts.map((sort: TSort) => {
 				const activeSortIndex = remainingNewSorts?.findIndex(
 					(activeSort: TSort) => {
 						return activeSort.key === sort.key;
@@ -590,11 +621,12 @@ const FrontendDataSetContent = ({
 		);
 
 	const getInitialViewsState = () => {
+		const initialDelta = pagination?.initialDelta;
+
 		const defaultSnapshot: any = {
 			modifiedFields: {},
 			paginationDelta:
-				showPagination &&
-				(pagination?.initialDelta || DEFAULT_PAGINATION_DELTA),
+				initialDelta || (showPagination && DEFAULT_PAGINATION_DELTA),
 		};
 
 		let initialActiveView =
@@ -605,15 +637,12 @@ const FrontendDataSetContent = ({
 			...initialActiveView,
 		};
 
-		let initialVisibleFieldNames = {};
+		const defaultVisibleFieldNames = getDefaultVisibleFieldNames(views);
 
-		const visibleFieldNames = getVisibleFields();
+		defaultSnapshot.visibleFieldNames = defaultVisibleFieldNames;
 
-		defaultSnapshot.visibleFieldNames = initialVisibleFieldNames;
-
-		if (visibleFieldNames) {
-			initialVisibleFieldNames = visibleFieldNames;
-		}
+		const initialVisibleFieldNames =
+			getVisibleFields() || defaultVisibleFieldNames;
 
 		const view = getView();
 
@@ -705,7 +734,12 @@ const FrontendDataSetContent = ({
 		useReducer(viewsReducer, getInitialViewsState())
 	);
 
-	const {activeView, pageNumber, paginationDelta, sorts} = viewsState;
+	const {
+		activeView,
+		pageNumber: statePageNumber,
+		paginationDelta: statePaginationDelta,
+		sorts,
+	} = viewsState;
 
 	const handleDeltaChange = useCallback(
 		(delta: number) => {
@@ -716,16 +750,32 @@ const FrontendDataSetContent = ({
 
 	const {
 		component: View,
+		contentRendererClientExtension,
 		contentRendererModuleURL,
 		name: activeViewName,
 		...currentViewProps
 	} = activeView;
 
+	// The Data Set setting has the last word: a view can hide the pagination,
+	// but it cannot show it again when the Data Set hides it.
+
+	const paginationHidden =
+		!showPagination || activeView.showPagination === false;
+
+	// With hidden pagination, the Data Set always shows its first page with
+	// the configured size, whatever the URL or a saved view say.
+
+	const pageNumber = paginationHidden
+		? DEFAULT_PAGINATION_PAGE_NUMBER
+		: statePageNumber;
+	const paginationDelta: number = paginationHidden
+		? activeView.initialPaginationDelta ||
+			pagination?.initialDelta ||
+			DEFAULT_PAGINATION_DELTA
+		: statePaginationDelta;
+
 	const paginationEnabled =
-		(activeView.showPagination ?? showPagination) &&
-		!!pagination &&
-		!!items?.length &&
-		!!total;
+		!paginationHidden && !!pagination && !!items?.length && !!total;
 
 	const requestIdRef = useRef(0);
 
@@ -1059,28 +1109,27 @@ const FrontendDataSetContent = ({
 				>,
 				view: IView
 			) => {
-				if (view.schema && 'fields' in view.schema) {
-					if (!view.schema.fields.length) {
-						return clientExtensionDefinitions;
-					}
+				const fields =
+					view.schema && 'fields' in view.schema
+						? view.schema.fields
+						: undefined;
 
-					const clientExtensionFields = view.schema.fields.filter(
-						(field: IField) =>
-							!!field.contentRendererClientExtension
-					);
-
-					for (const field of clientExtensionFields) {
-						clientExtensionDefinitions.push({
-							context: field,
-							importDeclaration: field.contentRendererModuleURL,
-						});
-					}
-
+				if (!Array.isArray(fields)) {
 					return clientExtensionDefinitions;
 				}
-				else {
-					return [];
+
+				const clientExtensionFields = fields.filter(
+					(field: IField) => !!field.contentRendererClientExtension
+				);
+
+				for (const field of clientExtensionFields) {
+					clientExtensionDefinitions.push({
+						context: field,
+						importDeclaration: field.contentRendererModuleURL,
+					});
 				}
+
+				return clientExtensionDefinitions;
 			},
 			[]
 		);
@@ -1407,7 +1456,7 @@ const FrontendDataSetContent = ({
 
 		const delta = getDelta();
 
-		if (delta && delta !== paginationDelta) {
+		if (!paginationHidden && delta && delta !== statePaginationDelta) {
 			stateUpdates.push({
 				type: EViewsActionTypes.UPDATE_PAGINATION_DELTA,
 				value: delta,
@@ -1455,17 +1504,24 @@ const FrontendDataSetContent = ({
 		getVisibleFields,
 		globalFDSState,
 		mappedInitialFilters,
-		paginationDelta,
+		paginationHidden,
 		setGlobalFDSState,
 		sorts,
+		statePaginationDelta,
 		viewsDispatch,
 	]);
 
 	const refreshData = useCallback(
 		(successNotification?: ISuccessNotification) => {
+			const request = requestData();
+
+			if (!request) {
+				return Promise.resolve();
+			}
+
 			setDataLoading(true);
 
-			return requestData()!
+			return request
 				.then(({data, stale}) => {
 					if (successNotification?.showSuccessNotification) {
 						openToast({
@@ -1526,25 +1582,51 @@ const FrontendDataSetContent = ({
 		setComponentLoading(true);
 
 		loadModule(contentRendererModuleURL)
-			.then((view: IView) => {
+			.then((binding: FDSVisualizationMode | IView['component']) => {
 				if (isMounted()) {
 					viewsDispatch({
 						type: EViewsActionTypes.UPDATE_VIEW_COMPONENT,
-						value: {component: view, name: activeViewName},
+						value: {
+							component: contentRendererClientExtension
+								? getClientExtensionViewComponent(
+										binding as FDSVisualizationMode
+									)
+								: binding,
+							name: activeViewName,
+						},
 					});
 
 					setComponentLoading(false);
 				}
 			})
-			.catch(() => {
-				openToast({
-					message: Liferay.Language.get('unexpected-error'),
-					type: 'danger',
-				});
+			.catch((error: unknown) => {
+				if (!contentRendererClientExtension) {
+					openToast({
+						message: Liferay.Language.get('unexpected-error'),
+						type: 'danger',
+					});
+
+					return;
+				}
+
+				console.error(error);
+
+				if (isMounted()) {
+					viewsDispatch({
+						type: EViewsActionTypes.UPDATE_VIEW_COMPONENT,
+						value: {
+							component: getClientExtensionViewComponent(),
+							name: activeViewName,
+						},
+					});
+
+					setComponentLoading(false);
+				}
 			});
 	}, [
 		View,
 		activeViewName,
+		contentRendererClientExtension,
 		contentRendererModuleURL,
 		viewsDispatch,
 		isMounted,
@@ -1773,7 +1855,7 @@ const FrontendDataSetContent = ({
 	};
 
 	const view =
-		!dataLoading && !componentLoading ? (
+		!dataLoading && !componentLoading && View ? (
 			<div className="data-set-content-wrapper">
 				<input
 					name={`${namespace || id + '_'}${
@@ -2441,6 +2523,7 @@ const FrontendDataSetContent = ({
 				selectionType,
 				showBulkActionsManagementBar,
 				showBulkActionsManagementBarActions,
+				showColumnsVisibility,
 				showInfoPanel: infoPanelComponent ? true : false,
 				sidePanelId: dataSetSupportSidePanelIdRef.current,
 				sorts,
@@ -2581,6 +2664,10 @@ const FrontendDataSet = ({
 		fileDropSettings,
 		selectedItemsKey,
 	});
+
+	if (!otherProps.views?.length) {
+		return null;
+	}
 
 	return (
 		<DnDContext.Provider

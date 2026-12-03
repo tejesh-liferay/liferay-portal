@@ -54,7 +54,7 @@ public class ObjectDefinitionSelectionFDSFilterTest {
 		String externalReferenceCode = RandomTestUtil.randomString();
 
 		ObjectDefinition objectDefinition2 = _mockObjectDefinition(
-			externalReferenceCode, "PIM Base SKU");
+			externalReferenceCode, "PIM Basic Product");
 
 		Mockito.when(
 			_objectDefinitionService.getCMSObjectDefinitions(
@@ -79,16 +79,17 @@ public class ObjectDefinitionSelectionFDSFilterTest {
 			_objectDefinitionSelectionFDSFilter.getSelectionFDSFilterItems(
 				_locale);
 
-		Assert.assertEquals(
-			selectionFDSFilterItems.toString(), 1,
-			selectionFDSFilterItems.size());
-
 		SelectionFDSFilterItem selectionFDSFilterItem =
 			selectionFDSFilterItems.get(0);
 
-		Assert.assertEquals("PIM Base SKU", selectionFDSFilterItem.getLabel());
+		Assert.assertEquals(
+			"PIM Basic Product", selectionFDSFilterItem.getLabel());
 		Assert.assertEquals(
 			externalReferenceCode, selectionFDSFilterItem.getValue());
+
+		Assert.assertEquals(
+			selectionFDSFilterItems.toString(), 1,
+			selectionFDSFilterItems.size());
 	}
 
 	private ObjectDefinition _mockObjectDefinition(

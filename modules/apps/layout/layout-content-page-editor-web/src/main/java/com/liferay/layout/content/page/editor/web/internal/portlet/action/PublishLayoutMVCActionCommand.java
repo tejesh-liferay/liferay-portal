@@ -13,6 +13,7 @@ import com.liferay.layout.content.page.editor.web.internal.util.layout.structure
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutConstants;
 import com.liferay.portal.kernel.model.LayoutRevision;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.search.IndexStatusManagerThreadLocal;
 import com.liferay.portal.kernel.service.LayoutLocalService;
@@ -20,6 +21,7 @@ import com.liferay.portal.kernel.service.LayoutRevisionLocalService;
 import com.liferay.portal.kernel.service.LayoutService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextFactory;
+import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.service.permission.LayoutPermissionUtil;
 import com.liferay.portal.kernel.servlet.MultiSessionMessages;
@@ -36,6 +38,7 @@ import jakarta.portlet.ActionRequest;
 import jakarta.portlet.ActionResponse;
 
 import java.util.Collections;
+import java.util.Date;
 import java.util.Map;
 import java.util.Set;
 
@@ -94,6 +97,10 @@ public class PublishLayoutMVCActionCommand
 			SessionMessages.clear(actionRequest);
 		}
 
+		if (draftLayout.getLaunchSetId() > 0) {
+			return;
+		}
+
 		MultiSessionMessages.add(actionRequest, "layoutPublished");
 	}
 
@@ -121,9 +128,14 @@ public class PublishLayoutMVCActionCommand
 			long userId)
 		throws Exception {
 
-		if (_workflowDefinitionLinkLocalService.hasWorkflowDefinitionLink(
-				layout.getCompanyId(), layout.getGroupId(),
-				Layout.class.getName())) {
+		if (draftLayout.getLaunchSetId() > 0) {
+			_layoutLocalService.updateStatus(
+				userId, draftLayout.getPlid(),
+				WorkflowConstants.STATUS_READY_TO_PUBLISH, serviceContext);
+		}
+		else if (_workflowDefinitionLinkLocalService.hasWorkflowDefinitionLink(
+					layout.getCompanyId(), layout.getGroupId(),
+					Layout.class.getName())) {
 
 			WorkflowHandlerRegistryUtil.startWorkflowInstance(
 				layout.getCompanyId(), layout.getGroupId(), userId,
@@ -219,7 +231,13 @@ public class PublishLayoutMVCActionCommand
 			layout.setType(draftLayout.getType());
 			layout.setPortletLayoutPageTemplateEntryERC(null);
 			layout.setPortletLayoutPageTemplateEntryScopeERC(null);
+
+			User user = _userLocalService.getUser(userId);
+
 			layout.setStatus(WorkflowConstants.STATUS_APPROVED);
+			layout.setStatusByUserId(user.getUserId());
+			layout.setStatusByUserName(user.getFullName());
+			layout.setStatusDate(serviceContext.getModifiedDate(new Date()));
 
 			layout = _layoutLocalService.updateLayout(layout);
 
@@ -260,6 +278,9 @@ public class PublishLayoutMVCActionCommand
 
 	@Reference
 	private Portal _portal;
+
+	@Reference
+	private UserLocalService _userLocalService;
 
 	@Reference
 	private WorkflowDefinitionLinkLocalService

@@ -112,10 +112,6 @@ public class ViewAllSectionDisplayContextTest
 				"post", bulkActionDropdownItems.remove(9));
 		}
 
-		Assert.assertEquals(
-			bulkActionDropdownItems.toString(), 17,
-			bulkActionDropdownItems.size());
-
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
 			"trash", "delete", "Delete", null, bulkActionDropdownItems.get(0));
 		FrontendDataSetTestUtil.assertFDSActionDropdownItem(
@@ -166,6 +162,27 @@ public class ViewAllSectionDisplayContextTest
 			"password-policies", "reset-to-default-permissions",
 			"Reset to Default Permissions", null,
 			bulkActionDropdownItems.get(16));
+
+		Assert.assertEquals(
+			bulkActionDropdownItems.toString(), 17,
+			bulkActionDropdownItems.size());
+	}
+
+	@Test
+	public void testGetFDSActionDropdownItems() throws Exception {
+		List<FDSActionDropdownItem> fdsActionDropdownItems =
+			getFDSActionDropdownItems();
+
+		assertFDSActionDropdownItemIds(
+			new String[] {
+				"editFolder", "actionLink", "edit-image", "view-content",
+				"view-file", "actionLinkFolder", "show-details", "translate",
+				"download", "expire", "update-dates-menu", "version-history",
+				"move", "copy-menu", "export-for-translation",
+				"import-translation", "share", "permissions-menu", "delete"
+			},
+			fdsActionDropdownItems);
+		assertUpdateDatesFDSActionDropdownItem(fdsActionDropdownItems.get(10));
 	}
 
 	@Override

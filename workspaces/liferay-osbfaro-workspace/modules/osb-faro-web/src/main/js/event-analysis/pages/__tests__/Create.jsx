@@ -22,8 +22,6 @@ import {range} from 'lodash';
 import {Routes} from 'shared/util/router';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
 
-jest.unmock('react-dom');
-
 jest.mock('react-router-dom', () => ({
 	...jest.requireActual('react-router-dom'),
 	useBlocker: () => ({state: 'unblocked'}),
@@ -106,7 +104,7 @@ describe('Event Analysis Create', () => {
 		).toBeInTheDocument();
 		expect(
 			container.querySelector(
-				'.event-analysis-conditions-panel .event-analysis-builder-root'
+				'.conditions-panel .event-analysis-builder-root'
 			)
 		).toBeInTheDocument();
 		expect(
@@ -117,14 +115,13 @@ describe('Event Analysis Create', () => {
 	});
 
 	it('should render empty state', async () => {
-		const {container, getByPlaceholderText, getByText} = render(
-			<WrappedComponent />
-		);
+		const {container, getByPlaceholderText, getByText, queryByRole} =
+			render(<WrappedComponent />);
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(getByPlaceholderText('New Analysis')).toBeTruthy();
-		expect(getByText('No Conditions Yet')).toBeTruthy();
+		expect(getByPlaceholderText(/^new analysis$/i)).toBeTruthy();
+		expect(getByText(/^no conditions yet$/i)).toBeTruthy();
 		expect(
 			container.querySelector('.dropdown-range-key-root button')
 				.textContent
@@ -132,10 +129,12 @@ describe('Event Analysis Create', () => {
 		expect(container.querySelector('.event-list')).toBeNull();
 		expect(
 			container.querySelector('.attribute-breakdown-section-root')
-		).toBeNull();
+		).toBeInTheDocument();
 		expect(
 			container.querySelector('.attribute-filter-section-root')
-		).toBeNull();
+		).toBeInTheDocument();
+		expect(queryByRole('button', {name: /add.breakdown/i})).toBeNull();
+		expect(queryByRole('button', {name: /add.filter/i})).toBeNull();
 		expect(
 			container.querySelector('.compare-to-previous-checkbox input')
 				.checked
@@ -147,7 +146,7 @@ describe('Event Analysis Create', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(getByText('Save Analysis')).toBeDisabled();
+		expect(getByText(/^save analysis$/i)).toBeDisabled();
 	});
 
 	it('should enable the save button when there is at least one name and one event added', async () => {
@@ -167,7 +166,7 @@ describe('Event Analysis Create', () => {
 
 		expect(inputName).toHaveValue('My First Event Analysis');
 
-		expect(getByText('Save Analysis')).toBeDisabled();
+		expect(getByText(/^save analysis$/i)).toBeDisabled();
 
 		fireEvent.click(getByRole('button', {name: /add.event/i}));
 
@@ -187,13 +186,13 @@ describe('Event Analysis Create', () => {
 
 		jest.runOnlyPendingTimers();
 
-		expect(getByText('Save Analysis')).toBeEnabled();
+		expect(getByText(/^save analysis$/i)).toBeEnabled();
 	});
 
 	it('should contain a link to return to the event analysis list on the cancel button', () => {
 		const {getByText} = render(<WrappedComponent />);
 
-		expect(getByText('Cancel')).toHaveAttribute(
+		expect(getByText(/^cancel$/i)).toHaveAttribute(
 			'href',
 			'/workspace/123/456/event-analysis'
 		);

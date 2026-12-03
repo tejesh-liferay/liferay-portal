@@ -31,6 +31,7 @@ import com.liferay.info.item.InfoItemServiceRegistry;
 import com.liferay.info.item.provider.InfoItemFormProvider;
 import com.liferay.item.selector.criteria.InfoItemItemSelectorReturnType;
 import com.liferay.item.selector.criteria.InfoListItemSelectorReturnType;
+import com.liferay.layout.admin.constants.LayoutAdminPortletKeys;
 import com.liferay.layout.exporter.LayoutsExporter;
 import com.liferay.layout.importer.LayoutsImportStrategy;
 import com.liferay.layout.importer.LayoutsImporter;
@@ -71,6 +72,8 @@ import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
+import com.liferay.portal.kernel.dao.orm.DynamicQuery;
+import com.liferay.portal.kernel.dao.orm.RestrictionsFactoryUtil;
 import com.liferay.portal.kernel.exception.PortletIdException;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
@@ -93,6 +96,7 @@ import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
@@ -109,6 +113,7 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -122,11 +127,10 @@ import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.zip.ZipReader;
-import com.liferay.portal.kernel.zip.ZipReaderFactory;
 import com.liferay.portal.kernel.zip.ZipWriter;
-import com.liferay.portal.kernel.zip.ZipWriterFactory;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -157,6 +161,9 @@ import org.junit.runner.RunWith;
 
 import org.osgi.framework.Bundle;
 import org.osgi.framework.FrameworkUtil;
+
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * @author Rubén Pulido
@@ -299,9 +306,9 @@ public class LayoutsImporterTest {
 			},
 			LayoutPageTemplateEntryTypeConstants.DISPLAY_PAGE);
 
-		ZipWriter zipWriter = _zipWriterFactory.getZipWriter();
+		ZipWriter zipWriter = new ZipWriter();
 
-		try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+		try (ZipReader zipReader = new ZipReader(file)) {
 			for (String entry : zipReader.getEntries()) {
 				zipWriter.addEntry(entry, zipReader.getEntryAsString(entry));
 			}
@@ -313,7 +320,7 @@ public class LayoutsImporterTest {
 				LayoutPageTemplateEntryTypeConstants.MASTER_LAYOUT);
 		}
 
-		try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+		try (ZipReader zipReader = new ZipReader(file)) {
 			for (String entry : zipReader.getEntries()) {
 				zipWriter.addEntry(entry, zipReader.getEntryAsString(entry));
 			}
@@ -732,9 +739,6 @@ public class LayoutsImporterTest {
 				importedLayoutPageTemplateEntry.getGroupId(),
 				importedLayoutPageTemplateEntry.getPlid());
 
-		Assert.assertEquals(
-			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
-
 		FragmentEntryLink importedFragmentEntryLink = fragmentEntryLinks.get(0);
 
 		JSONObject importedEditableValuesJSONObject =
@@ -753,6 +757,9 @@ public class LayoutsImporterTest {
 					importedLayoutPageTemplateEntry.getPlid(),
 					importedPortletId),
 				role.getRoleId(), ActionKeys.VIEW));
+
+		Assert.assertEquals(
+			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
 	}
 
 	@Test
@@ -794,10 +801,6 @@ public class LayoutsImporterTest {
 				file, LayoutsImportStrategy.DO_NOT_OVERWRITE, 0,
 				_serviceContext2);
 
-		Assert.assertEquals(
-			layoutsImporterResultEntries.toString(), 1,
-			layoutsImporterResultEntries.size());
-
 		LayoutsImporterResultEntry layoutsImporterResultEntry =
 			layoutsImporterResultEntries.get(0);
 
@@ -811,6 +814,10 @@ public class LayoutsImporterTest {
 					" was ignored because it does not exist."
 			},
 			layoutsImporterResultEntry.getWarningMessages());
+
+		Assert.assertEquals(
+			layoutsImporterResultEntries.toString(), 1,
+			layoutsImporterResultEntries.size());
 
 		LayoutPageTemplateEntry curLayoutPageTemplateEntry =
 			_layoutPageTemplateEntryLocalService.fetchLayoutPageTemplateEntry(
@@ -986,9 +993,6 @@ public class LayoutsImporterTest {
 					segmentsExperience.getSegmentsExperienceId(),
 					draftLayout.getPlid());
 
-		Assert.assertEquals(
-			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
-
 		FragmentEntryLink fragmentEntryLink = fragmentEntryLinks.get(0);
 
 		Assert.assertEquals(
@@ -1000,6 +1004,9 @@ public class LayoutsImporterTest {
 			LayoutPageTemplateAdminWebPortletKeys.
 				LAYOUT_PAGE_TEMPLATE_ADMIN_WEB_NONINSTANCEABLE_TEST_PORTLET,
 			jsonObject.getString("portletId"));
+
+		Assert.assertEquals(
+			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
 
 		ServiceContextThreadLocal.pushServiceContext(_serviceContext1);
 
@@ -1019,6 +1026,80 @@ public class LayoutsImporterTest {
 		finally {
 			ServiceContextThreadLocal.popServiceContext();
 		}
+	}
+
+	@Test
+	@TestInfo("LPD-114036")
+	public void testImportMasterLayoutPageTemplateEntryWithEmbeddedWidgets()
+		throws Exception {
+
+		_addFragmentEntry(
+			"<lfr-widget-nav id=\"desktopNav\"></lfr-widget-nav>" +
+				"<lfr-widget-nav id=\"mobileNav\"></lfr-widget-nav>",
+			"embedded-widgets-fragment", RandomTestUtil.randomString(),
+			_serviceContext1);
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group1);
+
+		MockHttpServletRequest mockHttpServletRequest =
+			ContentLayoutTestUtil.getMockHttpServletRequest(
+				_companyLocalService.getCompany(_group1.getCompanyId()),
+				_group1, layout);
+
+		mockHttpServletRequest.setParameter(
+			"p_l_id", String.valueOf(layout.getPlid()));
+
+		ThemeDisplay themeDisplay =
+			(ThemeDisplay)mockHttpServletRequest.getAttribute(
+				WebKeys.THEME_DISPLAY);
+
+		themeDisplay.setRequest(mockHttpServletRequest);
+		themeDisplay.setResponse(new MockHttpServletResponse());
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group1, TestPropsValues.getUserId());
+
+		serviceContext.setRequest(mockHttpServletRequest);
+
+		long namespacePlaceholderPortletPreferencesCount =
+			_getNamespacePlaceholderPortletPreferencesCount();
+
+		_importFile(
+			_getFile(_RESOURCES_PATH_MASTER_PAGES_WITH_EMBEDDED_WIDGETS),
+			LayoutsImportStrategy.OVERWRITE,
+			LayoutPageTemplateConstants.
+				PARENT_LAYOUT_PAGE_TEMPLATE_COLLECTION_ID_DEFAULT,
+			serviceContext);
+
+		Assert.assertEquals(
+			namespacePlaceholderPortletPreferencesCount,
+			_getNamespacePlaceholderPortletPreferencesCount());
+
+		List<PortletPreferences> portletPreferences =
+			_portletPreferencesLocalService.getPortletPreferences(
+				PortletKeys.PREFS_OWNER_ID_DEFAULT,
+				PortletKeys.PREFS_OWNER_TYPE_LAYOUT, layout.getPlid());
+
+		Assert.assertEquals(
+			portletPreferences.toString(), 0, portletPreferences.size());
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			_layoutPageTemplateEntryLocalService.fetchLayoutPageTemplateEntry(
+				_group1.getGroupId(),
+				LayoutPageTemplateConstants.
+					PARENT_LAYOUT_PAGE_TEMPLATE_COLLECTION_ID_DEFAULT,
+				"Embedded Widgets Master Page",
+				LayoutPageTemplateEntryTypeConstants.MASTER_LAYOUT);
+
+		portletPreferences =
+			_portletPreferencesLocalService.getPortletPreferences(
+				PortletKeys.PREFS_OWNER_ID_DEFAULT,
+				PortletKeys.PREFS_OWNER_TYPE_LAYOUT,
+				layoutPageTemplateEntry.getPlid());
+
+		Assert.assertEquals(
+			portletPreferences.toString(), 2, portletPreferences.size());
 	}
 
 	@Test
@@ -1484,8 +1565,6 @@ public class LayoutsImporterTest {
 				!StringUtil.equals(
 					infoField.getName(), "externalReferenceCode"));
 
-		Assert.assertEquals(infoFields.toString(), 1, infoFields.size());
-
 		InfoField<?> infoField = infoFields.get(0);
 
 		ContentLayoutTestUtil.addFormToPublishedLayout(
@@ -1496,13 +1575,12 @@ public class LayoutsImporterTest {
 			_layoutLocalService.getLayout(layoutPageTemplateEntry.getPlid()),
 			_layoutStructureProvider, infoField);
 
+		Assert.assertEquals(infoFields.toString(), 1, infoFields.size());
+
 		List<FragmentEntryLink> fragmentEntryLinks =
 			_fragmentEntryLinkLocalService.getFragmentEntryLinksByPlid(
 				layoutPageTemplateEntry.getGroupId(),
 				layoutPageTemplateEntry.getPlid());
-
-		Assert.assertEquals(
-			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
 
 		FragmentEntryLink fragmentEntryLink = fragmentEntryLinks.get(0);
 
@@ -1515,6 +1593,9 @@ public class LayoutsImporterTest {
 					JSONUtil.put("inputFieldId", infoField.getUniqueId())),
 				_jsonFactory.createJSONObject(
 					fragmentEntryLink.getEditableValues())));
+
+		Assert.assertEquals(
+			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
 
 		LayoutPageTemplateStructure layoutPageTemplateStructure =
 			_layoutPageTemplateStructureLocalService.
@@ -1651,7 +1732,7 @@ public class LayoutsImporterTest {
 					).build()));
 
 		Repository repository = PortletFileRepositoryUtil.addPortletRepository(
-			_group1.getGroupId(), RandomTestUtil.randomString(),
+			_group1.getGroupId(), LayoutAdminPortletKeys.GROUP_PAGES,
 			_serviceContext1);
 
 		Class<?> clazz = getClass();
@@ -1660,7 +1741,7 @@ public class LayoutsImporterTest {
 			null, _group1.getGroupId(), TestPropsValues.getUserId(),
 			LayoutPageTemplateEntry.class.getName(),
 			layoutPageTemplateEntry.getLayoutPageTemplateEntryId(),
-			RandomTestUtil.randomString(), repository.getDlFolderId(),
+			LayoutAdminPortletKeys.GROUP_PAGES, repository.getDlFolderId(),
 			clazz.getResourceAsStream("dependencies/thumbnail.png"),
 			RandomTestUtil.randomString(), ContentTypes.IMAGE_PNG, false);
 
@@ -1777,9 +1858,6 @@ public class LayoutsImporterTest {
 				layoutPageTemplateEntry.getGroupId(),
 				layoutPageTemplateEntry.getPlid());
 
-		Assert.assertEquals(
-			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
-
 		FragmentEntryLink curFragmentEntryLink = fragmentEntryLinks.get(0);
 
 		Assert.assertTrue(
@@ -1789,6 +1867,9 @@ public class LayoutsImporterTest {
 					fragmentEntryLink.getEditableValues()),
 				_jsonFactory.createJSONObject(
 					curFragmentEntryLink.getEditableValues())));
+
+		Assert.assertEquals(
+			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
 
 		LayoutPageTemplateStructure layoutPageTemplateStructure =
 			_layoutPageTemplateStructureLocalService.
@@ -1833,9 +1914,6 @@ public class LayoutsImporterTest {
 				layoutPageTemplateEntry.getGroupId(),
 				layoutPageTemplateEntry.getPlid());
 
-		Assert.assertEquals(
-			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
-
 		FragmentEntryLink fragmentEntryLink = fragmentEntryLinks.get(0);
 
 		Assert.assertEquals(
@@ -1860,6 +1938,9 @@ public class LayoutsImporterTest {
 				editableValuesJSONObject,
 				_jsonFactory.createJSONObject(
 					fragmentEntryLink.getEditableValues())));
+
+		Assert.assertEquals(
+			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
 	}
 
 	private void _assertLayoutPageTemplateEntry(
@@ -2071,19 +2152,21 @@ public class LayoutsImporterTest {
 		Enumeration<URL> enumeration = bundle.findEntries(
 			resourcePath, "*", true);
 
-		ZipWriter zipWriter = _zipWriterFactory.getZipWriter();
+		ZipWriter zipWriter = new ZipWriter();
 
 		while (enumeration.hasMoreElements()) {
 			URL url = enumeration.nextElement();
 
 			String path = url.getPath();
 
-			if (!path.endsWith(StringPool.SLASH)) {
-				try (InputStream inputStream = url.openStream()) {
-					zipWriter.addEntry(
-						StringUtil.removeSubstring(url.getPath(), resourcePath),
-						inputStream);
-				}
+			if (path.endsWith(StringPool.SLASH)) {
+				continue;
+			}
+
+			try (InputStream inputStream = url.openStream()) {
+				zipWriter.addEntry(
+					StringUtil.removeSubstring(url.getPath(), resourcePath),
+					inputStream);
 			}
 		}
 
@@ -2124,6 +2207,16 @@ public class LayoutsImporterTest {
 		String childItemId = childrenItemIds.get(0);
 
 		return layoutStructure.getLayoutStructureItem(childItemId);
+	}
+
+	private long _getNamespacePlaceholderPortletPreferencesCount() {
+		DynamicQuery dynamicQuery =
+			_portletPreferencesLocalService.dynamicQuery();
+
+		dynamicQuery.add(
+			RestrictionsFactoryUtil.like("portletId", "%$NAMESPACE$%"));
+
+		return _portletPreferencesLocalService.dynamicQueryCount(dynamicQuery);
 	}
 
 	private JSONObject _getPageDefinitionJSONObject(
@@ -2496,6 +2589,11 @@ public class LayoutsImporterTest {
 		"com/liferay/layout/page/template/admin/web/internal/importer/test" +
 			"/dependencies/master-pages";
 
+	private static final String
+		_RESOURCES_PATH_MASTER_PAGES_WITH_EMBEDDED_WIDGETS =
+			"com/liferay/layout/page/template/admin/web/internal/importer" +
+				"/test/dependencies/master-pages-with-embedded-widgets";
+
 	private static final String _RESOURCES_PATH_PAGE_TEMPLATES =
 		"com/liferay/layout/page/template/admin/web/internal/importer/test" +
 			"/dependencies/page-templates";
@@ -2509,6 +2607,9 @@ public class LayoutsImporterTest {
 
 	@Inject
 	private AssetListEntryLocalService _assetListEntryLocalService;
+
+	@Inject
+	private CompanyLocalService _companyLocalService;
 
 	@Inject
 	private CTCollectionLocalService _ctCollectionLocalService;
@@ -2599,11 +2700,5 @@ public class LayoutsImporterTest {
 	private StyleBookEntryLocalService _styleBookEntryLocalService;
 
 	private JSONObject _successMessageJSONObject;
-
-	@Inject
-	private ZipReaderFactory _zipReaderFactory;
-
-	@Inject
-	private ZipWriterFactory _zipWriterFactory;
 
 }

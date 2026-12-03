@@ -17,16 +17,17 @@ import React from 'react';
 import '@testing-library/jest-dom';
 
 import {NewPublish} from '../../../../../src/main/resources/META-INF/resources/revamp/js/pages/publish/NewPublish';
-import {ScheduledPublishProcess} from '../../../../../src/main/resources/META-INF/resources/revamp/js/types/exportImportProcess';
+import {
+	PublishProcessRequest,
+	RemoteConnection,
+	ScheduledPublishProcess,
+	ScheduledPublishProcessRequest,
+} from '../../../../../src/main/resources/META-INF/resources/revamp/js/types/exportImportProcess';
 import {
 	toDateTimeParts,
 	toWallClockDateTime,
 } from '../../../../../src/main/resources/META-INF/resources/revamp/js/utils/dateTime';
 import {mockPreview} from '../../mocks/mockPreview';
-
-jest.mock('staging-taglib', () => ({
-	PagesTree: require('../../mocks/MockPagesTree').MockPagesTree,
-}));
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -49,18 +50,37 @@ const FUTURE_DISPLAY_DATE = toDisplayDate(FUTURE_DATE);
 
 const FUTURE_DISPLAY_DATE_TIME = `${FUTURE_DISPLAY_DATE} 03:30 PM`;
 
-const SCHEDULED_PUBLISH_PROCESS: ScheduledPublishProcess = {
+const PUBLISH_PROCESS_REQUEST: PublishProcessRequest = {
+	dateFilter: {type: 'FromLastPublishDate'},
+	deletions: true,
+	name: 'Weekly Content Sync',
+	permissions: false,
+	portletDataHandlers: [
+		{
+			name: 'PORTLET_DATA_com_liferay_journal_web_portlet_JournalPortlet',
+		},
+	],
+};
+
+const SCHEDULED_PUBLISH_PROCESS_REQUEST: ScheduledPublishProcessRequest = {
 	cronExpression: '0 30 9 ? * MON/1 *',
+	publishProcessRequest: PUBLISH_PROCESS_REQUEST,
+	timeZoneId: 'UTC',
+};
+
+const SCHEDULED_PUBLISH_PROCESS: ScheduledPublishProcess = {
 	id: 1234,
 	name: 'Weekly Content Sync',
-	publishParameters: {
-		DELETIONS: ['true'],
-		PERMISSIONS: ['false'],
-		PORTLET_DATA_com_liferay_journal_web_portlet_JournalPortlet: ['true'],
-		range: ['fromLastPublishDate'],
-		timeZoneId: ['UTC'],
-	},
 	scheduleStartDate: FUTURE_DATE.toISOString(),
+	scheduledPublishProcessRequest: SCHEDULED_PUBLISH_PROCESS_REQUEST,
+};
+
+const REMOTE_CONNECTION: RemoteConnection = {
+	address: 'remote.example.com',
+	pathContext: '/portal',
+	port: 8080,
+	secureConnection: false,
+	siteId: 12345,
 };
 
 const DEFAULT_PROPS = {
@@ -68,7 +88,7 @@ const DEFAULT_PROPS = {
 	pageTreeModalConfiguration: {
 		groupId: 20121,
 		pageSize: 20,
-		privateLayoutsAvailable: false,
+		siteExternalReferenceCode: 'site-erc',
 	},
 	processesBackURL: '/some/back/url?tab=processes',
 	publishPreviewAPIURL:
@@ -82,11 +102,15 @@ const DEFAULT_PROPS = {
 	timeZones: [{label: '(UTC) Coordinated Universal Time', value: 'UTC'}],
 };
 
-const getPublishProcessCall = () =>
+const getPostCall = (path: string) =>
 	fetch.mock.calls.find(
-		([url, init]) =>
-			String(url).endsWith('publish-processes') && init?.method === 'POST'
+		([url, init]) => String(url).endsWith(path) && init?.method === 'POST'
 	);
+
+const getPublishProcessCall = () => getPostCall('/publish-processes');
+
+const getScheduledPublishProcessCall = () =>
+	getPostCall('/scheduled-publish-processes');
 
 const getUnscheduleCall = () =>
 	fetch.mock.calls.find(([, init]) => init?.method === 'DELETE');
@@ -96,6 +120,7 @@ const getFilteredPreviewCall = () =>
 
 const mockAPIRoutes = ({
 	deleteStatus = 204,
+	postError = false,
 	scheduledPublishProcess = SCHEDULED_PUBLISH_PROCESS,
 } = {}) => {
 	fetch.mockResponse(async (request) => {
@@ -103,6 +128,20 @@ const mockAPIRoutes = ({
 			return {
 				body: '',
 				status: deleteStatus,
+			};
+		}
+
+		if (
+			postError &&
+			request.method === 'POST' &&
+			request.url.endsWith('publish-processes')
+		) {
+			return {
+				body: JSON.stringify({
+					status: 'BAD_REQUEST',
+					title: 'Server error title',
+				}),
+				status: 400,
 			};
 		}
 
@@ -184,11 +223,182 @@ describe('NewPublish', () => {
 		expect(body.deletions).toBe(false);
 		expect(body.name).toBe('My Publication');
 		expect(body.permissions).toBe(false);
-		expect(body.requestPortletDataHandlers.length).toBeGreaterThan(0);
+		expect(body.portletDataHandlers.length).toBeGreaterThan(0);
 
 		expect(Liferay.Util.navigate).toHaveBeenCalledWith(
 			DEFAULT_PROPS.processesBackURL
 		);
+
+		expect(Liferay.Util.openToast).toHaveBeenCalledWith({
+			message: 'the-process-has-started',
+			type: 'success',
+		});
+		expect(
+			screen.getByRole('button', {name: /publish-to-live/i})
+		).toBeDisabled();
+	});
+
+	it('offers the from last publish date filter', async () => {
+		renderComponent();
+
+		await screen.findByText('loaded');
+
+		expect(
+			screen.getByRole('option', {name: 'from-last-publish-date'})
+		).toBeInTheDocument();
+	});
+
+	it('publishes to the remote live with the edited connection', async () => {
+		renderComponent({remote: true, remoteConnection: REMOTE_CONNECTION});
+
+		await fillRequiredFields();
+
+		expect(screen.getByLabelText(/remote-host-ip/)).toHaveValue(
+			'remote.example.com'
+		);
+		expect(screen.getByLabelText(/remote-path-context/)).toHaveValue(
+			'/portal'
+		);
+		expect(screen.getByLabelText(/remote-port/)).toHaveValue(8080);
+		expect(screen.getByLabelText(/remote-site-id/)).toHaveValue(12345);
+
+		const secureConnectionCheckbox = screen.getByLabelText(
+			/use-a-secure-network-connection/
+		);
+
+		expect(secureConnectionCheckbox).not.toBeChecked();
+
+		await user.click(secureConnectionCheckbox);
+
+		expect(secureConnectionCheckbox).toBeChecked();
+
+		const addressField = screen.getByLabelText(/remote-host-ip/);
+
+		await user.clear(addressField);
+		await user.click(addressField);
+		await user.paste('other.example.com');
+
+		await user.click(
+			screen.getByRole('button', {name: /publish-to-remote-live/i})
+		);
+
+		await waitFor(() => {
+			expect(getPublishProcessCall()).toBeDefined();
+		});
+
+		const body = JSON.parse(getPublishProcessCall()![1]!.body as string);
+
+		expect(body.remoteConnection).toEqual({
+			address: 'other.example.com',
+			pathContext: '/portal',
+			port: 8080,
+			secureConnection: true,
+			siteId: 12345,
+		});
+	});
+
+	it('names the remote live in the schedule button', async () => {
+		renderComponent({remote: true, remoteConnection: REMOTE_CONNECTION});
+
+		await fillRequiredFields();
+
+		await user.click(
+			screen.getByRole('radio', {name: /schedule-for-later/})
+		);
+
+		expect(
+			screen.getByRole('button', {
+				name: /schedule-publication-to-remote-live/i,
+			})
+		).toBeInTheDocument();
+	});
+
+	it('publishes to the remote live without the schedule and connection fields', async () => {
+		renderComponent({
+			remote: true,
+			scheduledPublishProcessAPIURL: undefined,
+		});
+
+		await fillRequiredFields();
+
+		expect(
+			screen.queryByLabelText(/remote-host-ip/)
+		).not.toBeInTheDocument();
+		expect(
+			screen.queryByRole('radio', {name: /schedule-for-later/})
+		).not.toBeInTheDocument();
+
+		await user.click(
+			screen.getByRole('button', {name: /publish-to-remote-live/i})
+		);
+
+		await waitFor(() => {
+			expect(getPublishProcessCall()).toBeDefined();
+		});
+
+		const body = JSON.parse(getPublishProcessCall()![1]!.body as string);
+
+		expect(body.remoteConnection).toBeUndefined();
+	});
+
+	it('clears the required error once a connection field is corrected', async () => {
+		renderComponent({remote: true, remoteConnection: REMOTE_CONNECTION});
+
+		await fillRequiredFields();
+
+		const siteIdField = screen.getByLabelText(/remote-site-id/);
+
+		await user.clear(siteIdField);
+		await user.tab();
+
+		expect(
+			await screen.findByText('this-field-is-required')
+		).toBeInTheDocument();
+
+		await user.type(siteIdField, '54321');
+
+		await waitFor(() => {
+			expect(
+				screen.queryByText('this-field-is-required')
+			).not.toBeInTheDocument();
+		});
+	});
+
+	it('seeds the connection of the edited remote schedule', async () => {
+		mockAPIRoutes({
+			scheduledPublishProcess: {
+				...SCHEDULED_PUBLISH_PROCESS,
+				scheduledPublishProcessRequest: {
+					...SCHEDULED_PUBLISH_PROCESS_REQUEST,
+					publishProcessRequest: {
+						...PUBLISH_PROCESS_REQUEST,
+						remoteConnection: {
+							address: 'saved.example.com',
+							pathContext: '/o',
+							port: 443,
+							secureConnection: true,
+							siteId: 98765,
+						},
+					},
+				},
+			},
+		});
+
+		renderComponent({
+			remote: true,
+			remoteConnection: REMOTE_CONNECTION,
+			scheduledPublishProcessId: SCHEDULED_PUBLISH_PROCESS.id,
+		});
+
+		expect(await screen.findByLabelText(/remote-host-ip/)).toHaveValue(
+			'saved.example.com'
+		);
+		expect(screen.getByLabelText(/remote-path-context/)).toHaveValue('/o');
+		expect(screen.getByLabelText(/remote-port/)).toHaveValue(443);
+		expect(screen.getByLabelText(/remote-site-id/)).toHaveValue(98765);
+		expect(
+			screen.getByLabelText(/use-a-secure-network-connection/)
+		).toBeChecked();
 	});
 
 	it('selects the schedule option when it is the default', async () => {
@@ -505,10 +715,12 @@ describe('NewPublish', () => {
 		);
 
 		await waitFor(() => {
-			expect(getPublishProcessCall()).toBeDefined();
+			expect(getScheduledPublishProcessCall()).toBeDefined();
 		});
 
-		const body = JSON.parse(getPublishProcessCall()![1]!.body as string);
+		const body = JSON.parse(
+			getScheduledPublishProcessCall()![1]!.body as string
+		);
 
 		expect(body.scheduleStartDate).toBe(
 			new Date(`${FUTURE_DATE_TIME.replace(' ', 'T')}:00Z`).toISOString()
@@ -518,6 +730,11 @@ describe('NewPublish', () => {
 		expect(Liferay.Util.navigate).toHaveBeenCalledWith(
 			DEFAULT_PROPS.scheduledBackURL
 		);
+
+		expect(Liferay.Util.openToast).toHaveBeenCalledWith({
+			message: 'the-publication-has-been-scheduled',
+			type: 'success',
+		});
 	});
 
 	it('drops the end date once the repetition goes back to never', async () => {
@@ -556,10 +773,12 @@ describe('NewPublish', () => {
 		);
 
 		await waitFor(() => {
-			expect(getPublishProcessCall()).toBeDefined();
+			expect(getScheduledPublishProcessCall()).toBeDefined();
 		});
 
-		const body = JSON.parse(getPublishProcessCall()![1]!.body as string);
+		const body = JSON.parse(
+			getScheduledPublishProcessCall()![1]!.body as string
+		);
 
 		expect(body.scheduleEndDate).toBeUndefined();
 	});
@@ -595,10 +814,12 @@ describe('NewPublish', () => {
 		);
 
 		await waitFor(() => {
-			expect(getPublishProcessCall()).toBeDefined();
+			expect(getScheduledPublishProcessCall()).toBeDefined();
 		});
 
-		const body = JSON.parse(getPublishProcessCall()![1]!.body as string);
+		const body = JSON.parse(
+			getScheduledPublishProcessCall()![1]!.body as string
+		);
 
 		expect(body.scheduleEndDate).toBeUndefined();
 	});
@@ -614,8 +835,11 @@ describe('NewPublish', () => {
 		mockAPIRoutes({
 			scheduledPublishProcess: {
 				...SCHEDULED_PUBLISH_PROCESS,
-				cronExpression: `0 ${minute} ${hour} ${day} ${month} ? ${year}`,
 				scheduleEndDate,
+				scheduledPublishProcessRequest: {
+					...SCHEDULED_PUBLISH_PROCESS_REQUEST,
+					cronExpression: `0 ${minute} ${hour} ${day} ${month} ? ${year}`,
+				},
 			},
 		});
 
@@ -635,10 +859,12 @@ describe('NewPublish', () => {
 		);
 
 		await waitFor(() => {
-			expect(getPublishProcessCall()).toBeDefined();
+			expect(getScheduledPublishProcessCall()).toBeDefined();
 		});
 
-		const body = JSON.parse(getPublishProcessCall()![1]!.body as string);
+		const body = JSON.parse(
+			getScheduledPublishProcessCall()![1]!.body as string
+		);
 
 		expect(body.scheduleEndDate).toBeUndefined();
 	});
@@ -672,21 +898,16 @@ describe('NewPublish', () => {
 		mockAPIRoutes({
 			scheduledPublishProcess: {
 				...SCHEDULED_PUBLISH_PROCESS,
-				publishParameters: {
-					...SCHEDULED_PUBLISH_PROCESS.publishParameters,
-					endDateAmPm: ['0'],
-					endDateDay: ['1'],
-					endDateHour: ['9'],
-					endDateMinute: ['30'],
-					endDateMonth: ['8'],
-					endDateYear: ['2026'],
-					range: ['dateRange'],
-					startDateAmPm: ['1'],
-					startDateDay: ['22'],
-					startDateHour: ['3'],
-					startDateMinute: ['5'],
-					startDateMonth: ['7'],
-					startDateYear: ['2026'],
+				scheduledPublishProcessRequest: {
+					...SCHEDULED_PUBLISH_PROCESS_REQUEST,
+					publishProcessRequest: {
+						...PUBLISH_PROCESS_REQUEST,
+						dateFilter: {
+							endDate: '2026-09-01T07:30:00Z',
+							startDate: '2026-08-22T13:05:00Z',
+							type: 'DateRange',
+						},
+					},
 				},
 			},
 		});
@@ -726,14 +947,18 @@ describe('NewPublish', () => {
 		);
 
 		await waitFor(() => {
-			expect(getPublishProcessCall()).toBeDefined();
+			expect(getScheduledPublishProcessCall()).toBeDefined();
 		});
 
-		const body = JSON.parse(getPublishProcessCall()![1]!.body as string);
+		const body = JSON.parse(
+			getScheduledPublishProcessCall()![1]!.body as string
+		);
 
-		expect(body.dateRangeType).toBe('DATE_RANGE');
-		expect(body.startDate).toBe('2026-08-22T13:05:00.000Z');
-		expect(body.endDate).toBe('2026-09-01T07:30:00.000Z');
+		expect(body.publishProcessRequest.dateFilter).toEqual({
+			endDate: '2026-09-01T07:30:00.000Z',
+			startDate: '2026-08-22T13:05:00.000Z',
+			type: 'DateRange',
+		});
 	});
 
 	it('reclassifies a custom cron whose time matches the start date, keeping the sync', async () => {
@@ -744,8 +969,11 @@ describe('NewPublish', () => {
 		mockAPIRoutes({
 			scheduledPublishProcess: {
 				...SCHEDULED_PUBLISH_PROCESS,
-				cronExpression: '0 0 0 ? * MON,FRI *',
 				scheduleStartDate: midnight.toISOString(),
+				scheduledPublishProcessRequest: {
+					...SCHEDULED_PUBLISH_PROCESS_REQUEST,
+					cronExpression: '0 0 0 ? * MON,FRI *',
+				},
 			},
 		});
 
@@ -778,8 +1006,11 @@ describe('NewPublish', () => {
 		mockAPIRoutes({
 			scheduledPublishProcess: {
 				...SCHEDULED_PUBLISH_PROCESS,
-				cronExpression: '0 0 0 ? * MON,FRI *',
 				scheduleStartDate: FUTURE_DATE.toISOString(),
+				scheduledPublishProcessRequest: {
+					...SCHEDULED_PUBLISH_PROCESS_REQUEST,
+					cronExpression: '0 0 0 ? * MON,FRI *',
+				},
 			},
 		});
 
@@ -812,8 +1043,11 @@ describe('NewPublish', () => {
 		mockAPIRoutes({
 			scheduledPublishProcess: {
 				...SCHEDULED_PUBLISH_PROCESS,
-				cronExpression: '0 0 0 ? * MON,FRI *',
 				scheduleStartDate: FUTURE_DATE.toISOString(),
+				scheduledPublishProcessRequest: {
+					...SCHEDULED_PUBLISH_PROCESS_REQUEST,
+					cronExpression: '0 0 0 ? * MON,FRI *',
+				},
 			},
 		});
 
@@ -837,8 +1071,11 @@ describe('NewPublish', () => {
 		mockAPIRoutes({
 			scheduledPublishProcess: {
 				...SCHEDULED_PUBLISH_PROCESS,
-				cronExpression: '0 0 0 ? * MON,FRI *',
 				scheduleStartDate: FUTURE_DATE.toISOString(),
+				scheduledPublishProcessRequest: {
+					...SCHEDULED_PUBLISH_PROCESS_REQUEST,
+					cronExpression: '0 0 0 ? * MON,FRI *',
+				},
 			},
 		});
 
@@ -966,10 +1203,12 @@ describe('NewPublish', () => {
 		await user.click(submitButton);
 
 		await waitFor(() => {
-			expect(getPublishProcessCall()).toBeDefined();
+			expect(getScheduledPublishProcessCall()).toBeDefined();
 		});
 
-		const body = JSON.parse(getPublishProcessCall()![1]!.body as string);
+		const body = JSON.parse(
+			getScheduledPublishProcessCall()![1]!.body as string
+		);
 
 		expect(body.scheduleStartDate).toBe(
 			new Date(`${FUTURE_DATE_TIME.replace(' ', 'T')}:00Z`).toISOString()
@@ -991,7 +1230,7 @@ describe('NewPublish', () => {
 		);
 
 		await waitFor(() => {
-			expect(getPublishProcessCall()).toBeDefined();
+			expect(getScheduledPublishProcessCall()).toBeDefined();
 		});
 
 		expect(Liferay.Util.navigate).toHaveBeenCalledWith(
@@ -1047,10 +1286,31 @@ describe('NewPublish', () => {
 			expect(getUnscheduleCall()).toBeDefined();
 		});
 
-		expect(getPublishProcessCall()).toBeDefined();
+		expect(getScheduledPublishProcessCall()).toBeDefined();
 		expect(Liferay.Util.openToast).toHaveBeenCalledWith(
 			expect.objectContaining({type: 'danger'})
 		);
+	});
+
+	it('shows the server error title when the publication fails', async () => {
+		mockAPIRoutes({postError: true});
+
+		renderComponent();
+
+		await fillRequiredFields();
+
+		await user.click(
+			screen.getByRole('button', {name: /publish-to-live/i})
+		);
+
+		await waitFor(() => {
+			expect(Liferay.Util.openToast).toHaveBeenCalledWith({
+				message: 'Server error title',
+				type: 'danger',
+			});
+		});
+
+		expect(Liferay.Util.navigate).not.toHaveBeenCalled();
 	});
 
 	it('requires a cron expression for a custom recurrence', async () => {

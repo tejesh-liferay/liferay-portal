@@ -136,42 +136,12 @@ public class CommerceDiscountAccountRelLocalServiceImpl
 	}
 
 	@Override
-	public CommerceDiscountAccountRel fetchCommerceDiscountAccountRel(
-		long commerceAccountId, long commerceDiscountId) {
-
-		return commerceDiscountAccountRelPersistence.fetchByCAI_CDI(
-			commerceAccountId, commerceDiscountId);
-	}
-
-	@Override
 	public List<CommerceDiscountAccountRel> getCommerceDiscountAccountRels(
 		long commerceDiscountId, int start, int end,
 		OrderByComparator<CommerceDiscountAccountRel> orderByComparator) {
 
 		return commerceDiscountAccountRelPersistence.findByCommerceDiscountId(
 			commerceDiscountId, start, end, orderByComparator);
-	}
-
-	@Override
-	public List<CommerceDiscountAccountRel> getCommerceDiscountAccountRels(
-		long commerceDiscountId, String name, int start, int end) {
-
-		return commerceDiscountAccountRelFinder.findByCommerceDiscountId(
-			commerceDiscountId, name, start, end);
-	}
-
-	@Override
-	public int getCommerceDiscountAccountRelsCount(long commerceDiscountId) {
-		return commerceDiscountAccountRelPersistence.countByCommerceDiscountId(
-			commerceDiscountId);
-	}
-
-	@Override
-	public int getCommerceDiscountAccountRelsCount(
-		long commerceDiscountId, String name) {
-
-		return commerceDiscountAccountRelFinder.countByCommerceDiscountId(
-			commerceDiscountId, name);
 	}
 
 	private void _reindexCommerceDiscount(long commerceDiscountId)

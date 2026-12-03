@@ -1,0 +1,36 @@
+release:
+    name: my-release
+    namespace: crossplane-system
+set:
+    database:
+        engine: postgresql
+suite: RBAC
+templates:
+    -   templates/rbac.yaml
+tests:
+    -   asserts:
+            -   documentIndex: 1
+                equal:
+                    path: subjects[0].namespace
+                    value: custom-system
+        it: Follows the release namespace
+        release:
+            namespace: custom-system
+    -   asserts:
+            -   contains:
+                    content:
+                        apiGroups:
+                            -   stackconfigpolicy.k8s.elastic.co
+                        resources:
+                            -   stackconfigpolicies
+                        verbs:
+                            -   create
+                            -   delete
+                            -   get
+                            -   list
+                            -   patch
+                            -   update
+                            -   watch
+                    path: rules
+                documentIndex: 0
+        it: Lets the provider kubernetes manage the search snapshot stack config policies

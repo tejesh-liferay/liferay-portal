@@ -35,6 +35,7 @@ import com.liferay.object.constants.ObjectFolderConstants;
 import com.liferay.object.constants.ObjectRelationshipConstants;
 import com.liferay.object.constants.ObjectValidationRuleConstants;
 import com.liferay.object.constants.ObjectValidationRuleSettingConstants;
+import com.liferay.object.definition.processor.ObjectDefinitionClassNameProcessor;
 import com.liferay.object.definition.setting.builder.ObjectDefinitionSettingBuilder;
 import com.liferay.object.definition.util.ObjectDefinitionValidationThreadLocal;
 import com.liferay.object.exception.DuplicateObjectDefinitionExternalReferenceCodeException;
@@ -106,8 +107,11 @@ import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.object.service.ObjectFolderLocalService;
 import com.liferay.object.service.ObjectRelationshipLocalService;
 import com.liferay.object.service.ObjectValidationRuleLocalService;
+import com.liferay.object.service.test.system.TestSystemObjectDefinitionManager;
 import com.liferay.object.system.BaseSystemObjectDefinitionManager;
 import com.liferay.object.system.JaxRsApplicationDescriptor;
+import com.liferay.object.system.SystemObjectDefinitionManager;
+import com.liferay.object.test.util.ObjectDefinitionSettingTestUtil;
 import com.liferay.object.test.util.ObjectDefinitionTestUtil;
 import com.liferay.object.test.util.ObjectRelationshipTestUtil;
 import com.liferay.object.test.util.TreeTestUtil;
@@ -125,6 +129,9 @@ import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.audit.AuditMessage;
 import com.liferay.portal.kernel.audit.AuditRouter;
+import com.liferay.portal.kernel.cluster.ClusterExecutor;
+import com.liferay.portal.kernel.cluster.ClusterExecutorUtil;
+import com.liferay.portal.kernel.cluster.ClusterRequest;
 import com.liferay.portal.kernel.dao.db.DBInspector;
 import com.liferay.portal.kernel.dao.jdbc.DataAccess;
 import com.liferay.portal.kernel.dao.orm.EntityCacheUtil;
@@ -150,6 +157,7 @@ import com.liferay.portal.kernel.model.UserNotificationEvent;
 import com.liferay.portal.kernel.model.UserNotificationEventTable;
 import com.liferay.portal.kernel.model.WorkflowDefinitionLink;
 import com.liferay.portal.kernel.model.role.RoleConstants;
+import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.portlet.constants.FriendlyURLResolverConstants;
 import com.liferay.portal.kernel.search.IndexerRegistryUtil;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
@@ -184,6 +192,8 @@ import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LinkedHashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.kernel.util.MethodHandler;
+import com.liferay.portal.kernel.util.MethodKey;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.TextFormatter;
@@ -194,6 +204,9 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.workflow.WorkflowDefinition;
 import com.liferay.portal.language.override.model.PLOEntry;
 import com.liferay.portal.language.override.service.PLOEntryLocalService;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
@@ -223,6 +236,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Queue;
+import java.util.function.Supplier;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -1034,7 +1048,7 @@ public class ObjectDefinitionLocalServiceTest {
 				workflowDefinitionLinks);
 
 		workflowDefinitionLink =
-			_workflowDefinitionLinkLocalService.getWorkflowDefinitionLink(
+			_workflowDefinitionLinkLocalService.fetchWorkflowDefinitionLink(
 				TestPropsValues.getCompanyId(), 0,
 				objectDefinition.getClassName(), 0, 0, true);
 
@@ -1058,7 +1072,7 @@ public class ObjectDefinitionLocalServiceTest {
 				kaleoDefinition.getTitle(), TestPropsValues.getUserId());
 
 		workflowDefinitionLink =
-			_workflowDefinitionLinkLocalService.getWorkflowDefinitionLink(
+			_workflowDefinitionLinkLocalService.fetchWorkflowDefinitionLink(
 				TestPropsValues.getCompanyId(), 0,
 				objectDefinition.getClassName(), 0, 0, true);
 
@@ -1534,6 +1548,29 @@ public class ObjectDefinitionLocalServiceTest {
 
 		// Depot scope
 
+		AssertUtils.assertFailure(
+			ObjectDefinitionScopeException.class,
+			"An object definition can only be linked to a workflow " +
+				"definition within the same scope",
+			() -> _objectDefinitionLocalService.addCustomObjectDefinition(
+				null, TestPropsValues.getUserId(), 0, null, null, true, false,
+				true, true, true, false, false, false, false, null,
+				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
+				ObjectDefinitionTestUtil.getRandomName(), null, null,
+				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
+				true, ObjectDefinitionConstants.SCOPE_DEPOT,
+				ObjectDefinitionConstants.STORAGE_TYPE_DEFAULT,
+				Collections.singletonList(
+					new ObjectDefinitionSettingBuilder(
+					).name(
+						ObjectDefinitionSettingConstants.NAME_ACCEPT_ALL_GROUPS
+					).value(
+						StringPool.TRUE
+					).build()),
+				Collections.emptyList(),
+				_createWorkflowDefinitionLinks(
+					depotEntry1.getGroupId(), group.getGroupId()),
+				new ServiceContext()));
 		AssertUtils.assertFailure(
 			ObjectDefinitionScopeException.class,
 			"An object definition can only be linked to a workflow " +
@@ -2112,6 +2149,138 @@ public class ObjectDefinitionLocalServiceTest {
 	}
 
 	@Test
+	public void testAddOrUpdateSystemObjectDefinitionWithCustomObjectFields()
+		throws Exception {
+
+		ObjectDefinition objectDefinition =
+			_addUnmodifiableSystemObjectDefinition(
+				ObjectDefinitionTestUtil.getRandomName());
+
+		ObjectField longIntegerObjectField =
+			ObjectFieldUtil.addCustomObjectField(
+				new LongIntegerObjectFieldBuilder(
+				).labelMap(
+					LocalizedMapUtil.getLocalizedMap(
+						RandomTestUtil.randomString())
+				).name(
+					StringUtil.randomId()
+				).objectDefinitionId(
+					objectDefinition.getObjectDefinitionId()
+				).userId(
+					TestPropsValues.getUserId()
+				).build());
+
+		String objectFieldName = StringUtil.randomId();
+
+		ObjectField textObjectField = ObjectFieldUtil.addCustomObjectField(
+			new TextObjectFieldBuilder(
+			).labelMap(
+				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString())
+			).name(
+				StringUtil.randomId()
+			).objectDefinitionId(
+				objectDefinition.getObjectDefinitionId()
+			).userId(
+				TestPropsValues.getUserId()
+			).build());
+
+		SystemObjectDefinitionManager systemObjectDefinitionManager =
+			new TestSystemObjectDefinitionManager(
+				null, objectDefinition.getName(), null) {
+
+				@Override
+				public List<ObjectField> getObjectFields() {
+					return Arrays.asList(
+						new TextObjectFieldBuilder(
+						).labelMap(
+							LocalizedMapUtil.getLocalizedMap(
+								RandomTestUtil.randomString())
+						).name(
+							longIntegerObjectField.getName()
+						).build(),
+						new TextObjectFieldBuilder(
+						).labelMap(
+							LocalizedMapUtil.getLocalizedMap(
+								RandomTestUtil.randomString())
+						).name(
+							objectFieldName
+						).build(),
+						new TextObjectFieldBuilder(
+						).labelMap(
+							LocalizedMapUtil.getLocalizedMap(
+								RandomTestUtil.randomString())
+						).name(
+							textObjectField.getName()
+						).build());
+				}
+
+				@Override
+				public int getVersion() {
+					return 2;
+				}
+
+			};
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.object.service.impl." +
+					"ObjectDefinitionLocalServiceImpl",
+				LoggerTestUtil.ERROR)) {
+
+			objectDefinition =
+				_objectDefinitionLocalService.addOrUpdateSystemObjectDefinition(
+					TestPropsValues.getCompanyId(), 0,
+					systemObjectDefinitionManager);
+
+			Assert.assertEquals(
+				Arrays.asList(
+					StringBundler.concat(
+						"Unable to add system object field \"",
+						longIntegerObjectField.getName(),
+						"\" to object definition \"",
+						objectDefinition.getName(),
+						"\" because a custom object field has the same name"),
+					StringBundler.concat(
+						"Unable to add system object field \"",
+						textObjectField.getName(), "\" to object definition \"",
+						objectDefinition.getName(),
+						"\" because a custom object field has the same name")),
+				TransformUtil.transform(
+					logCapture.getLogEntries(), LogEntry::getMessage));
+		}
+
+		Assert.assertEquals(1, objectDefinition.getVersion());
+
+		_assertObjectField(
+			objectDefinition, longIntegerObjectField.getDBColumnName(), "Long",
+			longIntegerObjectField.getName(), false);
+		_assertObjectField(
+			objectDefinition, objectFieldName, "String", objectFieldName,
+			false);
+		_assertObjectField(
+			objectDefinition, textObjectField.getDBColumnName(), "String",
+			textObjectField.getName(), false);
+
+		_objectFieldLocalService.deleteObjectField(longIntegerObjectField);
+		_objectFieldLocalService.deleteObjectField(textObjectField);
+
+		objectDefinition =
+			_objectDefinitionLocalService.addOrUpdateSystemObjectDefinition(
+				TestPropsValues.getCompanyId(), 0,
+				systemObjectDefinitionManager);
+
+		Assert.assertEquals(2, objectDefinition.getVersion());
+
+		_assertObjectField(
+			objectDefinition, longIntegerObjectField.getName(), "String",
+			longIntegerObjectField.getName(), false);
+		_assertObjectField(
+			objectDefinition, textObjectField.getName(), "String",
+			textObjectField.getName(), false);
+
+		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
+	}
+
+	@Test
 	public void testAddSystemObjectDefinition() throws Exception {
 
 		// Class name is null
@@ -2529,6 +2698,65 @@ public class ObjectDefinitionLocalServiceTest {
 	}
 
 	@Test
+	public void testAddSystemObjectDefinitionWithClassNameHeldByCustomObjectDefinition()
+		throws Exception {
+
+		String className = ObjectDefinitionTestUtil.getUniqueRandomClassName();
+
+		ObjectDefinition objectDefinition1 = _addCustomObjectDefinition(
+			className, ObjectDefinitionTestUtil.getRandomName());
+
+		ObjectDefinition objectDefinition2 = null;
+
+		try {
+			objectDefinition2 =
+				_objectDefinitionLocalService.addSystemObjectDefinition(
+					null, TestPropsValues.getUserId(), 0, className, null, null,
+					true, false, true, false, true, false, false, false, false,
+					false, null, RandomTestUtil.randomLocaleStringMap(), true,
+					"Test" + RandomTestUtil.randomString(), null, null, null,
+					null, RandomTestUtil.randomLocaleStringMap(), false,
+					ObjectDefinitionConstants.SCOPE_COMPANY, null, 1,
+					WorkflowConstants.STATUS_APPROVED, Collections.emptyList(),
+					Collections.emptyList(), Collections.emptyList());
+
+			_assertUniqueClassName(className, objectDefinition2);
+
+			_objectDefinitionLocalService.deleteObjectDefinition(
+				objectDefinition2);
+
+			try (SafeCloseable safeCloseable =
+					LazyReferencingThreadLocal.setEnabledWithSafeCloseable(
+						true)) {
+
+				objectDefinition2 =
+					_objectDefinitionLocalService.getOrAddEmptyObjectDefinition(
+						"Test" + RandomTestUtil.randomString(),
+						TestPropsValues.getCompanyId(),
+						TestPropsValues.getUserId(), 0, true,
+						ObjectDefinitionConstants.SCOPE_COMPANY, true);
+
+				Assert.assertTrue(
+					Validator.isNull(objectDefinition2.getClassName()));
+
+				objectDefinition2 = _updateCustomObjectDefinition(
+					className, objectDefinition2);
+
+				_assertUniqueClassName(className, objectDefinition2);
+			}
+		}
+		finally {
+			if (objectDefinition2 != null) {
+				_objectDefinitionLocalService.deleteObjectDefinition(
+					objectDefinition2.getObjectDefinitionId());
+			}
+
+			_objectDefinitionLocalService.deleteObjectDefinition(
+				objectDefinition1);
+		}
+	}
+
+	@Test
 	public void testAuditRouter() throws Exception {
 		Queue<AuditMessage> auditMessages = new LinkedList<>();
 
@@ -2651,6 +2879,36 @@ public class ObjectDefinitionLocalServiceTest {
 				user.getUserId(),
 				customObjectDefinition.getObjectDefinitionId());
 
+			ObjectDefinition childCustomObjectDefinition =
+				_objectDefinitionLocalService.addCustomObjectDefinition(
+					null, user.getUserId(), 0, null, null, true, false, true,
+					false, true, false, false, false, false, null,
+					LocalizedMapUtil.getLocalizedMap("Baker"), "Baker", null,
+					null, LocalizedMapUtil.getLocalizedMap("Bakers"), true,
+					ObjectDefinitionConstants.SCOPE_COMPANY,
+					ObjectDefinitionConstants.STORAGE_TYPE_DEFAULT,
+					Collections.emptyList(),
+					Collections.singletonList(
+						ObjectFieldUtil.createObjectField(
+							ObjectFieldConstants.BUSINESS_TYPE_TEXT,
+							ObjectFieldConstants.DB_TYPE_STRING,
+							RandomTestUtil.randomString(),
+							StringUtil.randomId())),
+					Collections.emptyList(), new ServiceContext());
+
+			_objectDefinitionLocalService.publishCustomObjectDefinition(
+				user.getUserId(),
+				childCustomObjectDefinition.getObjectDefinitionId());
+
+			_objectRelationshipLocalService.addObjectRelationship(
+				null, user.getUserId(),
+				customObjectDefinition.getObjectDefinitionId(),
+				childCustomObjectDefinition.getObjectDefinitionId(), 0,
+				ObjectRelationshipConstants.DELETION_TYPE_CASCADE, null, true,
+				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
+				StringUtil.randomId(), false,
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY, null);
+
 			ObjectDefinition modifiableSystemObjectDefinition =
 				ObjectDefinitionTestUtil.addModifiableSystemObjectDefinition(
 					user.getUserId(), null,
@@ -2680,7 +2938,10 @@ public class ObjectDefinitionLocalServiceTest {
 
 		Assert.assertNull(
 			_objectDefinitionLocalService.fetchObjectDefinition(
-				company.getCompanyId(), "Able"));
+				company.getCompanyId(), "C_Able"));
+		Assert.assertNull(
+			_objectDefinitionLocalService.fetchObjectDefinition(
+				company.getCompanyId(), "C_Baker"));
 		Assert.assertNull(
 			_objectDefinitionLocalService.fetchObjectDefinition(
 				company.getCompanyId(), "Test"));
@@ -2731,7 +2992,7 @@ public class ObjectDefinitionLocalServiceTest {
 			StringPool.TRUE);
 
 		Assert.assertNotNull(
-			_objectDefinitionSettingLocalService.getObjectDefinitionSetting(
+			ObjectDefinitionSettingTestUtil.getObjectDefinitionSetting(
 				objectDefinition.getObjectDefinitionId(),
 				ObjectDefinitionSettingConstants.NAME_ACCEPT_ALL_GROUPS));
 
@@ -3873,6 +4134,7 @@ public class ObjectDefinitionLocalServiceTest {
 		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
 	}
 
+	@FeatureFlag("LPD-108620")
 	@Test
 	public void testUpdateCustomObjectDefinition() throws Exception {
 		_assertObjectDefinitionValidationExceptionValidationErrors(
@@ -3918,6 +4180,54 @@ public class ObjectDefinitionLocalServiceTest {
 							"Test"
 						).build()),
 					Collections.emptyList(), new ServiceContext());
+			});
+
+		_assertObjectDefinitionValidationExceptionValidationErrors(
+			List.of(
+				ObjectDefinitionAccountEntryRestrictedObjectFieldIdException.
+					class.getName()),
+			() -> {
+				ObjectDefinition childObjectDefinition =
+					ObjectDefinitionTestUtil.addCustomObjectDefinition();
+
+				ObjectRelationship objectRelationship =
+					ObjectRelationshipTestUtil.addObjectRelationship(
+						_objectRelationshipLocalService,
+						ObjectDefinitionTestUtil.addCustomObjectDefinition(),
+						childObjectDefinition,
+						ObjectRelationshipConstants.DELETION_TYPE_PREVENT,
+						StringUtil.randomId(),
+						ObjectRelationshipConstants.TYPE_ONE_TO_ONE);
+
+				_objectDefinitionLocalService.updateCustomObjectDefinition(
+					childObjectDefinition.getExternalReferenceCode(),
+					childObjectDefinition.getObjectDefinitionId(),
+					objectRelationship.getObjectFieldId2(),
+					childObjectDefinition.getDescriptionObjectFieldId(),
+					childObjectDefinition.getObjectFolderId(),
+					childObjectDefinition.getTitleObjectFieldId(), true,
+					childObjectDefinition.isActive(), null, null,
+					childObjectDefinition.isEnableCategorization(),
+					childObjectDefinition.isEnableComments(),
+					childObjectDefinition.isEnableFormContainer(),
+					childObjectDefinition.isEnableFriendlyURLCustomization(),
+					childObjectDefinition.isEnableIndexSearch(),
+					childObjectDefinition.isEnableObjectEntryDraft(),
+					childObjectDefinition.isEnableObjectEntryHistory(),
+					childObjectDefinition.isEnableObjectEntrySchedule(),
+					childObjectDefinition.isEnableObjectEntrySubscription(),
+					childObjectDefinition.isEnableObjectEntryVersioning(),
+					childObjectDefinition.getFriendlyURLSeparator(),
+					childObjectDefinition.getLabelMap(),
+					childObjectDefinition.getShortName(),
+					childObjectDefinition.getPanelAppOrder(),
+					childObjectDefinition.getPanelCategoryKey(),
+					childObjectDefinition.isPortlet(),
+					childObjectDefinition.getPluralLabelMap(),
+					childObjectDefinition.getScope(),
+					childObjectDefinition.getStatus(), Collections.emptyList(),
+					Collections.emptyList(), Collections.emptyList(),
+					new ServiceContext());
 			});
 
 		ObjectDefinition objectDefinition =
@@ -4156,18 +4466,21 @@ public class ObjectDefinitionLocalServiceTest {
 				LocalizedMapUtil.getLocalizedMap("Charlie"), "Charlie",
 				LocalizedMapUtil.getLocalizedMap("Charlies"), scope, status));
 
+		String label = RandomTestUtil.randomString(4001);
+		String pluralLabel = RandomTestUtil.randomString(4001);
+
 		objectDefinition =
 			_objectDefinitionLocalService.updateCustomObjectDefinition(
 				null, objectDefinition.getObjectDefinitionId(), 0, 0, 0, 0,
 				false, true, objectDefinition.getClassName(), null, true, false,
 				true, true, false, false, true, true, true, true, null,
-				LocalizedMapUtil.getLocalizedMap("Charlie"), "Charlie", null,
-				null, false, LocalizedMapUtil.getLocalizedMap("Charlies"),
+				LocalizedMapUtil.getLocalizedMap(label), "Charlie", null, null,
+				false, LocalizedMapUtil.getLocalizedMap(pluralLabel),
 				objectDefinition.getScope(), objectDefinition.getStatus(),
 				Collections.emptyList(), Collections.emptyList(),
 				Collections.emptyList(), new ServiceContext());
 
-		_assertLabelAndPluralLabel(objectDefinition, "Charlie", "Charlies");
+		_assertLabelAndPluralLabel(objectDefinition, label, pluralLabel);
 
 		Assert.assertTrue(objectDefinition.isActive());
 		Assert.assertTrue(objectDefinition.isEnableCategorization());
@@ -4196,6 +4509,166 @@ public class ObjectDefinitionLocalServiceTest {
 
 		_testUpdateCustomObjectDefinitionDescriptionMap(Collections.emptyMap());
 		_testUpdateCustomObjectDefinitionDescriptionMap(null);
+	}
+
+	@Test
+	public void testUpdateCustomObjectDefinitionWithClassNameHeldByCustomObjectDefinition()
+		throws Exception {
+
+		ObjectDefinition objectDefinition1 =
+			ObjectDefinitionTestUtil.publishObjectDefinition();
+		ObjectDefinition objectDefinition2 =
+			ObjectDefinitionTestUtil.publishObjectDefinition();
+
+		try {
+			objectDefinition2 = _updateCustomObjectDefinition(
+				objectDefinition1.getClassName(), objectDefinition2);
+
+			Assert.assertNotEquals(
+				objectDefinition1.getClassName(),
+				objectDefinition2.getClassName());
+
+			ObjectDefinitionSetting objectDefinitionSetting =
+				_objectDefinitionSettingLocalService.
+					fetchObjectDefinitionSetting(
+						objectDefinition2.getObjectDefinitionId(),
+						ObjectDefinitionSettingConstants.NAME_OLD_CLASS_NAME);
+
+			Assert.assertEquals(
+				objectDefinition1.getClassName(),
+				objectDefinitionSetting.getValue());
+		}
+		finally {
+			_objectDefinitionLocalService.deleteObjectDefinition(
+				objectDefinition1.getObjectDefinitionId());
+			_objectDefinitionLocalService.deleteObjectDefinition(
+				objectDefinition2.getObjectDefinitionId());
+		}
+	}
+
+	@Test
+	public void testUpdateCustomObjectDefinitionWithClusterExecutor()
+		throws Exception {
+
+		List<ClusterRequest> clusterRequests = new ArrayList<>();
+
+		Object clusterExecutorSnapshot = ReflectionTestUtil.getFieldValue(
+			ClusterExecutorUtil.class, "_clusterExecutorSnapshot");
+
+		Supplier<ClusterExecutor> serviceSupplier =
+			ReflectionTestUtil.getAndSetFieldValue(
+				clusterExecutorSnapshot, "_serviceSupplier",
+				() -> (ClusterExecutor)ProxyUtil.newProxyInstance(
+					ClusterExecutor.class.getClassLoader(),
+					new Class<?>[] {ClusterExecutor.class},
+					(proxy, method, arguments) -> {
+						String methodName = method.getName();
+
+						if (methodName.equals("execute")) {
+							ClusterRequest clusterRequest =
+								(ClusterRequest)arguments[0];
+
+							MethodHandler methodHandler =
+								(MethodHandler)clusterRequest.getPayload();
+
+							MethodKey methodKey = methodHandler.getMethodKey();
+
+							if (Objects.equals(
+									methodKey.getMethodName(),
+									"deployObjectDefinition")) {
+
+								clusterRequests.add(clusterRequest);
+							}
+						}
+						else if (methodName.equals(
+									"getClusterEventListeners") ||
+								 methodName.equals("getClusterNodes")) {
+
+							return Collections.emptyList();
+						}
+						else if (methodName.equals("isClusterNodeAlive")) {
+							return false;
+						}
+						else if (methodName.equals("isEnabled")) {
+							return true;
+						}
+
+						return null;
+					}));
+
+		ObjectDefinition objectDefinition = _publishObjectDefinition();
+
+		clusterRequests.clear();
+
+		String friendlyURLSeparator = StringUtil.toLowerCase(
+			"a" + StringUtil.randomId());
+
+		objectDefinition = _updateCustomObjectDefinition(
+			objectDefinition.getClassName(),
+			objectDefinition.getDescriptionMap(), friendlyURLSeparator,
+			objectDefinition, Collections.emptyList());
+
+		ClusterRequest clusterRequest = clusterRequests.get(0);
+
+		Assert.assertTrue(clusterRequest.isMulticast());
+		Assert.assertTrue(clusterRequest.isSkipLocal());
+
+		MethodHandler methodHandler =
+			(MethodHandler)clusterRequest.getPayload();
+
+		MethodKey methodKey = methodHandler.getMethodKey();
+
+		Assert.assertEquals(
+			"deployObjectDefinition", methodKey.getMethodName());
+
+		Object[] arguments = methodHandler.getArguments();
+
+		ObjectDefinition deployedObjectDefinition =
+			(ObjectDefinition)arguments[0];
+
+		Assert.assertEquals(
+			objectDefinition.getObjectDefinitionId(),
+			deployedObjectDefinition.getObjectDefinitionId());
+		Assert.assertEquals(
+			objectDefinition.getFriendlyURLSeparator(),
+			deployedObjectDefinition.getFriendlyURLSeparator());
+
+		Assert.assertEquals(
+			clusterRequests.toString(), 1, clusterRequests.size());
+
+		clusterRequests.clear();
+
+		objectDefinition.setPanelCategoryKey("site_administration.content");
+
+		_updateCustomObjectDefinition(
+			objectDefinition.getClassName(),
+			objectDefinition.getDescriptionMap(),
+			objectDefinition.getFriendlyURLSeparator(), objectDefinition,
+			Collections.emptyList());
+
+		clusterRequest = clusterRequests.get(0);
+
+		Assert.assertTrue(clusterRequest.isMulticast());
+		Assert.assertTrue(clusterRequest.isSkipLocal());
+
+		methodHandler = (MethodHandler)clusterRequest.getPayload();
+
+		arguments = methodHandler.getArguments();
+
+		deployedObjectDefinition = (ObjectDefinition)arguments[0];
+
+		Assert.assertEquals(
+			objectDefinition.getObjectDefinitionId(),
+			deployedObjectDefinition.getObjectDefinitionId());
+		Assert.assertEquals(
+			"site_administration.content",
+			deployedObjectDefinition.getPanelCategoryKey());
+
+		Assert.assertEquals(
+			clusterRequests.toString(), 1, clusterRequests.size());
+
+		ReflectionTestUtil.setFieldValue(
+			clusterExecutorSnapshot, "_serviceSupplier", serviceSupplier);
 	}
 
 	@Test
@@ -4736,7 +5209,6 @@ public class ObjectDefinitionLocalServiceTest {
 		_objectFolderLocalService.deleteObjectFolder(objectFolder);
 	}
 
-	@FeatureFlag("LPD-11388")
 	@Test
 	public void testUpdateTitleObjectFieldId() throws Exception {
 		ObjectDefinition objectDefinition =
@@ -5100,6 +5572,21 @@ public class ObjectDefinitionLocalServiceTest {
 			expectedObjectField.isState(), objectField.isState());
 	}
 
+	private void _assertUniqueClassName(
+		String className, ObjectDefinition objectDefinition) {
+
+		Assert.assertEquals(
+			className,
+			_objectDefinitionClassNameProcessor.
+				updateObjectDefinitionReferences(className));
+		Assert.assertNotEquals(className, objectDefinition.getClassName());
+		Assert.assertTrue(
+			StringUtil.startsWith(
+				objectDefinition.getClassName(),
+				ObjectDefinitionConstants.
+					CLASS_NAME_PREFIX_CUSTOM_OBJECT_DEFINITION));
+	}
+
 	private void _assertWorkflowDefinitionLink(
 		WorkflowDefinitionLink expectedWorkflowDefinitionLink, long groupId,
 		ObjectDefinition objectDefinition) {
@@ -5152,18 +5639,23 @@ public class ObjectDefinitionLocalServiceTest {
 	}
 
 	private List<WorkflowDefinitionLink> _createWorkflowDefinitionLinks(
-			long groupId)
+			long... groupIds)
 		throws Exception {
 
-		WorkflowDefinitionLink workflowDefinitionLink =
-			_workflowDefinitionLinkLocalService.createWorkflowDefinitionLink(
-				0L);
+		return TransformUtil.transformToList(
+			groupIds,
+			groupId -> {
+				WorkflowDefinitionLink workflowDefinitionLink =
+					_workflowDefinitionLinkLocalService.
+						createWorkflowDefinitionLink(0L);
 
-		workflowDefinitionLink.setGroupId(groupId);
-		workflowDefinitionLink.setUserId(TestPropsValues.getUserId());
-		workflowDefinitionLink.setWorkflowDefinitionName("Single Approver");
+				workflowDefinitionLink.setGroupId(groupId);
+				workflowDefinitionLink.setUserId(TestPropsValues.getUserId());
+				workflowDefinitionLink.setWorkflowDefinitionName(
+					"Single Approver");
 
-		return Collections.singletonList(workflowDefinitionLink);
+				return workflowDefinitionLink;
+			});
 	}
 
 	private long _getClassNameId(String className) throws Exception {
@@ -5183,6 +5675,29 @@ public class ObjectDefinitionLocalServiceTest {
 				ObjectEntryTable.INSTANCE.objectDefinitionId.eq(
 					objectDefinitionId)
 			));
+	}
+
+	private Object _getPanelAppOrder(ObjectDefinition objectDefinition)
+		throws Exception {
+
+		Bundle bundle = FrameworkUtil.getBundle(
+			ObjectDefinitionLocalServiceTest.class);
+
+		BundleContext bundleContext = bundle.getBundleContext();
+
+		for (ServiceReference<PanelApp> serviceReference :
+				bundleContext.getServiceReferences(
+					PanelApp.class,
+					StringBundler.concat(
+						"(panel.category.key=",
+						SystemBundleUtil.escapeFilterValue(
+							objectDefinition.getPanelCategoryKey()),
+						")"))) {
+
+			return serviceReference.getProperty("panel.app.order");
+		}
+
+		return null;
 	}
 
 	private String _getPortletDisplayCategory(ObjectDefinition objectDefinition)
@@ -5547,7 +6062,7 @@ public class ObjectDefinitionLocalServiceTest {
 
 		AssetListEntrySegmentsEntryRel assetListEntrySegmentsEntryRel =
 			_assetListEntrySegmentsEntryRelLocalService.
-				getAssetListEntrySegmentsEntryRel(
+				fetchAssetListEntrySegmentsEntryRel(
 					assetListEntry.getAssetListEntryId(),
 					SegmentsEntryConstants.ID_DEFAULT);
 
@@ -5911,8 +6426,9 @@ public class ObjectDefinitionLocalServiceTest {
 				).build());
 
 		objectDefinition = _updateCustomObjectDefinition(
-			objectDefinition.getClassName(), objectDefinition,
-			Collections.emptyList(), descriptionMap);
+			objectDefinition.getClassName(), descriptionMap,
+			objectDefinition.getFriendlyURLSeparator(), objectDefinition,
+			Collections.emptyList());
 
 		Assert.assertEquals(
 			"This is the description of an object definition.",
@@ -6067,6 +6583,7 @@ public class ObjectDefinitionLocalServiceTest {
 		// Panel app is not visible and the portlet is not selectable as a page
 		// widget when the allow standalone object entry setting is disabled
 
+		objectDefinition.setPanelAppOrder("300");
 		objectDefinition.setPanelCategoryKey(RandomTestUtil.randomString());
 
 		objectDefinition = _updateCustomObjectDefinition(
@@ -6099,6 +6616,7 @@ public class ObjectDefinitionLocalServiceTest {
 				).build()));
 
 		Assert.assertTrue(_isPanelAppRegistered(objectDefinition));
+		Assert.assertEquals(300, _getPanelAppOrder(objectDefinition));
 		Assert.assertEquals(
 			"category.object", _getPortletDisplayCategory(objectDefinition));
 	}
@@ -6125,26 +6643,9 @@ public class ObjectDefinitionLocalServiceTest {
 	}
 
 	private ObjectDefinition _updateCustomObjectDefinition(
-			String className, ObjectDefinition objectDefinition)
-		throws Exception {
-
-		return _updateCustomObjectDefinition(
-			className, objectDefinition, Collections.emptyList());
-	}
-
-	private ObjectDefinition _updateCustomObjectDefinition(
-			String className, ObjectDefinition objectDefinition,
+			String className, Map<Locale, String> descriptionMap,
+			String friendlyURLSeparator, ObjectDefinition objectDefinition,
 			List<ObjectDefinitionSetting> objectDefinitionSettings)
-		throws Exception {
-
-		return _updateCustomObjectDefinition(
-			className, objectDefinition, objectDefinitionSettings, null);
-	}
-
-	private ObjectDefinition _updateCustomObjectDefinition(
-			String className, ObjectDefinition objectDefinition,
-			List<ObjectDefinitionSetting> objectDefinitionSettings,
-			Map<Locale, String> descriptionMap)
 		throws Exception {
 
 		return _objectDefinitionLocalService.updateCustomObjectDefinition(
@@ -6166,14 +6667,32 @@ public class ObjectDefinitionLocalServiceTest {
 			objectDefinition.isEnableObjectEntrySchedule(),
 			objectDefinition.isEnableObjectEntrySubscription(),
 			objectDefinition.isEnableObjectEntryVersioning(),
-			objectDefinition.getFriendlyURLSeparator(),
-			objectDefinition.getLabelMap(), objectDefinition.getShortName(),
+			friendlyURLSeparator, objectDefinition.getLabelMap(),
+			objectDefinition.getShortName(),
 			objectDefinition.getPanelAppOrder(),
 			objectDefinition.getPanelCategoryKey(),
 			objectDefinition.isPortlet(), objectDefinition.getPluralLabelMap(),
 			objectDefinition.getScope(), objectDefinition.getStatus(),
 			objectDefinitionSettings, Collections.emptyList(),
 			Collections.emptyList(), new ServiceContext());
+	}
+
+	private ObjectDefinition _updateCustomObjectDefinition(
+			String className, ObjectDefinition objectDefinition)
+		throws Exception {
+
+		return _updateCustomObjectDefinition(
+			className, objectDefinition, Collections.emptyList());
+	}
+
+	private ObjectDefinition _updateCustomObjectDefinition(
+			String className, ObjectDefinition objectDefinition,
+			List<ObjectDefinitionSetting> objectDefinitionSettings)
+		throws Exception {
+
+		return _updateCustomObjectDefinition(
+			className, null, objectDefinition.getFriendlyURLSeparator(),
+			objectDefinition, objectDefinitionSettings);
 	}
 
 	private static ObjectFolder _defaultObjectFolder;
@@ -6209,6 +6728,10 @@ public class ObjectDefinitionLocalServiceTest {
 
 	@Inject
 	private ObjectActionLocalService _objectActionLocalService;
+
+	@Inject
+	private ObjectDefinitionClassNameProcessor
+		_objectDefinitionClassNameProcessor;
 
 	@Inject
 	private ObjectDefinitionLocalService _objectDefinitionLocalService;

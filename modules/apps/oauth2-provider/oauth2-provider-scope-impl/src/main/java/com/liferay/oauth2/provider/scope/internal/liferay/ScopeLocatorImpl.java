@@ -16,13 +16,19 @@ import com.liferay.oauth2.provider.scope.spi.scope.mapper.ScopeMapper;
 import com.liferay.oauth2.provider.scope.spi.scope.matcher.ScopeMatcher;
 import com.liferay.oauth2.provider.scope.spi.scope.matcher.ScopeMatcherFactory;
 import com.liferay.osgi.service.tracker.collections.ServiceReferenceServiceTuple;
+import com.liferay.osgi.service.tracker.collections.map.PropertyServiceReferenceMapper;
 import com.liferay.osgi.service.tracker.collections.map.ScopedServiceTrackerMap;
 import com.liferay.osgi.service.tracker.collections.map.ScopedServiceTrackerMapFactory;
+import com.liferay.osgi.service.tracker.collections.map.ServiceReferenceMapper;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
+import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
+import com.liferay.portal.kernel.log.Log;
+import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.module.service.Snapshot;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.NamedThreadFactory;
 import com.liferay.portal.remote.jaxrs.whiteboard.lifecycle.JAXRSLifecycle;
 
 import java.util.ArrayList;
@@ -34,6 +40,10 @@ import java.util.LinkedList;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
@@ -217,9 +227,11 @@ public class ScopeLocatorImpl implements ScopeLocator {
 					}
 
 					for (String unmappedScope : unmappedScopes) {
-						if (!processedScopes.contains(unmappedScope)) {
-							queue.add(unmappedScope);
+						if (processedScopes.contains(unmappedScope)) {
+							continue;
 						}
+
+						queue.add(unmappedScope);
 					}
 				});
 		}
@@ -289,6 +301,66 @@ public class ScopeLocatorImpl implements ScopeLocator {
 		return scopesAliases;
 	}
 
+	@Override
+	public Map<Long, Set<String>> getWaitingScopeAliases() {
+		Map<Long, Set<String>> waitingScopeAliases = new HashMap<>();
+
+		for (Map.Entry<Long, Set<String>> entry :
+				_runnableScopeAliases.values()) {
+
+			Set<String> scopeAliases = waitingScopeAliases.computeIfAbsent(
+				entry.getKey(), companyId -> new HashSet<>());
+
+			scopeAliases.addAll(entry.getValue());
+		}
+
+		return waitingScopeAliases;
+	}
+
+	@Override
+	public void recheckWaitingScopeAliases() {
+		_notify(null);
+	}
+
+	@Override
+	public void stopWaitingForScopeAliases(Runnable runnable) {
+		_runnableScopeAliases.remove(runnable);
+	}
+
+	@Override
+	public Set<String> waitForScopeAliases(
+		long companyId, Set<String> scopeAliases, Runnable runnable) {
+
+		Set<String> unresolvedScopeAliases = _getUnresolvedScopeAliases(
+			companyId, scopeAliases);
+
+		if (unresolvedScopeAliases.isEmpty()) {
+			return new HashSet<>(scopeAliases);
+		}
+
+		Map.Entry<Long, Set<String>> entry = Map.entry(
+			companyId, unresolvedScopeAliases);
+
+		_runnableScopeAliases.put(runnable, entry);
+
+		unresolvedScopeAliases = _getUnresolvedScopeAliases(
+			companyId, unresolvedScopeAliases);
+
+		if (unresolvedScopeAliases.isEmpty()) {
+			_runnableScopeAliases.remove(runnable, entry);
+		}
+		else {
+			_runnableScopeAliases.replace(
+				runnable, entry, Map.entry(companyId, unresolvedScopeAliases));
+		}
+
+		Set<String> resolvedScopeAliases = new HashSet<>(scopeAliases);
+
+		resolvedScopeAliases.removeAll(unresolvedScopeAliases);
+
+		return resolvedScopeAliases;
+	}
+
 	@Activate
 	protected void activate(
 		BundleContext bundleContext, Map<String, Object> properties) {
@@ -316,8 +388,8 @@ public class ScopeLocatorImpl implements ScopeLocator {
 		setScopeFindersScopedServiceTrackerMap(
 			ScopedServiceTrackerMapFactory.create(
 				bundleContext, ScopeFinder.class,
-				OAuth2ProviderScopeConstants.OSGI_JAXRS_NAME,
-				() -> Collections::emptySet));
+				OAuth2ProviderScopeConstants.OSGI_JAXRS_NAME, StringPool.BLANK,
+				() -> Collections::emptySet, this::_notify));
 		setScopeMappersScopedServiceTrackerMap(
 			ScopedServiceTrackerMapFactory.create(
 				bundleContext, ScopeMapper.class,
@@ -334,16 +406,39 @@ public class ScopeLocatorImpl implements ScopeLocator {
 		setScopeMatcherFactoriesServiceTrackerMap(
 			ServiceTrackerMapFactory.openSingleValueMap(
 				bundleContext, ScopeMatcherFactory.class, "company.id"));
+
+		ServiceReferenceMapper<String, ScopeFinder> serviceReferenceMapper =
+			new PropertyServiceReferenceMapper<>(
+				OAuth2ProviderScopeConstants.OSGI_JAXRS_NAME);
+
 		setScopeFinderByNameServiceTrackerMap(
 			ServiceTrackerMapFactory.openSingleValueMap(
 				bundleContext, ScopeFinder.class,
-				OAuth2ProviderScopeConstants.OSGI_JAXRS_NAME,
+				"(" + OAuth2ProviderScopeConstants.OSGI_JAXRS_NAME + "=*)",
+				(serviceReference, emitter) -> serviceReferenceMapper.map(
+					serviceReference,
+					key -> {
+						emitter.emit(key);
+
+						_notify(key);
+					}),
 				new ScopeFinderServiceTupleServiceTrackerCustomizer(
 					bundleContext)));
+
+		_scheduledExecutorService = Executors.newSingleThreadScheduledExecutor(
+			new NamedThreadFactory(
+				ScopeLocatorImpl.class.getSimpleName(), Thread.NORM_PRIORITY,
+				ScopeLocatorImpl.class.getClassLoader()));
+
+		_scheduledExecutorService.scheduleWithFixedDelay(
+			this::recheckWaitingScopeAliases, _RECHECK_INTERVAL,
+			_RECHECK_INTERVAL, TimeUnit.MINUTES);
 	}
 
 	@Deactivate
 	protected void deactivate() {
+		_scheduledExecutorService.shutdownNow();
+
 		_scopeFinderByNameServiceTrackerMap.close();
 		_prefixHandlerFactoriesScopedServiceTrackerMap.close();
 		_scopeFindersScopedServiceTrackerMap.close();
@@ -426,6 +521,72 @@ public class ScopeLocatorImpl implements ScopeLocator {
 		return scopeMatcherFactory;
 	}
 
+	private Set<String> _getUnresolvedScopeAliases(
+		long companyId, Set<String> scopeAliases) {
+
+		Set<String> unresolvedScopeAliases = new HashSet<>();
+
+		for (String scopeAlias : scopeAliases) {
+			Collection<LiferayOAuth2Scope> liferayOAuth2Scopes =
+				getLiferayOAuth2Scopes(companyId, scopeAlias);
+
+			if (!liferayOAuth2Scopes.isEmpty()) {
+				continue;
+			}
+
+			unresolvedScopeAliases.add(scopeAlias);
+		}
+
+		return unresolvedScopeAliases;
+	}
+
+	private boolean _hasResolvedAny(
+		long companyId, Set<String> scopeAliases, String applicationName) {
+
+		if ((applicationName != null) &&
+			!_scopeFinderByNameServiceTrackerMap.containsKey(applicationName)) {
+
+			return false;
+		}
+
+		for (String scopeAlias : scopeAliases) {
+			Collection<LiferayOAuth2Scope> liferayOAuth2Scopes;
+
+			if (applicationName == null) {
+				liferayOAuth2Scopes = getLiferayOAuth2Scopes(
+					companyId, scopeAlias);
+			}
+			else {
+				liferayOAuth2Scopes = getLiferayOAuth2Scopes(
+					companyId, scopeAlias, applicationName);
+			}
+
+			if (!liferayOAuth2Scopes.isEmpty()) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private void _notify(String applicationName) {
+		_runnableScopeAliases.forEach(
+			(runnable, entry) -> {
+				try {
+					if (_hasResolvedAny(
+							entry.getKey(), entry.getValue(),
+							applicationName) &&
+						_runnableScopeAliases.remove(runnable, entry)) {
+
+						runnable.run();
+					}
+				}
+				catch (Exception exception) {
+					_log.error(exception);
+				}
+			});
+	}
+
 	private boolean _scopeMatchesScopesAlias(
 		String scope, ScopeMatcherFactory scopeMatcherFactory,
 		PrefixHandler prefixHandler, String scopesAlias) {
@@ -449,6 +610,11 @@ public class ScopeLocatorImpl implements ScopeLocator {
 		return scopeMatcher.match(scope);
 	}
 
+	private static final long _RECHECK_INTERVAL = 5;
+
+	private static final Log _log = LogFactoryUtil.getLog(
+		ScopeLocatorImpl.class);
+
 	private static final Snapshot<PrefixHandlerFactory>
 		_defaultPrefixHandlerFactorySnapshot = new Snapshot<>(
 			ScopeLocatorImpl.class, PrefixHandlerFactory.class,
@@ -468,6 +634,9 @@ public class ScopeLocatorImpl implements ScopeLocator {
 
 	private ScopedServiceTrackerMap<PrefixHandlerFactory>
 		_prefixHandlerFactoriesScopedServiceTrackerMap;
+	private final Map<Runnable, Map.Entry<Long, Set<String>>>
+		_runnableScopeAliases = new ConcurrentHashMap<>();
+	private ScheduledExecutorService _scheduledExecutorService;
 	private ServiceTrackerMap
 		<String, ServiceReferenceServiceTuple<?, ScopeFinder>>
 			_scopeFinderByNameServiceTrackerMap;

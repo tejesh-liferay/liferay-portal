@@ -37,11 +37,13 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
+import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.CompanyTestUtil;
 import com.liferay.portal.kernel.test.util.HTTPTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -315,29 +317,19 @@ public class OpenAPIResourceTest {
 
 	@Test
 	public void testGetOpenAPIInDifferentCompany() throws Exception {
-		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
-			JSONUtil.put(
-				"domain", "able.com"
-			).put(
-				"portalInstanceId", "able.com"
-			).put(
-				"virtualHost", "www.able.com"
-			).toString(),
-			"headless-portal-instances/v1.0/portal-instances",
-			Http.Method.POST);
+		Company company = CompanyTestUtil.addCompanyWithWebId("www.able.com");
 
-		long companyId = jsonObject.getLong("companyId");
+		long companyId = company.getCompanyId();
 
 		try {
 			HTTPTestUtil.customize(
 			).withBaseURL(
 				"http://www.able.com:" + PortalUtil.getPortalServerPort(false)
 			).withCredentials(
-				"test@able.com", PropsValues.DEFAULT_ADMIN_PASSWORD
+				"test@www.able.com", PropsValues.DEFAULT_ADMIN_PASSWORD
 			).apply(
 				() -> {
-					User user = UserTestUtil.addUser(
-						_companyLocalService.getCompany(companyId));
+					User user = UserTestUtil.addUser(company);
 
 					ObjectDefinition companyObjectDefinition =
 						ObjectDefinitionTestUtil.publishObjectDefinition(
@@ -363,7 +355,6 @@ public class OpenAPIResourceTest {
 					JSONArray jsonArray = openAPIJSONObject.getJSONArray(
 						companyObjectDefinition.getRESTContextPath());
 
-					Assert.assertEquals(1, jsonArray.length());
 					Assert.assertEquals(
 						StringBundler.concat(
 							"http://www.able.com:",
@@ -371,6 +362,8 @@ public class OpenAPIResourceTest {
 							companyObjectDefinition.getRESTContextPath(),
 							"/openapi.yaml"),
 						jsonArray.get(0));
+
+					Assert.assertEquals(1, jsonArray.length());
 				}
 			);
 		}
@@ -592,6 +585,54 @@ public class OpenAPIResourceTest {
 			"put");
 
 		Assert.assertFalse(operationJSONObject.has("description"));
+	}
+
+	@FeatureFlag("LPD-108620")
+	@Test
+	public void testGetOpenAPIWithOneToOneObjectRelationship()
+		throws Exception {
+
+		ObjectDefinition childObjectDefinition =
+			ObjectDefinitionTestUtil.publishObjectDefinition(
+				"Object2",
+				Arrays.asList(
+					new TextObjectFieldBuilder(
+					).labelMap(
+						RandomTestUtil.randomLocaleStringMap()
+					).name(
+						"a" + RandomTestUtil.randomString()
+					).build()),
+				ObjectDefinitionConstants.SCOPE_COMPANY);
+
+		_objectDefinitions.add(childObjectDefinition);
+
+		ObjectRelationshipTestUtil.addObjectRelationship(
+			ObjectRelationshipConstants.DELETION_TYPE_PREVENT,
+			_objectDefinition, childObjectDefinition,
+			TestPropsValues.getUserId(), "oneToOneRelationship",
+			ObjectRelationshipConstants.TYPE_ONE_TO_ONE);
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			null, _objectDefinition.getRESTContextPath() + "/openapi.json",
+			Http.Method.GET);
+
+		JSONObject oneToOneRelationshipJSONObject =
+			JSONUtil.getValueAsJSONObject(
+				jsonObject, "JSONObject/components", "JSONObject/schemas",
+				"JSONObject/Object1", "JSONObject/properties",
+				"JSONObject/oneToOneRelationship");
+
+		Assert.assertEquals(
+			"#/components/schemas/" + childObjectDefinition.getShortName(),
+			oneToOneRelationshipJSONObject.getString("$ref"));
+		Assert.assertNotEquals(
+			"array", oneToOneRelationshipJSONObject.getString("type"));
+
+		JSONObject pathsJSONObject = jsonObject.getJSONObject("paths");
+
+		Assert.assertTrue(
+			pathsJSONObject.has(
+				"/{object1Id}/oneToOneRelationship/{object2Id}"));
 	}
 
 	@Test

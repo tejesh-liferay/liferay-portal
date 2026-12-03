@@ -36,6 +36,7 @@ import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.JavaConstants;
@@ -210,6 +211,54 @@ public class LoginMVCActionCommandTest {
 	}
 
 	@Test
+	public void testProcessActionRequiresMFAWhenCompanyConfigurationIsEnabled()
+		throws Exception {
+
+		try (CompanyConfigurationTemporarySwapper
+				configurationTemporarySwapper =
+					new CompanyConfigurationTemporarySwapper(
+						_company.getCompanyId(),
+						"com.liferay.multi.factor.authentication.web." +
+							"internal.company.configuration." +
+								"MFACompanyConfiguration",
+						HashMapDictionaryBuilder.<String, Object>put(
+							"enabled", true
+						).build())) {
+
+			String password = StringUtil.toLowerCase(
+				RandomTestUtil.randomString());
+
+			User user = UserTestUtil.addUser(_company, password);
+
+			MockLiferayPortletActionRequest mockLiferayPortletActionRequest =
+				_getMockLiferayPortletActionRequest(
+					HashMapBuilder.put(
+						"login", user.getEmailAddress()
+					).put(
+						"password", password
+					).build());
+
+			_mvcActionCommand.processAction(
+				mockLiferayPortletActionRequest,
+				new MockLiferayPortletActionResponse());
+
+			HttpServletRequest httpServletRequest =
+				_portal.getOriginalServletRequest(
+					_portal.getHttpServletRequest(
+						mockLiferayPortletActionRequest));
+
+			httpServletRequest = _portal.getOriginalServletRequest(
+				httpServletRequest);
+
+			HttpSession httpSession = httpServletRequest.getSession();
+
+			Assert.assertEquals(
+				user.getUserId(),
+				GetterUtil.getLong(httpSession.getAttribute("MFA_USER_ID")));
+		}
+	}
+
+	@Test
 	public void testProcessActionWhenQueryStringContainsPassword()
 		throws Exception {
 
@@ -243,8 +292,6 @@ public class LoginMVCActionCommandTest {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			String logEntryMessage = logEntry.getMessage();
@@ -253,6 +300,8 @@ public class LoginMVCActionCommandTest {
 				logEntryMessage.contains(
 					"Ignoring login attempt because the password parameter " +
 						"was found for the request with the referer header:"));
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 	}
 

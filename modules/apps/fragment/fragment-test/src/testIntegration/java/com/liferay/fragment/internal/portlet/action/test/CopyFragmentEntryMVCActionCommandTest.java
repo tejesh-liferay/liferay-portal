@@ -28,7 +28,6 @@ import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
-import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletActionRequest;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletActionResponse;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
@@ -50,7 +49,6 @@ import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 
 import java.util.List;
 
-import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.ClassRule;
@@ -79,20 +77,11 @@ public class CopyFragmentEntryMVCActionCommandTest {
 			_group.getGroupId());
 	}
 
-	@After
-	public void tearDown() {
-		ServiceContextThreadLocal.popServiceContext();
-	}
-
 	@Test
 	public void testCopyFragmentComposition() throws Exception {
 		FragmentComposition fragmentComposition =
 			_fragmentCollectionContributorRegistry.getFragmentComposition(
 				"FEATURED_CONTENT-composition-banner-center");
-
-		String fragmentCompositionNameCopy = StringBundler.concat(
-			fragmentComposition.getName(), " (",
-			_language.get(LocaleUtil.getSiteDefault(), "copy"), ")");
 
 		FragmentCollection fragmentCollection =
 			_fragmentCollectionLocalService.addFragmentCollection(
@@ -102,10 +91,7 @@ public class CopyFragmentEntryMVCActionCommandTest {
 
 		List<FragmentComposition> fragmentCompositions =
 			_fragmentCompositionLocalService.getFragmentCompositions(
-				_group.getGroupId(),
-				fragmentCollection.getFragmentCollectionId(),
-				fragmentCompositionNameCopy, QueryUtil.ALL_POS,
-				QueryUtil.ALL_POS, null);
+				fragmentCollection.getFragmentCollectionId());
 
 		Assert.assertTrue(ListUtil.isEmpty(fragmentCompositions));
 
@@ -123,10 +109,7 @@ public class CopyFragmentEntryMVCActionCommandTest {
 
 		fragmentCompositions =
 			_fragmentCompositionLocalService.getFragmentCompositions(
-				_group.getGroupId(),
-				fragmentCollection.getFragmentCollectionId(),
-				fragmentCompositionNameCopy, QueryUtil.ALL_POS,
-				QueryUtil.ALL_POS, null);
+				fragmentCollection.getFragmentCollectionId());
 
 		Assert.assertTrue(ListUtil.isNotEmpty(fragmentCompositions));
 

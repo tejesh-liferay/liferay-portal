@@ -20,18 +20,28 @@ import {productMenuPageTest} from '../../../../fixtures/productMenuPageTest';
 import {systemSettingsPageTest} from '../../../../fixtures/systemSettingsPageTest';
 import {DataApiHelpers} from '../../../../helpers/ApiHelpers';
 import {liferayConfig} from '../../../../liferay.config';
+import {clickAndExpectToBeVisible} from '../../../../utils/clickAndExpectToBeVisible';
 import {getRandomInt} from '../../../../utils/getRandomInt';
 import getRandomString from '../../../../utils/getRandomString';
 import {
 	performLoginViaApi,
 	performLogout,
+	performUserSwitch,
 	userData,
 } from '../../../../utils/performLogin';
 import {waitForAlert} from '../../../../utils/waitForAlert';
 import getFragmentDefinition from '../../../layout-content-page-editor-web/main/utils/getFragmentDefinition';
 import getPageDefinition from '../../../layout-content-page-editor-web/main/utils/getPageDefinition';
 import getWidgetDefinition from '../../../layout-content-page-editor-web/main/utils/getWidgetDefinition';
-import {createAccountWithBuyerUser, miniumSetUp} from '../../utils/commerce';
+import {
+	activateChannelPaymentMethod,
+	checkoutStorefrontSetUp,
+	configureBuyerUserWithoutOrderPermissions,
+	createAccountWithBuyerUser,
+	miniumSetUp,
+	restrictChannelPaymentMethodView,
+	selectCurrentAccount,
+} from '../../utils/commerce';
 import {getDateFormatted, setFutureDate} from '../../utils/date';
 
 export const test = mergeTests(
@@ -1222,19 +1232,7 @@ test(
 				commerceAdminChannelDetailsTypePage.selectSiteButton
 			).toBeVisible({visible: true});
 
-			await commerceAdminChannelDetailsTypePage.selectSiteButton.click();
-
-			await expect(
-				await commerceAdminChannelDetailsTypePage.typeTableRowAction(
-					site.name
-				)
-			).toBeVisible();
-
-			await (
-				await commerceAdminChannelDetailsTypePage.typeTableRowAction(
-					site.name
-				)
-			).click();
+			await commerceAdminChannelDetailsTypePage.selectSite(site.name);
 
 			await expect(
 				page.getByRole('cell', {exact: true, name: `${site.name}`})
@@ -1715,6 +1713,12 @@ test(
 				}
 			);
 
+			await activateChannelPaymentMethod(
+				apiHelpers,
+				channel.id,
+				'paypal'
+			);
+
 			const warehouse =
 				await apiHelpers.headlessCommerceAdminInventoryApiHelper.postWarehouses(
 					{
@@ -1917,8 +1921,10 @@ test(
 	}) => {
 		test.setTimeout(120000);
 
-		const initiateCheckout = async (site: string) => {
-			await globalMenuPage.goToSite(site);
+		const initiateCheckout = async (account, site) => {
+			await selectCurrentAccount(account.id, apiHelpers, site.id);
+
+			await globalMenuPage.goToSite(site.name);
 
 			await page.waitForLoadState('networkidle');
 
@@ -2072,8 +2078,8 @@ test(
 		const siteName1 = 'Minium-' + getRandomInt();
 		const siteName2 = 'Minium-' + getRandomInt();
 
-		await miniumSetUp(apiHelpers, siteName1);
-		await miniumSetUp(apiHelpers, siteName2);
+		const {site: site1} = await miniumSetUp(apiHelpers, siteName1);
+		const {site: site2} = await miniumSetUp(apiHelpers, siteName2);
 
 		await setDefaultAddresses(account, billingAddress, shippingAddress);
 
@@ -2178,7 +2184,7 @@ test(
 		).toBeVisible();
 
 		try {
-			await initiateCheckout(siteName1);
+			await initiateCheckout(account, site1);
 
 			await checkoutPage.performCheckoutUntilStep('Order Summary');
 
@@ -2202,7 +2208,7 @@ test(
 				editAccountChannelDefaultsPage.shippingAddressAllOtherChannelsText
 			).toBeVisible();
 
-			await initiateCheckout(siteName2);
+			await initiateCheckout(account, site2);
 
 			await checkoutPage.performCheckoutUntilStep('Order Summary');
 
@@ -2717,5 +2723,659 @@ test(
 				requestedDeliveryDate.getDate()
 			);
 		});
+	}
+);
+
+test(
+	'Delivery and payment terms at checkout follow eligibility, can be changed before placing the order and edited from the orders admin',
+	{tag: ['@COMMERCE-9088', '@COMMERCE-10006', '@LPD-108800']},
+	async ({
+		apiHelpers,
+		checkoutPage,
+		commerceAdminChannelDetailsPage,
+		commerceAdminChannelsPage,
+		commerceAdminOrderDetailsPage,
+		commerceAdminOrdersPage,
+		page,
+		site,
+	}) => {
+		test.setTimeout(180000);
+
+		const {account, buyerUser, channel, checkoutLayout, sku} =
+			await checkoutStorefrontSetUp(
+				apiHelpers,
+				commerceAdminChannelsPage,
+				page,
+				site
+			);
+
+		await apiHelpers.headlessCommerceAdminAccount.postAddress(account.id, {
+			countryISOCode: 'US',
+			defaultBilling: true,
+			defaultShipping: true,
+		});
+
+		const checkoutPageURL = `/web${site.friendlyUrlPath}${checkoutLayout.friendlyUrlPath}`;
+		const termDescription = getRandomString();
+		const termDescriptionHTML = `<ul><li><u><em><strong>${termDescription}</strong></em></u></li></ul>`;
+
+		const deliveryTerm1 =
+			await apiHelpers.headlessCommerceAdminOrder.postTerm({
+				description: {en_US: termDescriptionHTML},
+				label: {en_US: getRandomString()},
+				priority: 1,
+				type: 'delivery-terms',
+			});
+		const deliveryTerm2 =
+			await apiHelpers.headlessCommerceAdminOrder.postTerm({
+				label: {en_US: getRandomString()},
+				priority: 2,
+				type: 'delivery-terms',
+			});
+		const paymentTerm1 =
+			await apiHelpers.headlessCommerceAdminOrder.postTerm({
+				description: {en_US: termDescriptionHTML},
+				label: {en_US: getRandomString()},
+				priority: 1,
+				type: 'payment-terms',
+			});
+		const paymentTerm2 =
+			await apiHelpers.headlessCommerceAdminOrder.postTerm({
+				label: {en_US: getRandomString()},
+				priority: 2,
+				type: 'payment-terms',
+			});
+
+		await test.step('Make the terms eligible for Standard Delivery and Money Order only', async () => {
+			await commerceAdminChannelsPage.setupCommerceChannelShippingMethod(
+				channel.name,
+				'Flat Rate',
+				['Expedited Delivery', 'Standard Delivery'],
+				true
+			);
+
+			for (const deliveryTerm of [deliveryTerm1, deliveryTerm2]) {
+				await commerceAdminChannelsPage.addFlatRateDeliveryTermEligibility(
+					commerceAdminChannelDetailsPage,
+					channel.name,
+					deliveryTerm.label['en_US']
+				);
+			}
+
+			await activateChannelPaymentMethod(
+				apiHelpers,
+				channel.id,
+				'money-order'
+			);
+			await activateChannelPaymentMethod(
+				apiHelpers,
+				channel.id,
+				'paypal-integration'
+			);
+
+			for (const paymentTerm of [paymentTerm1, paymentTerm2]) {
+				await commerceAdminChannelsPage.addMoneyOrderPaymentTermEligibility(
+					commerceAdminChannelDetailsPage,
+					channel.name,
+					paymentTerm.label['en_US']
+				);
+			}
+		});
+
+		const cart = await apiHelpers.headlessCommerceDeliveryCart.postCart(
+			{
+				accountId: account.id,
+				cartItems: [{quantity: 1, skuId: sku.id}],
+			},
+			channel.id
+		);
+
+		await test.step('The buyer sees the eligible delivery terms with their rich text description', async () => {
+			await performUserSwitch(page, buyerUser.alternateName);
+
+			await page.goto(checkoutPageURL);
+
+			await checkoutPage.performCheckoutUntilStep('Shipping Method');
+
+			await checkoutPage.shippingMethodRadio('Standard Delivery').check();
+
+			await checkoutPage.performCheckoutUntilStep('Delivery Terms');
+
+			await expect(
+				checkoutPage.deliveryTermOption(deliveryTerm1.label['en_US'])
+			).toBeVisible();
+			await expect(
+				checkoutPage.deliveryTermOption(deliveryTerm2.label['en_US'])
+			).toBeVisible();
+
+			const termModal = page.getByRole('dialog', {
+				name: deliveryTerm1.label['en_US'],
+			});
+
+			await clickAndExpectToBeVisible({
+				target: termModal,
+				trigger: checkoutPage.termMoreInfoLink(
+					deliveryTerm1.label['en_US']
+				),
+			});
+
+			await expect(
+				termModal.locator('ul > li > u > em > strong')
+			).toHaveText(termDescription);
+
+			await termModal.getByRole('button', {name: 'Close'}).click();
+
+			await expect(termModal).toBeHidden();
+
+			await checkoutPage
+				.deliveryTermOption(deliveryTerm1.label['en_US'])
+				.check();
+		});
+
+		await test.step('The buyer sees the eligible payment terms of Money Order with their rich text description', async () => {
+			await checkoutPage.performCheckoutUntilStep('Payment Method');
+
+			await checkoutPage.paymentMethodRadio('Money Order').check();
+
+			await checkoutPage.performCheckoutUntilStep('Payment Terms');
+
+			await expect(
+				checkoutPage.paymentTermOption(paymentTerm1.label['en_US'])
+			).toBeVisible();
+			await expect(
+				checkoutPage.paymentTermOption(paymentTerm2.label['en_US'])
+			).toBeVisible();
+
+			const termModal = page.getByRole('dialog', {
+				name: paymentTerm1.label['en_US'],
+			});
+
+			await clickAndExpectToBeVisible({
+				target: termModal,
+				trigger: checkoutPage.termMoreInfoLink(
+					paymentTerm1.label['en_US']
+				),
+			});
+
+			await expect(
+				termModal.locator('ul > li > u > em > strong')
+			).toHaveText(termDescription);
+
+			await termModal.getByRole('button', {name: 'Close'}).click();
+
+			await expect(termModal).toBeHidden();
+
+			await checkoutPage
+				.paymentTermOption(paymentTerm1.label['en_US'])
+				.check();
+
+			await checkoutPage.performCheckoutUntilStep('Order Summary');
+
+			await expect(
+				checkoutPage.deliveryTermLink(deliveryTerm1.label['en_US'])
+			).toBeVisible();
+			await expect(
+				checkoutPage.paymentTermLink(paymentTerm1.label['en_US'])
+			).toBeVisible();
+		});
+
+		await test.step('The buyer changes both terms before placing the order', async () => {
+			for (const step of [
+				'Payment Terms',
+				'Payment Method',
+				'Delivery Terms',
+			]) {
+				await checkoutPage.previousButton.click();
+
+				await expect(checkoutPage.activeCheckoutStep).toHaveText(step);
+			}
+
+			await checkoutPage
+				.deliveryTermOption(deliveryTerm2.label['en_US'])
+				.check();
+
+			await checkoutPage.performCheckoutUntilStep('Payment Terms');
+
+			await checkoutPage
+				.paymentTermOption(paymentTerm2.label['en_US'])
+				.check();
+
+			await checkoutPage.performCheckoutUntilStep('Order Summary');
+
+			await expect(
+				checkoutPage.deliveryTermLink(deliveryTerm2.label['en_US'])
+			).toBeVisible();
+			await expect(
+				checkoutPage.paymentTermLink(paymentTerm2.label['en_US'])
+			).toBeVisible();
+
+			await checkoutPage.continueButton.click();
+
+			await expect(checkoutPage.orderConfirmationContainer).toContainText(
+				'Your order has been processed but not completed yet.'
+			);
+		});
+
+		await test.step('The placed order keeps the terms and the payment method', async () => {
+			await performUserSwitch(page, 'test');
+
+			await commerceAdminOrdersPage.goto();
+
+			await (
+				await commerceAdminOrdersPage.tableRowLink({
+					colIndex: 1,
+					rowValue: cart.id,
+				})
+			).click();
+
+			await expect(
+				await commerceAdminOrderDetailsPage.orderDetailsEntryDescription(
+					'Delivery Terms'
+				)
+			).toContainText(deliveryTerm2.label['en_US']);
+			await expect(
+				await commerceAdminOrderDetailsPage.orderDetailsEntryDescription(
+					'Payment Terms'
+				)
+			).toContainText(paymentTerm2.label['en_US']);
+
+			await (
+				await commerceAdminOrderDetailsPage.orderDetailsTab('Payments')
+			).click();
+
+			await expect(
+				commerceAdminOrderDetailsPage.paymentMethodName
+			).toContainText('Money Order');
+		});
+
+		await test.step('The admin edits the terms of the placed order', async () => {
+			await (
+				await commerceAdminOrderDetailsPage.orderDetailsTab('General')
+			).click();
+
+			await (
+				await commerceAdminOrderDetailsPage.editEntryActionLink(
+					'Payment Terms Edit',
+					'Edit'
+				)
+			).click();
+
+			await commerceAdminOrderDetailsPage.selectPaymentTerms.selectOption(
+				String(paymentTerm1.id)
+			);
+
+			await commerceAdminOrderDetailsPage.submitModalButton.click();
+
+			await expect(
+				await commerceAdminOrderDetailsPage.orderDetailsEntryDescription(
+					'Payment Terms'
+				)
+			).toContainText(paymentTerm1.label['en_US']);
+
+			await (
+				await commerceAdminOrderDetailsPage.editEntryActionLink(
+					'Delivery Terms Edit',
+					'Edit'
+				)
+			).click();
+
+			await commerceAdminOrderDetailsPage.selectDeliveryTerms.selectOption(
+				String(deliveryTerm1.id)
+			);
+
+			await commerceAdminOrderDetailsPage.submitModalButton.click();
+
+			await expect(
+				await commerceAdminOrderDetailsPage.orderDetailsEntryDescription(
+					'Delivery Terms'
+				)
+			).toContainText(deliveryTerm1.label['en_US']);
+		});
+	}
+);
+
+test(
+	'Shipping options and payment methods without eligible terms skip the term steps at checkout',
+	{tag: '@LPD-108800'},
+	async ({
+		apiHelpers,
+		checkoutPage,
+		commerceAdminChannelDetailsPage,
+		commerceAdminChannelsPage,
+		page,
+		site,
+	}) => {
+		const {account, buyerUser, channel, checkoutLayout, sku} =
+			await checkoutStorefrontSetUp(
+				apiHelpers,
+				commerceAdminChannelsPage,
+				page,
+				site
+			);
+
+		await apiHelpers.headlessCommerceAdminAccount.postAddress(account.id, {
+			countryISOCode: 'US',
+			defaultBilling: true,
+			defaultShipping: true,
+		});
+
+		const deliveryTerm =
+			await apiHelpers.headlessCommerceAdminOrder.postTerm({
+				label: {en_US: getRandomString()},
+				priority: 1,
+				type: 'delivery-terms',
+			});
+		const paymentTerm =
+			await apiHelpers.headlessCommerceAdminOrder.postTerm({
+				label: {en_US: getRandomString()},
+				priority: 1,
+				type: 'payment-terms',
+			});
+
+		await test.step('Make the terms eligible for Standard Delivery and Money Order only', async () => {
+			await commerceAdminChannelsPage.setupCommerceChannelShippingMethod(
+				channel.name,
+				'Flat Rate',
+				['Expedited Delivery', 'Standard Delivery'],
+				true
+			);
+
+			await commerceAdminChannelsPage.addFlatRateDeliveryTermEligibility(
+				commerceAdminChannelDetailsPage,
+				channel.name,
+				deliveryTerm.label['en_US']
+			);
+
+			await activateChannelPaymentMethod(
+				apiHelpers,
+				channel.id,
+				'money-order'
+			);
+			await activateChannelPaymentMethod(
+				apiHelpers,
+				channel.id,
+				'paypal-integration'
+			);
+
+			await commerceAdminChannelsPage.addMoneyOrderPaymentTermEligibility(
+				commerceAdminChannelDetailsPage,
+				channel.name,
+				paymentTerm.label['en_US']
+			);
+		});
+
+		await apiHelpers.headlessCommerceDeliveryCart.postCart(
+			{
+				accountId: account.id,
+				cartItems: [{quantity: 1, skuId: sku.id}],
+			},
+			channel.id
+		);
+
+		await test.step('No term step is shown for Expedited Delivery and PayPal', async () => {
+			await performUserSwitch(page, buyerUser.alternateName);
+
+			await page.goto(
+				`/web${site.friendlyUrlPath}${checkoutLayout.friendlyUrlPath}`
+			);
+
+			await checkoutPage.performCheckoutUntilStep('Shipping Method');
+
+			await checkoutPage
+				.shippingMethodRadio('Expedited Delivery')
+				.check();
+
+			await checkoutPage.performCheckoutUntilStep('Payment Method');
+
+			await checkoutPage.paymentMethodRadio('PayPal').check();
+
+			await checkoutPage.performCheckoutUntilStep('Order Summary');
+
+			await expect(checkoutPage.checkoutStepLabels).not.toContainText([
+				'Delivery Terms',
+			]);
+			await expect(checkoutPage.checkoutStepLabels).not.toContainText([
+				'Payment Terms',
+			]);
+		});
+	}
+);
+
+test(
+	'Buyers can only select the payment methods they can view at checkout',
+	{tag: ['@COMMERCE-9506', '@LPD-108800', '@LPD-110849', '@LPD-113924']},
+	async ({
+		apiHelpers,
+		checkoutPage,
+		commerceAdminChannelsPage,
+		page,
+		site,
+	}) => {
+		const {account, buyerUser, channel, checkoutLayout, sku} =
+			await checkoutStorefrontSetUp(
+				apiHelpers,
+				commerceAdminChannelsPage,
+				page,
+				site
+			);
+
+		await apiHelpers.headlessCommerceAdminAccount.postAddress(account.id, {
+			countryISOCode: 'US',
+			defaultBilling: true,
+			defaultShipping: true,
+		});
+
+		await commerceAdminChannelsPage.setupCommerceChannelShippingMethod(
+			channel.name,
+			'Flat Rate',
+			['Standard Delivery'],
+			true
+		);
+
+		await activateChannelPaymentMethod(
+			apiHelpers,
+			channel.id,
+			'authorize-net'
+		);
+		const moneyOrder = await activateChannelPaymentMethod(
+			apiHelpers,
+			channel.id,
+			'money-order'
+		);
+		const payPal = await activateChannelPaymentMethod(
+			apiHelpers,
+			channel.id,
+			'paypal-integration'
+		);
+
+		const buyerRole = await apiHelpers.headlessAdminUser.postRole({
+			name: getRandomString(),
+		});
+
+		await apiHelpers.headlessAdminUser.postRoleByExternalReferenceCodeUserAccountAssociation(
+			buyerRole.externalReferenceCode,
+			buyerUser.id
+		);
+
+		const companyId = await page.evaluate(() => {
+			return Liferay.ThemeDisplay.getCompanyId();
+		});
+
+		await restrictChannelPaymentMethodView(
+			apiHelpers,
+			companyId,
+			moneyOrder,
+			[buyerRole.id]
+		);
+		await restrictChannelPaymentMethodView(
+			apiHelpers,
+			companyId,
+			payPal,
+			[]
+		);
+
+		await apiHelpers.headlessCommerceDeliveryCart.postCart(
+			{
+				accountId: account.id,
+				cartItems: [{quantity: 1, skuId: sku.id}],
+			},
+			channel.id
+		);
+
+		await performUserSwitch(page, buyerUser.alternateName);
+
+		await page.goto(
+			`/web${site.friendlyUrlPath}${checkoutLayout.friendlyUrlPath}`
+		);
+
+		await checkoutPage.performCheckoutUntilStep('Payment Method');
+
+		await expect(
+			checkoutPage.paymentMethodRadio('Authorize.Net')
+		).toBeVisible();
+		await expect(
+			checkoutPage.paymentMethodRadio('Money Order')
+		).toBeVisible();
+		await expect(checkoutPage.paymentMethodRadio('PayPal')).toHaveCount(0);
+
+		await checkoutPage.paymentMethodRadio('Money Order').check();
+
+		await checkoutPage.performCheckoutUntilStep('Order Summary');
+
+		await expect(checkoutPage.orderSummaryPaymentMethod).toContainText(
+			'Money Order'
+		);
+
+		await checkoutPage.continueButton.click();
+
+		await expect(checkoutPage.orderConfirmationContainer).toContainText(
+			'Your order has been processed but not completed yet.'
+		);
+	}
+);
+
+test(
+	'Buyers without the manage term permissions skip the term steps at checkout',
+	{tag: ['@LPD-108800', '@LPD-110849', '@LPD-113924']},
+	async ({
+		apiHelpers,
+		checkoutPage,
+		commerceAdminChannelDetailsPage,
+		commerceAdminChannelsPage,
+		page,
+		site,
+	}) => {
+		const {account, channel, checkoutLayout, sku} =
+			await checkoutStorefrontSetUp(
+				apiHelpers,
+				commerceAdminChannelsPage,
+				page,
+				site
+			);
+
+		await apiHelpers.headlessCommerceAdminAccount.postAddress(account.id, {
+			countryISOCode: 'US',
+			defaultBilling: true,
+			defaultShipping: true,
+		});
+
+		const deliveryTerm1 =
+			await apiHelpers.headlessCommerceAdminOrder.postTerm({
+				label: {en_US: getRandomString()},
+				priority: 1,
+				type: 'delivery-terms',
+			});
+		const deliveryTerm2 =
+			await apiHelpers.headlessCommerceAdminOrder.postTerm({
+				label: {en_US: getRandomString()},
+				priority: 2,
+				type: 'delivery-terms',
+			});
+		const paymentTerm1 =
+			await apiHelpers.headlessCommerceAdminOrder.postTerm({
+				label: {en_US: getRandomString()},
+				priority: 1,
+				type: 'payment-terms',
+			});
+		const paymentTerm2 =
+			await apiHelpers.headlessCommerceAdminOrder.postTerm({
+				label: {en_US: getRandomString()},
+				priority: 2,
+				type: 'payment-terms',
+			});
+
+		await commerceAdminChannelsPage.setupCommerceChannelShippingMethod(
+			channel.name,
+			'Flat Rate',
+			['Standard Delivery'],
+			true
+		);
+
+		for (const deliveryTerm of [deliveryTerm1, deliveryTerm2]) {
+			await commerceAdminChannelsPage.addFlatRateDeliveryTermEligibility(
+				commerceAdminChannelDetailsPage,
+				channel.name,
+				deliveryTerm.label['en_US']
+			);
+		}
+
+		await activateChannelPaymentMethod(
+			apiHelpers,
+			channel.id,
+			'money-order'
+		);
+
+		for (const paymentTerm of [paymentTerm1, paymentTerm2]) {
+			await commerceAdminChannelsPage.addMoneyOrderPaymentTermEligibility(
+				commerceAdminChannelDetailsPage,
+				channel.name,
+				paymentTerm.label['en_US']
+			);
+		}
+
+		const buyerUser = await configureBuyerUserWithoutOrderPermissions(
+			account,
+			apiHelpers,
+			[
+				'MANAGE_COMMERCE_ORDER_DELIVERY_TERMS',
+				'MANAGE_COMMERCE_ORDER_PAYMENT_TERMS',
+			],
+			site
+		);
+
+		await apiHelpers.headlessCommerceDeliveryCart.postCart(
+			{
+				accountId: account.id,
+				cartItems: [{quantity: 1, skuId: sku.id}],
+			},
+			channel.id
+		);
+
+		await performUserSwitch(page, buyerUser.alternateName);
+
+		await page.goto(
+			`/web${site.friendlyUrlPath}${checkoutLayout.friendlyUrlPath}`
+		);
+
+		await checkoutPage.performCheckoutUntilStep('Order Summary');
+
+		await expect(checkoutPage.checkoutStepLabels).not.toContainText([
+			'Delivery Terms',
+		]);
+		await expect(checkoutPage.checkoutStepLabels).not.toContainText([
+			'Payment Terms',
+		]);
+		await expect(
+			checkoutPage.deliveryTermLink(deliveryTerm2.label['en_US'])
+		).toBeVisible();
+		await expect(
+			checkoutPage.paymentTermLink(paymentTerm2.label['en_US'])
+		).toBeVisible();
+
+		await checkoutPage.continueButton.click();
+
+		await expect(checkoutPage.orderConfirmationContainer).toContainText(
+			'Your order has been processed but not completed yet.'
+		);
 	}
 );

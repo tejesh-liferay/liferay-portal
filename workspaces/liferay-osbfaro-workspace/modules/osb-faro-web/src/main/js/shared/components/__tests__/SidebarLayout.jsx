@@ -3,7 +3,6 @@ jest.mock(
 	() => () => 'NoPropertiesAvailable'
 );
 
-import 'test/mock-modal';
 import * as data from 'test/data';
 import mockStore from 'test/mock-store';
 import React from 'react';
@@ -15,8 +14,6 @@ import {mockDataSourcesReq} from 'test/graphql-data';
 import {MockedProvider} from '@apollo/client/testing';
 import {Provider} from 'react-redux';
 import {render, screen} from '@testing-library/react';
-
-jest.unmock('react-dom');
 
 const CHANNELS = [
 	data.mockChannel(1, 0, {id: '1'}),
@@ -60,7 +57,7 @@ describe('SidebarLayout', () => {
 		expect(await screen.findByText('segments list')).toBeInTheDocument();
 
 		expect(
-			screen.getByRole('combobox', {name: 'Property'})
+			screen.getByRole('combobox', {name: /^property$/i})
 		).toBeInTheDocument();
 		expect(screen.getByTitle(/language/i)).toBeInTheDocument();
 	});
@@ -74,7 +71,7 @@ describe('SidebarLayout', () => {
 		expect(screen.queryByText('segments list')).not.toBeInTheDocument();
 
 		expect(
-			screen.getByRole('combobox', {name: 'Property'})
+			screen.getByRole('combobox', {name: /^property$/i})
 		).toBeInTheDocument();
 	});
 });

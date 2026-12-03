@@ -5,7 +5,13 @@
 
 package com.liferay.jenkins.results.parser;
 
+import java.io.File;
+
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+
+import org.json.JSONObject;
 
 import org.junit.Test;
 
@@ -16,6 +22,16 @@ import org.mockito.Mockito;
  * @author Calum Ragan
  */
 public class JobFactoryTest extends com.liferay.jenkins.results.parser.Test {
+
+	@Test
+	public void testGetKey() throws Exception {
+		for (String jobName : _JOB_NAMES) {
+			Job job = _newJob(jobName);
+
+			testEquals(
+				JobFactory.getKey(job), JobFactory.getKey(_getJSONObject(job)));
+		}
+	}
 
 	@Test
 	public void testNewJob() {
@@ -62,13 +78,158 @@ public class JobFactoryTest extends com.liferay.jenkins.results.parser.Test {
 		UpstreamPortalTopLevelBuild upstreamPortalTopLevelBuild = Mockito.mock(
 			UpstreamPortalTopLevelBuild.class);
 
+		String branchName = RandomTestUtil.randomString() + "-private";
+
 		Mockito.doReturn(
-			portalUpstreamBranchName
+			branchName
 		).when(
 			upstreamPortalTopLevelBuild
-		).getPortalUpstreamBranchName();
+		).getBranchName();
 
-		_testNewJob(job, portalUpstreamBranchName, upstreamPortalTopLevelBuild);
+		_testNewJob(job, branchName, upstreamPortalTopLevelBuild);
+	}
+
+	@Test
+	public void testNewJobJSONObject() throws Exception {
+		for (String jobName : _JOB_NAMES) {
+			Job job = _newJob(jobName);
+
+			testSame(job, JobFactory.newJob(_getJSONObject(job)));
+		}
+	}
+
+	@Test
+	public void testNewJobReusesCachedJob() {
+		Map<String, String> environmentMap = new HashMap<>();
+
+		environmentMap.put("BUILD_CACHING_ENABLED", "true");
+		environmentMap.put("JENKINS_URL", RandomTestUtil.randomString());
+		environmentMap.put("MASTER_NETWORK_NAME", "aws-network");
+
+		mockEnvironment(environmentMap);
+
+		BuildDatabase buildDatabase = Mockito.mock(BuildDatabase.class);
+
+		Mockito.doReturn(
+			false
+		).when(
+			buildDatabase
+		).hasJob(
+			Mockito.anyString()
+		);
+
+		BuildDatabaseUtil.setBuildDatabase(buildDatabase);
+
+		String testSuiteName = RandomTestUtil.randomString();
+
+		try (MockedStatic<JobCacheUtil> jobCacheUtilMockedStatic =
+				Mockito.mockStatic(JobCacheUtil.class)) {
+
+			jobCacheUtilMockedStatic.when(
+				() -> JobCacheUtil.getCachedJobJSONObject(
+					Mockito.anyString(),
+					Mockito.nullable(PortalGitWorkingDirectory.class),
+					Mockito.anyString())
+			).thenReturn(
+				null
+			);
+
+			Job firstJob = JobFactory.newJob(
+				Job.BuildProfile.DXP, "test-poshi-release", testSuiteName);
+
+			Job secondJob = JobFactory.newJob(
+				Job.BuildProfile.DXP, "test-poshi-release", testSuiteName);
+
+			testSame(firstJob, secondJob);
+
+			jobCacheUtilMockedStatic.verify(
+				() -> JobCacheUtil.getCachedJobJSONObject(
+					Mockito.anyString(),
+					Mockito.nullable(PortalGitWorkingDirectory.class),
+					Mockito.anyString()),
+				Mockito.times(1));
+		}
+	}
+
+	private JSONObject _getJSONObject(Job job) {
+		Job spyJob = Mockito.spy(job);
+
+		Mockito.doReturn(
+			Collections.emptyList()
+		).when(
+			spyJob
+		).getBatchTestClassGroups();
+
+		Mockito.doReturn(
+			Collections.emptyList()
+		).when(
+			spyJob
+		).getDependentBatchTestClassGroups();
+
+		return spyJob.getJSONObject();
+	}
+
+	private Job _newJob(String jobName) throws Exception {
+		BuildDatabase buildDatabase = Mockito.mock(BuildDatabase.class);
+
+		Mockito.doReturn(
+			false
+		).when(
+			buildDatabase
+		).hasJob(
+			Mockito.anyString()
+		);
+
+		BuildDatabaseUtil.setBuildDatabase(buildDatabase);
+
+		String repositoryName = "liferay-portal";
+		String upstreamBranchName = "master";
+
+		PortalGitWorkingDirectory portalGitWorkingDirectory = Mockito.spy(
+			(PortalGitWorkingDirectory)
+				GitWorkingDirectoryFactory.newGitWorkingDirectory(
+					upstreamBranchName,
+					JenkinsResultsParserUtil.getGitWorkingDir(new File(".")),
+					repositoryName));
+
+		LocalGitBranch localGitBranch = Mockito.mock(LocalGitBranch.class);
+
+		Mockito.doReturn(
+			localGitBranch
+		).when(
+			portalGitWorkingDirectory
+		).getCurrentLocalGitBranch();
+
+		Mockito.doReturn(
+			RandomTestUtil.randomString()
+		).when(
+			portalGitWorkingDirectory
+		).getMergeBaseCommitSHA(
+			Mockito.any(LocalGitBranch.class), Mockito.any(LocalGitBranch.class)
+		);
+
+		Mockito.doReturn(
+			Collections.emptyList()
+		).when(
+			portalGitWorkingDirectory
+		).getModifiedFilesList();
+
+		Mockito.doReturn(
+			Collections.emptyList()
+		).when(
+			portalGitWorkingDirectory
+		).getModifiedModuleDirsList();
+
+		Mockito.doReturn(
+			localGitBranch
+		).when(
+			portalGitWorkingDirectory
+		).getUpstreamLocalGitBranch();
+
+		return JobFactory.newJob(
+			Job.BuildProfile.DXP, jobName, null, portalGitWorkingDirectory,
+			upstreamBranchName, null, repositoryName,
+			RandomTestUtil.randomString(), upstreamBranchName);
 	}
 
 	private void _testNewJob(
@@ -91,5 +252,12 @@ public class JobFactoryTest extends com.liferay.jenkins.results.parser.Test {
 					portalUpstreamBranchName));
 		}
 	}
+
+	private static final String[] _JOB_NAMES = {
+		"test-portal-acceptance-pullrequest(master)",
+		"test-portal-acceptance-upstream-dxp(master)",
+		"test-portal-testsuite-upstream(master)", "test-portal-upstream",
+		"test-unmatched-job"
+	};
 
 }

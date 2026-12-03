@@ -5,8 +5,10 @@
 
 package com.liferay.jenkins.results.parser.monitor;
 
+import com.liferay.jenkins.results.parser.JenkinsMaster;
 import com.liferay.jenkins.results.parser.JenkinsResultsParserUtil;
 import com.liferay.jenkins.results.parser.RandomTestUtil;
+import com.liferay.jenkins.results.parser.ReflectionTestUtil;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -56,7 +58,7 @@ public class HTTPEndpointMonitorTest
 
 		testEquals(
 			JenkinsResultsParserUtil.combine(
-				"Endpoint ", _URL, " responded in ",
+				"Endpoint ", _REMOTE_URL, " responded in ",
 				metrics.get("latency.millis"),
 				" ms, exceeding its maximum latency of 1 ms"),
 			monitorResult.getMessage());
@@ -70,6 +72,41 @@ public class HTTPEndpointMonitorTest
 	}
 
 	@Test
+	public void testExecuteMasterName() throws Exception {
+		mockURLReaders();
+
+		String exceptionMessage = RandomTestUtil.randomString();
+
+		setURLReaderException(new IOException(exceptionMessage), _URL);
+
+		String unreadableMessage = JenkinsResultsParserUtil.combine(
+			"Unable to read ", _REMOTE_URL, ": ", exceptionMessage);
+
+		_testExecuteMasterName(
+			unreadableMessage, MonitorResult.Status.CRITICAL, "");
+		_testExecuteMasterName(
+			unreadableMessage, MonitorResult.Status.CRITICAL,
+			MonitorTestUtil.newJenkinsMasterName());
+
+		String masterName = MonitorTestUtil.newJenkinsMasterName();
+
+		ReflectionTestUtil.setFieldValue(
+			JenkinsMaster.getInstance(masterName), "_blacklisted", true);
+
+		_testExecuteMasterName(
+			unreadableMessage, MonitorResult.Status.CRITICAL, masterName);
+
+		ReflectionTestUtil.setFieldValue(
+			JenkinsMaster.getInstance(masterName), "_whitelisted", true);
+
+		_testExecuteMasterName(
+			masterName + " is blacklisted", MonitorResult.Status.OK,
+			masterName);
+
+		verifyURLReaderAttemptsCount(3, _URL);
+	}
+
+	@Test
 	public void testExecuteMissingFailureMessage() throws Exception {
 		mockURLReaders();
 
@@ -80,7 +117,7 @@ public class HTTPEndpointMonitorTest
 		testEquals(MonitorResult.Status.CRITICAL, monitorResult.getStatus());
 		testEquals(
 			JenkinsResultsParserUtil.combine(
-				"Unable to read ", _URL, ": java.io.IOException"),
+				"Unable to read ", _REMOTE_URL, ": java.io.IOException"),
 			monitorResult.getMessage());
 
 		Map<String, String> metrics = monitorResult.getMetrics();
@@ -99,7 +136,7 @@ public class HTTPEndpointMonitorTest
 		testEquals(MonitorResult.Status.CRITICAL, monitorResult.getStatus());
 		testEquals(
 			JenkinsResultsParserUtil.combine(
-				"Endpoint ", _URL, " was not found"),
+				"Endpoint ", _REMOTE_URL, " was not found"),
 			monitorResult.getMessage());
 
 		Map<String, String> metrics = monitorResult.getMetrics();
@@ -117,7 +154,8 @@ public class HTTPEndpointMonitorTest
 
 		testEquals(MonitorResult.Status.OK, monitorResult.getStatus());
 		testEquals(
-			JenkinsResultsParserUtil.combine("Endpoint ", _URL, " is OK"),
+			JenkinsResultsParserUtil.combine(
+				"Endpoint ", _REMOTE_URL, " is OK"),
 			monitorResult.getMessage());
 
 		Map<String, String> metrics = monitorResult.getMetrics();
@@ -141,7 +179,7 @@ public class HTTPEndpointMonitorTest
 		testEquals(MonitorResult.Status.CRITICAL, monitorResult.getStatus());
 		testEquals(
 			JenkinsResultsParserUtil.combine(
-				"Endpoint ", _URL, " returned the response code 503"),
+				"Endpoint ", _REMOTE_URL, " returned the response code 503"),
 			monitorResult.getMessage());
 
 		Map<String, String> metrics = monitorResult.getMetrics();
@@ -161,12 +199,22 @@ public class HTTPEndpointMonitorTest
 		testEquals(MonitorResult.Status.CRITICAL, monitorResult.getStatus());
 		testEquals(
 			JenkinsResultsParserUtil.combine(
-				"Unable to read ", _URL, ": Read timed out"),
+				"Unable to read ", _REMOTE_URL, ": Read timed out"),
 			monitorResult.getMessage());
 
 		Map<String, String> metrics = monitorResult.getMetrics();
 
 		Assert.assertTrue(metrics.isEmpty());
+	}
+
+	@Test
+	public void testGetLinkURLs() {
+		HTTPEndpointMonitor httpEndpointMonitor = _newHTTPEndpointMonitor(
+			_newMonitorProperties());
+
+		testEquals(
+			Collections.singletonList(_REMOTE_URL),
+			httpEndpointMonitor.getLinkURLs());
 	}
 
 	@Test
@@ -246,6 +294,26 @@ public class HTTPEndpointMonitorTest
 		testEquals(MonitorResult.Status.OK, monitorResult.getStatus());
 	}
 
+	private void _testExecuteMasterName(
+		String expectedMessage, MonitorResult.Status expectedStatus,
+		String masterName) {
+
+		Properties monitorProperties = _newMonitorProperties();
+
+		monitorProperties.setProperty(
+			"monitor[a].parameter[master.name]", masterName);
+
+		MonitorResult monitorResult = _execute(monitorProperties);
+
+		testEquals(expectedMessage, monitorResult.getMessage());
+
+		Map<String, String> metrics = monitorResult.getMetrics();
+
+		Assert.assertTrue(metrics.isEmpty());
+
+		testEquals(expectedStatus, monitorResult.getStatus());
+	}
+
 	private void _testHTTPEndpointMonitorAtSignBeyondAuthority(
 		String separator) {
 
@@ -317,7 +385,9 @@ public class HTTPEndpointMonitorTest
 
 	private static final long _MILLIS_LATENCY = 50;
 
-	private static final String _URL =
-		"https://" + RandomTestUtil.randomString();
+	private static final String _REMOTE_URL =
+		"https://test-9-1.liferay.com/api/json";
+
+	private static final String _URL = "http://test-9-1/api/json";
 
 }

@@ -1,10 +1,6 @@
-import {
-	ACCOUNTS,
-	Routes,
-	SEGMENTS,
-	setUriQueryValues,
-	toRoute,
-} from 'shared/util/router';
+import {ACCOUNTS, SEGMENTS} from 'shared/util/constants';
+import {setUriQueryValues} from 'shared/util/url';
+import {Routes, toRoute} from 'shared/util/router';
 
 type IBasicRouteArgs = {
 	groupId: string;
@@ -60,18 +56,26 @@ export const getAccounts = ({channelId, groupId}: IBasicSidebarRouteArgs) => ({
 	label: Liferay.Language.get('accounts'),
 });
 
-export const getCampaigns = ({channelId, groupId}: IBasicSidebarRouteArgs) => ({
-	href: toRoute(Routes.CAMPAIGNS, {channelId, groupId}),
-	label: Liferay.Language.get('campaigns'),
-});
-
-export const getIndividuals = ({
-	LDPEnabled,
+export const getCampaigns = ({
 	channelId,
 	groupId,
-}: IBasicSidebarRouteArgs & {LDPEnabled: boolean}) => ({
+	queryValues,
+}: IBasicSidebarRouteArgs & {queryValues?: {[key: string]: any}}) => {
+	const href = toRoute(Routes.CAMPAIGNS, {channelId, groupId});
+
+	return {
+		href: queryValues ? setUriQueryValues(queryValues, href) : href,
+		label: Liferay.Language.get('campaigns'),
+	};
+};
+
+export const getIndividuals = ({
+	channelId,
+	groupId,
+	ldpEnabled,
+}: IBasicSidebarRouteArgs & {ldpEnabled: boolean}) => ({
 	href: toRoute(
-		LDPEnabled
+		ldpEnabled
 			? Routes.CONTACTS_INDIVIDUALS
 			: Routes.CONTACTS_INDIVIDUALS_KNOWN_INDIVIDUALS,
 		{
@@ -80,6 +84,14 @@ export const getIndividuals = ({
 		}
 	),
 	label: Liferay.Language.get('individuals'),
+});
+
+export const getLifecycles = ({
+	channelId,
+	groupId,
+}: IBasicSidebarRouteArgs) => ({
+	href: toRoute(Routes.LIFECYCLE, {channelId, groupId}),
+	label: Liferay.Language.get('lifecycles'),
 });
 
 export const getSegments = ({channelId, groupId}: IBasicSidebarRouteArgs) => ({

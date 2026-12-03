@@ -15,6 +15,7 @@ import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.kernel.util.SessionClicks;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
 import jakarta.portlet.PortletURL;
@@ -31,6 +32,7 @@ import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 /**
@@ -92,8 +94,6 @@ public class SideNavigationDisplayContextTest {
 
 		List<Map<String, Object>> propsItems = _getPropsItems();
 
-		Assert.assertEquals(propsItems.toString(), 2, propsItems.size());
-
 		Map<String, Object> scopePropsItem = propsItems.get(0);
 
 		Assert.assertNull(scopePropsItem.get("items"));
@@ -104,6 +104,8 @@ public class SideNavigationDisplayContextTest {
 
 		Assert.assertEquals("serverAdmin", propsItem.get("id"));
 		Assert.assertEquals("system", propsItem.get("scope"));
+
+		Assert.assertEquals(propsItems.toString(), 2, propsItems.size());
 	}
 
 	@Test
@@ -115,14 +117,14 @@ public class SideNavigationDisplayContextTest {
 
 		List<Map<String, Object>> propsItems = _getPropsItems();
 
-		Assert.assertEquals(propsItems.toString(), 1, propsItems.size());
-
 		Map<String, Object> propsItem = propsItems.get(0);
 
 		Assert.assertEquals(
 			PanelCategoryKeys.CONTROL_PANEL_USERS, propsItem.get("id"));
 		Assert.assertNotNull(propsItem.get("items"));
 		Assert.assertNull(propsItem.get("scopeMarker"));
+
+		Assert.assertEquals(propsItems.toString(), 1, propsItems.size());
 	}
 
 	@Test
@@ -172,8 +174,6 @@ public class SideNavigationDisplayContextTest {
 
 		List<Map<String, Object>> propsItems = _getPropsItems();
 
-		Assert.assertEquals(propsItems.toString(), 3, propsItems.size());
-
 		Map<String, Object> scopePropsItem = propsItems.get(0);
 
 		Assert.assertEquals(Boolean.TRUE, scopePropsItem.get("scopeMarker"));
@@ -186,6 +186,37 @@ public class SideNavigationDisplayContextTest {
 
 		Assert.assertEquals(
 			PanelCategoryKeys.CONTROL_PANEL_USERS, categoryPropsItem.get("id"));
+
+		Assert.assertEquals(propsItems.toString(), 3, propsItems.size());
+	}
+
+	@Test
+	public void testIsVisible() {
+		try (MockedStatic<SessionClicks> sessionClicksMockedStatic =
+				Mockito.mockStatic(SessionClicks.class)) {
+
+			sessionClicksMockedStatic.when(
+				() -> SessionClicks.get(
+					Mockito.any(HttpServletRequest.class),
+					Mockito.eq("com.liferay.application.list_sidebarState"),
+					Mockito.eq("closed"))
+			).thenReturn(
+				"open"
+			);
+
+			Assert.assertTrue(_sideNavigationDisplayContext.isVisible());
+
+			sessionClicksMockedStatic.when(
+				() -> SessionClicks.get(
+					Mockito.any(HttpServletRequest.class),
+					Mockito.eq("com.liferay.application.list_sidebarState"),
+					Mockito.eq("closed"))
+			).thenReturn(
+				"closed"
+			);
+
+			Assert.assertFalse(_sideNavigationDisplayContext.isVisible());
+		}
 	}
 
 	private PanelApp _createPanelApp(String portletId) throws Exception {

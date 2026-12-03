@@ -6,10 +6,13 @@
 package com.liferay.jenkins.results.parser.testray;
 
 import com.liferay.jenkins.results.parser.BuildDatabase;
+import com.liferay.jenkins.results.parser.Dom4JUtil;
+import com.liferay.jenkins.results.parser.DownstreamBuildReport;
 import com.liferay.jenkins.results.parser.Environment;
 import com.liferay.jenkins.results.parser.JenkinsMaster;
 import com.liferay.jenkins.results.parser.JenkinsResultsParserUtil;
 import com.liferay.jenkins.results.parser.Job;
+import com.liferay.jenkins.results.parser.ParallelExecutor;
 import com.liferay.jenkins.results.parser.PluginsWorkspaceGitRepository;
 import com.liferay.jenkins.results.parser.PortalFixpackRelease;
 import com.liferay.jenkins.results.parser.PortalHotfixRelease;
@@ -19,17 +22,31 @@ import com.liferay.jenkins.results.parser.PortalWorkspaceGitRepository;
 import com.liferay.jenkins.results.parser.PullRequest;
 import com.liferay.jenkins.results.parser.QAWebsitesGitRepositoryJob;
 import com.liferay.jenkins.results.parser.QAWebsitesWorkspaceGitRepository;
+import com.liferay.jenkins.results.parser.TestClassReport;
+import com.liferay.jenkins.results.parser.TestReport;
 import com.liferay.jenkins.results.parser.TestSuiteJob;
+import com.liferay.jenkins.results.parser.TopLevelBuildReport;
 import com.liferay.jenkins.results.parser.Workspace;
 import com.liferay.jenkins.results.parser.WorkspaceGitRepository;
 import com.liferay.jenkins.results.parser.job.property.JobProperty;
 import com.liferay.jenkins.results.parser.job.property.JobPropertyFactory;
+import com.liferay.jenkins.results.parser.test.clazz.TestClass;
+import com.liferay.jenkins.results.parser.test.clazz.TestClassMethod;
+import com.liferay.jenkins.results.parser.test.clazz.group.AxisTestClassGroup;
+import com.liferay.jenkins.results.parser.test.clazz.group.FunctionalAxisTestClassGroup;
+import com.liferay.jenkins.results.parser.test.clazz.group.JSUnitAxisTestClassGroup;
+import com.liferay.jenkins.results.parser.test.clazz.group.JUnitAxisTestClassGroup;
+import com.liferay.jenkins.results.parser.test.clazz.group.ModulesAxisTestClassGroup;
+import com.liferay.jenkins.results.parser.test.clazz.group.PlaywrightAxisTestClassGroup;
+import com.liferay.jenkins.results.parser.test.clazz.group.WorkspacesCompileAxisTestClassGroup;
+import com.liferay.poshi.core.util.GetterUtil;
 
 import java.io.File;
 import java.io.IOException;
 
 import java.net.URL;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -39,13 +56,41 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import org.apache.commons.lang3.StringEscapeUtils;
+import org.apache.http.client.utils.URIBuilder;
+
+import org.dom4j.Document;
+import org.dom4j.DocumentException;
+import org.dom4j.DocumentHelper;
+import org.dom4j.Element;
 
 /**
  * @author Michael Hashimoto
  */
 public abstract class BaseTestrayContext implements TestrayContext {
+
+	@Override
+	public void deleteTestrayCaseResultFile(
+		AxisTestClassGroup axisTestClassGroup) {
+
+		TestrayRun testrayRun = _getTestrayRun(axisTestClassGroup);
+
+		TestrayBuild testrayBuild = testrayRun.getTestrayBuild();
+
+		TestrayServer testrayServer = testrayBuild.getTestrayServer();
+
+		TopLevelBuildReport topLevelBuildReport = getTopLevelBuildReport();
+
+		testrayServer.deleteCaseResultFile(
+			topLevelBuildReport.getTestrayCaseResultFileName(
+				axisTestClassGroup.getAxisName()));
+	}
 
 	@Override
 	public BuildDatabase getBuildDatabase() {
@@ -79,14 +124,20 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	@Override
-	public synchronized List<Job> getJobs() {
-		if (_jobs != null) {
+	public List<Job> getJobs() {
+		synchronized (_buildDatabase) {
+			if (_jobs != null) {
+				return _jobs;
+			}
+
+			_jobs = _buildDatabase.getJobs();
+
+			for (Job job : _jobs) {
+				job.setTestrayContext(this);
+			}
+
 			return _jobs;
 		}
-
-		_jobs = _buildDatabase.getJobs();
-
-		return _jobs;
 	}
 
 	@Override
@@ -126,11 +177,12 @@ public abstract class BaseTestrayContext implements TestrayContext {
 			return _pullRequests.get(0);
 		}
 
-		Map<String, String> buildParameters = getBuildParameters();
+		Map<String, String> topLevelBuildParameters =
+			getTopLevelBuildParameters();
 
-		String gitHubReceiverUsername = buildParameters.get(
+		String gitHubReceiverUsername = topLevelBuildParameters.get(
 			"GITHUB_RECEIVER_USERNAME");
-		String pullRequestNumber = buildParameters.get(
+		String pullRequestNumber = topLevelBuildParameters.get(
 			"GITHUB_PULL_REQUEST_NUMBER");
 
 		if (!JenkinsResultsParserUtil.isNullOrEmpty(gitHubReceiverUsername) &&
@@ -157,65 +209,20 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	@Override
-	public synchronized TestrayBuild getTestrayBuild(File testBaseDir) {
-		TestrayBuild testrayBuild = _testrayBuilds.get(testBaseDir);
+	public TestrayBuild getTestrayBuild(File testBaseDir) {
+		synchronized (_testrayBuilds) {
+			TestrayBuild testrayBuild = _testrayBuilds.get(testBaseDir);
 
-		if (testrayBuild != null) {
-			return testrayBuild;
-		}
-
-		long start = JenkinsResultsParserUtil.getCurrentTimeMillis();
-
-		try {
-			String testrayBuildId = Environment.get("TESTRAY_BUILD_ID");
-
-			TestrayRoutine testrayRoutine = getTestrayRoutine(testBaseDir);
-
-			if ((testrayBuildId != null) && testrayBuildId.matches("\\d+")) {
-				testrayBuild = TestrayFactory.newTestrayBuild(
-					testrayRoutine, Long.parseLong(testrayBuildId));
+			if (testrayBuild != null) {
+				return testrayBuild;
 			}
 
-			String testrayBuildName = Environment.get("TESTRAY_BUILD_NAME");
+			long start = JenkinsResultsParserUtil.getCurrentTimeMillis();
 
-			Date testrayBuildDate = getTestrayBuildDate();
-			String testrayBuildDescription = getTestrayBuildDescription();
-			String testrayBuildSHA = getTestrayBuildSHA();
-			TestrayProductVersion testrayProductVersion =
-				getTestrayProductVersion(testBaseDir);
+			try {
+				String testrayBuildId = Environment.get("TESTRAY_BUILD_ID");
 
-			if ((testrayBuild == null) &&
-				!JenkinsResultsParserUtil.isNullOrEmpty(testrayBuildName)) {
-
-				testrayBuild = testrayRoutine.createTestrayBuild(
-					testrayProductVersion, replace(testrayBuildName),
-					testrayBuildDate, testrayBuildDescription, testrayBuildSHA);
-			}
-
-			testrayBuildId = _getBuildParameter("TESTRAY_BUILD_ID");
-
-			if ((testrayBuild == null) && (testrayBuildId != null) &&
-				testrayBuildId.matches("\\d+")) {
-
-				testrayBuild = TestrayFactory.newTestrayBuild(
-					testrayRoutine, Long.parseLong(testrayBuildId));
-			}
-
-			testrayBuildName = _getBuildParameter("TESTRAY_BUILD_NAME");
-
-			if ((testrayBuild == null) &&
-				!JenkinsResultsParserUtil.isNullOrEmpty(testrayBuildName)) {
-
-				testrayBuild = testrayRoutine.createTestrayBuild(
-					testrayProductVersion, replace(testrayBuildName),
-					testrayBuildDate, testrayBuildDescription, testrayBuildSHA);
-			}
-
-			if (testrayBuild == null) {
-				JobProperty jobProperty = getJobProperty(
-					"testray.build.id", testBaseDir);
-
-				testrayBuildId = jobProperty.getValue();
+				TestrayRoutine testrayRoutine = getTestrayRoutine(testBaseDir);
 
 				if ((testrayBuildId != null) &&
 					testrayBuildId.matches("\\d+")) {
@@ -223,39 +230,95 @@ public abstract class BaseTestrayContext implements TestrayContext {
 					testrayBuild = TestrayFactory.newTestrayBuild(
 						testrayRoutine, Long.parseLong(testrayBuildId));
 				}
-			}
 
-			if (testrayBuild == null) {
-				JobProperty jobProperty = getJobProperty(
-					"testray.build.name", testBaseDir);
+				Date testrayBuildDate = getTestrayBuildDate();
+				String testrayBuildDescription = getTestrayBuildDescription();
+				String testrayBuildSHA = getTestrayBuildSHA();
+				TestrayProductVersion testrayProductVersion =
+					getTestrayProductVersion(testBaseDir);
 
-				testrayBuildName = jobProperty.getValue();
+				String testrayBuildName = Environment.get("TESTRAY_BUILD_NAME");
 
-				if (!JenkinsResultsParserUtil.isNullOrEmpty(testrayBuildName)) {
+				if ((testrayBuild == null) &&
+					!JenkinsResultsParserUtil.isNullOrEmpty(testrayBuildName)) {
+
 					testrayBuild = testrayRoutine.createTestrayBuild(
 						testrayProductVersion, replace(testrayBuildName),
 						testrayBuildDate, testrayBuildDescription,
 						testrayBuildSHA);
 				}
+
+				testrayBuildId = _getBuildParameter("TESTRAY_BUILD_ID");
+
+				if ((testrayBuild == null) && (testrayBuildId != null) &&
+					testrayBuildId.matches("\\d+")) {
+
+					testrayBuild = TestrayFactory.newTestrayBuild(
+						testrayRoutine, Long.parseLong(testrayBuildId));
+				}
+
+				testrayBuildName = _getBuildParameter("TESTRAY_BUILD_NAME");
+
+				if ((testrayBuild == null) &&
+					!JenkinsResultsParserUtil.isNullOrEmpty(testrayBuildName)) {
+
+					testrayBuild = testrayRoutine.createTestrayBuild(
+						testrayProductVersion, replace(testrayBuildName),
+						testrayBuildDate, testrayBuildDescription,
+						testrayBuildSHA);
+				}
+
+				if (testrayBuild == null) {
+					JobProperty jobProperty = getJobProperty(
+						"testray.build.id", testBaseDir);
+
+					testrayBuildId = jobProperty.getValue();
+
+					if ((testrayBuildId != null) &&
+						testrayBuildId.matches("\\d+")) {
+
+						testrayBuild = TestrayFactory.newTestrayBuild(
+							testrayRoutine, Long.parseLong(testrayBuildId));
+					}
+				}
+
+				if (testrayBuild == null) {
+					JobProperty jobProperty = getJobProperty(
+						"testray.build.name", testBaseDir);
+
+					testrayBuildName = jobProperty.getValue();
+
+					if (!JenkinsResultsParserUtil.isNullOrEmpty(
+							testrayBuildName)) {
+
+						testrayBuild = testrayRoutine.createTestrayBuild(
+							testrayProductVersion, replace(testrayBuildName),
+							testrayBuildDate, testrayBuildDescription,
+							testrayBuildSHA);
+					}
+				}
 			}
-		}
-		finally {
-			if (testrayBuild != null) {
-				_testrayBuilds.put(testBaseDir, testrayBuild);
+			finally {
+				if (testrayBuild != null) {
+					_testrayBuilds.put(testBaseDir, testrayBuild);
 
-				System.out.println(
-					JenkinsResultsParserUtil.combine(
-						"Testray Build ", String.valueOf(testrayBuild.getURL()),
-						" created in ",
-						JenkinsResultsParserUtil.toDurationString(
-							JenkinsResultsParserUtil.getCurrentTimeMillis() -
-								start)));
+					long duration =
+						JenkinsResultsParserUtil.getCurrentTimeMillis() - start;
 
-				return testrayBuild;
+					System.out.println(
+						JenkinsResultsParserUtil.combine(
+							"Testray Build ",
+							String.valueOf(testrayBuild.getURL()),
+							" created in ",
+							JenkinsResultsParserUtil.toDurationString(
+								duration)));
+
+					return testrayBuild;
+				}
 			}
-		}
 
-		throw new RuntimeException("Please set TESTRAY_BUILD_NAME");
+			throw new RuntimeException("Please set TESTRAY_BUILD_NAME");
+		}
 	}
 
 	@Override
@@ -264,7 +327,7 @@ public abstract class BaseTestrayContext implements TestrayContext {
 			return getControllerStartDate();
 		}
 
-		return getStartDate();
+		return getTopLevelStartDate();
 	}
 
 	@Override
@@ -297,12 +360,16 @@ public abstract class BaseTestrayContext implements TestrayContext {
 
 		sb.append("<a href=\"");
 
-		URL testrayAttachmentURL = getTestrayAttachmentURLBySuffix(
+		URL testrayAttachmentURL = getTopLevelTestrayAttachmentURLBySuffix(
 			"jenkins-report.html.gz");
 
 		if (testrayAttachmentURL != null) {
-			sb.append(testrayAttachmentURL);
-			sb.append("?authuser=0");
+			URIBuilder uriBuilder = JenkinsResultsParserUtil.newURIBuilder(
+				String.valueOf(testrayAttachmentURL));
+
+			uriBuilder.addParameter("authuser", "0");
+
+			sb.append(uriBuilder.toString());
 		}
 		else {
 			sb.append(_getJenkinsReportURL());
@@ -381,13 +448,17 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	@Override
-	public synchronized Set<TestrayBuild> getTestrayBuilds() {
-		return new HashSet<>(_testrayBuilds.values());
+	public Set<TestrayBuild> getTestrayBuilds() {
+		synchronized (_testrayBuilds) {
+			return new HashSet<>(_testrayBuilds.values());
+		}
 	}
 
 	@Override
-	public synchronized Map<File, TestrayBuild> getTestrayBuildsMap() {
-		return new HashMap<>(_testrayBuilds);
+	public Map<File, TestrayBuild> getTestrayBuildsMap() {
+		synchronized (_testrayBuilds) {
+			return new HashMap<>(_testrayBuilds);
+		}
 	}
 
 	@Override
@@ -396,73 +467,22 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	@Override
-	public synchronized TestrayProductVersion getTestrayProductVersion(
-		File testBaseDir) {
+	public TestrayProductVersion getTestrayProductVersion(File testBaseDir) {
+		synchronized (_testrayProductVersions) {
+			TestrayProductVersion testrayProductVersion =
+				_testrayProductVersions.get(testBaseDir);
 
-		TestrayProductVersion testrayProductVersion =
-			_testrayProductVersions.get(testBaseDir);
-
-		if (testrayProductVersion != null) {
-			return testrayProductVersion;
-		}
-
-		long start = System.currentTimeMillis();
-
-		try {
-			String testrayProductVersionId = Environment.get(
-				"TESTRAY_PRODUCT_VERSION_ID");
-
-			TestrayProject testrayProject = getTestrayProject(testBaseDir);
-
-			if ((testrayProductVersionId != null) &&
-				testrayProductVersionId.matches("\\d+")) {
-
-				testrayProductVersion =
-					testrayProject.getTestrayProductVersionById(
-						Long.parseLong(testrayProductVersionId));
+			if (testrayProductVersion != null) {
+				return testrayProductVersion;
 			}
 
-			String testrayProductVersionName = Environment.get(
-				"TESTRAY_PRODUCT_VERSION_NAME");
+			long start = System.currentTimeMillis();
 
-			if ((testrayProductVersion == null) &&
-				!JenkinsResultsParserUtil.isNullOrEmpty(
-					testrayProductVersionName)) {
+			try {
+				String testrayProductVersionId = Environment.get(
+					"TESTRAY_PRODUCT_VERSION_ID");
 
-				testrayProductVersion =
-					testrayProject.createTestrayProductVersion(
-						replace(testrayProductVersionName));
-			}
-
-			testrayProductVersionId = _getBuildParameter(
-				"TESTRAY_PRODUCT_VERSION_ID");
-
-			if ((testrayProductVersion == null) &&
-				(testrayProductVersionId != null) &&
-				testrayProductVersionId.matches("\\d+")) {
-
-				testrayProductVersion =
-					testrayProject.getTestrayProductVersionById(
-						Long.parseLong(testrayProductVersionId));
-			}
-
-			testrayProductVersionName = _getBuildParameter(
-				"TESTRAY_PRODUCT_VERSION_NAME");
-
-			if ((testrayProductVersion == null) &&
-				!JenkinsResultsParserUtil.isNullOrEmpty(
-					testrayProductVersionName)) {
-
-				testrayProductVersion =
-					testrayProject.createTestrayProductVersion(
-						replace(testrayProductVersionName));
-			}
-
-			if (testrayProductVersion == null) {
-				JobProperty jobProperty = getJobProperty(
-					"testray.product.version.id", testBaseDir);
-
-				testrayProductVersionId = jobProperty.getValue();
+				TestrayProject testrayProject = getTestrayProject(testBaseDir);
 
 				if ((testrayProductVersionId != null) &&
 					testrayProductVersionId.matches("\\d+")) {
@@ -471,59 +491,115 @@ public abstract class BaseTestrayContext implements TestrayContext {
 						testrayProject.getTestrayProductVersionById(
 							Long.parseLong(testrayProductVersionId));
 				}
-			}
 
-			String jobName = getJobName();
+				String testrayProductVersionName = Environment.get(
+					"TESTRAY_PRODUCT_VERSION_NAME");
 
-			if ((testrayProductVersion == null) &&
-				(jobName.equals("test-qa-websites-functional-daily") ||
-				 jobName.equals("test-qa-websites-functional-weekly"))) {
-
-				testrayProductVersion =
-					testrayProject.createTestrayProductVersion(replace("1.x"));
-			}
-
-			if (testrayProductVersion == null) {
-				JobProperty jobProperty = getJobProperty(
-					"testray.product.version.name", testBaseDir);
-
-				testrayProductVersionName = jobProperty.getValue();
-
-				if (!JenkinsResultsParserUtil.isNullOrEmpty(
+				if ((testrayProductVersion == null) &&
+					!JenkinsResultsParserUtil.isNullOrEmpty(
 						testrayProductVersionName)) {
 
 					testrayProductVersion =
 						testrayProject.createTestrayProductVersion(
 							replace(testrayProductVersionName));
 				}
+
+				testrayProductVersionId = _getBuildParameter(
+					"TESTRAY_PRODUCT_VERSION_ID");
+
+				if ((testrayProductVersion == null) &&
+					(testrayProductVersionId != null) &&
+					testrayProductVersionId.matches("\\d+")) {
+
+					testrayProductVersion =
+						testrayProject.getTestrayProductVersionById(
+							Long.parseLong(testrayProductVersionId));
+				}
+
+				testrayProductVersionName = _getBuildParameter(
+					"TESTRAY_PRODUCT_VERSION_NAME");
+
+				if ((testrayProductVersion == null) &&
+					!JenkinsResultsParserUtil.isNullOrEmpty(
+						testrayProductVersionName)) {
+
+					testrayProductVersion =
+						testrayProject.createTestrayProductVersion(
+							replace(testrayProductVersionName));
+				}
+
+				if (testrayProductVersion == null) {
+					JobProperty jobProperty = getJobProperty(
+						"testray.product.version.id", testBaseDir);
+
+					testrayProductVersionId = jobProperty.getValue();
+
+					if ((testrayProductVersionId != null) &&
+						testrayProductVersionId.matches("\\d+")) {
+
+						testrayProductVersion =
+							testrayProject.getTestrayProductVersionById(
+								Long.parseLong(testrayProductVersionId));
+					}
+				}
+
+				String topLevelJobName = getTopLevelJobName();
+
+				if ((testrayProductVersion == null) &&
+					(topLevelJobName.equals(
+						"test-qa-websites-functional-daily") ||
+					 topLevelJobName.equals(
+						 "test-qa-websites-functional-weekly"))) {
+
+					testrayProductVersion =
+						testrayProject.createTestrayProductVersion(
+							replace("1.x"));
+				}
+
+				if (testrayProductVersion == null) {
+					JobProperty jobProperty = getJobProperty(
+						"testray.product.version.name", testBaseDir);
+
+					testrayProductVersionName = jobProperty.getValue();
+
+					if (!JenkinsResultsParserUtil.isNullOrEmpty(
+							testrayProductVersionName)) {
+
+						testrayProductVersion =
+							testrayProject.createTestrayProductVersion(
+								replace(testrayProductVersionName));
+					}
+				}
+
+				PortalRelease portalRelease = getPortalRelease();
+
+				if (portalRelease != null) {
+					String portalReleaseVersion =
+						portalRelease.getPortalVersion();
+
+					testrayProductVersion =
+						testrayProject.createTestrayProductVersion(
+							replace(portalReleaseVersion));
+				}
+			}
+			finally {
+				if (testrayProductVersion != null) {
+					_testrayProductVersions.put(
+						testBaseDir, testrayProductVersion);
+
+					System.out.println(
+						JenkinsResultsParserUtil.combine(
+							"Testray Product Version '",
+							testrayProductVersion.getName(), "' created in ",
+							JenkinsResultsParserUtil.toDurationString(
+								System.currentTimeMillis() - start)));
+
+					return testrayProductVersion;
+				}
 			}
 
-			PortalRelease portalRelease = getPortalRelease();
-
-			if (portalRelease != null) {
-				String portalReleaseVersion = portalRelease.getPortalVersion();
-
-				testrayProductVersion =
-					testrayProject.createTestrayProductVersion(
-						replace(portalReleaseVersion));
-			}
+			return null;
 		}
-		finally {
-			if (testrayProductVersion != null) {
-				_testrayProductVersions.put(testBaseDir, testrayProductVersion);
-
-				System.out.println(
-					JenkinsResultsParserUtil.combine(
-						"Testray Product Version '",
-						testrayProductVersion.getName(), "' created in ",
-						JenkinsResultsParserUtil.toDurationString(
-							System.currentTimeMillis() - start)));
-
-				return testrayProductVersion;
-			}
-		}
-
-		return null;
 	}
 
 	@Override
@@ -532,66 +608,20 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	@Override
-	public synchronized TestrayProject getTestrayProject(File testBaseDir) {
-		TestrayProject testrayProject = _testrayProjects.get(testBaseDir);
+	public TestrayProject getTestrayProject(File testBaseDir) {
+		synchronized (_testrayProjects) {
+			TestrayProject testrayProject = _testrayProjects.get(testBaseDir);
 
-		if (testrayProject != null) {
-			return testrayProject;
-		}
-
-		long start = JenkinsResultsParserUtil.getCurrentTimeMillis();
-
-		try {
-			String testrayProjectId = Environment.get("TESTRAY_PROJECT_ID");
-
-			TestrayServer testrayServer = getTestrayServer(testBaseDir);
-
-			if ((testrayProjectId != null) &&
-				testrayProjectId.matches("\\d+")) {
-
-				testrayProject = testrayServer.getTestrayProjectById(
-					Long.parseLong(testrayProjectId));
+			if (testrayProject != null) {
+				return testrayProject;
 			}
 
-			String testrayProjectName = Environment.get("TESTRAY_PROJECT_NAME");
+			long start = JenkinsResultsParserUtil.getCurrentTimeMillis();
 
-			if ((testrayProject == null) &&
-				!JenkinsResultsParserUtil.isNullOrEmpty(testrayProjectName)) {
+			try {
+				String testrayProjectId = Environment.get("TESTRAY_PROJECT_ID");
 
-				testrayProject = testrayServer.getTestrayProjectByName(
-					replace(testrayProjectName));
-			}
-
-			if ((testrayProject == null) &&
-				!JenkinsResultsParserUtil.isNullOrEmpty(testrayProjectName)) {
-
-				testrayProject = testrayServer.createTestrayProject(
-					replace(testrayProjectName));
-			}
-
-			testrayProjectId = _getBuildParameter("TESTRAY_PROJECT_ID");
-
-			if ((testrayProject == null) && (testrayProjectId != null) &&
-				testrayProjectId.matches("\\d+")) {
-
-				testrayProject = testrayServer.getTestrayProjectById(
-					Long.parseLong(testrayProjectId));
-			}
-
-			testrayProjectName = _getBuildParameter("TESTRAY_PROJECT_NAME");
-
-			if ((testrayProject == null) &&
-				!JenkinsResultsParserUtil.isNullOrEmpty(testrayProjectName)) {
-
-				testrayProject = testrayServer.getTestrayProjectByName(
-					replace(testrayProjectName));
-			}
-
-			if (testrayProject == null) {
-				JobProperty jobProperty = getJobProperty(
-					"testray.project.id", testBaseDir);
-
-				testrayProjectId = jobProperty.getValue();
+				TestrayServer testrayServer = getTestrayServer(testBaseDir);
 
 				if ((testrayProjectId != null) &&
 					testrayProjectId.matches("\\d+")) {
@@ -599,82 +629,140 @@ public abstract class BaseTestrayContext implements TestrayContext {
 					testrayProject = testrayServer.getTestrayProjectById(
 						Long.parseLong(testrayProjectId));
 				}
-			}
 
-			if (testrayProject == null) {
-				JobProperty jobProperty = getJobProperty(
-					"testray.project.name", testBaseDir);
+				String testrayProjectName = Environment.get(
+					"TESTRAY_PROJECT_NAME");
 
-				testrayProjectName = jobProperty.getValue();
-
-				if (!JenkinsResultsParserUtil.isNullOrEmpty(
+				if ((testrayProject == null) &&
+					!JenkinsResultsParserUtil.isNullOrEmpty(
 						testrayProjectName)) {
 
 					testrayProject = testrayServer.getTestrayProjectByName(
 						replace(testrayProjectName));
 				}
-			}
 
-			PortalRelease portalRelease = getPortalRelease();
+				if ((testrayProject == null) &&
+					!JenkinsResultsParserUtil.isNullOrEmpty(
+						testrayProjectName)) {
 
-			if (portalRelease != null) {
-				String portalVersion = portalRelease.getPortalVersion();
+					testrayProject = testrayServer.createTestrayProject(
+						replace(testrayProjectName));
+				}
 
-				if (PortalRelease.isQuarterlyRelease(portalVersion)) {
-					Matcher quarterlyReleaseVersionMatcher =
-						_quarterlyReleaseVersionPattern.matcher(portalVersion);
+				testrayProjectId = _getBuildParameter("TESTRAY_PROJECT_ID");
 
-					if (quarterlyReleaseVersionMatcher.find()) {
-						String year = quarterlyReleaseVersionMatcher.group(
-							"year");
-						String quarter = quarterlyReleaseVersionMatcher.group(
-							"quarter");
+				if ((testrayProject == null) && (testrayProjectId != null) &&
+					testrayProjectId.matches("\\d+")) {
 
-						testrayProjectName = JenkinsResultsParserUtil.combine(
-							"Liferay Portal ", year, " ",
-							quarter.toUpperCase());
+					testrayProject = testrayServer.getTestrayProjectById(
+						Long.parseLong(testrayProjectId));
+				}
+
+				testrayProjectName = _getBuildParameter("TESTRAY_PROJECT_NAME");
+
+				if ((testrayProject == null) &&
+					!JenkinsResultsParserUtil.isNullOrEmpty(
+						testrayProjectName)) {
+
+					testrayProject = testrayServer.getTestrayProjectByName(
+						replace(testrayProjectName));
+				}
+
+				if (testrayProject == null) {
+					JobProperty jobProperty = getJobProperty(
+						"testray.project.id", testBaseDir);
+
+					testrayProjectId = jobProperty.getValue();
+
+					if ((testrayProjectId != null) &&
+						testrayProjectId.matches("\\d+")) {
+
+						testrayProject = testrayServer.getTestrayProjectById(
+							Long.parseLong(testrayProjectId));
+					}
+				}
+
+				if (testrayProject == null) {
+					JobProperty jobProperty = getJobProperty(
+						"testray.project.name", testBaseDir);
+
+					testrayProjectName = jobProperty.getValue();
+
+					if (!JenkinsResultsParserUtil.isNullOrEmpty(
+							testrayProjectName)) {
 
 						testrayProject = testrayServer.getTestrayProjectByName(
 							replace(testrayProjectName));
 					}
 				}
-			}
 
-			try {
-				Properties buildProperties =
-					JenkinsResultsParserUtil.getBuildProperties();
+				PortalRelease portalRelease = getPortalRelease();
 
-				if (buildProperties.containsKey(
-						"testray.override.project.name")) {
+				if (portalRelease != null) {
+					String portalVersion = portalRelease.getPortalVersion();
 
-					testrayProjectName = buildProperties.getProperty(
-						"testray.override.project.name");
+					if (PortalRelease.isQuarterlyRelease(portalVersion)) {
+						Matcher quarterlyReleaseVersionMatcher =
+							_quarterlyReleaseVersionPattern.matcher(
+								portalVersion);
 
-					testrayProject = testrayServer.getTestrayProjectByName(
-						replace(testrayProjectName));
+						if (quarterlyReleaseVersionMatcher.find()) {
+							String year = quarterlyReleaseVersionMatcher.group(
+								"year");
+							String quarter =
+								quarterlyReleaseVersionMatcher.group("quarter");
+
+							testrayProjectName =
+								JenkinsResultsParserUtil.combine(
+									"Liferay Portal ", year, " ",
+									quarter.toUpperCase());
+
+							testrayProject =
+								testrayServer.getTestrayProjectByName(
+									replace(testrayProjectName));
+						}
+					}
+				}
+
+				try {
+					Properties buildProperties =
+						JenkinsResultsParserUtil.getBuildProperties();
+
+					if (buildProperties.containsKey(
+							"testray.override.project.name")) {
+
+						testrayProjectName = buildProperties.getProperty(
+							"testray.override.project.name");
+
+						testrayProject = testrayServer.getTestrayProjectByName(
+							replace(testrayProjectName));
+					}
+				}
+				catch (IOException ioException) {
+					throw new RuntimeException(ioException);
 				}
 			}
-			catch (IOException ioException) {
-				throw new RuntimeException(ioException);
+			finally {
+				if (testrayProject != null) {
+					_testrayProjects.put(testBaseDir, testrayProject);
+
+					long duration =
+						JenkinsResultsParserUtil.getCurrentTimeMillis() - start;
+
+					System.out.println(
+						JenkinsResultsParserUtil.combine(
+							"Testray Project ",
+							String.valueOf(testrayProject.getURL()),
+							" created in ",
+							JenkinsResultsParserUtil.toDurationString(
+								duration)));
+
+					return testrayProject;
+				}
 			}
+
+			throw new RuntimeException("Please set TESTRAY_PROJECT_NAME");
 		}
-		finally {
-			if (testrayProject != null) {
-				_testrayProjects.put(testBaseDir, testrayProject);
-
-				System.out.println(
-					JenkinsResultsParserUtil.combine(
-						"Testray Project ",
-						String.valueOf(testrayProject.getURL()), " created in ",
-						JenkinsResultsParserUtil.toDurationString(
-							JenkinsResultsParserUtil.getCurrentTimeMillis() -
-								start)));
-
-				return testrayProject;
-			}
-		}
-
-		throw new RuntimeException("Please set TESTRAY_PROJECT_NAME");
 	}
 
 	@Override
@@ -683,68 +771,20 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	@Override
-	public synchronized TestrayRoutine getTestrayRoutine(File testBaseDir) {
-		TestrayRoutine testrayRoutine = _testrayRoutines.get(testBaseDir);
+	public TestrayRoutine getTestrayRoutine(File testBaseDir) {
+		synchronized (_testrayRoutines) {
+			TestrayRoutine testrayRoutine = _testrayRoutines.get(testBaseDir);
 
-		if (testrayRoutine != null) {
-			return testrayRoutine;
-		}
-
-		long start = JenkinsResultsParserUtil.getCurrentTimeMillis();
-
-		try {
-			String testrayRoutineId = Environment.get("TESTRAY_ROUTINE_ID");
-
-			TestrayProject testrayProject = getTestrayProject(testBaseDir);
-
-			if ((testrayRoutineId != null) &&
-				testrayRoutineId.matches("\\d+")) {
-
-				testrayRoutine = testrayProject.getTestrayRoutineById(
-					Long.parseLong(testrayRoutineId));
+			if (testrayRoutine != null) {
+				return testrayRoutine;
 			}
 
-			String testrayRoutineName = Environment.get("TESTRAY_ROUTINE_NAME");
+			long start = JenkinsResultsParserUtil.getCurrentTimeMillis();
 
-			if ((testrayRoutine == null) &&
-				!JenkinsResultsParserUtil.isNullOrEmpty(testrayRoutineName)) {
+			try {
+				String testrayRoutineId = Environment.get("TESTRAY_ROUTINE_ID");
 
-				testrayRoutine = testrayProject.createTestrayRoutine(
-					replace(testrayRoutineName));
-			}
-
-			testrayRoutineId = _getBuildParameter("TESTRAY_ROUTINE_ID");
-
-			if ((testrayRoutine == null) && (testrayRoutineId != null) &&
-				testrayRoutineId.matches("\\d+")) {
-
-				testrayRoutine = testrayProject.getTestrayRoutineById(
-					Long.parseLong(testrayRoutineId));
-			}
-
-			testrayRoutineName = _getBuildParameter("TESTRAY_ROUTINE_NAME");
-
-			if ((testrayRoutine == null) &&
-				!JenkinsResultsParserUtil.isNullOrEmpty(testrayRoutineName)) {
-
-				testrayRoutine = testrayProject.createTestrayRoutine(
-					replace(testrayRoutineName));
-			}
-
-			testrayRoutineName = _getBuildParameter("TESTRAY_BUILD_TYPE");
-
-			if ((testrayRoutine == null) &&
-				!JenkinsResultsParserUtil.isNullOrEmpty(testrayRoutineName)) {
-
-				testrayRoutine = testrayProject.createTestrayRoutine(
-					replace(testrayRoutineName));
-			}
-
-			if (testrayRoutine == null) {
-				JobProperty jobProperty = getJobProperty(
-					"testray.routine.id", testBaseDir);
-
-				testrayRoutineId = jobProperty.getValue();
+				TestrayProject testrayProject = getTestrayProject(testBaseDir);
 
 				if ((testrayRoutineId != null) &&
 					testrayRoutineId.matches("\\d+")) {
@@ -752,57 +792,114 @@ public abstract class BaseTestrayContext implements TestrayContext {
 					testrayRoutine = testrayProject.getTestrayRoutineById(
 						Long.parseLong(testrayRoutineId));
 				}
-			}
 
-			if (testrayRoutine == null) {
-				JobProperty jobProperty = getJobProperty(
-					"testray.routine.name", testBaseDir);
+				String testrayRoutineName = Environment.get(
+					"TESTRAY_ROUTINE_NAME");
 
-				testrayRoutineName = jobProperty.getValue();
-
-				if (!JenkinsResultsParserUtil.isNullOrEmpty(
+				if ((testrayRoutine == null) &&
+					!JenkinsResultsParserUtil.isNullOrEmpty(
 						testrayRoutineName)) {
 
 					testrayRoutine = testrayProject.createTestrayRoutine(
 						replace(testrayRoutineName));
 				}
-			}
 
-			try {
-				Properties buildProperties =
-					JenkinsResultsParserUtil.getBuildProperties();
+				testrayRoutineId = _getBuildParameter("TESTRAY_ROUTINE_ID");
 
-				if (buildProperties.containsKey(
-						"testray.override.routine.name")) {
+				if ((testrayRoutine == null) && (testrayRoutineId != null) &&
+					testrayRoutineId.matches("\\d+")) {
 
-					testrayRoutineName = buildProperties.getProperty(
-						"testray.override.routine.name");
+					testrayRoutine = testrayProject.getTestrayRoutineById(
+						Long.parseLong(testrayRoutineId));
+				}
+
+				testrayRoutineName = _getBuildParameter("TESTRAY_ROUTINE_NAME");
+
+				if ((testrayRoutine == null) &&
+					!JenkinsResultsParserUtil.isNullOrEmpty(
+						testrayRoutineName)) {
 
 					testrayRoutine = testrayProject.createTestrayRoutine(
 						replace(testrayRoutineName));
 				}
+
+				testrayRoutineName = _getBuildParameter("TESTRAY_BUILD_TYPE");
+
+				if ((testrayRoutine == null) &&
+					!JenkinsResultsParserUtil.isNullOrEmpty(
+						testrayRoutineName)) {
+
+					testrayRoutine = testrayProject.createTestrayRoutine(
+						replace(testrayRoutineName));
+				}
+
+				if (testrayRoutine == null) {
+					JobProperty jobProperty = getJobProperty(
+						"testray.routine.id", testBaseDir);
+
+					testrayRoutineId = jobProperty.getValue();
+
+					if ((testrayRoutineId != null) &&
+						testrayRoutineId.matches("\\d+")) {
+
+						testrayRoutine = testrayProject.getTestrayRoutineById(
+							Long.parseLong(testrayRoutineId));
+					}
+				}
+
+				if (testrayRoutine == null) {
+					JobProperty jobProperty = getJobProperty(
+						"testray.routine.name", testBaseDir);
+
+					testrayRoutineName = jobProperty.getValue();
+
+					if (!JenkinsResultsParserUtil.isNullOrEmpty(
+							testrayRoutineName)) {
+
+						testrayRoutine = testrayProject.createTestrayRoutine(
+							replace(testrayRoutineName));
+					}
+				}
+
+				try {
+					Properties buildProperties =
+						JenkinsResultsParserUtil.getBuildProperties();
+
+					if (buildProperties.containsKey(
+							"testray.override.routine.name")) {
+
+						testrayRoutineName = buildProperties.getProperty(
+							"testray.override.routine.name");
+
+						testrayRoutine = testrayProject.createTestrayRoutine(
+							replace(testrayRoutineName));
+					}
+				}
+				catch (IOException ioException) {
+					throw new RuntimeException(ioException);
+				}
 			}
-			catch (IOException ioException) {
-				throw new RuntimeException(ioException);
+			finally {
+				if (testrayRoutine != null) {
+					_testrayRoutines.put(testBaseDir, testrayRoutine);
+
+					long duration =
+						JenkinsResultsParserUtil.getCurrentTimeMillis() - start;
+
+					System.out.println(
+						JenkinsResultsParserUtil.combine(
+							"Testray Routine ",
+							String.valueOf(testrayRoutine.getURL()),
+							" created in ",
+							JenkinsResultsParserUtil.toDurationString(
+								duration)));
+
+					return testrayRoutine;
+				}
 			}
+
+			throw new RuntimeException("Please set TESTRAY_ROUTINE_NAME");
 		}
-		finally {
-			if (testrayRoutine != null) {
-				_testrayRoutines.put(testBaseDir, testrayRoutine);
-
-				System.out.println(
-					JenkinsResultsParserUtil.combine(
-						"Testray Routine ",
-						String.valueOf(testrayRoutine.getURL()), " created in ",
-						JenkinsResultsParserUtil.toDurationString(
-							JenkinsResultsParserUtil.getCurrentTimeMillis() -
-								start)));
-
-				return testrayRoutine;
-			}
-		}
-
-		throw new RuntimeException("Please set TESTRAY_ROUTINE_NAME");
 	}
 
 	@Override
@@ -811,39 +908,18 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	@Override
-	public synchronized TestrayServer getTestrayServer(File testBaseDir) {
-		TestrayServer testrayServer = _testrayServers.get(testBaseDir);
+	public TestrayServer getTestrayServer(File testBaseDir) {
+		synchronized (_testrayServers) {
+			TestrayServer testrayServer = _testrayServers.get(testBaseDir);
 
-		if (testrayServer != null) {
-			return testrayServer;
-		}
-
-		long start = JenkinsResultsParserUtil.getCurrentTimeMillis();
-
-		try {
-			String testrayServerURL = Environment.get("TESTRAY_SERVER_URL");
-
-			if ((testrayServerURL != null) &&
-				testrayServerURL.matches("https?://.*")) {
-
-				testrayServer = TestrayFactory.newTestrayServer(
-					testrayServerURL);
+			if (testrayServer != null) {
+				return testrayServer;
 			}
 
-			testrayServerURL = _getBuildParameter("TESTRAY_SERVER_URL");
+			long start = JenkinsResultsParserUtil.getCurrentTimeMillis();
 
-			if ((testrayServer == null) && (testrayServerURL != null) &&
-				testrayServerURL.matches("https?://.*")) {
-
-				testrayServer = TestrayFactory.newTestrayServer(
-					testrayServerURL);
-			}
-
-			if (testrayServer == null) {
-				JobProperty jobProperty = getJobProperty(
-					"testray.server.url", testBaseDir);
-
-				testrayServerURL = jobProperty.getValue();
+			try {
+				String testrayServerURL = Environment.get("TESTRAY_SERVER_URL");
 
 				if ((testrayServerURL != null) &&
 					testrayServerURL.matches("https?://.*")) {
@@ -851,25 +927,258 @@ public abstract class BaseTestrayContext implements TestrayContext {
 					testrayServer = TestrayFactory.newTestrayServer(
 						testrayServerURL);
 				}
+
+				testrayServerURL = _getBuildParameter("TESTRAY_SERVER_URL");
+
+				if ((testrayServer == null) && (testrayServerURL != null) &&
+					testrayServerURL.matches("https?://.*")) {
+
+					testrayServer = TestrayFactory.newTestrayServer(
+						testrayServerURL);
+				}
+
+				if (testrayServer == null) {
+					JobProperty jobProperty = getJobProperty(
+						"testray.server.url", testBaseDir);
+
+					testrayServerURL = jobProperty.getValue();
+
+					if ((testrayServerURL != null) &&
+						testrayServerURL.matches("https?://.*")) {
+
+						testrayServer = TestrayFactory.newTestrayServer(
+							testrayServerURL);
+					}
+				}
+			}
+			finally {
+				if (testrayServer != null) {
+					_testrayServers.put(testBaseDir, testrayServer);
+
+					long duration =
+						JenkinsResultsParserUtil.getCurrentTimeMillis() - start;
+
+					System.out.println(
+						JenkinsResultsParserUtil.combine(
+							"Testray Server ",
+							String.valueOf(testrayServer.getURL()),
+							" created in ",
+							JenkinsResultsParserUtil.toDurationString(
+								duration)));
+
+					return testrayServer;
+				}
+			}
+
+			throw new RuntimeException("Please set TESTRAY_SERVER_URL");
+		}
+	}
+
+	@Override
+	public boolean hasTestrayCaseResultFile(
+		AxisTestClassGroup axisTestClassGroup) {
+
+		TestrayRun testrayRun = _getTestrayRun(axisTestClassGroup);
+
+		TestrayBuild testrayBuild = testrayRun.getTestrayBuild();
+
+		TestrayServer testrayServer = testrayBuild.getTestrayServer();
+
+		TopLevelBuildReport topLevelBuildReport = getTopLevelBuildReport();
+
+		return testrayServer.isCaseResultFileAvailable(
+			topLevelBuildReport.getTestrayCaseResultFileName(
+				axisTestClassGroup.getAxisName()));
+	}
+
+	@Override
+	public void recordTestrayCaseResultFile(
+		AxisTestClassGroup axisTestClassGroup,
+		TestrayCaseResult buildTestrayCaseResult) {
+
+		long start = JenkinsResultsParserUtil.getCurrentTimeMillis();
+
+		TestrayRun testrayRun = _getTestrayRun(axisTestClassGroup);
+
+		TestrayBuild testrayBuild = testrayRun.getTestrayBuild();
+
+		TestrayServer testrayServer = testrayBuild.getTestrayServer();
+
+		TopLevelBuildReport topLevelBuildReport = getTopLevelBuildReport();
+
+		Document document = DocumentHelper.createDocument();
+
+		Element rootElement = document.addElement("testsuite");
+
+		rootElement.add(testrayRun.getEnvironmentsElement());
+
+		Map<String, String> propertiesMap = new HashMap<>();
+
+		propertiesMap.put(
+			"testray.build.date",
+			topLevelBuildReport.getTestrayBuildDateString());
+		propertiesMap.put("testray.build.name", testrayBuild.getName());
+
+		TestrayRoutine testrayRoutine = testrayBuild.getTestrayRoutine();
+
+		propertiesMap.put("testray.build.type", testrayRoutine.getName());
+
+		TestrayProductVersion testrayProductVersion =
+			testrayBuild.getTestrayProductVersion();
+
+		if (testrayProductVersion != null) {
+			propertiesMap.put(
+				"testray.product.version", testrayProductVersion.getName());
+		}
+
+		TestrayProject testrayProject = testrayBuild.getTestrayProject();
+
+		propertiesMap.put("testray.project.name", testrayProject.getName());
+
+		propertiesMap.put("testray.run.id", testrayRun.getRunIdString());
+
+		if (isTopLevelBuildCompleted()) {
+			propertiesMap.putAll(
+				_getTopLevelBuildDurationsMap(topLevelBuildReport));
+		}
+
+		Dom4JUtil.addPropertyElements(
+			rootElement.addElement("properties"), propertiesMap);
+
+		List<TestrayCaseResult> testrayCaseResults = new ArrayList<>();
+
+		testrayCaseResults.add(buildTestrayCaseResult);
+
+		PortalLogBatchBuildTestrayCaseResult
+			portalLogBatchBuildTestrayCaseResult =
+				TestrayFactory.newPortalLogTestrayCaseResult(
+					axisTestClassGroup, testrayBuild, topLevelBuildReport);
+
+		if (!JenkinsResultsParserUtil.isNullOrEmpty(
+				portalLogBatchBuildTestrayCaseResult.getErrors())) {
+
+			portalLogBatchBuildTestrayCaseResult.setParentTestrayCaseResult(
+				buildTestrayCaseResult);
+			portalLogBatchBuildTestrayCaseResult.setTestrayRun(testrayRun);
+
+			testrayCaseResults.add(portalLogBatchBuildTestrayCaseResult);
+		}
+
+		if (axisTestClassGroup instanceof FunctionalAxisTestClassGroup ||
+			axisTestClassGroup instanceof JSUnitAxisTestClassGroup ||
+			axisTestClassGroup instanceof JUnitAxisTestClassGroup ||
+			axisTestClassGroup instanceof ModulesAxisTestClassGroup ||
+			axisTestClassGroup instanceof WorkspacesCompileAxisTestClassGroup) {
+
+			for (TestClass testClass : axisTestClassGroup.getTestClasses()) {
+				if (testClass.isTestClassFileReported()) {
+					for (TestClassMethod testClassMethod :
+							testClass.getTestClassMethods()) {
+
+						TestrayCaseResult testClassMethodTestrayCaseResult =
+							TestrayFactory.newBuildTestrayCaseResult(
+								axisTestClassGroup, testClass, testClassMethod,
+								testrayBuild, topLevelBuildReport);
+
+						testClassMethodTestrayCaseResult.
+							setParentTestrayCaseResult(buildTestrayCaseResult);
+
+						testClassMethodTestrayCaseResult.setTestrayRun(
+							testrayRun);
+
+						testrayCaseResults.add(
+							testClassMethodTestrayCaseResult);
+					}
+
+					continue;
+				}
+
+				TestrayCaseResult testClassTestrayCaseResult =
+					TestrayFactory.newBuildTestrayCaseResult(
+						axisTestClassGroup, testClass, testrayBuild,
+						topLevelBuildReport);
+
+				testClassTestrayCaseResult.setParentTestrayCaseResult(
+					buildTestrayCaseResult);
+				testClassTestrayCaseResult.setTestrayRun(testrayRun);
+
+				testrayCaseResults.add(testClassTestrayCaseResult);
 			}
 		}
-		finally {
-			if (testrayServer != null) {
-				_testrayServers.put(testBaseDir, testrayServer);
+		else if (axisTestClassGroup instanceof PlaywrightAxisTestClassGroup) {
+			for (TestClass testClass : axisTestClassGroup.getTestClasses()) {
+				for (TestClassMethod testClassMethod :
+						testClass.getTestClassMethods()) {
 
-				System.out.println(
-					JenkinsResultsParserUtil.combine(
-						"Testray Server ",
-						String.valueOf(testrayServer.getURL()), " created in ",
-						JenkinsResultsParserUtil.toDurationString(
-							JenkinsResultsParserUtil.getCurrentTimeMillis() -
-								start)));
+					TestrayCaseResult testClassMethodTestrayCaseResult =
+						TestrayFactory.newBuildTestrayCaseResult(
+							axisTestClassGroup, testClass, testClassMethod,
+							testrayBuild, topLevelBuildReport);
 
-				return testrayServer;
+					testClassMethodTestrayCaseResult.setParentTestrayCaseResult(
+						buildTestrayCaseResult);
+					testClassMethodTestrayCaseResult.setTestrayRun(testrayRun);
+
+					testrayCaseResults.add(testClassMethodTestrayCaseResult);
+				}
+			}
+		}
+		else if (_isDownstreamTestResultsImported(axisTestClassGroup)) {
+			DownstreamBuildReport downstreamBuildReport =
+				topLevelBuildReport.getDownstreamBuildReport(
+					axisTestClassGroup.getAxisName());
+
+			if (downstreamBuildReport != null) {
+				for (TestClassReport testClassReport :
+						downstreamBuildReport.getTestClassReports()) {
+
+					for (TestReport testReport :
+							testClassReport.getTestReports()) {
+
+						TestrayCaseResult testReportTestrayCaseResult =
+							TestrayFactory.newBuildTestrayCaseResult(
+								axisTestClassGroup, testReport, testrayBuild,
+								topLevelBuildReport);
+
+						testReportTestrayCaseResult.setParentTestrayCaseResult(
+							buildTestrayCaseResult);
+						testReportTestrayCaseResult.setTestrayRun(testrayRun);
+
+						testrayCaseResults.add(testReportTestrayCaseResult);
+					}
+				}
 			}
 		}
 
-		throw new RuntimeException("Please set TESTRAY_SERVER_URL");
+		List<Element> testcaseElements = _getTestcaseElements(
+			axisTestClassGroup, testrayCaseResults, getTestSuiteName());
+
+		for (Element testcaseElement : testcaseElements) {
+			rootElement.add(testcaseElement);
+		}
+
+		String testrayCaseResultFileName =
+			topLevelBuildReport.getTestrayCaseResultFileName(
+				axisTestClassGroup.getAxisName());
+
+		try {
+			testrayServer.writeCaseResult(
+				testrayCaseResultFileName, Dom4JUtil.format(rootElement));
+		}
+		catch (IOException ioException) {
+			throw new RuntimeException(ioException);
+		}
+
+		long currentTimeMillis =
+			JenkinsResultsParserUtil.getCurrentTimeMillis();
+
+		System.out.println(
+			JenkinsResultsParserUtil.combine(
+				"Recorded ", String.valueOf(testrayCaseResults.size()),
+				" case results for ", axisTestClassGroup.getAxisName(), " in ",
+				testrayCaseResultFileName, " in ",
+				JenkinsResultsParserUtil.toDurationString(
+					currentTimeMillis - start)));
 	}
 
 	@Override
@@ -903,6 +1212,69 @@ public abstract class BaseTestrayContext implements TestrayContext {
 		return string;
 	}
 
+	@Override
+	public void updateTestrayCaseResultFileDurations(
+		AxisTestClassGroup axisTestClassGroup) {
+
+		long start = JenkinsResultsParserUtil.getCurrentTimeMillis();
+
+		TestrayRun testrayRun = _getTestrayRun(axisTestClassGroup);
+
+		TestrayBuild testrayBuild = testrayRun.getTestrayBuild();
+
+		TestrayServer testrayServer = testrayBuild.getTestrayServer();
+
+		TopLevelBuildReport topLevelBuildReport = getTopLevelBuildReport();
+
+		String testrayCaseResultFileName =
+			topLevelBuildReport.getTestrayCaseResultFileName(
+				axisTestClassGroup.getAxisName());
+
+		Map<String, String> topLevelBuildDurationsMap =
+			_getTopLevelBuildDurationsMap(topLevelBuildReport);
+
+		try {
+			Document document = Dom4JUtil.parse(
+				testrayServer.readCaseResultFile(testrayCaseResultFileName));
+
+			Element rootElement = document.getRootElement();
+
+			Element propertiesElement = rootElement.element("properties");
+
+			for (Element propertyElement :
+					propertiesElement.elements("property")) {
+
+				if (!topLevelBuildDurationsMap.containsKey(
+						propertyElement.attributeValue("name"))) {
+
+					continue;
+				}
+
+				propertiesElement.remove(propertyElement);
+			}
+
+			Dom4JUtil.addPropertyElements(
+				propertiesElement, topLevelBuildDurationsMap);
+
+			testrayServer.writeCaseResult(
+				testrayCaseResultFileName, Dom4JUtil.format(rootElement));
+		}
+		catch (DocumentException | IOException exception) {
+			throw new RuntimeException(exception);
+		}
+
+		long currentTimeMillis =
+			JenkinsResultsParserUtil.getCurrentTimeMillis();
+
+		System.out.println(
+			JenkinsResultsParserUtil.combine(
+				"Updated case results durations for ",
+				axisTestClassGroup.getAxisName(), " in ",
+				testrayCaseResultFileName, " in ",
+				JenkinsResultsParserUtil.toDurationString(
+					currentTimeMillis - start)));
+	}
+
 	protected BaseTestrayContext(BuildDatabase buildDatabase) {
 		_buildDatabase = buildDatabase;
 
@@ -912,10 +1284,6 @@ public abstract class BaseTestrayContext implements TestrayContext {
 		_pullRequests = buildDatabase.getPullRequests();
 		_workspaces = buildDatabase.getWorkspaces();
 	}
-
-	protected abstract int getBuildNumber();
-
-	protected abstract Map<String, String> getBuildParameters();
 
 	protected abstract int getControllerBuildNumber();
 
@@ -927,17 +1295,64 @@ public abstract class BaseTestrayContext implements TestrayContext {
 
 	protected abstract Date getControllerStartDate();
 
-	protected abstract JenkinsMaster getJenkinsMaster();
-
-	protected abstract String getJobName();
-
-	protected abstract Date getStartDate();
-
 	protected abstract String getTestSuiteName();
 
-	protected abstract URL getTestrayAttachmentURLBySuffix(String suffix);
+	protected abstract int getTopLevelBuildNumber();
+
+	protected abstract Map<String, String> getTopLevelBuildParameters();
+
+	protected abstract TopLevelBuildReport getTopLevelBuildReport();
+
+	protected abstract JenkinsMaster getTopLevelJenkinsMaster();
+
+	protected abstract String getTopLevelJobName();
+
+	protected abstract Date getTopLevelStartDate();
+
+	protected abstract URL getTopLevelTestrayAttachmentURLBySuffix(
+		String suffix);
 
 	protected abstract boolean hasControllerBuild();
+
+	protected abstract boolean isTopLevelBuildCompleted();
+
+	private void _addDetailsElements(
+		Element propertiesElement,
+		JUnitBatchBuildTestrayCaseResult testrayCaseResult) {
+
+		Element detailsElement = propertiesElement.addElement("details");
+
+		for (String methodName : testrayCaseResult.getMethodNames()) {
+			if (JenkinsResultsParserUtil.isNullOrEmpty(
+					testrayCaseResult.getMethodIssues(methodName))) {
+
+				continue;
+			}
+
+			Element detailElement = detailsElement.addElement("detail");
+
+			Element issuesPropertyElement = detailElement.addElement(
+				"property");
+
+			issuesPropertyElement.addAttribute("name", "testray.jira.issues");
+			issuesPropertyElement.addAttribute(
+				"value", testrayCaseResult.getMethodIssues(methodName));
+
+			Element namePropertyElement = detailElement.addElement("property");
+
+			namePropertyElement.addAttribute(
+				"name", "testray.testcase.detail.name");
+			namePropertyElement.addAttribute("value", methodName);
+
+			Element statusPropertyElement = detailElement.addElement(
+				"property");
+
+			statusPropertyElement.addAttribute(
+				"name", "testray.testcase.detail.status");
+			statusPropertyElement.addAttribute(
+				"value", testrayCaseResult.getMethodStatus(methodName));
+		}
+	}
 
 	private String _fixSlackString(String string) {
 		string = string.replace("*", "&#42;");
@@ -954,7 +1369,7 @@ public abstract class BaseTestrayContext implements TestrayContext {
 			buildParameters.putAll(getControllerBuildParameters());
 		}
 
-		buildParameters.putAll(getBuildParameters());
+		buildParameters.putAll(getTopLevelBuildParameters());
 
 		return buildParameters.get(buildParameterName);
 	}
@@ -968,12 +1383,12 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	private String _getJenkinsReportURL() {
-		JenkinsMaster jenkinsMaster = getJenkinsMaster();
+		JenkinsMaster topLevelJenkinsMaster = getTopLevelJenkinsMaster();
 
 		return JenkinsResultsParserUtil.combine(
-			"https://", jenkinsMaster.getName(), ".liferay.com/",
-			"userContent/jobs/", getJobName(), "/builds/",
-			String.valueOf(getBuildNumber()), "/jenkins-report.html");
+			"https://", topLevelJenkinsMaster.getName(), ".liferay.com/",
+			"userContent/jobs/", getTopLevelJobName(), "/builds/",
+			String.valueOf(getTopLevelBuildNumber()), "/jenkins-report.html");
 	}
 
 	private Job _getJob() {
@@ -1041,10 +1456,11 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	private Job.BuildProfile _getPortalBuildProfile() {
-		Map<String, String> buildParameters = getBuildParameters();
+		Map<String, String> topLevelBuildParameters =
+			getTopLevelBuildParameters();
 
 		Job.BuildProfile buildProfile = Job.BuildProfile.getByString(
-			buildParameters.get("TEST_PORTAL_BUILD_PROFILE"));
+			topLevelBuildParameters.get("TEST_PORTAL_BUILD_PROFILE"));
 
 		if (buildProfile != null) {
 			return buildProfile;
@@ -1086,6 +1502,201 @@ public abstract class BaseTestrayContext implements TestrayContext {
 		return null;
 	}
 
+	private Element _getTestcaseElement(
+		TestrayCaseResult testrayCaseResult, String testSuiteName,
+		String[] warnings) {
+
+		Element testcaseElement = Dom4JUtil.getNewElement("testcase");
+
+		Map<String, String> testcasePropertiesMap = new HashMap<>();
+
+		testcasePropertiesMap.put(
+			"testray.case.type.name", testrayCaseResult.getType());
+		testcasePropertiesMap.put(
+			"testray.component.names",
+			testrayCaseResult.getSubcomponentNames());
+		testcasePropertiesMap.put(
+			"testray.main.component.name",
+			testrayCaseResult.getComponentName());
+		testcasePropertiesMap.put(
+			"testray.team.name", testrayCaseResult.getTeamName());
+		testcasePropertiesMap.put(
+			"testray.testcase.duration",
+			String.valueOf(testrayCaseResult.getDuration()));
+
+		String testrayCaseName = testrayCaseResult.getName();
+
+		if (testrayCaseName.length() > 250) {
+			testrayCaseName = testrayCaseName.substring(0, 250);
+		}
+
+		testcasePropertiesMap.put("testray.testcase.name", testrayCaseName);
+
+		testcasePropertiesMap.put(
+			"testray.testcase.priority",
+			String.valueOf(testrayCaseResult.getPriority()));
+
+		TestrayCaseResult.Status testrayCaseStatus =
+			testrayCaseResult.getStatus();
+
+		testcasePropertiesMap.put(
+			"testray.testcase.status", testrayCaseStatus.getName());
+
+		Element propertiesElement = testcaseElement.addElement("properties");
+
+		if (testSuiteName.equals("upstream-dxp")) {
+			if (testrayCaseResult instanceof JUnitBatchBuildTestrayCaseResult) {
+				_addDetailsElements(
+					propertiesElement,
+					(JUnitBatchBuildTestrayCaseResult)testrayCaseResult);
+			}
+			else {
+				testcasePropertiesMap.put(
+					"testray.jira.issues", testrayCaseResult.getIssues());
+			}
+		}
+
+		Dom4JUtil.addPropertyElements(propertiesElement, testcasePropertiesMap);
+
+		if ((warnings != null) && (warnings.length > 0)) {
+			Element warningsPropertyElement = propertiesElement.addElement(
+				"property");
+
+			warningsPropertyElement.addAttribute(
+				"name", "testray.testcase.warnings");
+			warningsPropertyElement.addAttribute(
+				"value", String.valueOf(warnings.length));
+
+			for (String warning : warnings) {
+				Element warningPropertyElement =
+					warningsPropertyElement.addElement("value");
+
+				warningPropertyElement.addText(
+					StringEscapeUtils.escapeHtml4(warning));
+			}
+		}
+
+		Element attachmentsElement = testcaseElement.addElement("attachments");
+
+		for (TestrayAttachment testrayAttachment :
+				testrayCaseResult.getTestrayAttachments()) {
+
+			Element attachmentFileElement = attachmentsElement.addElement(
+				"file");
+
+			attachmentFileElement.addAttribute(
+				"name", testrayAttachment.getName());
+
+			URIBuilder uriBuilder = JenkinsResultsParserUtil.newURIBuilder(
+				String.valueOf(testrayAttachment.getURL()));
+
+			uriBuilder.addParameter("authuser", "0");
+
+			attachmentFileElement.addAttribute("url", uriBuilder.toString());
+
+			attachmentFileElement.addAttribute(
+				"value", testrayAttachment.getKey());
+		}
+
+		String errors = testrayCaseResult.getErrors();
+
+		if (!JenkinsResultsParserUtil.isNullOrEmpty(errors)) {
+			Element failureElement = testcaseElement.addElement("failure");
+
+			failureElement.addAttribute("message", errors);
+		}
+
+		return testcaseElement;
+	}
+
+	private List<Element> _getTestcaseElements(
+		AxisTestClassGroup axisTestClassGroup,
+		List<TestrayCaseResult> testrayCaseResults, String testSuiteName) {
+
+		List<Callable<Element>> callables = new ArrayList<>();
+
+		final String[] testrayCaseResultWarnings =
+			_getTestrayCaseResultWarnings(testrayCaseResults);
+
+		for (final TestrayCaseResult testrayCaseResult : testrayCaseResults) {
+			callables.add(
+				new Callable<Element>() {
+
+					@Override
+					public Element call() throws Exception {
+						return _getTestcaseElement(
+							testrayCaseResult, testSuiteName,
+							testrayCaseResultWarnings);
+					}
+
+				});
+		}
+
+		ParallelExecutor<Element> parallelExecutor = new ParallelExecutor<>(
+			callables, true, _caseResultExecutorService, true,
+			"recordAxisTestClassGroup:" + axisTestClassGroup.getAxisName());
+
+		try {
+			return parallelExecutor.execute(60L * 30L);
+		}
+		catch (TimeoutException timeoutException) {
+			throw new RuntimeException(timeoutException);
+		}
+	}
+
+	private String[] _getTestrayCaseResultWarnings(
+		List<TestrayCaseResult> testrayCaseResults) {
+
+		for (TestrayCaseResult testrayCaseResult : testrayCaseResults) {
+			String[] warnings = testrayCaseResult.getWarnings();
+
+			if (warnings != null) {
+				return warnings;
+			}
+		}
+
+		return null;
+	}
+
+	private TestrayRun _getTestrayRun(AxisTestClassGroup axisTestClassGroup) {
+		TestrayRun testrayRun = axisTestClassGroup.getTestrayRun();
+
+		if (testrayRun == null) {
+			throw new RuntimeException(
+				"Unable to find a Testray run for " +
+					axisTestClassGroup.getAxisName());
+		}
+
+		return testrayRun;
+	}
+
+	private Map<String, String> _getTopLevelBuildDurationsMap(
+		TopLevelBuildReport topLevelBuildReport) {
+
+		Map<String, String> topLevelBuildDurationsMap = new HashMap<>();
+
+		topLevelBuildDurationsMap.put(
+			"testray.build.time",
+			JenkinsResultsParserUtil.toDurationString(
+				topLevelBuildReport.getDuration()));
+		topLevelBuildDurationsMap.put(
+			"testray.total.cpu.use.time",
+			JenkinsResultsParserUtil.toDurationString(
+				topLevelBuildReport.getTotalActualDuration()));
+
+		return topLevelBuildDurationsMap;
+	}
+
+	private boolean _isDownstreamTestResultsImported(
+		AxisTestClassGroup axisTestClassGroup) {
+
+		JobProperty jobProperty = JobPropertyFactory.newJobProperty(
+			"testray.import.downstream.test.results",
+			axisTestClassGroup.getBatchName(), axisTestClassGroup.getJob());
+
+		return GetterUtil.getBoolean(jobProperty.getValue());
+	}
+
 	private String _replace(String string) {
 		string = _replaceControllerBuild(string);
 		string = _replacePluginsBranchInformationBuild(string);
@@ -1097,9 +1708,9 @@ public abstract class BaseTestrayContext implements TestrayContext {
 		string = _replaceQAWebsitesTopLevelBuild(string);
 		string = _replaceTopLevelBuild(string);
 
-		String jobName = getJobName();
+		String topLevelJobName = getTopLevelJobName();
 
-		if (jobName.contains("subrepository")) {
+		if (topLevelJobName.contains("subrepository")) {
 			string = _replaceSubrepository(string);
 		}
 
@@ -1162,9 +1773,10 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	private String _replacePluginsTopLevelBuild(String string) {
-		Map<String, String> buildParameters = getBuildParameters();
+		Map<String, String> topLevelBuildParameters =
+			getTopLevelBuildParameters();
 
-		String pluginName = buildParameters.get("TEST_PLUGIN_NAME");
+		String pluginName = topLevelBuildParameters.get("TEST_PLUGIN_NAME");
 
 		if (!JenkinsResultsParserUtil.isNullOrEmpty(pluginName)) {
 			string = string.replace("$(plugin.name)", pluginName);
@@ -1174,9 +1786,11 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	private String _replacePortalAppReleaseTopLevelBuild(String string) {
-		Map<String, String> buildParameters = getBuildParameters();
+		Map<String, String> topLevelBuildParameters =
+			getTopLevelBuildParameters();
 
-		String portalAppName = buildParameters.get("TEST_PORTAL_APP_NAME");
+		String portalAppName = topLevelBuildParameters.get(
+			"TEST_PORTAL_APP_NAME");
 
 		if (!JenkinsResultsParserUtil.isNullOrEmpty(portalAppName)) {
 			string = string.replace("$(portal.app.name)", portalAppName);
@@ -1263,9 +1877,10 @@ public abstract class BaseTestrayContext implements TestrayContext {
 					matcher.group("releaseName"));
 			}
 
-			Map<String, String> buildParameters = getBuildParameters();
+			Map<String, String> topLevelBuildParameters =
+				getTopLevelBuildParameters();
 
-			String portalReleaseBuildVersion = buildParameters.get(
+			String portalReleaseBuildVersion = topLevelBuildParameters.get(
 				"TEST_PORTAL_RELEASE_VERSION");
 
 			if (!JenkinsResultsParserUtil.isNullOrEmpty(
@@ -1377,9 +1992,10 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	private String _replaceQAWebsitesTopLevelBuild(String string) {
-		Map<String, String> buildParameters = getBuildParameters();
+		Map<String, String> topLevelBuildParameters =
+			getTopLevelBuildParameters();
 
-		String projectNames = buildParameters.get("PROJECT_NAMES");
+		String projectNames = topLevelBuildParameters.get("PROJECT_NAMES");
 
 		if (!JenkinsResultsParserUtil.isNullOrEmpty(projectNames)) {
 			string = string.replace(
@@ -1467,9 +2083,10 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	}
 
 	private String _replaceSubrepository(String string) {
-		Map<String, String> buildParameters = getBuildParameters();
+		Map<String, String> topLevelBuildParameters =
+			getTopLevelBuildParameters();
 
-		String gitHubUpstreamBranchName = buildParameters.get(
+		String gitHubUpstreamBranchName = topLevelBuildParameters.get(
 			"GITHUB_UPSTREAM_BRANCH_NAME");
 
 		if (!JenkinsResultsParserUtil.isNullOrEmpty(gitHubUpstreamBranchName)) {
@@ -1477,7 +2094,7 @@ public abstract class BaseTestrayContext implements TestrayContext {
 				"$(github.upstream.branch.name)", gitHubUpstreamBranchName);
 		}
 
-		String repositoryName = buildParameters.get("REPOSITORY_NAME");
+		String repositoryName = topLevelBuildParameters.get("REPOSITORY_NAME");
 
 		if (!JenkinsResultsParserUtil.isNullOrEmpty(repositoryName)) {
 			string = string.replace("$(repository.name)", repositoryName);
@@ -1489,28 +2106,32 @@ public abstract class BaseTestrayContext implements TestrayContext {
 	private String _replaceTopLevelBuild(String string) {
 		string = string.replace("$(ci.test.suite)", getTestSuiteName());
 
-		int buildNumber = getBuildNumber();
+		int topLevelBuildNumber = getTopLevelBuildNumber();
 
 		string = string.replace(
-			"$(jenkins.build.number)", String.valueOf(buildNumber));
+			"$(jenkins.build.number)", String.valueOf(topLevelBuildNumber));
 		string = string.replace(
 			"$(jenkins.build.start)",
 			JenkinsResultsParserUtil.toDateString(
-				getStartDate(), "yyyy-MM-dd[HH:mm:ss]", "America/Los_Angeles"));
+				getTopLevelStartDate(), "yyyy-MM-dd[HH:mm:ss]",
+				"America/Los_Angeles"));
 
-		JenkinsMaster jenkinsMaster = getJenkinsMaster();
-		String jobName = getJobName();
+		JenkinsMaster topLevelJenkinsMaster = getTopLevelJenkinsMaster();
+		String topLevelJobName = getTopLevelJobName();
 
 		string = string.replace(
 			"$(jenkins.build.url)",
-			_getBuildURL(buildNumber, jenkinsMaster, jobName));
-		string = string.replace("$(jenkins.job.name)", jobName);
+			_getBuildURL(
+				topLevelBuildNumber, topLevelJenkinsMaster, topLevelJobName));
+		string = string.replace("$(jenkins.job.name)", topLevelJobName);
 		string = string.replace(
-			"$(jenkins.master.hostname)", jenkinsMaster.getName());
+			"$(jenkins.master.hostname)", topLevelJenkinsMaster.getName());
 
 		return string.replace("$(jenkins.report.url)", _getJenkinsReportURL());
 	}
 
+	private static final ExecutorService _caseResultExecutorService =
+		JenkinsResultsParserUtil.getNewThreadPoolExecutor(20, true);
 	private static final Pattern _quarterlyReleaseVersionPattern =
 		Pattern.compile("(?<year>\\d{4}).(?<quarter>[Qq]\\d+).\\d+");
 	private static final Pattern _releaseArtifactURLPattern = Pattern.compile(

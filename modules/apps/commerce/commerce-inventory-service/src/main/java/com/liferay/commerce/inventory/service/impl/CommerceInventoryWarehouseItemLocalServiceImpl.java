@@ -9,6 +9,7 @@ import com.liferay.account.model.AccountEntry;
 import com.liferay.account.model.AccountGroup;
 import com.liferay.account.service.AccountGroupLocalService;
 import com.liferay.commerce.inventory.constants.CommerceInventoryConstants;
+import com.liferay.commerce.inventory.exception.CommerceInventoryWarehouseItemCommerceInventoryWarehouseIdException;
 import com.liferay.commerce.inventory.exception.CommerceInventoryWarehouseItemSkuException;
 import com.liferay.commerce.inventory.exception.DuplicateCommerceInventoryWarehouseItemException;
 import com.liferay.commerce.inventory.exception.MVCCException;
@@ -142,6 +143,16 @@ public class CommerceInventoryWarehouseItemLocalServiceImpl
 		}
 
 		if (commerceInventoryWarehouseItem != null) {
+			long commerceInventoryWarehouseItemWarehouseId =
+				commerceInventoryWarehouseItem.
+					getCommerceInventoryWarehouseId();
+
+			if (commerceInventoryWarehouseItemWarehouseId !=
+					commerceInventoryWarehouseId) {
+
+				throw new CommerceInventoryWarehouseItemCommerceInventoryWarehouseIdException();
+			}
+
 			return commerceInventoryWarehouseItemLocalService.
 				updateCommerceInventoryWarehouseItem(
 					userId,
@@ -293,16 +304,6 @@ public class CommerceInventoryWarehouseItemLocalServiceImpl
 	}
 
 	@Override
-	public CommerceInventoryWarehouseItem getCommerceInventoryWarehouseItem(
-			long commerceInventoryWarehouseId, String sku,
-			String unitOfMeasureKey)
-		throws PortalException {
-
-		return commerceInventoryWarehouseItemPersistence.findByCIWI_S_U(
-			commerceInventoryWarehouseId, sku, unitOfMeasureKey);
-	}
-
-	@Override
 	public List<CommerceInventoryWarehouseItem>
 		getCommerceInventoryWarehouseItems(
 			long commerceInventoryWarehouseId, int start, int end) {
@@ -310,15 +311,6 @@ public class CommerceInventoryWarehouseItemLocalServiceImpl
 		return commerceInventoryWarehouseItemPersistence.
 			findByCommerceInventoryWarehouseId(
 				commerceInventoryWarehouseId, start, end);
-	}
-
-	@Override
-	public List<CommerceInventoryWarehouseItem>
-		getCommerceInventoryWarehouseItemsByCompanyId(
-			long companyId, int start, int end) {
-
-		return commerceInventoryWarehouseItemPersistence.findByCompanyId(
-			companyId, start, end);
 	}
 
 	@Override
@@ -394,14 +386,6 @@ public class CommerceInventoryWarehouseItemLocalServiceImpl
 				CommerceInventoryWarehouseItemTable.INSTANCE.unitOfMeasureKey.
 					ascending()
 			));
-	}
-
-	@Override
-	public int getCommerceInventoryWarehouseItemsCount(
-		long commerceInventoryWarehouseId) {
-
-		return commerceInventoryWarehouseItemPersistence.
-			countByCommerceInventoryWarehouseId(commerceInventoryWarehouseId);
 	}
 
 	@Override
@@ -563,14 +547,6 @@ public class CommerceInventoryWarehouseItemLocalServiceImpl
 	}
 
 	@Override
-	public int getCommerceInventoryWarehouseItemsCountByCompanyId(
-		long companyId) {
-
-		return commerceInventoryWarehouseItemPersistence.countByCompanyId(
-			companyId);
-	}
-
-	@Override
 	public int getCommerceInventoryWarehouseItemsCountByModifiedDate(
 		long companyId, Date startDate, Date endDate) {
 
@@ -708,44 +684,45 @@ public class CommerceInventoryWarehouseItemLocalServiceImpl
 		List<CIWarehouseItem> ciWarehouseItems = new ArrayList<>();
 
 		for (Object[] stock : sumStocks) {
-			if (stock != null) {
-				String skuCode = StringPool.BLANK;
-
-				if ((stock.length > 0) && (stock[0] != null)) {
-					skuCode = (String)stock[0];
-				}
-
-				String unitOfMeasureKey = StringPool.BLANK;
-
-				if ((stock.length > 1) && (stock[1] != null)) {
-					unitOfMeasureKey = (String)stock[1];
-				}
-
-				BigDecimal stockQuantity = BigDecimal.ZERO;
-
-				if ((stock.length > 2) && (stock[2] != null)) {
-					stockQuantity = (BigDecimal)stock[2];
-				}
-
-				BigDecimal bookedQuantity = BigDecimal.ZERO;
-
-				if ((stock.length > 3) && (stock[3] != null)) {
-					bookedQuantity = BigDecimalUtil.get(
-						stock[3], BigDecimal.ZERO);
-				}
-
-				BigDecimal replenishmentQuantity = BigDecimal.ZERO;
-
-				if ((stock.length > 4) && (stock[4] != null)) {
-					replenishmentQuantity = BigDecimalUtil.get(
-						stock[4], BigDecimal.ZERO);
-				}
-
-				ciWarehouseItems.add(
-					new CIWarehouseItem(
-						skuCode, unitOfMeasureKey, bookedQuantity,
-						replenishmentQuantity, stockQuantity));
+			if (stock == null) {
+				continue;
 			}
+
+			String skuCode = StringPool.BLANK;
+
+			if ((stock.length > 0) && (stock[0] != null)) {
+				skuCode = (String)stock[0];
+			}
+
+			String unitOfMeasureKey = StringPool.BLANK;
+
+			if ((stock.length > 1) && (stock[1] != null)) {
+				unitOfMeasureKey = (String)stock[1];
+			}
+
+			BigDecimal stockQuantity = BigDecimal.ZERO;
+
+			if ((stock.length > 2) && (stock[2] != null)) {
+				stockQuantity = (BigDecimal)stock[2];
+			}
+
+			BigDecimal bookedQuantity = BigDecimal.ZERO;
+
+			if ((stock.length > 3) && (stock[3] != null)) {
+				bookedQuantity = BigDecimalUtil.get(stock[3], BigDecimal.ZERO);
+			}
+
+			BigDecimal replenishmentQuantity = BigDecimal.ZERO;
+
+			if ((stock.length > 4) && (stock[4] != null)) {
+				replenishmentQuantity = BigDecimalUtil.get(
+					stock[4], BigDecimal.ZERO);
+			}
+
+			ciWarehouseItems.add(
+				new CIWarehouseItem(
+					skuCode, unitOfMeasureKey, bookedQuantity,
+					replenishmentQuantity, stockQuantity));
 		}
 
 		return ciWarehouseItems;

@@ -1,11 +1,9 @@
-import {addAlert} from 'shared/actions/alerts';
+import {addAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
 import {fireEvent, render, waitFor} from '@testing-library/react';
 import {SyncMarketoCampaignDataStep} from '../SyncMarketoCampaignDataStep';
 import {updateMarketoCampaign} from 'shared/api/data-source';
 import React from 'react';
-
-jest.unmock('react-dom');
 
 const useWizardPageMock = jest.fn();
 
@@ -18,7 +16,7 @@ jest.mock('settings/components/base-page/WizardPageContext', () => ({
 	useWizardPage: () => useWizardPageMock(),
 }));
 
-jest.mock('shared/actions/alerts', () => ({
+jest.mock('shared/util/alerts', () => ({
 	addAlert: jest.fn(),
 }));
 

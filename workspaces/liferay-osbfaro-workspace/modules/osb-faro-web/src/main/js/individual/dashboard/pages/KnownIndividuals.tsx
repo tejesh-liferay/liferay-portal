@@ -15,10 +15,6 @@ import {
 	LAST_ACTIVITY_DATE,
 	NAME,
 } from 'shared/util/pagination';
-import {addAlert} from 'shared/actions/alerts';
-import {close, open} from 'shared/actions/modals';
-import {compose} from 'shared/hoc';
-import {connect, ConnectedProps} from 'react-redux';
 import {individualsListColumns} from 'shared/util/table-columns';
 import {isNil} from 'lodash';
 import {IndividualTypes} from 'segment/segment-editor/dynamic/utils/constants';
@@ -33,13 +29,7 @@ import {useRequest} from 'shared/hooks/useRequest';
 import {useTimeZone} from 'shared/hooks/useTimeZone';
 import {withSelectionProvider} from 'shared/context/selection';
 
-const connector = connect(null, {addAlert, close, open});
-
-type PropsFromRedux = ConnectedProps<typeof connector>;
-
-interface IKnownIndividualsProps
-	extends React.HTMLAttributes<HTMLDivElement>,
-		PropsFromRedux {
+interface IKnownIndividualsProps extends React.HTMLAttributes<HTMLDivElement> {
 	currentUser: User;
 }
 
@@ -100,7 +90,9 @@ const KnownIndividuals: React.FC<IKnownIndividualsProps> = () => {
 								)
 					}
 					primary
-					title={Liferay.Language.get('no-data-sources-connected')}
+					title={Liferay.Language.get(
+						'no-data-sources-are-connected'
+					)}
 				>
 					{authorized ? createDataSourceButton : undefined}
 				</NoResultsDisplay>
@@ -156,7 +148,7 @@ const KnownIndividuals: React.FC<IKnownIndividualsProps> = () => {
 					}}
 					primary
 					title={Liferay.Language.get(
-						'no-individuals-synced-from-data-sources'
+						'no-individuals-have-been-synced-from-data-sources'
 					)}
 				/>
 			);
@@ -222,7 +214,9 @@ const KnownIndividuals: React.FC<IKnownIndividualsProps> = () => {
 						</>
 					}
 					displayCard
-					title={Liferay.Language.get('no-data-sources-connected')}
+					title={Liferay.Language.get(
+						'no-data-sources-are-connected'
+					)}
 				/>
 
 				<StatesRenderer.Success>
@@ -287,4 +281,4 @@ const KnownIndividuals: React.FC<IKnownIndividualsProps> = () => {
 	);
 };
 
-export default compose<any>(connector, withSelectionProvider)(KnownIndividuals);
+export default withSelectionProvider(KnownIndividuals);

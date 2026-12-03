@@ -103,8 +103,8 @@ export {
 	Translations,
 } from './translation_manager/TranslationAdminContent';
 export {default as TranslationAdminItem} from './translation_manager/TranslationAdminItem';
-export {default as TranslationAdminModal} from './translation_manager/TranslationAdminModal';
 
+export {default as TranslationAdminModal} from './translation_manager/TranslationAdminModal';
 export {
 	default as TranslationAdminSelector,
 	TranslationProgress,
@@ -113,4 +113,30 @@ export {
 	activeLanguageIdsAtom,
 	selectedLanguageIdAtom,
 } from './translation_manager/state';
+
 export {default as Treeview} from './treeview/Treeview';
+export {default as UnifiedSidebar} from './unified_sidebar/UnifiedSidebar';
+export type {
+	HeaderMessages as UnifiedSidebarHeaderMessages,
+	UnifiedSidebarProps,
+} from './unified_sidebar/UnifiedSidebar';
+export {default as UnifiedSidebarColorSchemeButton} from './unified_sidebar/UnifiedSidebarColorSchemeButton';
+export {default as UnifiedSidebarItemContent} from './unified_sidebar/UnifiedSidebarItemContent';
+export {default as UnifiedSidebarResultsSkeleton} from './unified_sidebar/UnifiedSidebarResultsSkeleton';
+export {default as UnifiedSidebarSearchInput} from './unified_sidebar/UnifiedSidebarSearchInput';
+export {default as UnifiedSidebarSiteSelector} from './unified_sidebar/UnifiedSidebarSiteSelector';
+export {default as UnifiedSidebarToggler} from './unified_sidebar/UnifiedSidebarToggler';
+export {countUnifiedSidebarItems} from './unified_sidebar/countUnifiedSidebarItems';
+export type {
+	UnifiedSidebarItem,
+	UnifiedSidebarItemsMap,
+} from './unified_sidebar/types';
+export {useUnifiedSidebarExpandedKeys} from './unified_sidebar/useUnifiedSidebarExpandedKeys';
+export type {UnifiedSidebarFilter} from './unified_sidebar/useUnifiedSidebarFilter';
+export {
+	filterUnifiedSidebarItems,
+	useUnifiedSidebarFilter,
+} from './unified_sidebar/useUnifiedSidebarFilter';
+export {useUnifiedSidebarItems} from './unified_sidebar/useUnifiedSidebarItems';
+export {useUnifiedSidebarStuck} from './unified_sidebar/useUnifiedSidebarStuck';
+export {useUnifiedSidebarVisibility} from './unified_sidebar/useUnifiedSidebarVisibility';

@@ -28,6 +28,7 @@ import com.liferay.commerce.pricing.service.CommercePricingClassCPDefinitionRelS
 import com.liferay.commerce.pricing.service.CommercePricingClassService;
 import com.liferay.commerce.product.constants.CPAttachmentFileEntryConstants;
 import com.liferay.commerce.product.constants.CPPortletKeys;
+import com.liferay.commerce.product.exception.CPDefinitionGroupIdException;
 import com.liferay.commerce.product.exception.CPDefinitionProductTypeNameException;
 import com.liferay.commerce.product.exception.NoSuchCPDefinitionException;
 import com.liferay.commerce.product.exception.NoSuchCatalogException;
@@ -131,6 +132,7 @@ import com.liferay.headless.commerce.core.util.LanguageUtils;
 import com.liferay.headless.common.spi.odata.entity.EntityFieldsUtil;
 import com.liferay.journal.service.JournalArticleService;
 import com.liferay.petra.function.UnsafeFunction;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.kernel.change.tracking.CTAware;
@@ -516,8 +518,17 @@ public class ProductResourceImpl
 
 		return _getProductsPage(
 			contextCompany.getCompanyId(), search, filter, pagination, sorts,
-			document -> _toProduct(
-				GetterUtil.getLong(document.get(Field.ENTRY_CLASS_PK))),
+			document -> {
+				CPDefinition cpDefinition =
+					_cpDefinitionService.fetchCPDefinition(
+						GetterUtil.getLong(document.get(Field.ENTRY_CLASS_PK)));
+
+				if (cpDefinition == null) {
+					return null;
+				}
+
+				return _toProduct(cpDefinition);
+			},
 			contextAcceptLanguage.getPreferredLocale());
 	}
 
@@ -529,6 +540,30 @@ public class ProductResourceImpl
 		if (cpDefinition == null) {
 			throw new NoSuchCPDefinitionException(
 				"Unable to find product with ID " + id);
+		}
+
+		CommerceCatalog commerceCatalog = null;
+
+		if (Validator.isNotNull(product.getCatalogExternalReferenceCode())) {
+			commerceCatalog =
+				_commerceCatalogLocalService.
+					getCommerceCatalogByExternalReferenceCode(
+						product.getCatalogExternalReferenceCode(),
+						contextCompany.getCompanyId());
+		}
+		else if (product.getCatalogId() != null) {
+			commerceCatalog = _commerceCatalogLocalService.getCommerceCatalog(
+				product.getCatalogId());
+		}
+
+		if ((commerceCatalog != null) &&
+			(commerceCatalog.getGroupId() != cpDefinition.getGroupId())) {
+
+			throw new CPDefinitionGroupIdException(
+				StringBundler.concat(
+					"Product ", cpDefinition.getCProductId(),
+					" does not belong to group ",
+					commerceCatalog.getGroupId()));
 		}
 
 		cpDefinition = _updateProduct(cpDefinition, product);
@@ -1305,12 +1340,14 @@ public class ProductResourceImpl
 						contextCompany.getGroupId(), classNameId,
 						cpDefinition.getCProductId())) {
 
-				if ((mainFriendlyURLEntry == null) ||
-					(friendlyURLEntry.getFriendlyURLEntryId() >
+				if ((mainFriendlyURLEntry != null) &&
+					(friendlyURLEntry.getFriendlyURLEntryId() <=
 						mainFriendlyURLEntry.getFriendlyURLEntryId())) {
 
-					mainFriendlyURLEntry = friendlyURLEntry;
+					continue;
 				}
+
+				mainFriendlyURLEntry = friendlyURLEntry;
 			}
 		}
 
@@ -1320,16 +1357,18 @@ public class ProductResourceImpl
 		}
 	}
 
-	private Product _toProduct(Long cpDefinitionId) throws Exception {
-		CPDefinition cpDefinition = _cpDefinitionService.getCPDefinition(
-			cpDefinitionId);
-
+	private Product _toProduct(CPDefinition cpDefinition) throws Exception {
 		return _productDTOConverter.toDTO(
 			new DefaultDTOConverterContext(
 				contextAcceptLanguage.isAcceptAllLanguages(),
 				_getActions(cpDefinition), _dtoConverterRegistry,
-				cpDefinitionId, contextAcceptLanguage.getPreferredLocale(),
-				contextUriInfo, contextUser));
+				cpDefinition.getCPDefinitionId(),
+				contextAcceptLanguage.getPreferredLocale(), contextUriInfo,
+				contextUser));
+	}
+
+	private Product _toProduct(Long cpDefinitionId) throws Exception {
+		return _toProduct(_cpDefinitionService.getCPDefinition(cpDefinitionId));
 	}
 
 	private CPDefinition _updateNestedResources(
@@ -1464,7 +1503,7 @@ public class ProductResourceImpl
 				ProductSubscriptionConfigurationUtil.
 					updateCPDefinitionSubscriptionInfo(
 						_cpDefinitionService, productSubscriptionConfiguration,
-						cpDefinition, serviceContext);
+						cpDefinition);
 		}
 
 		// Product tax configuration
@@ -1523,18 +1562,19 @@ public class ProductResourceImpl
 				ProductOptionValue[] productOptionValues =
 					productOption.getProductOptionValues();
 
-				if (productOptionValues != null) {
-					for (ProductOptionValue productOptionValue :
-							productOptionValues) {
+				if (productOptionValues == null) {
+					continue;
+				}
 
-						ProductOptionValueUtil.
-							addOrUpdateCPDefinitionOptionValueRel(
-								_cpDefinitionOptionValueRelService,
-								_cpInstanceService, productOptionValue,
-								cpDefinitionOptionRel.
-									getCPDefinitionOptionRelId(),
-								serviceContext);
-					}
+				for (ProductOptionValue productOptionValue :
+						productOptionValues) {
+
+					ProductOptionValueUtil.
+						addOrUpdateCPDefinitionOptionValueRel(
+							_cpDefinitionOptionValueRelService,
+							_cpInstanceService, productOptionValue,
+							cpDefinitionOptionRel.getCPDefinitionOptionRelId(),
+							serviceContext);
 				}
 			}
 		}

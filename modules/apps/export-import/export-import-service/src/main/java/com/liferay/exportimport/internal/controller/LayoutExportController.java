@@ -6,10 +6,12 @@
 package com.liferay.exportimport.internal.controller;
 
 import com.liferay.asset.link.model.adapter.StagedAssetLink;
+import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.exportimport.constants.ExportImportConstants;
 import com.liferay.exportimport.controller.PortletExportController;
 import com.liferay.exportimport.internal.lar.GroupExporter;
 import com.liferay.exportimport.internal.lar.PermissionExporter;
+import com.liferay.exportimport.internal.lar.RemoteStagingGroupExporter;
 import com.liferay.exportimport.internal.util.ManifestXMLFilePathUtil;
 import com.liferay.exportimport.kernel.controller.ExportController;
 import com.liferay.exportimport.kernel.controller.ExportImportController;
@@ -25,6 +27,7 @@ import com.liferay.exportimport.kernel.lifecycle.ExportImportLifecycleManager;
 import com.liferay.exportimport.kernel.lifecycle.constants.ExportImportLifecycleConstants;
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.exportimport.lar.DeletionSystemEventExporter;
+import com.liferay.exportimport.portlet.preferences.processor.ExportImportPortletPreferencesProcessorHelper;
 import com.liferay.portal.background.task.model.BackgroundTask;
 import com.liferay.portal.background.task.service.BackgroundTaskLocalService;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskThreadLocal;
@@ -237,11 +240,28 @@ public class LayoutExportController implements ExportController {
 			"company-group-id",
 			String.valueOf(portletDataContext.getCompanyGroupId()));
 
+		Group companyGroup = _groupLocalService.fetchCompanyGroup(
+			portletDataContext.getCompanyId());
+
+		if (companyGroup != null) {
+			headerElement.addAttribute(
+				"company-group-external-reference-code",
+				companyGroup.getExternalReferenceCode());
+		}
+
 		Group group = _groupLocalService.fetchGroup(
 			portletDataContext.getGroupId());
 
 		headerElement.addAttribute(
 			"group-friendly-url", group.getFriendlyURL());
+
+		RemoteStagingGroupExporter remoteStagingGroupExporter =
+			new RemoteStagingGroupExporter(
+				_exportImportPortletPreferencesProcessorHelper,
+				_groupLocalService);
+
+		remoteStagingGroupExporter.addGroupExternalReferenceCodeMappingsElement(
+			group, headerElement);
 
 		headerElement.addAttribute(
 			"group-id", String.valueOf(portletDataContext.getGroupId()));
@@ -283,7 +303,8 @@ public class LayoutExportController implements ExportController {
 		rootElement.addElement("site-services");
 
 		GroupExporter groupExporter = new GroupExporter(
-			_exportImportHelper, _groupService, _portletDataContextFactory);
+			_depotEntryLocalService, _exportImportHelper, _groupService,
+			_portletDataContextFactory);
 
 		groupExporter.addGroupsElement(portletDataContext, rootElement);
 
@@ -428,10 +449,17 @@ public class LayoutExportController implements ExportController {
 	private DeletionSystemEventExporter _deletionSystemEventExporter;
 
 	@Reference
+	private DepotEntryLocalService _depotEntryLocalService;
+
+	@Reference
 	private ExportImportHelper _exportImportHelper;
 
 	@Reference
 	private ExportImportLifecycleManager _exportImportLifecycleManager;
+
+	@Reference
+	private ExportImportPortletPreferencesProcessorHelper
+		_exportImportPortletPreferencesProcessorHelper;
 
 	@Reference
 	private GroupLocalService _groupLocalService;

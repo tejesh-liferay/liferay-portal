@@ -10,10 +10,18 @@ import React from 'react';
 
 import SpaceService from '../../../../src/main/resources/META-INF/resources/js/common/services/SpaceService';
 import StructureService from '../../../../src/main/resources/META-INF/resources/js/common/services/StructureService';
-import {ObjectDefinitions} from '../../../../src/main/resources/META-INF/resources/js/common/types/ObjectDefinition';
+import {
+	ObjectDefinition,
+	ObjectDefinitions,
+} from '../../../../src/main/resources/META-INF/resources/js/common/types/ObjectDefinition';
 import {Space} from '../../../../src/main/resources/META-INF/resources/js/common/types/Space';
 import StructureBuilderToolbar from '../../../../src/main/resources/META-INF/resources/js/structure_builder/components/StructureBuilderToolbar';
-import {Structure} from '../../../../src/main/resources/META-INF/resources/js/structure_builder/types/Structure';
+import {
+	ReferencedStructure,
+	Structure,
+	StructureChild,
+} from '../../../../src/main/resources/META-INF/resources/js/structure_builder/types/Structure';
+import {Uuid} from '../../../../src/main/resources/META-INF/resources/js/structure_builder/types/Uuid';
 import {Field} from '../../../../src/main/resources/META-INF/resources/js/structure_builder/utils/field';
 import getUuid from '../../../../src/main/resources/META-INF/resources/js/structure_builder/utils/getUuid';
 import {addParams, mockNavigate} from '../../__mocks__/frontend-js-web';
@@ -82,7 +90,57 @@ const MOCK_OBJECT_DEFINITIONS: ObjectDefinitions = {
 	} as any,
 };
 
-const renderComponent = (state: MockState) => {
+function buildDeepChildren() {
+	let children = new Map<Uuid, StructureChild>();
+
+	for (let i = 0; i < 5; i++) {
+		const uuid = getUuid();
+
+		children = new Map([
+			[
+				uuid,
+				{
+					children,
+					erc: `referenced-${i}`,
+					type: 'referenced-structure',
+					uuid,
+				} as ReferencedStructure,
+			],
+		]);
+	}
+
+	return children;
+}
+
+function buildParentDefinitions() {
+	const objectDefinitions: ObjectDefinitions = {...MOCK_OBJECT_DEFINITIONS};
+
+	let target = 'structure-erc';
+
+	for (let i = 0; i < 5; i++) {
+		const erc = `parent-${i}`;
+
+		objectDefinitions[erc] = {
+			externalReferenceCode: erc,
+			objectRelationships: [
+				{
+					edge: true,
+					objectDefinitionExternalReferenceCode1: erc,
+					objectDefinitionExternalReferenceCode2: target,
+				},
+			],
+		} as ObjectDefinition;
+
+		target = erc;
+	}
+
+	return objectDefinitions;
+}
+
+const renderComponent = (
+	state: MockState,
+	objectDefinitions: ObjectDefinitions = MOCK_OBJECT_DEFINITIONS
+) => {
 	const structure: Partial<Structure> = {
 		children: DEFAULT_CHILDREN,
 		erc: 'structure-erc',
@@ -92,7 +150,7 @@ const renderComponent = (state: MockState) => {
 
 	return render(
 		<MockCacheProvider
-			objectDefinitions={MOCK_OBJECT_DEFINITIONS}
+			objectDefinitions={objectDefinitions}
 			spaces={[MOCK_SPACE_1, MOCK_SPACE_2]}
 		>
 			<MockStateProvider state={{...state, structure}}>
@@ -104,13 +162,9 @@ const renderComponent = (state: MockState) => {
 
 describe('StructureBuilderToolbar', () => {
 	beforeAll(() => {
-		StructureService.createStructure = jest
+		StructureService.saveStructure = jest
 			.fn()
-			.mockResolvedValue({error: null});
-
-		StructureService.updateStructure = jest
-			.fn()
-			.mockResolvedValue({error: null});
+			.mockResolvedValue({data: {id: 1}, error: null});
 
 		SpaceService.getSpaceContents = jest
 			.fn()
@@ -142,75 +196,33 @@ describe('StructureBuilderToolbar', () => {
 		expect(screen.queryByText('save')).not.toBeInTheDocument();
 	});
 
-	it('Save button calls correct endpoint when status is new', async () => {
-		renderComponent({structure: {status: 'new'}});
+	it.each(['draft', 'new'] as const)(
+		'Save button saves the structure when status is %s',
+		async (status) => {
+			renderComponent({structure: {status}});
 
-		const saveButton = screen.getByText('save');
+			await userEvent.click(screen.getByText('save'));
 
-		await userEvent.click(saveButton);
+			await waitFor(() => {
+				expect(StructureService.saveStructure).toHaveBeenCalled();
+			});
+		}
+	);
 
-		await waitFor(() => {
-			expect(StructureService.createStructure).toHaveBeenCalled();
-		});
+	it.each(['draft', 'new', 'published'] as const)(
+		'Publish button saves the structure when status is %s',
+		async (status) => {
+			renderComponent({structure: {status}});
 
-		expect(StructureService.updateStructure).not.toHaveBeenCalled();
-	});
+			await userEvent.click(
+				screen.getByRole('button', {name: 'publish'})
+			);
 
-	it('Save button calls correct endpoint when status is draft', async () => {
-		renderComponent({structure: {status: 'draft'}});
-
-		const saveButton = screen.getByText('save');
-
-		await userEvent.click(saveButton);
-
-		await waitFor(() => {
-			expect(StructureService.updateStructure).toHaveBeenCalled();
-		});
-
-		expect(StructureService.createStructure).not.toHaveBeenCalled();
-	});
-
-	it('Publish button calls correct endpoint when status is new', async () => {
-		renderComponent({structure: {status: 'new'}});
-
-		const publishButton = screen.getByRole('button', {name: 'publish'});
-
-		await userEvent.click(publishButton);
-
-		await waitFor(() => {
-			expect(StructureService.createStructure).toHaveBeenCalled();
-		});
-
-		expect(StructureService.updateStructure).not.toHaveBeenCalled();
-	});
-
-	it('Publish button calls correct endpoint when status is draft', async () => {
-		renderComponent({structure: {status: 'draft'}});
-
-		const publishButton = screen.getByText('publish');
-
-		await userEvent.click(publishButton);
-
-		await waitFor(() => {
-			expect(StructureService.updateStructure).toHaveBeenCalled();
-		});
-
-		expect(StructureService.createStructure).not.toHaveBeenCalled();
-	});
-
-	it('Publish button calls correct endpoint when status is published', async () => {
-		renderComponent({structure: {status: 'published'}});
-
-		const publishButton = screen.getByText('publish');
-
-		await userEvent.click(publishButton);
-
-		await waitFor(() => {
-			expect(StructureService.updateStructure).toHaveBeenCalled();
-		});
-
-		expect(StructureService.createStructure).not.toHaveBeenCalled();
-	});
+			await waitFor(() => {
+				expect(StructureService.saveStructure).toHaveBeenCalled();
+			});
+		}
+	);
 
 	it('Shows warning modal when a published field has been deleted', async () => {
 		renderComponent({
@@ -238,8 +250,93 @@ describe('StructureBuilderToolbar', () => {
 			);
 		});
 
-		expect(StructureService.createStructure).not.toHaveBeenCalled();
-		expect(StructureService.updateStructure).not.toHaveBeenCalled();
+		expect(StructureService.saveStructure).not.toHaveBeenCalled();
+	});
+
+	it('Blocks saving when the structure exceeds the maximum nesting depth', async () => {
+		renderComponent({
+			structure: {children: buildDeepChildren(), status: 'draft'},
+		});
+
+		await userEvent.click(screen.getByText('save'));
+
+		await waitFor(() => {
+			expect(
+				require('@liferay/layout-js-components-web').openConfirmModal
+			).toHaveBeenCalledWith(
+				expect.objectContaining({
+					text: 'this-content-structure-exceeds-the-maximum-nesting-depth-of-x-levels',
+					title: 'unable-to-save',
+				})
+			);
+		});
+
+		expect(StructureService.saveStructure).not.toHaveBeenCalled();
+	});
+
+	it('Blocks saving when the structures that reference it would exceed the maximum nesting depth', async () => {
+		renderComponent(
+			{structure: {status: 'draft'}},
+			buildParentDefinitions()
+		);
+
+		await userEvent.click(screen.getByText('save'));
+
+		await waitFor(() => {
+			expect(
+				require('@liferay/layout-js-components-web').openConfirmModal
+			).toHaveBeenCalledWith(
+				expect.objectContaining({
+					text: 'this-content-structure-cannot-be-saved-because-it-is-referenced-in-other-content-structures-that-would-exceed-the-maximum-nesting-depth-of-x-levels',
+					title: 'unable-to-save',
+				})
+			);
+		});
+
+		expect(StructureService.saveStructure).not.toHaveBeenCalled();
+	});
+
+	it('Blocks publishing when the structure exceeds the maximum nesting depth', async () => {
+		renderComponent({
+			structure: {children: buildDeepChildren(), status: 'draft'},
+		});
+
+		await userEvent.click(screen.getByRole('button', {name: 'publish'}));
+
+		await waitFor(() => {
+			expect(
+				require('@liferay/layout-js-components-web').openConfirmModal
+			).toHaveBeenCalledWith(
+				expect.objectContaining({
+					text: 'this-content-structure-exceeds-the-maximum-nesting-depth-of-x-levels',
+					title: 'unable-to-publish',
+				})
+			);
+		});
+
+		expect(StructureService.saveStructure).not.toHaveBeenCalled();
+	});
+
+	it('Blocks publishing when the structures that reference it would exceed the maximum nesting depth', async () => {
+		renderComponent(
+			{structure: {status: 'published'}},
+			buildParentDefinitions()
+		);
+
+		await userEvent.click(screen.getByRole('button', {name: 'publish'}));
+
+		await waitFor(() => {
+			expect(
+				require('@liferay/layout-js-components-web').openConfirmModal
+			).toHaveBeenCalledWith(
+				expect.objectContaining({
+					text: 'this-content-structure-cannot-be-published-because-it-is-referenced-in-other-content-structures-that-would-exceed-the-maximum-nesting-depth-of-x-levels-if-these-changes-are-propagated',
+					title: 'unable-to-publish',
+				})
+			);
+		});
+
+		expect(StructureService.saveStructure).not.toHaveBeenCalled();
 	});
 
 	it('Shows modal to publish when trying to customize editor and the structure is not published', async () => {
@@ -375,7 +472,7 @@ describe('StructureBuilderToolbar', () => {
 		});
 
 		await waitFor(() => {
-			expect(StructureService.updateStructure).toHaveBeenCalledWith(
+			expect(StructureService.saveStructure).toHaveBeenCalledWith(
 				expect.objectContaining({
 					spaces: [
 						MOCK_SPACE_1.externalReferenceCode,

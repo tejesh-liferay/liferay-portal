@@ -1,7 +1,7 @@
 import * as breadcrumbs from 'shared/util/breadcrumbs';
 import BasePage from 'shared/components/base-page';
 import Card from 'shared/components/Card';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import ClaySticker from '@clayui/sticker';
 import FaroConstants, {RangeKeyTimeRanges} from 'shared/util/constants';
@@ -12,18 +12,19 @@ import {AssetObjectTypes} from 'shared/util/constants';
 import {CSVType} from 'shared/components/download-report/utils';
 import {DownloadStaticCSVReport} from 'shared/components/download-report/DownloadStaticCSVReport';
 import {DropdownRangeKey} from 'shared/components/dropdown-range-key/DropdownRangeKey';
-import {FrontendDataSet, pagination} from 'shared/components/FrontendDataSet';
+import {
+	EMPTY_STATE_IMAGE,
+	EMPTY_STATE_REDUCED_MOTION_IMAGE,
+	FrontendDataSet,
+	pagination,
+} from 'shared/components/FrontendDataSet';
 import {getAssetDescriptorByRESTType} from 'assets/descriptors';
 import {getMimeType} from 'assets/components/mime-type';
 import {InfoPanel} from 'assets/components/InfoPanel';
 import {pickBy} from 'lodash';
 import {RangeSelectors} from 'shared/types';
-import {
-	removeUriQueryParam,
-	Routes,
-	setUriQueryValues,
-	toRoute,
-} from 'shared/util/router';
+import {removeUriQueryParam, setUriQueryValues} from 'shared/util/url';
+import {Routes, toRoute} from 'shared/util/router';
 import {toThousands} from 'shared/util/numbers';
 import {useChannelContext} from 'shared/context/channel';
 import {useLocation, useParams} from 'react-router-dom';
@@ -152,6 +153,9 @@ const columns = {
 				</div>
 			);
 		},
+	assetTypeRenderer: ({itemData, value}: {itemData: any; value?: string}) => (
+		<span>{itemData.assetTypeLabel ?? value}</span>
+	),
 };
 
 const assetsEmptyStateDescription = (
@@ -181,6 +185,7 @@ const TABLE_FIELDS = [
 		truncate: true,
 	},
 	{
+		contentRenderer: 'assetTypeRenderer',
 		fieldName: 'assetType',
 		label: Liferay.Language.get('type'),
 		sortable: true,
@@ -211,7 +216,7 @@ const List = () => {
 	const {selectedChannel} = useChannelContext();
 	const {channelId, groupId} = useParams();
 	const initialRangeSelectors = useQueryRangeSelectors();
-	const LDPEnabled = useLDPEnabled({groupId: groupId!});
+	const ldpEnabled = useLDPEnabled({groupId: groupId!});
 
 	const searchParams = new URLSearchParams(search);
 	const accountId = searchParams.get('accountId');
@@ -223,17 +228,6 @@ const List = () => {
 	const objectType = OBJECT_TYPES.find(
 		(value) => value === searchParams.get('objectType')
 	);
-
-	const sortableFields = TABLE_FIELDS.filter((field) => field.sortable);
-
-	const sorts = sortableFields.some((field) => field.fieldName === orderBy)
-		? sortableFields.map((field) => ({
-				active: field.fieldName === orderBy,
-				direction: 'desc' as const,
-				key: field.fieldName,
-				label: field.label,
-			}))
-		: undefined;
 
 	const [rangeSelectors, setRangeSelectors] = useState<RangeSelectors>(
 		initialRangeSelectors
@@ -264,7 +258,7 @@ const List = () => {
 
 	const filters = useMemo(
 		() => [
-			...(LDPEnabled
+			...(ldpEnabled
 				? [
 						{
 							apiURL: `/o/faro/contacts/${groupId}/account/search?channelId=${channelId}&filter=(rangeKey eq '${rangeSelectors.rangeKey}')`,
@@ -315,7 +309,7 @@ const List = () => {
 				autocompleteEnabled: true,
 				entityFieldType: 'string',
 				id: 'assetType',
-				itemKey: 'name',
+				itemKey: 'id',
 				itemLabel: 'name',
 				label: Liferay.Language.get('type'),
 				multiple: true,
@@ -392,7 +386,7 @@ const List = () => {
 			accountName,
 			channelId,
 			groupId,
-			LDPEnabled,
+			ldpEnabled,
 			objectType,
 			rangeSelectorParams,
 			segmentId,
@@ -456,9 +450,10 @@ const List = () => {
 				</div>
 			</BasePage.SubHeader>
 
-			<BasePage.Body fluid sidebarOpened={!!infoPanelData}>
+			<BasePage.Body fluid>
 				<Card minHeight={300}>
 					<FrontendDataSet
+						activeSortKey={orderBy}
 
 						// Not a real transformation: this reports the query the
 						// data set is about to send so the CSV export can match
@@ -493,11 +488,18 @@ const List = () => {
 								segmentId,
 								segmentName,
 							}),
+							assetTypeRenderer: columns.assetTypeRenderer,
 						}}
+
+						// The API sorts by views when no sort is sent.
+
+						defaultSort={{key: 'viewsMetric'}}
 						emptyState={{
 							description:
 								assetsEmptyStateDescription as unknown as string,
-							image: '/states/satellite.svg',
+							image: EMPTY_STATE_IMAGE,
+							imageReducedMotion:
+								EMPTY_STATE_REDUCED_MOTION_IMAGE,
 							title: Liferay.Language.get('no-assets-were-found'),
 						}}
 						filters={filters}
@@ -513,7 +515,7 @@ const List = () => {
 								],
 								label: Liferay.Language.get('filter-by'),
 							},
-							...(LDPEnabled
+							...(ldpEnabled
 								? [
 										{
 											filters: [
@@ -567,7 +569,6 @@ const List = () => {
 						pagination={pagination}
 						showPagination
 						snapshotsEnabled
-						sorts={sorts}
 						views={[
 							{
 								contentRenderer: 'table',

@@ -5,8 +5,12 @@
 
 package com.liferay.item.selector.taglib.servlet.taglib;
 
+import com.liferay.item.selector.ItemSelector;
+import com.liferay.item.selector.ItemSelectorCriterion;
+import com.liferay.item.selector.criteria.info.item.criterion.InfoItemItemSelectorCriterion;
 import com.liferay.item.selector.provider.GroupItemSelectorProvider;
 import com.liferay.item.selector.taglib.internal.servlet.ServletContextUtil;
+import com.liferay.item.selector.taglib.internal.servlet.item.selector.ItemSelectorUtil;
 import com.liferay.item.selector.taglib.internal.util.GroupItemSelectorProviderRegistryUtil;
 import com.liferay.portal.kernel.dao.search.SearchContainer;
 import com.liferay.portal.kernel.dao.search.SearchPaginationUtil;
@@ -16,10 +20,14 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.service.GroupLocalServiceUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.JavaConstants;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.taglib.util.IncludeTag;
+
+import jakarta.portlet.PortletRequest;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.jsp.PageContext;
@@ -64,6 +72,7 @@ public class GroupSelectorTag extends IncludeTag {
 		_groups = null;
 		_groupsCount = -1;
 		_keywords = null;
+		_scopeGroupOnly = null;
 		_scopeGroupType = null;
 	}
 
@@ -74,13 +83,13 @@ public class GroupSelectorTag extends IncludeTag {
 
 	@Override
 	protected void setAttributes(HttpServletRequest httpServletRequest) {
-		boolean scopeGroupTypeAndSiteGroupType =
-			_isScopeGroupTypeAndSiteGroupType(httpServletRequest);
+		boolean scopeGroupOnlyOrTypeAndSiteGroupType =
+			_isScopeGroupOnlyOrTypeAndSiteGroupType(httpServletRequest);
 
 		_groups = _getGroups(
-			httpServletRequest, scopeGroupTypeAndSiteGroupType);
+			httpServletRequest, scopeGroupOnlyOrTypeAndSiteGroupType);
 
-		_groupsCount = scopeGroupTypeAndSiteGroupType ? _groups.size() :
+		_groupsCount = scopeGroupOnlyOrTypeAndSiteGroupType ? _groups.size() :
 			_getGroupSelectorProviderGroupsCount(httpServletRequest);
 
 		httpServletRequest.setAttribute(
@@ -117,6 +126,7 @@ public class GroupSelectorTag extends IncludeTag {
 
 		return groupSelectorProvider.getGroupsCount(
 			group.getCompanyId(), group.getGroupId(),
+			_isIncludeUnconnectedGroups(httpServletRequest),
 			_getKeywords(httpServletRequest));
 	}
 
@@ -132,7 +142,7 @@ public class GroupSelectorTag extends IncludeTag {
 
 	private List<Group> _getGroups(
 		HttpServletRequest httpServletRequest,
-		boolean scopeGroupTypeAndSiteGroupType) {
+		boolean scopeGroupOnlyOrTypeAndSiteGroupType) {
 
 		ThemeDisplay themeDisplay =
 			(ThemeDisplay)httpServletRequest.getAttribute(
@@ -140,7 +150,11 @@ public class GroupSelectorTag extends IncludeTag {
 
 		Group group = _getGroup(themeDisplay);
 
-		if (scopeGroupTypeAndSiteGroupType) {
+		if (scopeGroupOnlyOrTypeAndSiteGroupType) {
+			if (_isScopeGroupOnly(httpServletRequest)) {
+				return ListUtil.fromArray(group);
+			}
+
 			return _getScopeGroupTypeAndSiteGroupTypeGroups(group);
 		}
 
@@ -164,6 +178,7 @@ public class GroupSelectorTag extends IncludeTag {
 
 		List<Group> groups = groupItemSelectorProvider.getGroups(
 			group.getCompanyId(), group.getGroupId(),
+			_isIncludeUnconnectedGroups(httpServletRequest),
 			_getKeywords(httpServletRequest), startAndEnd[0], startAndEnd[1]);
 
 		if (groups == null) {
@@ -218,6 +233,64 @@ public class GroupSelectorTag extends IncludeTag {
 		return groups;
 	}
 
+	private boolean _isIncludeUnconnectedGroups(
+		HttpServletRequest httpServletRequest) {
+
+		PortletRequest portletRequest =
+			(PortletRequest)httpServletRequest.getAttribute(
+				JavaConstants.JAKARTA_PORTLET_REQUEST);
+
+		if (portletRequest == null) {
+			return false;
+		}
+
+		ItemSelector itemSelector = ItemSelectorUtil.getItemSelector();
+
+		for (ItemSelectorCriterion itemSelectorCriterion :
+				itemSelector.getItemSelectorCriteria(
+					portletRequest.getParameterMap())) {
+
+			if (!(itemSelectorCriterion instanceof
+					InfoItemItemSelectorCriterion)) {
+
+				continue;
+			}
+
+			InfoItemItemSelectorCriterion infoItemItemSelectorCriterion =
+				(InfoItemItemSelectorCriterion)itemSelectorCriterion;
+
+			if (infoItemItemSelectorCriterion.isIncludeUnconnectedGroups()) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private boolean _isScopeGroupOnly(HttpServletRequest httpServletRequest) {
+		if (_scopeGroupOnly != null) {
+			return _scopeGroupOnly;
+		}
+
+		_scopeGroupOnly = ParamUtil.getBoolean(
+			httpServletRequest, "scopeGroupOnly");
+
+		return _scopeGroupOnly;
+	}
+
+	private boolean _isScopeGroupOnlyOrTypeAndSiteGroupType(
+		HttpServletRequest httpServletRequest) {
+
+		if ((_isScopeGroupOnly(httpServletRequest) ||
+			 _isScopeGroupType(httpServletRequest)) &&
+			Objects.equals(_getGroupType(httpServletRequest), "site")) {
+
+			return true;
+		}
+
+		return false;
+	}
+
 	private boolean _isScopeGroupType(HttpServletRequest httpServletRequest) {
 		if (_scopeGroupType != null) {
 			return _scopeGroupType;
@@ -229,18 +302,6 @@ public class GroupSelectorTag extends IncludeTag {
 		return _scopeGroupType;
 	}
 
-	private boolean _isScopeGroupTypeAndSiteGroupType(
-		HttpServletRequest httpServletRequest) {
-
-		if (_isScopeGroupType(httpServletRequest) &&
-			Objects.equals(_getGroupType(httpServletRequest), "site")) {
-
-			return true;
-		}
-
-		return false;
-	}
-
 	private static final Log _log = LogFactoryUtil.getLog(
 		GroupSelectorTag.class);
 
@@ -248,6 +309,7 @@ public class GroupSelectorTag extends IncludeTag {
 	private List<Group> _groups;
 	private int _groupsCount = -1;
 	private String _keywords;
+	private Boolean _scopeGroupOnly;
 	private Boolean _scopeGroupType;
 
 }

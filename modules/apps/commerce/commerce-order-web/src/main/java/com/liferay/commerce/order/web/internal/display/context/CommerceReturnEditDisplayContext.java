@@ -679,7 +679,7 @@ public class CommerceReturnEditDisplayContext {
 				objectEntry.getObjectDefinitionId(),
 				"commerceReturnToCommerceReturnItems");
 
-		return _objectEntryLocalService.getOneToManyObjectEntries(
+		return _objectEntryLocalService.getRelatedObjectEntries(
 			objectEntry.getGroupId(),
 			objectRelationship.getObjectRelationshipId(), null, false,
 			objectEntry.getObjectEntryId(), true, null, QueryUtil.ALL_POS,
@@ -749,16 +749,18 @@ public class CommerceReturnEditDisplayContext {
 				key = "processedCount";
 			}
 
-			if (Validator.isNotNull(key)) {
-				Integer count = commerceReturnItemMap.get(key);
-
-				if (count == null) {
-					count = 0;
-				}
-
-				count += 1;
-				commerceReturnItemMap.put(key, count);
+			if (Validator.isNull(key)) {
+				continue;
 			}
+
+			Integer count = commerceReturnItemMap.get(key);
+
+			if (count == null) {
+				count = 0;
+			}
+
+			count += 1;
+			commerceReturnItemMap.put(key, count);
 		}
 
 		return commerceReturnItemMap;

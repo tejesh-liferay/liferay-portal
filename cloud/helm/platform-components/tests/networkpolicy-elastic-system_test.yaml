@@ -2,6 +2,7 @@ release:
     name: my-release
     namespace: argocd-system
 set:
+    gitops.repository.url: https://git.example.com/gitops.git
     networkPolicy.apiServerSources:
         -   ipBlock:
                 cidr: 10.0.0.0/16
@@ -33,7 +34,7 @@ tests:
         it: Admits the API server sources to the operator's webhook
     -   asserts:
             -   failedTemplate:
-                    errorMessage: The value "networkPolicy.apiServerSources" must not be empty when "operatorApplications.eckOperator.enabled" is true
+                    errorMessage: The value "networkPolicy.apiServerSources" must not be empty when "eckOperator.enabled" is true
         it: Fails without API server sources rather than admitting everyone
         set:
             networkPolicy.apiServerSources: []
@@ -55,15 +56,14 @@ tests:
                     value: elastic-operator-webhook-ingress
                 equal:
                     path: spec.podSelector.matchLabels["app.kubernetes.io/instance"]
-                    value: search-operator
-        it: Follows the operator application's name and namespace
+                    value: eck-operator
+        it: Follows the ECK operator namespace
         set:
-            operatorApplications.eckOperator.name: search-operator
-            operatorApplications.eckOperator.namespace: search-system
+            eckOperator.namespace: search-system
     -   asserts:
             -   hasDocuments:
                     count: 0
         it: Omits both NetworkPolicies when the ECK operator is disabled
         set:
+            eckOperator.enabled: false
             networkPolicy.apiServerSources: []
-            operatorApplications.eckOperator.enabled: false

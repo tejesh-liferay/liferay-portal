@@ -256,9 +256,9 @@
 		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.AutoBatchPreparedStatementUtilCheck">
 			<property name="category" value="Bug Prevention" />
-			<property name="description" value="Finds cases where `AutoBatchPreparedStatementUtil.autoBatch` or `AutoBatchPreparedStatementUtil.concurrentAutoBatch` should be used." />
+			<property name="description" value="Finds cases where `AutoBatchPreparedStatementUtil.autoBatch`, `AutoBatchPreparedStatementUtil.autoBatchWithResults`, or `AutoBatchPreparedStatementUtil.concurrentAutoBatch` should be used." />
 			<property name="enabled" value="false" />
-			<message key="auto.batch.prepared.statement.util.use" value="Use &quot;AutoBatchPreparedStatementUtil.autoBatch&quot; or &quot;AutoBatchPreparedStatementUtil.concurrentAutoBatch&quot; to create a prepared statement when using &quot;preparedStatement.executeBatch()&quot;" />
+			<message key="auto.batch.prepared.statement.util.use" value="Use &quot;AutoBatchPreparedStatementUtil.autoBatch&quot;, &quot;AutoBatchPreparedStatementUtil.autoBatchWithResults&quot;, or &quot;AutoBatchPreparedStatementUtil.concurrentAutoBatch&quot; to create a prepared statement when using &quot;preparedStatement.executeBatch()&quot;" />
 		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.BatchableUpdateCheck">
 			<property name="category" value="Performance" />
@@ -414,11 +414,21 @@
 			<property name="description" value="Checks the creation of DTO enum." />
 			<message key="create.use" value="Use &quot;create&quot; to create DTO enum, instead of &quot;valueOf&quot;" />
 		</module>
+		<module name="com.liferay.source.formatter.checkstyle.check.EarlyLoopExitCheck">
+			<property name="category" value="Styling" />
+			<property name="description" value="Finds if-statements at the end of a loop body that can be inverted to use `break`, `continue`, `return`, or `throw` as early as possible." />
+			<message key="loop.exit.early" value="Invert the condition and use &quot;{0}&quot; as early as possible instead of nesting the rest of the loop body in the if-statement" />
+		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.EmptyConstructorCheck">
 			<property name="category" value="Bug Prevention" />
 			<property name="description" value="Finds unnecessary empty constructors." />
 			<property name="enabled" value="false" />
 			<message key="empty.constructor.unneeded" value="Empty constructor is not needed" />
+		</module>
+		<module name="com.liferay.source.formatter.checkstyle.check.EmptySafeCloseableCheck">
+			<property name="category" value="Styling" />
+			<property name="description" value="Finds empty lambdas used as `SafeCloseable`, which should use `SafeCloseable.EMPTY` instead." />
+			<message key="safe.closeable.empty.use" value="Use &quot;SafeCloseable.EMPTY&quot; instead of an empty lambda" />
 		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.EnumConstantDividerCheck">
 			<property name="category" value="Styling" />
@@ -474,7 +484,7 @@
 		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.FIPSTLSVerificationCheck">
 			<property name="category" value="Security" />
-			<property name="description" value="Finds outbound TLS verification bypasses that are not guarded by `PropsValues.FIPS_ENABLED`, see LPD-93649." />
+			<property name="description" value="Finds outbound TLS verification bypasses that are not guarded by `PropsValues.FIPS_ENABLED`." />
 			<property name="enabled" value="false" />
 			<message key="guard.class.required" value="Missing check &quot;PropsValues.FIPS_ENABLED&quot; in if-statement condition in the same class as a trust manager, see LPD-93649" />
 			<message key="guard.method.required" value="Missing check &quot;PropsValues.FIPS_ENABLED&quot; in if-statement condition in the same method as &quot;{0}&quot;, see LPD-93649" />
@@ -791,6 +801,11 @@
 			<message key="keyword.reserved" value="Do not use &quot;{0}&quot; to set parameter &quot;{1}&quot;, use &quot;{2}&quot; instead" />
 			<message key="string.cast.unneeded" value="No need to cast parameter to &quot;String&quot; when passing to method &quot;{0}&quot;" />
 		</module>
+		<module name="com.liferay.source.formatter.checkstyle.check.PrintWriterWrapperCheck">
+			<property name="category" value="Performance" />
+			<property name="description" value="Finds a `PrintWriter` or `UnsyncPrintWriter` that only wraps another writer or stream to print to it, which should write to the wrapped writer directly instead." />
+			<message key="print.writer.wrapper.avoid" value="Write to the wrapped &quot;Writer&quot; or the response writer directly, or use an &quot;OutputStreamWriter&quot; with an explicit charset for a stream, instead of a &quot;PrintWriter&quot; that only prints" />
+		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.RecordClassCheck">
 			<property name="category" value="Performance" />
 			<property name="description" value="Finds usage of `record`." />
@@ -823,6 +838,11 @@
 			<message key="unbind.dynamic.policy.missing" value="Always specify a valid &quot;unbind&quot; method when using &quot;policy = ReferencePolicy.DYNAMIC&quot; policy. See https://osgi.org/javadoc/r4v43/cmpn/org/osgi/service/component/annotations/Reference.html#unbind()" />
 			<message key="unbind.static.policy.missing" value="Specify &quot;unbind&quot; method. Use &quot;unbind = {0}&quot; when &quot;unbind&quot; method is not needed. See https://osgi.org/javadoc/r4v43/cmpn/org/osgi/service/component/annotations/Reference.html#unbind()" />
 			<message key="volatile.missing" value="Variable &quot;{0}&quot; should be volatile" />
+		</module>
+		<module name="com.liferay.source.formatter.checkstyle.check.RegisterServicePropertiesCheck">
+			<property name="category" value="Performance" />
+			<property name="description" value="Finds `registerService` calls that pass an empty `HashMapDictionary` or `Hashtable` as the service properties, which should pass `null` instead." />
+			<message key="null.use" value="Pass &quot;null&quot; instead of an empty dictionary as the service properties" />
 		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.ResourceImplCheck">
 			<property name="category" value="Bug Prevention" />
@@ -888,6 +908,11 @@
 			<property name="enabled" value="false" />
 			<message key="message.digest.is.equal.use" value="Use &quot;MessageDigest.isEqual&quot; to compare secrets, see LPD-93281" />
 		</module>
+		<module name="com.liferay.source.formatter.checkstyle.check.SecretResolverCheck">
+			<property name="category" value="Security" />
+			<property name="description" value="Finds configuration credentials read without resolving them through `SecretResolver` or `SecretResolverUtil`." />
+			<message key="resolve.required" value="Resolve &quot;{0}&quot; through &quot;SecretResolver&quot; or &quot;SecretResolverUtil&quot; before using the value, see LPD-107260" />
+		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.SelfReferenceCheck">
 			<property name="category" value="Bug Prevention" />
 			<property name="description" value="Finds cases of unnecessary reference to its own class." />
@@ -925,6 +950,11 @@
 			<property name="category" value="Bug Prevention" />
 			<property name="description" value="Checks illegal call to `ServletResponseUtil.sendFile`." />
 			<message key="method.call.avoid" value="Use &quot;PortletResponseUtil.sendFile&quot; instead of &quot;ServletResponseUtil.sendFile&quot;, see LPS-65229" />
+		</module>
+		<module name="com.liferay.source.formatter.checkstyle.check.SizeAssertionOrderCheck">
+			<property name="category" value="Styling" />
+			<property name="description" value="Checks that a size assertion in a test comes after the last statement that uses the elements it guards." />
+			<message key="size.assertion.move" value="Move the size assertion of &quot;{0}&quot; at line &quot;{1}&quot; after line &quot;{2}&quot;, where its elements are last used" />
 		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.SizeIsZeroCheck">
 			<property name="category" value="Styling" />
@@ -1037,6 +1067,11 @@
 			<property name="description" value="Checks that names of threads follow naming conventions." />
 			<message key="thread.rename" value="Rename thread to &quot;{0}&quot;" />
 		</module>
+		<module name="com.liferay.source.formatter.checkstyle.check.ToSQLCallCheck">
+			<property name="category" value="Performance" />
+			<property name="description" value="Finds `toSQL(ASTNodeListener)` calls whose SQL string is unused, which should pass a consumer that ignores the text to `toSQL(Consumer, ASTNodeListener)` instead." />
+			<message key="consumer.use" value="Use &quot;toSQL(string -&gt; '{}', astNodeListener)&quot; instead of &quot;toSQL(astNodeListener)&quot; when the SQL string is unused, see LPD-113238" />
+		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.TransactionalTestRuleCheck">
 			<property name="category" value="Bug Prevention" />
 			<property name="description" value="Finds usage of `TransactionalTestRule` in `*StagedModelDataHandlerTest`." />
@@ -1047,6 +1082,12 @@
 			<property name="description" value="Ensures using Try-With-Resources statement to properly close the resource." />
 			<property name="populateTypeNames" value="false" />
 			<message key="try.with.resources.use" value="Use Try-With-Resources statement to declare &quot;{0}&quot; instead of closing the resource in the &quot;finally&quot; statement using &quot;{1}&quot;" />
+		</module>
+		<module name="com.liferay.source.formatter.checkstyle.check.TypedPropertyKeyCheck">
+			<property name="category" value="Bug Prevention" />
+			<property name="description" value="Checks that a typed property key such as `service.ranking:Integer` is not used outside component property strings." />
+			<message key="typed.property.key.filter.incorrect" value="The typed key syntax &quot;{0}&quot; is only parsed in component property strings, use the plain key &quot;{1}&quot; in a filter" />
+			<message key="typed.property.key.value.incorrect" value="The typed key syntax &quot;{0}&quot; is only parsed in component property strings, use the plain key &quot;{1}&quot; with a typed value" />
 		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.UnicodePropertiesBuilderCheck">
 			<property name="category" value="Miscellaneous" />
@@ -1102,7 +1143,7 @@
 		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.UnusedParameterCheck">
 			<property name="category" value="Performance" />
-			<property name="description" value="Finds parameters in private methods that are not used." />
+			<property name="description" value="Finds parameters in private methods and DS lifecycle methods that are not used." />
 			<message key="parameter.unused" value="Parameter &quot;{0}&quot; is unused" />
 		</module>
 		<module name="com.liferay.source.formatter.checkstyle.check.UnusedVariableCheck">

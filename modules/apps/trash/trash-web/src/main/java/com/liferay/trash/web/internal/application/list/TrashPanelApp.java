@@ -31,13 +31,13 @@ import org.osgi.service.component.annotations.Reference;
 public class TrashPanelApp extends BasePanelApp {
 
 	@Override
-	public Portlet getPortlet() {
-		return _portlet;
+	public String getIcon() {
+		return "trash";
 	}
 
 	@Override
-	public String getPortletId() {
-		return TrashPortletKeys.TRASH;
+	public Portlet getPortlet() {
+		return _portlet;
 	}
 
 	@Reference(target = "(jakarta.portlet.name=" + TrashPortletKeys.TRASH + ")")

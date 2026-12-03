@@ -5,24 +5,25 @@
 
 package com.liferay.layout.utility.page.service.impl;
 
+import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.layout.admin.constants.LayoutAdminPortletKeys;
 import com.liferay.layout.constants.LayoutTypeSettingsConstants;
 import com.liferay.layout.utility.page.exception.DefaultLayoutUtilityPageEntryException;
 import com.liferay.layout.utility.page.exception.LayoutUtilityPageEntryNameException;
+import com.liferay.layout.utility.page.exception.LayoutUtilityPageEntryPreviewFileEntryIdException;
 import com.liferay.layout.utility.page.model.LayoutUtilityPageEntry;
 import com.liferay.layout.utility.page.service.base.LayoutUtilityPageEntryLocalServiceBaseImpl;
 import com.liferay.layout.validator.LayoutValidator;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
-import com.liferay.portal.dao.orm.custom.sql.CustomSQL;
-import com.liferay.portal.kernel.dao.orm.WildcardMode;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.ColorScheme;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutConstants;
 import com.liferay.portal.kernel.model.LayoutSet;
 import com.liferay.portal.kernel.model.ModelHintsUtil;
+import com.liferay.portal.kernel.model.Repository;
 import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
@@ -41,7 +42,6 @@ import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.File;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
-import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.UniqueUtil;
@@ -78,6 +78,7 @@ public class LayoutUtilityPageEntryLocalServiceImpl
 		throws PortalException {
 
 		_validateName(groupId, 0, name, type);
+		_validatePreviewFileEntryId(groupId, previewFileEntryId);
 
 		LayoutUtilityPageEntry layoutUtilityPageEntry =
 			layoutUtilityPageEntryPersistence.create(
@@ -253,16 +254,6 @@ public class LayoutUtilityPageEntryLocalServiceImpl
 	}
 
 	@Override
-	public LayoutUtilityPageEntry deleteLayoutUtilityPageEntry(
-			String externalReferenceCode, long groupId)
-		throws PortalException {
-
-		return layoutUtilityPageEntryLocalService.deleteLayoutUtilityPageEntry(
-			getLayoutUtilityPageEntryByExternalReferenceCode(
-				externalReferenceCode, groupId));
-	}
-
-	@Override
 	public LayoutUtilityPageEntry fetchDefaultLayoutUtilityPageEntry(
 		long groupId, String type) {
 
@@ -297,63 +288,6 @@ public class LayoutUtilityPageEntryLocalServiceImpl
 		long groupId) {
 
 		return layoutUtilityPageEntryPersistence.findByGroupId(groupId);
-	}
-
-	@Override
-	public List<LayoutUtilityPageEntry> getLayoutUtilityPageEntries(
-		long groupId, int start, int end,
-		OrderByComparator<LayoutUtilityPageEntry> orderByComparator) {
-
-		return layoutUtilityPageEntryPersistence.findByGroupId(
-			groupId, start, end, orderByComparator);
-	}
-
-	@Override
-	public List<LayoutUtilityPageEntry> getLayoutUtilityPageEntries(
-		long groupId, String type, int start, int end,
-		OrderByComparator<LayoutUtilityPageEntry> orderByComparator) {
-
-		return layoutUtilityPageEntryPersistence.findByG_T(
-			groupId, type, start, end, orderByComparator);
-	}
-
-	@Override
-	public List<LayoutUtilityPageEntry> getLayoutUtilityPageEntries(
-		long groupId, String keyword, String[] types, int start, int end,
-		OrderByComparator<LayoutUtilityPageEntry> orderByComparator) {
-
-		return layoutUtilityPageEntryPersistence.findByG_LikeN_T(
-			groupId,
-			_customSQL.keywords(keyword, false, WildcardMode.SURROUND)[0],
-			types, start, end, orderByComparator);
-	}
-
-	@Override
-	public List<LayoutUtilityPageEntry> getLayoutUtilityPageEntries(
-		long groupId, String[] types, int start, int end,
-		OrderByComparator<LayoutUtilityPageEntry> orderByComparator) {
-
-		return layoutUtilityPageEntryPersistence.findByG_T(
-			groupId, types, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getLayoutUtilityPageEntriesCount(long groupId) {
-		return layoutUtilityPageEntryPersistence.countByGroupId(groupId);
-	}
-
-	@Override
-	public int getLayoutUtilityPageEntriesCount(
-		long groupId, String keyword, String[] types) {
-
-		return layoutUtilityPageEntryPersistence.filterCountByG_LikeN_T(
-			groupId, keyword, types);
-	}
-
-	@Override
-	public int getLayoutUtilityPageEntriesCount(long groupId, String[] types) {
-		return layoutUtilityPageEntryPersistence.filterCountByG_T(
-			groupId, types);
 	}
 
 	@Override
@@ -400,6 +334,9 @@ public class LayoutUtilityPageEntryLocalServiceImpl
 		LayoutUtilityPageEntry layoutUtilityPageEntry =
 			layoutUtilityPageEntryPersistence.findByPrimaryKey(
 				layoutUtilityPageEntryId);
+
+		_validatePreviewFileEntryId(
+			layoutUtilityPageEntry.getGroupId(), previewFileEntryId);
 
 		layoutUtilityPageEntry.setModifiedDate(
 			serviceContext.getModifiedDate(new Date()));
@@ -626,14 +563,14 @@ public class LayoutUtilityPageEntryLocalServiceImpl
 
 		if (name.length() > nameMaxLength) {
 			throw new LayoutUtilityPageEntryNameException.
-				MustNotExceedMaximumSize(nameMaxLength);
+				MustNotExceedMaximumSize(nameMaxLength, name);
 		}
 
 		Character character = LayoutValidator.getBlacklistCharacter(name);
 
 		if (character != null) {
 			throw new LayoutUtilityPageEntryNameException.
-				MustNotContainInvalidCharacters(character);
+				MustNotContainInvalidCharacters(character, name);
 		}
 
 		LayoutUtilityPageEntry duplicatedLayoutUtilityPageEntry =
@@ -648,8 +585,30 @@ public class LayoutUtilityPageEntryLocalServiceImpl
 		}
 	}
 
+	private void _validatePreviewFileEntryId(
+			long groupId, long previewFileEntryId)
+		throws PortalException {
+
+		if (previewFileEntryId <= 0) {
+			return;
+		}
+
+		FileEntry fileEntry = _dlAppLocalService.fetchFileEntry(
+			previewFileEntryId);
+		Repository repository = _portletFileRepository.fetchPortletRepository(
+			groupId, LayoutAdminPortletKeys.GROUP_PAGES);
+
+		if ((fileEntry == null) || (repository == null) ||
+			(repository.getRepositoryId() != fileEntry.getRepositoryId())) {
+
+			throw new LayoutUtilityPageEntryPreviewFileEntryIdException(
+				"Unable to use file entry " + previewFileEntryId +
+					" as a preview");
+		}
+	}
+
 	@Reference
-	private CustomSQL _customSQL;
+	private DLAppLocalService _dlAppLocalService;
 
 	@Reference
 	private File _file;

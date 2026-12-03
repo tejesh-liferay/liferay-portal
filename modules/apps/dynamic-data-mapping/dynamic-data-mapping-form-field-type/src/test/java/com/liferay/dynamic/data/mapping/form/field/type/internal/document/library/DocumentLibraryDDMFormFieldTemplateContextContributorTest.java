@@ -145,7 +145,7 @@ public class DocumentLibraryDDMFormFieldTemplateContextContributorTest {
 				ddmFormField, _createDDMFormFieldRenderingContext());
 
 		Assert.assertTrue((boolean)parameters.get("allowGuestUsers"));
-		Assert.assertEquals(_FORMS_FOLDER_ID, parameters.get("folderId"));
+		Assert.assertFalse(parameters.containsKey("folderId"));
 
 		String guestUploadURL = String.valueOf(
 			parameters.get("guestUploadURL"));
@@ -157,14 +157,14 @@ public class DocumentLibraryDDMFormFieldTemplateContextContributorTest {
 					"/upload_file_entry"));
 		Assert.assertThat(
 			guestUploadURL,
+			CoreMatchers.not(CoreMatchers.containsString("param_folderId")));
+		Assert.assertThat(
+			guestUploadURL,
 			CoreMatchers.containsString(
 				"param_formInstanceId=" + _FORM_INSTANCE_ID));
 		Assert.assertThat(
 			guestUploadURL,
-			CoreMatchers.containsString("param_groupId=" + _GROUP_ID));
-		Assert.assertThat(
-			guestUploadURL,
-			CoreMatchers.containsString("param_folderId=" + _FORMS_FOLDER_ID));
+			CoreMatchers.not(CoreMatchers.containsString("param_groupId")));
 	}
 
 	@Test
@@ -347,45 +347,10 @@ public class DocumentLibraryDDMFormFieldTemplateContextContributorTest {
 
 	@Test
 	public void testGetParametersShouldLocalizeStringsUsingDisplayLocale() {
-		DocumentLibraryDDMFormFieldTemplateContextContributor
-			documentLibraryDDMFormFieldTemplateContextContributor = _createSpy(
-				_mockThemeDisplay());
-
-		ResourceBundle resourceBundle = Mockito.mock(ResourceBundle.class);
-
-		Mockito.doReturn(
-			resourceBundle
-		).when(
-			documentLibraryDDMFormFieldTemplateContextContributor
-		).getResourceBundle(
-			LocaleUtil.BRAZIL
-		);
-
-		Mockito.when(
-			_language.get(Mockito.eq(resourceBundle), Mockito.anyString())
-		).thenAnswer(
-			invocation -> invocation.getArgument(1) + "_pt_BR"
-		);
-
-		DDMFormFieldRenderingContext ddmFormFieldRenderingContext =
-			_createDDMFormFieldRenderingContext();
-
-		ddmFormFieldRenderingContext.setLocale(LocaleUtil.BRAZIL);
-
-		Map<String, Object> parameters =
-			documentLibraryDDMFormFieldTemplateContextContributor.getParameters(
-				new DDMFormField("field", "document_library"),
-				ddmFormFieldRenderingContext);
-
-		Map<String, String> stringsMap = (Map<String, String>)parameters.get(
-			"strings");
-
-		Assert.assertEquals("clear_pt_BR", stringsMap.get("clearLabel"));
-		Assert.assertEquals("file_pt_BR", stringsMap.get("fileLabel"));
-		Assert.assertEquals("select_pt_BR", stringsMap.get("selectLabel"));
-		Assert.assertEquals(
-			"you-need-to-be-signed-in-to-edit-this-field_pt_BR",
-			stringsMap.get("signInRequiredErrorMessage"));
+		_testGetParametersShouldLocalizeStringsUsingDisplayLocale(
+			LocaleUtil.BRAZIL, _PORTLET_NAMESPACE_DDM_FORM);
+		_testGetParametersShouldLocalizeStringsUsingDisplayLocale(
+			LocaleUtil.SPAIN, _PORTLET_NAMESPACE);
 	}
 
 	@Test
@@ -869,6 +834,63 @@ public class DocumentLibraryDDMFormFieldTemplateContextContributorTest {
 		).thenReturn(
 			user
 		);
+	}
+
+	private void _testGetParametersShouldLocalizeStringsUsingDisplayLocale(
+		Locale expectedLocale, String portletNamespace) {
+
+		ThemeDisplay themeDisplay = _mockThemeDisplay();
+
+		Mockito.when(
+			themeDisplay.getLocale()
+		).thenReturn(
+			LocaleUtil.SPAIN
+		);
+
+		DocumentLibraryDDMFormFieldTemplateContextContributor
+			documentLibraryDDMFormFieldTemplateContextContributor = _createSpy(
+				themeDisplay);
+
+		ResourceBundle resourceBundle = Mockito.mock(ResourceBundle.class);
+
+		Mockito.doReturn(
+			resourceBundle
+		).when(
+			documentLibraryDDMFormFieldTemplateContextContributor
+		).getResourceBundle(
+			expectedLocale
+		);
+
+		String languageId = LocaleUtil.toLanguageId(expectedLocale);
+
+		Mockito.when(
+			_language.get(Mockito.eq(resourceBundle), Mockito.anyString())
+		).thenAnswer(
+			invocation -> invocation.getArgument(1) + "_" + languageId
+		);
+
+		DDMFormFieldRenderingContext ddmFormFieldRenderingContext =
+			_createDDMFormFieldRenderingContext();
+
+		ddmFormFieldRenderingContext.setLocale(LocaleUtil.BRAZIL);
+		ddmFormFieldRenderingContext.setPortletNamespace(portletNamespace);
+
+		Map<String, Object> parameters =
+			documentLibraryDDMFormFieldTemplateContextContributor.getParameters(
+				new DDMFormField("field", "document_library"),
+				ddmFormFieldRenderingContext);
+
+		Map<String, String> stringsMap = (Map<String, String>)parameters.get(
+			"strings");
+
+		Assert.assertEquals(
+			"clear_" + languageId, stringsMap.get("clearLabel"));
+		Assert.assertEquals("file_" + languageId, stringsMap.get("fileLabel"));
+		Assert.assertEquals(
+			"select_" + languageId, stringsMap.get("selectLabel"));
+		Assert.assertEquals(
+			"you-need-to-be-signed-in-to-edit-this-field_" + languageId,
+			stringsMap.get("signInRequiredErrorMessage"));
 	}
 
 	private static final long _COMPANY_ID = RandomTestUtil.randomLong();

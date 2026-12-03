@@ -36,14 +36,6 @@ public class CPDefinitionGroupedEntryLocalServiceUtil {
 	 *
 	 * Never modify this class directly. Add custom service methods to <code>com.liferay.commerce.product.type.grouped.service.impl.CPDefinitionGroupedEntryLocalServiceImpl</code> and rerun ServiceBuilder to regenerate this class.
 	 */
-	public static void addCPDefinitionGroupedEntries(
-			long cpDefinitionId, long[] entryCProductIds,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws PortalException {
-
-		getService().addCPDefinitionGroupedEntries(
-			cpDefinitionId, entryCProductIds, serviceContext);
-	}
 
 	/**
 	 * Adds the cp definition grouped entry to the database. Also notifies the appropriate model listeners.
@@ -252,13 +244,6 @@ public class CPDefinitionGroupedEntryLocalServiceUtil {
 			CPDefinitionGroupedEntryId);
 	}
 
-	public static CPDefinitionGroupedEntry fetchCPDefinitionGroupedEntry(
-		long cpDefinitionId, long entryCProductId) {
-
-		return getService().fetchCPDefinitionGroupedEntry(
-			cpDefinitionId, entryCProductId);
-	}
-
 	/**
 	 * Returns the cp definition grouped entry matching the UUID and group.
 	 *
@@ -320,13 +305,6 @@ public class CPDefinitionGroupedEntryLocalServiceUtil {
 			companyId, cpDefinitionId, keywords, start, end, sort);
 	}
 
-	public static List<CPDefinitionGroupedEntry>
-		getCPDefinitionGroupedEntriesByCPDefinitionId(long cpDefinitionId) {
-
-		return getService().getCPDefinitionGroupedEntriesByCPDefinitionId(
-			cpDefinitionId);
-	}
-
 	/**
 	 * Returns all the cp definition grouped entries matching the UUID and company.
 	 *
@@ -368,10 +346,6 @@ public class CPDefinitionGroupedEntryLocalServiceUtil {
 	 */
 	public static int getCPDefinitionGroupedEntriesCount() {
 		return getService().getCPDefinitionGroupedEntriesCount();
-	}
-
-	public static int getCPDefinitionGroupedEntriesCount(long cpDefinitionId) {
-		return getService().getCPDefinitionGroupedEntriesCount(cpDefinitionId);
 	}
 
 	public static int getCPDefinitionGroupedEntriesCount(
@@ -508,4 +482,4 @@ public class CPDefinitionGroupedEntryLocalServiceUtil {
 			CPDefinitionGroupedEntryLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1628046761
+// LIFERAY-SERVICE-BUILDER-HASH:832026682

@@ -159,14 +159,14 @@ public class CETManagerImplTest {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertEquals(
 				"No CET found for external reference code " +
 					externalReferenceCode,
 				logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 	}
 
@@ -194,12 +194,14 @@ public class CETManagerImplTest {
 				globalJSClientExtensionEntry.getExternalReferenceCode(),
 				cet.getExternalReferenceCode());
 
-			if (Objects.equals(
+			if (!Objects.equals(
 					globalCSSClientExtensionEntry.getExternalReferenceCode(),
 					cet.getExternalReferenceCode())) {
 
-				containsGlobalCSS = true;
+				continue;
 			}
+
+			containsGlobalCSS = true;
 		}
 
 		Assert.assertTrue(containsGlobalCSS);

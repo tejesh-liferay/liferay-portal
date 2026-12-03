@@ -15,8 +15,13 @@ import org.junit.Test;
 public class PropertiesSourceProcessorTest extends BaseSourceProcessorTestCase {
 
 	@Test
-	public void testIncorrectWhitespaceCheck() throws Exception {
-		test("IncorrectWhitespaceCheck.testproperties");
+	public void testFormatComments() throws Exception {
+		test("FormatComments.testproperties");
+	}
+
+	@Test
+	public void testIncorrectWhitespace() throws Exception {
+		test("IncorrectWhitespace.testproperties");
 	}
 
 	@Test
@@ -66,8 +71,26 @@ public class PropertiesSourceProcessorTest extends BaseSourceProcessorTestCase {
 	}
 
 	@Test
-	public void testStylingCheck() throws Exception {
-		test("StylingCheck.testproperties");
+	public void testSourceFormatterExcludes() throws Exception {
+		test(
+			"source-formatter.testproperties",
+			new String[] {
+				StringBundler.concat(
+					"Property value \"**/liferay-learn-etc-spring-boot/**\" ",
+					"of \"run.outside.portal.excludes\" should use the full ",
+					"path from the repository root instead of starting with ",
+					"\"**/\""),
+				StringBundler.concat(
+					"Property value \"**/osgi-util/src/main/java/com/liferay",
+					"/osgi/util/OSGiUtil.java\" of \"run.outside.portal.",
+					"excludes\" should use the full path from the repository ",
+					"root instead of starting with \"**/\"")
+			});
+	}
+
+	@Test
+	public void testStyling() throws Exception {
+		test("Styling.testproperties");
 	}
 
 }

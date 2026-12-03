@@ -27,13 +27,13 @@ import org.osgi.service.component.annotations.Reference;
 public class DocumentLibraryPanelApp extends BasePanelApp {
 
 	@Override
-	public Portlet getPortlet() {
-		return _portlet;
+	public String getIcon() {
+		return "vocabulary";
 	}
 
 	@Override
-	public String getPortletId() {
-		return DLPortletKeys.DOCUMENT_LIBRARY_ADMIN;
+	public Portlet getPortlet() {
+		return _portlet;
 	}
 
 	@Reference(

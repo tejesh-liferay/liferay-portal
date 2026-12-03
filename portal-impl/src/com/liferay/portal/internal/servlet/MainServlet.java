@@ -9,6 +9,7 @@ import com.liferay.petra.io.StreamUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.db.index.IndexUpdaterUtil;
+import com.liferay.portal.deploy.hot.ServiceWrapperRegistry;
 import com.liferay.portal.events.EventsProcessorUtil;
 import com.liferay.portal.events.ShutdownHelperUtil;
 import com.liferay.portal.events.StartupAction;
@@ -184,6 +185,10 @@ public class MainServlet extends HttpServlet {
 		}
 		catch (Exception exception) {
 			_log.error(exception);
+		}
+
+		if (_serviceWrapperRegistry != null) {
+			_serviceWrapperRegistry.close();
 		}
 	}
 
@@ -397,6 +402,8 @@ public class MainServlet extends HttpServlet {
 
 		servletContext.setAttribute(WebKeys.STARTUP_FINISHED, Boolean.TRUE);
 
+		_serviceWrapperRegistry = new ServiceWrapperRegistry();
+
 		_registerPortalInitialized();
 
 		_checkBuildDate();
@@ -453,7 +460,7 @@ public class MainServlet extends HttpServlet {
 		long companyId = PortalInstances.getCompanyId(httpServletRequest);
 
 		if (_processCompanyInactiveRequest(
-				httpServletRequest, httpServletResponse, companyId)) {
+				httpServletRequest, httpServletResponse)) {
 
 			if (_log.isDebugEnabled()) {
 				_log.debug("Processed company inactive request");
@@ -668,7 +675,7 @@ public class MainServlet extends HttpServlet {
 		PropsValues.SESSION_TIMEOUT = timeout;
 	}
 
-	private void _destroyCompanies() throws Exception {
+	private void _destroyCompanies() {
 		CompanyLocalServiceUtil.forEachCompanyId(
 			companyId -> _destroyCompany(companyId));
 	}
@@ -689,7 +696,7 @@ public class MainServlet extends HttpServlet {
 		}
 	}
 
-	private void _destroyPortlets(List<Portlet> portlets) throws Exception {
+	private void _destroyPortlets(List<Portlet> portlets) {
 		for (Portlet portlet : portlets) {
 			PortletInstanceFactoryUtil.destroy(portlet);
 
@@ -894,8 +901,10 @@ public class MainServlet extends HttpServlet {
 				}
 
 				ActionMapping actionMapping = new ActionMapping(
-					moduleConfig, actionElement.attributeValue("forward"),
-					actionElement.attributeValue("path"), action);
+					action, actionElement.attributeValue("forward"),
+					GetterUtil.getBoolean(
+						actionElement.attributeValue("layout-required"), true),
+					moduleConfig, actionElement.attributeValue("path"));
 
 				for (Element forwardElement :
 						actionElement.elements("forward")) {
@@ -966,14 +975,31 @@ public class MainServlet extends HttpServlet {
 
 			portletBagFactory.create(portlet);
 
-			if (i == 0) {
-				_initPortletApp(portlet, servletContext);
+			if (i != 0) {
+				continue;
 			}
+
+			_initPortletApp(portlet, servletContext);
 		}
 
 		servletContext.setAttribute(WebKeys.PLUGIN_PORTLETS, portlets);
 
 		return portlets;
+	}
+
+	private boolean _isCompanyActive(HttpServletRequest httpServletRequest) {
+		try {
+			Company company = PortalUtil.getCompany(httpServletRequest, false);
+
+			if (company != null) {
+				return company.isActive();
+			}
+		}
+		catch (Exception exception) {
+			_log.error(exception);
+		}
+
+		return false;
 	}
 
 	private long _loginUser(
@@ -1044,10 +1070,10 @@ public class MainServlet extends HttpServlet {
 
 	private boolean _processCompanyInactiveRequest(
 			HttpServletRequest httpServletRequest,
-			HttpServletResponse httpServletResponse, long companyId)
+			HttpServletResponse httpServletResponse)
 		throws IOException {
 
-		if (PortalInstances.isCompanyActive(companyId)) {
+		if (_isCompanyActive(httpServletRequest)) {
 			return false;
 		}
 
@@ -1362,5 +1388,6 @@ public class MainServlet extends HttpServlet {
 	private PortalRequestProcessor _portalRequestProcessor;
 	private final List<ServiceRegistration<?>> _serviceRegistrations =
 		new ArrayList<>();
+	private ServiceWrapperRegistry _serviceWrapperRegistry;
 
 }

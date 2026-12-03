@@ -65,6 +65,7 @@ import com.liferay.portal.kernel.test.constants.TestDataConstants;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DataGuard;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.CompanyTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.HTTPTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
@@ -250,30 +251,71 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 				"/c/" + _BASE_URL_1
 			));
 
-		HTTPTestUtil.invokeToJSONObject(
-			JSONUtil.put(
-				"domain", "able.com"
-			).put(
-				"portalInstanceId", "able.com"
-			).put(
-				"virtualHost", "www.able.com"
-			).toString(),
-			"headless-portal-instances/v1.0/portal-instances",
-			Http.Method.POST);
+		JSONObject apiApplicationJSONObject = HTTPTestUtil.invokeToJSONObject(
+			null,
+			"headless-builder/applications/by-external-reference-code/" +
+				_API_APPLICATION_ERC_1,
+			Http.Method.GET);
+
+		CompanyTestUtil.addCompanyWithWebId("www.able.com");
 
 		HTTPTestUtil.customize(
 		).withBaseURL(
 			"http://www.able.com:" + PortalUtil.getPortalServerPort(false)
 		).withCredentials(
-			"test@able.com", PropsValues.DEFAULT_ADMIN_PASSWORD
+			"test@www.able.com", PropsValues.DEFAULT_ADMIN_PASSWORD
 		).apply(
 			() -> {
-				_assertEndpoint("headless-builder/applications");
-				_assertEndpoint("headless-builder/endpoints");
+				_assertEndpoint(
+					"headless-builder/applications", "APIApplication",
+					JSONUtil.putAll("applicationStatus", "baseURL", "title"),
+					"apiApplicationToAPIEndpoints",
+					"apiApplicationToAPISchemas", "applicationStatus",
+					"baseURL", "description", "title", "version");
+				_assertEndpoint(
+					"headless-builder/endpoints", "APIEndpoint",
+					JSONUtil.putAll(
+						"httpMethod", "name", "path", "retrieveType", "scope"),
+					"apiApplicationToAPIEndpoints", "httpMethod", "name",
+					"path", "requestAPISchemaToAPIEndpoints",
+					"responseAPISchemaToAPIEndpoints", "scope");
 				_assertEndpoint("headless-builder/filters");
-				_assertEndpoint("headless-builder/properties");
-				_assertEndpoint("headless-builder/schemas");
+				_assertEndpoint(
+					"headless-builder/properties", "APIProperty",
+					JSONUtil.putAll("name"), "apiPropertyToAPIProperties",
+					"description", "name", "objectFieldERC",
+					"objectRelationshipNames");
+				_assertEndpoint(
+					"headless-builder/schemas", "APISchema",
+					JSONUtil.putAll("mainObjectDefinitionERC", "name"),
+					"apiSchemaToAPIProperties", "description",
+					"mainObjectDefinitionERC", "name",
+					"responseAPISchemaToAPIEndpoints");
 				_assertEndpoint("headless-builder/sorts");
+
+				JSONObject apiSchemaJSONObject =
+					HTTPTestUtil.invokeToJSONObject(
+						JSONUtil.put(
+							"mainObjectDefinitionERC", "L_API_APPLICATION"
+						).put(
+							"name", RandomTestUtil.randomString()
+						).put(
+							"r_apiApplicationToAPISchemas_l_apiApplicationId",
+							apiApplicationJSONObject.getLong("id")
+						).toString(),
+						"headless-builder/schemas", Http.Method.POST);
+
+				Assert.assertEquals(
+					"BAD_REQUEST", apiSchemaJSONObject.get("status"));
+
+				JSONAssert.assertEquals(
+					JSONUtil.put(
+						"totalCount", 0
+					).toString(),
+					HTTPTestUtil.invokeToJSONObject(
+						null, "headless-builder/schemas", Http.Method.GET
+					).toString(),
+					JSONCompareMode.LENIENT);
 
 				try (LogCapture logCapture =
 						LoggerTestUtil.configureLog4JLogger(
@@ -302,7 +344,7 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 					).put(
 						"externalReferenceCode", _API_APPLICATION_ERC_1
 					).put(
-						"title", "test-app"
+						"title", apiApplicationJSONObject.getString("title")
 					).toString(),
 					"headless-builder/applications", Http.Method.POST);
 
@@ -330,6 +372,25 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 						null, "headless-builder/applications", Http.Method.GET
 					).toString(),
 					JSONCompareMode.LENIENT);
+
+				JSONObject companyAPIApplicationJSONObject =
+					HTTPTestUtil.invokeToJSONObject(
+						null,
+						"headless-builder/applications" +
+							"/by-external-reference-code/" +
+								_API_APPLICATION_ERC_1,
+						Http.Method.GET);
+
+				assertSuccessfulJSONObject(
+					JSONUtil.put(
+						"mainObjectDefinitionERC", "L_API_APPLICATION"
+					).put(
+						"name", RandomTestUtil.randomString()
+					).put(
+						"r_apiApplicationToAPISchemas_l_apiApplicationId",
+						companyAPIApplicationJSONObject.getLong("id")
+					).toString(),
+					"headless-builder/schemas", Http.Method.POST);
 
 				assertSuccessfulJSONObject(
 					null,
@@ -425,10 +486,17 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 			APIApplication.Endpoint.RetrieveType.COLLECTION.getValue(),
 			APIApplication.Endpoint.Scope.COMPANY);
 
+		ObjectEntry objectEntry = _addCustomObjectEntry(
+			26, null, _objectDefinition1, "value26",
+			RandomTestUtil.randomString());
+
 		assertSuccessfulJSONObject(
 			JSONUtil.put(
 				"oDataFilter",
-				"textField eq 'value5' or contains(textField, 'lue7')"
+				StringBundler.concat(
+					"textField eq 'value5' or contains(textField, 'lue7') or ",
+					"externalReferenceCode eq '",
+					objectEntry.getExternalReferenceCode(), "'")
 			).put(
 				"r_apiEndpointToAPIFilters_l_apiEndpointERC",
 				_API_ENDPOINT_ERC_1
@@ -447,6 +515,7 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 			JSONUtil.put(
 				"items",
 				JSONUtil.putAll(
+					JSONUtil.put("textProperty", "value26"),
 					JSONUtil.put("textProperty", "value5"),
 					JSONUtil.put("textProperty", "value7"))
 			).put(
@@ -456,7 +525,7 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 			).put(
 				"pageSize", 20
 			).put(
-				"totalCount", 2
+				"totalCount", 3
 			).toString(),
 			HTTPTestUtil.invokeToJSONObject(
 				null, "c/" + _BASE_URL_1 + _API_APPLICATION_PATH_1,
@@ -489,6 +558,78 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 	}
 
 	@Test
+	public void testGetWithAPIFilterOnRelatedObjectField() throws Exception {
+		ObjectDefinition objectDefinition = _addObjectDefinition(
+			4, ObjectDefinitionConstants.SCOPE_COMPANY);
+
+		ObjectRelationship objectRelationship = _addObjectRelationship(
+			_objectDefinition1, objectDefinition,
+			ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		_addAPIApplication(
+			_API_APPLICATION_ERC_1, _API_ENDPOINT_ERC_1, _BASE_URL_1,
+			_objectDefinition1.getExternalReferenceCode(),
+			_objectRelationship1.getName(), _objectRelationship2.getName(),
+			_API_APPLICATION_PATH_1, null,
+			APIApplication.Endpoint.RetrieveType.COLLECTION.getValue(),
+			APIApplication.Endpoint.Scope.COMPANY);
+
+		assertSuccessfulJSONObject(
+			JSONUtil.put(
+				"oDataFilter",
+				StringBundler.concat(
+					"contains(", objectRelationship.getName(),
+					"/textField, 'abc')")
+			).put(
+				"r_apiEndpointToAPIFilters_l_apiEndpointERC",
+				_API_ENDPOINT_ERC_1
+			).toString(),
+			"headless-builder/filters", Http.Method.POST);
+
+		_publishAPIApplication(_API_APPLICATION_ERC_1);
+
+		_relateObjectEntries(
+			_addCustomObjectEntry(
+				1, null, _objectDefinition1, "value1",
+				RandomTestUtil.randomString()),
+			_addCustomObjectEntry(
+				1, null, objectDefinition, "abc",
+				RandomTestUtil.randomString()),
+			objectRelationship);
+		_relateObjectEntries(
+			_addCustomObjectEntry(
+				2, null, _objectDefinition1, "value2",
+				RandomTestUtil.randomString()),
+			_addCustomObjectEntry(
+				2, null, objectDefinition, "xabcx",
+				RandomTestUtil.randomString()),
+			objectRelationship);
+		_relateObjectEntries(
+			_addCustomObjectEntry(
+				3, null, _objectDefinition1, "value3",
+				RandomTestUtil.randomString()),
+			_addCustomObjectEntry(
+				3, null, objectDefinition, "xyz",
+				RandomTestUtil.randomString()),
+			objectRelationship);
+
+		JSONAssert.assertEquals(
+			JSONUtil.put(
+				"items",
+				JSONUtil.putAll(
+					JSONUtil.put("textProperty", "value1"),
+					JSONUtil.put("textProperty", "value2"))
+			).put(
+				"totalCount", 2
+			).toString(),
+			HTTPTestUtil.invokeToJSONObject(
+				null, "c/" + _BASE_URL_1 + _API_APPLICATION_PATH_1,
+				Http.Method.GET
+			).toString(),
+			JSONCompareMode.LENIENT);
+	}
+
+	@Test
 	public void testGetWithAPISortAsc() throws Exception {
 		_addAPIApplication(
 			_API_APPLICATION_ERC_1, _API_ENDPOINT_ERC_1, _BASE_URL_1,
@@ -503,11 +644,11 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 		_publishAPIApplication(_API_APPLICATION_ERC_1);
 
 		_addCustomObjectEntry(
-			1, null, _objectDefinition1, "value1", "uniqueValue1");
+			25, null, _objectDefinition1, "value1", "uniqueValue1");
 		_addCustomObjectEntry(
-			2, null, _objectDefinition1, "value2", "uniqueValue2");
+			-1, null, _objectDefinition1, "value2", "uniqueValue2");
 		_addCustomObjectEntry(
-			3, null, _objectDefinition1, "value3", "uniqueValue3");
+			101, null, _objectDefinition1, "value3", "uniqueValue3");
 
 		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
 			null, "c/" + _BASE_URL_1 + _API_APPLICATION_PATH_1,
@@ -518,7 +659,7 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 		JSONAssert.assertEquals(
 			JSONUtil.putAll(
 				JSONUtil.put(
-					"integerProperty", 1
+					"integerProperty", 25
 				).put(
 					"multiselectPicklistProperty", Collections.emptyList()
 				).put(
@@ -541,7 +682,7 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 					"textUniqueProperty", "uniqueValue1"
 				),
 				JSONUtil.put(
-					"integerProperty", 2
+					"integerProperty", -1
 				).put(
 					"multiselectPicklistProperty", Collections.emptyList()
 				).put(
@@ -564,7 +705,7 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 					"textUniqueProperty", "uniqueValue2"
 				),
 				JSONUtil.put(
-					"integerProperty", 3
+					"integerProperty", 101
 				).put(
 					"multiselectPicklistProperty", Collections.emptyList()
 				).put(
@@ -593,6 +734,22 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 			null,
 			StringBundler.concat(
 				"c/", _BASE_URL_1, _API_APPLICATION_PATH_1, "?sort=",
+				URLCodec.encodeURL("integerProperty:asc")),
+			Http.Method.GET);
+
+		JSONAssert.assertEquals(
+			JSONUtil.putAll(
+				JSONUtil.put("textProperty", "value2"),
+				JSONUtil.put("textProperty", "value1"),
+				JSONUtil.put("textProperty", "value3")
+			).toString(),
+			String.valueOf(jsonObject.getJSONArray("items")),
+			JSONCompareMode.STRICT_ORDER);
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			null,
+			StringBundler.concat(
+				"c/", _BASE_URL_1, _API_APPLICATION_PATH_1, "?sort=",
 				URLCodec.encodeURL("textProperty:desc")),
 			Http.Method.GET);
 
@@ -601,7 +758,7 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 		JSONAssert.assertEquals(
 			JSONUtil.putAll(
 				JSONUtil.put(
-					"integerProperty", 3
+					"integerProperty", 101
 				).put(
 					"multiselectPicklistProperty", Collections.emptyList()
 				).put(
@@ -624,7 +781,7 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 					"textUniqueProperty", "uniqueValue3"
 				),
 				JSONUtil.put(
-					"integerProperty", 2
+					"integerProperty", -1
 				).put(
 					"multiselectPicklistProperty", Collections.emptyList()
 				).put(
@@ -647,7 +804,7 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 					"textUniqueProperty", "uniqueValue2"
 				),
 				JSONUtil.put(
-					"integerProperty", 1
+					"integerProperty", 25
 				).put(
 					"multiselectPicklistProperty", Collections.emptyList()
 				).put(
@@ -1187,8 +1344,8 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 			1, null, objectDefinition3, "value1",
 			RandomTestUtil.randomString());
 
-		_relateObjectEntries(objectEntry1, objectEntry2, objectRelationship1);
-		_relateObjectEntries(objectEntry1, objectEntry3, objectRelationship2);
+		_relateObjectEntries(objectEntry2, objectEntry1, objectRelationship1);
+		_relateObjectEntries(objectEntry2, objectEntry3, objectRelationship2);
 
 		assertSuccessfulJSONObject(
 			null,
@@ -3738,6 +3895,44 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 			200,
 			HTTPTestUtil.invokeToHttpCode(
 				null, endpoint + "/openapi.json", Http.Method.GET));
+		Assert.assertTrue(
+			HTTPTestUtil.invokeToJSONObject(
+				null, "openapi", Http.Method.GET
+			).has(
+				"/" + endpoint
+			));
+	}
+
+	private void _assertEndpoint(
+			String endpoint, String schemaName, JSONArray jsonArray,
+			String... propertyNames)
+		throws Exception {
+
+		_assertEndpoint(endpoint);
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			null, endpoint + "/openapi.json", Http.Method.GET);
+
+		JSONObject schemaJSONObject = jsonObject.getJSONObject(
+			"components"
+		).getJSONObject(
+			"schemas"
+		).getJSONObject(
+			schemaName
+		);
+
+		JSONAssert.assertEquals(
+			jsonArray.toString(),
+			String.valueOf(schemaJSONObject.getJSONArray("required")),
+			JSONCompareMode.LENIENT);
+
+		JSONObject propertiesJSONObject = schemaJSONObject.getJSONObject(
+			"properties");
+
+		for (String propertyName : propertyNames) {
+			Assert.assertTrue(
+				propertyName, propertiesJSONObject.has(propertyName));
+		}
 	}
 
 	private void _assertFilterString(
@@ -3754,13 +3949,13 @@ public class HeadlessBuilderResourceTest extends BaseTestCase {
 
 		JSONArray itemsJSONArray = jsonObject.getJSONArray("items");
 
-		Assert.assertEquals(1, itemsJSONArray.length());
-
 		JSONObject itemJSONObject = itemsJSONArray.getJSONObject(0);
 
 		Assert.assertEquals(
 			String.valueOf(expectedObjectFieldValue),
 			String.valueOf(itemJSONObject.get(expectedObjectFieldName)));
+
+		Assert.assertEquals(1, itemsJSONArray.length());
 	}
 
 	private JSONObject _createAPIEndpoint(

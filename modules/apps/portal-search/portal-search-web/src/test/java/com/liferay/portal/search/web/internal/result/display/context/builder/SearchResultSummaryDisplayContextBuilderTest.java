@@ -10,12 +10,12 @@ import com.liferay.asset.kernel.model.AssetRenderer;
 import com.liferay.asset.kernel.model.AssetRendererFactory;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.asset.util.AssetRendererFactoryLookup;
+import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.ClassName;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.User;
-import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.search.Document;
 import com.liferay.portal.kernel.search.DocumentHelper;
 import com.liferay.portal.kernel.search.DocumentImpl;
@@ -46,22 +46,20 @@ import jakarta.portlet.PortletURL;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.util.Collections;
+import java.util.Iterator;
+import java.util.List;
 import java.util.Locale;
 
 import org.junit.After;
-import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
-import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
-
-import org.osgi.framework.BundleContext;
-import org.osgi.framework.ServiceRegistration;
 
 /**
  * @author Lino Alves
@@ -74,29 +72,13 @@ public class SearchResultSummaryDisplayContextBuilderTest {
 	public static final LiferayUnitTestRule liferayUnitTestRule =
 		LiferayUnitTestRule.INSTANCE;
 
-	@BeforeClass
-	public static void setUpClass() throws Exception {
-		BundleContext bundleContext = SystemBundleUtil.getBundleContext();
-
-		_searchResultContributorServiceRegistration =
-			bundleContext.registerService(
-				SearchResultContributor.class,
-				Mockito.mock(SearchResultContributor.class), null);
-	}
-
-	@AfterClass
-	public static void tearDownClass() {
-		if (_searchResultContributorServiceRegistration != null) {
-			_searchResultContributorServiceRegistration.unregister();
-		}
-	}
-
 	@Before
 	public void setUp() throws Exception {
 		_setUpAssetRenderer();
 		_setUpAssetRendererFactory();
 		_setUpGroupLocalService();
 		_setUpLocaleThreadLocal();
+		_setUpSearchResultContributor();
 		_setUpUser();
 		_setUpUserLocalService();
 
@@ -137,18 +119,18 @@ public class SearchResultSummaryDisplayContextBuilderTest {
 
 		document.addKeyword(Field.CREATE_DATE, "20180425171442");
 
-		_assertCreationDate(document, "Apr 25, 18, 5:14 PM");
+		_assertCreationDate(document, "Apr 25, 18, 5:14\u202FPM");
 
 		_assertCreationDate(
 			document, "25 de abr. de 18 17:14", LocaleUtil.BRAZIL);
-		_assertCreationDate(document, "18年4月25日 下午5:14", LocaleUtil.CHINA);
+		_assertCreationDate(document, "18年4月25日 17:14", LocaleUtil.CHINA);
 		_assertCreationDate(document, "25.04.18, 17:14", LocaleUtil.GERMANY);
 		_assertCreationDate(document, "18. ápr. 25. 17:14", LocaleUtil.HUNGARY);
 		_assertCreationDate(document, "25 apr 18, 17:14", LocaleUtil.ITALY);
 		_assertCreationDate(document, "18/04/25 17:14", LocaleUtil.JAPAN);
 		_assertCreationDate(
-			document, "25 apr. 18 17:14", LocaleUtil.NETHERLANDS);
-		_assertCreationDate(document, "25 abr 18 17:14", LocaleUtil.SPAIN);
+			document, "25 apr 18 17:14", LocaleUtil.NETHERLANDS);
+		_assertCreationDate(document, "25 abr 18, 17:14", LocaleUtil.SPAIN);
 	}
 
 	@Test
@@ -327,6 +309,41 @@ public class SearchResultSummaryDisplayContextBuilderTest {
 			searchResultSummaryDisplayContext.getViewURL());
 	}
 
+	@Test
+	public void testViewURL3() throws Exception {
+		_setUpSearchUtilMockedStatic(_className, _classPK);
+
+		String className = RandomTestUtil.randomString();
+		long classNameId = RandomTestUtil.randomLong();
+
+		_setUpClassNameLocalService(classNameId, className);
+
+		long classPK = RandomTestUtil.randomLong();
+
+		_setUpSearchUtilMockedStatic(className, classPK);
+
+		_whenAssetRendererFactoryLookupGetAssetRendererFactoryByClassName(
+			className);
+
+		Mockito.doReturn(
+			RandomTestUtil.randomString()
+		).when(
+			_searchResultContributor
+		).getEntryClassName();
+
+		Document document = _createDocument();
+
+		document.addKeyword(Field.CLASS_NAME_ID, classNameId);
+		document.addKeyword(Field.CLASS_PK, classPK);
+
+		SearchResultSummaryDisplayContext searchResultSummaryDisplayContext =
+			_build(document);
+
+		Assert.assertEquals(
+			_className + _classPK,
+			searchResultSummaryDisplayContext.getViewURL());
+	}
+
 	private void _assertAssetRendererURLDownloadVisible(
 		SearchResultSummaryDisplayContext searchResultSummaryDisplayContext,
 		String urlDownload) {
@@ -496,6 +513,38 @@ public class SearchResultSummaryDisplayContextBuilderTest {
 			_portletURLFactory);
 		searchResultSummaryDisplayContextBuilder.setResourceActions(
 			Mockito.mock(ResourceActions.class));
+		searchResultSummaryDisplayContextBuilder.setSearchResultContributors(
+			new ServiceTrackerList<SearchResultContributor>() {
+
+				@Override
+				public void close() {
+				}
+
+				@Override
+				public Iterator<SearchResultContributor> iterator() {
+					return _searchResultContributors.iterator();
+				}
+
+				@Override
+				public int size() {
+					return _searchResultContributors.size();
+				}
+
+				@Override
+				public <E> E[] toArray(E[] array) {
+					return _searchResultContributors.toArray(array);
+				}
+
+				@Override
+				public List<SearchResultContributor> toList() {
+					return _searchResultContributors;
+				}
+
+				private final List<SearchResultContributor>
+					_searchResultContributors = Collections.singletonList(
+						_searchResultContributor);
+
+			});
 		searchResultSummaryDisplayContextBuilder.setSearchResultPreferences(
 			Mockito.mock(SearchResultPreferences.class));
 		searchResultSummaryDisplayContextBuilder.setSummaryBuilderFactory(
@@ -618,6 +667,14 @@ public class SearchResultSummaryDisplayContextBuilderTest {
 		LocaleThreadLocal.setThemeDisplayLocale(LocaleUtil.US);
 	}
 
+	private void _setUpSearchResultContributor() {
+		Mockito.doReturn(
+			_className
+		).when(
+			_searchResultContributor
+		).getEntryClassName();
+	}
+
 	private void _setUpSearchUtilMockedStatic(String className, long classPK) {
 		_searchUtilMockedStatic.when(
 			() -> SearchUtil.getSearchResultViewURL(
@@ -725,9 +782,6 @@ public class SearchResultSummaryDisplayContextBuilderTest {
 
 	private static final String _SUMMARY_TITLE = RandomTestUtil.randomString();
 
-	private static ServiceRegistration<SearchResultContributor>
-		_searchResultContributorServiceRegistration;
-
 	private final AssetEntryLocalService _assetEntryLocalService = Mockito.mock(
 		AssetEntryLocalService.class);
 	private final AssetRenderer<?> _assetRenderer = Mockito.mock(
@@ -753,6 +807,8 @@ public class SearchResultSummaryDisplayContextBuilderTest {
 		PermissionChecker.class);
 	private final PortletURLFactory _portletURLFactory = Mockito.mock(
 		PortletURLFactory.class);
+	private final SearchResultContributor _searchResultContributor =
+		Mockito.mock(SearchResultContributor.class);
 	private final MockedStatic<SearchUtil> _searchUtilMockedStatic =
 		Mockito.mockStatic(SearchUtil.class);
 	private ThemeDisplay _themeDisplay;

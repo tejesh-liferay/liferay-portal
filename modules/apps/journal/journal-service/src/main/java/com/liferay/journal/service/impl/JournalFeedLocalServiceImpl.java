@@ -247,13 +247,6 @@ public class JournalFeedLocalServiceImpl
 	}
 
 	@Override
-	public void deleteFeed(long groupId, String feedId) throws PortalException {
-		JournalFeed feed = journalFeedPersistence.findByG_F(groupId, feedId);
-
-		journalFeedLocalService.deleteFeed(feed);
-	}
-
-	@Override
 	public JournalFeed fetchFeed(long groupId, String feedId) {
 		return journalFeedPersistence.fetchByG_F(groupId, feedId);
 	}
@@ -268,26 +261,6 @@ public class JournalFeedLocalServiceImpl
 		throws PortalException {
 
 		return journalFeedPersistence.findByG_F(groupId, feedId);
-	}
-
-	@Override
-	public List<JournalFeed> getFeeds() {
-		return journalFeedPersistence.findAll();
-	}
-
-	@Override
-	public List<JournalFeed> getFeeds(long groupId) {
-		return journalFeedPersistence.findByGroupId(groupId);
-	}
-
-	@Override
-	public List<JournalFeed> getFeeds(long groupId, int start, int end) {
-		return journalFeedPersistence.findByGroupId(groupId, start, end);
-	}
-
-	@Override
-	public int getFeedsCount(long groupId) {
-		return journalFeedPersistence.countByGroupId(groupId);
 	}
 
 	@Override

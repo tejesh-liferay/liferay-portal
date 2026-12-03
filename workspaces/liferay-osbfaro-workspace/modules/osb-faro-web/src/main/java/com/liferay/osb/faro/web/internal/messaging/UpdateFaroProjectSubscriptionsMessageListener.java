@@ -7,10 +7,7 @@ package com.liferay.osb.faro.web.internal.messaging;
 
 import com.liferay.osb.faro.constants.FaroProjectConstants;
 import com.liferay.osb.faro.engine.client.ContactsEngineClient;
-import com.liferay.osb.faro.engine.client.model.ProjectUsageMetric;
-import com.liferay.osb.faro.engine.client.model.Results;
 import com.liferay.osb.faro.model.FaroProject;
-import com.liferay.osb.faro.model.FaroProjectUsage;
 import com.liferay.osb.faro.provisioning.client.ProvisioningClient;
 import com.liferay.osb.faro.provisioning.client.constants.ProductConstants;
 import com.liferay.osb.faro.provisioning.client.model.OSBAccountEntry;
@@ -18,12 +15,13 @@ import com.liferay.osb.faro.provisioning.client.model.OSBOfferingEntry;
 import com.liferay.osb.faro.provisioning.client.model.display.main.FaroSubscriptionDisplay;
 import com.liferay.osb.faro.service.FaroProjectLocalService;
 import com.liferay.osb.faro.service.FaroProjectUsageLocalService;
-import com.liferay.osb.faro.util.DateUtil;
 import com.liferay.osb.faro.util.FaroPropsValues;
 import com.liferay.osb.faro.web.internal.constants.FaroMessageDestinationNames;
+import com.liferay.osb.faro.web.internal.helper.ProjectUsageHelper;
 import com.liferay.osb.faro.web.internal.messaging.destination.creator.DestinationCreator;
 import com.liferay.osb.faro.web.internal.util.JSONUtil;
 import com.liferay.osb.faro.web.internal.util.OSBAccountEntryUtil;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -43,8 +41,7 @@ import com.liferay.portal.kernel.util.Validator;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
+import java.util.List;
 import java.util.Objects;
 
 import org.osgi.framework.BundleContext;
@@ -124,56 +121,23 @@ public class UpdateFaroProjectSubscriptionsMessageListener
 
 		date = calendar.getTime();
 
-		Map<String, Map<String, ProjectUsageMetric>> projectUsageMetricsMap =
-			new HashMap<>();
+		List<FaroProject> faroProjects =
+			_faroProjectLocalService.getFaroProjects(
+				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
-		for (FaroProject faroProject :
-				_faroProjectLocalService.getFaroProjects(
-					QueryUtil.ALL_POS, QueryUtil.ALL_POS)) {
+		_projectUsageHelper.addOrUpdateFaroProjectUsages(date, faroProjects);
 
+		for (FaroProject faroProject : faroProjects) {
 			try {
-				_addOrUpdateFaroProjectUsage(
-					date, faroProject, projectUsageMetricsMap);
-			}
-			catch (Exception exception) {
-				_log.error(
-					"Unable to add Faro project usage for " + faroProject,
-					exception);
-			}
+				OSBAccountEntry osbAccountEntry = _getOSBAccountEntry(
+					faroProject);
 
-			OSBAccountEntry osbAccountEntry = null;
+				faroProject = _updateSalesforceAccountId(
+					faroProject, osbAccountEntry.getSalesforceAccountId());
 
-			if (Validator.isNull(faroProject.getCorpProjectUuid())) {
-				Date createDate = new Date(faroProject.getCreateTime());
-				String subscription = faroProject.getSubscription();
+				FaroSubscriptionDisplay faroSubscriptionDisplay =
+					new FaroSubscriptionDisplay(osbAccountEntry);
 
-				osbAccountEntry = new OSBAccountEntry() {
-					{
-						OSBOfferingEntry osbOfferingEntry =
-							new OSBOfferingEntry();
-
-						osbOfferingEntry.setProductEntryId(
-							_getProductEntryId(subscription));
-						osbOfferingEntry.setQuantity(1);
-						osbOfferingEntry.setStartDate(createDate);
-
-						setOfferingEntries(
-							Collections.singletonList(osbOfferingEntry));
-					}
-				};
-			}
-			else if (FaroPropsValues.OSB_FARO_SUBSCRIPTION_PUSH_ENABLED) {
-				osbAccountEntry = OSBAccountEntryUtil.build(faroProject);
-			}
-			else {
-				osbAccountEntry = _provisioningClient.getOSBAccountEntry(
-					faroProject.getCorpProjectUuid());
-			}
-
-			FaroSubscriptionDisplay faroSubscriptionDisplay =
-				new FaroSubscriptionDisplay(osbAccountEntry);
-
-			try {
 				if (Objects.equals(
 						faroProject.getState(),
 						FaroProjectConstants.STATE_UNAVAILABLE)) {
@@ -200,7 +164,10 @@ public class UpdateFaroProjectSubscriptionsMessageListener
 					JSONUtil.writeValueAsString(faroSubscriptionDisplay));
 			}
 			catch (Exception exception) {
-				_log.error(exception);
+				_log.error(
+					"Unable to update Faro project subscription for " +
+						faroProject,
+					exception);
 
 				_faroProjectLocalService.updateState(
 					faroProject.getFaroProjectId(),
@@ -209,63 +176,36 @@ public class UpdateFaroProjectSubscriptionsMessageListener
 		}
 	}
 
-	private void _addOrUpdateFaroProjectUsage(
-			Date date, FaroProject faroProject,
-			Map<String, Map<String, ProjectUsageMetric>> projectUsageMetricsMap)
+	private OSBAccountEntry _getOSBAccountEntry(FaroProject faroProject)
 		throws Exception {
 
-		Map<String, ProjectUsageMetric> projectUsageMetrics =
-			projectUsageMetricsMap.get(faroProject.getServerLocation());
+		if (Validator.isNull(faroProject.getCorpProjectUuid()) &&
+			Validator.isNull(faroProject.getSalesforceAccountId())) {
 
-		if (projectUsageMetrics == null) {
-			projectUsageMetrics = new HashMap<>();
+			Date createDate = new Date(faroProject.getCreateTime());
+			String subscription = faroProject.getSubscription();
 
-			Results<ProjectUsageMetric> results =
-				_contactsEngineClient.getProjectUsageMetrics(faroProject, date);
+			return new OSBAccountEntry() {
+				{
+					OSBOfferingEntry osbOfferingEntry = new OSBOfferingEntry();
 
-			for (ProjectUsageMetric projectUsageMetric : results.getItems()) {
-				projectUsageMetrics.put(
-					projectUsageMetric.getProjectId(), projectUsageMetric);
-			}
+					osbOfferingEntry.setProductEntryId(
+						_getProductEntryId(subscription));
+					osbOfferingEntry.setQuantity(1);
+					osbOfferingEntry.setStartDate(createDate);
 
-			projectUsageMetricsMap.put(
-				faroProject.getServerLocation(), projectUsageMetrics);
+					setOfferingEntries(
+						Collections.singletonList(osbOfferingEntry));
+				}
+			};
 		}
 
-		ProjectUsageMetric projectUsageMetric = projectUsageMetrics.get(
-			faroProject.getProjectId());
-
-		if (projectUsageMetric == null) {
-			return;
+		if (FaroPropsValues.OSB_FARO_SUBSCRIPTION_PUSH_ENABLED) {
+			return OSBAccountEntryUtil.build(faroProject);
 		}
 
-		FaroProjectUsage faroProjectUsage =
-			_faroProjectUsageLocalService.fetchFaroProjectUsage(
-				faroProject.getFaroProjectId(), date);
-
-		if (faroProjectUsage == null) {
-			_faroProjectUsageLocalService.addFaroProjectUsage(
-				faroProject.getCompanyId(), 0, faroProject.getFaroProjectId(),
-				projectUsageMetric.getKnownIndividualsCount(),
-				_getMonthDateKey(date), projectUsageMetric.getPageViewsCount(),
-				date);
-		}
-		else {
-			_faroProjectUsageLocalService.updateFaroProjectUsage(
-				faroProjectUsage.getFaroProjectUsageId(),
-				projectUsageMetric.getKnownIndividualsCount(),
-				projectUsageMetric.getPageViewsCount());
-		}
-	}
-
-	private String _getMonthDateKey(Date date) {
-		Calendar calendar = Calendar.getInstance();
-
-		calendar.setTime(date);
-
-		calendar.set(Calendar.DAY_OF_MONTH, 1);
-
-		return DateUtil.formatDate(calendar.getTime(), DateUtil.PATTERN_DATE);
+		return _provisioningClient.getOSBAccountEntry(
+			faroProject.getCorpProjectUuid());
 	}
 
 	private String _getProductEntryId(String subscription) throws Exception {
@@ -283,7 +223,32 @@ public class UpdateFaroProjectSubscriptionsMessageListener
 			}
 		}
 
-		return ProductConstants.PRODUCT_ENTRY_ID_BASIC;
+		return ProductConstants.getProductEntryId(
+			ProductConstants.PRODUCT_ENTRY_NAME_BASIC);
+	}
+
+	private FaroProject _updateSalesforceAccountId(
+		FaroProject faroProject, String salesforceAccountId) {
+
+		if (Validator.isNull(salesforceAccountId) ||
+			salesforceAccountId.equals(faroProject.getSalesforceAccountId())) {
+
+			return faroProject;
+		}
+
+		try {
+			return _faroProjectLocalService.updateSalesforceAccountId(
+				faroProject.getFaroProjectId(), salesforceAccountId);
+		}
+		catch (Exception exception) {
+			_log.error(
+				StringBundler.concat(
+					"Unable to set Salesforce account ID ", salesforceAccountId,
+					" for ", faroProject),
+				exception);
+
+			return faroProject;
+		}
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(
@@ -305,6 +270,9 @@ public class UpdateFaroProjectSubscriptionsMessageListener
 
 	@Reference
 	private JSONFactory _jsonFactory;
+
+	@Reference
+	private ProjectUsageHelper _projectUsageHelper;
 
 	@Reference(
 		policy = ReferencePolicy.DYNAMIC,

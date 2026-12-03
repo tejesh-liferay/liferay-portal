@@ -2,8 +2,6 @@ import AddPropertyForm from '../AddPropertyForm';
 import React from 'react';
 import {cleanup, render} from '@testing-library/react';
 
-jest.unmock('react-dom');
-
 describe('DistributionCard AddPropertyForm', () => {
 	afterEach(cleanup);
 
@@ -16,11 +14,5 @@ describe('DistributionCard AddPropertyForm', () => {
 			)
 		).toBeInTheDocument();
 		expect(getByText(Liferay.Language.get('save'))).toBeInTheDocument();
-	});
-
-	it.skip('renders w/ context dropdown', () => {
-		const {container} = render(<AddPropertyForm showContext />);
-
-		expect(container.querySelector('.context-select')).toBeTruthy();
 	});
 });

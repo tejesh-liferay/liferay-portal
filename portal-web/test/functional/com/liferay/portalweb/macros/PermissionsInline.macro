@@ -39,36 +39,13 @@ definition {
 		SelectFrame(locator1 = "IFrame#MODAL_BODY");
 
 		if (${addOrRemoveViewPermission} == "Add") {
-			if (isSet(permissionsBulkEditing)) {
-				for (var permissionDefinitionKey : list ${permissionsKeyList}) {
-					if (IsElementPresent(locator1 = "Permissions#${permissionDefinitionKey}_INDETERMINATE")) {
-						Click.clickNoWaitForVisible(locator1 = "Permissions#${permissionDefinitionKey}_INDETERMINATE");
-					}
-
-					Check.checkNotVisible(locator1 = "Permissions#${permissionDefinitionKey}");
-				}
-			}
-			else {
-				for (var permissionDefinitionKey : list ${permissionsKeyList}) {
-					Check.checkNotVisible(locator1 = "Permissions#${permissionDefinitionKey}");
-				}
+			for (var permissionDefinitionKey : list ${permissionsKeyList}) {
+				Check.checkNotVisible(locator1 = "Permissions#${permissionDefinitionKey}");
 			}
 		}
 		else if (${addOrRemoveViewPermission} == "Remove") {
-			if (isSet(permissionsBulkEditing)) {
-				for (var permissionDefinitionKey : list ${permissionsKeyList}) {
-					if (IsElementPresent(locator1 = "Permissions#${permissionDefinitionKey}_INDETERMINATE")) {
-						Click.clickNoWaitForVisible(locator1 = "Permissions#${permissionDefinitionKey}_INDETERMINATE");
-					}
-					else {
-						Uncheck.uncheckNotVisible(locator1 = "Permissions#${permissionDefinitionKey}");
-					}
-				}
-			}
-			else {
-				for (var permissionDefinitionKey : list ${permissionsKeyList}) {
-					Uncheck.uncheckNotVisible(locator1 = "Permissions#${permissionDefinitionKey}");
-				}
+			for (var permissionDefinitionKey : list ${permissionsKeyList}) {
+				Uncheck.uncheckNotVisible(locator1 = "Permissions#${permissionDefinitionKey}");
 			}
 		}
 
@@ -237,42 +214,6 @@ definition {
 		LexiconEntry.gotoEntryMenuItem(
 			menuItem = "Permissions",
 			rowEntry = ${depotName});
-	}
-
-	@summary = "Default summary"
-	macro gotoDocumentsAndMediaDocumentPG(dmDocumentTitle = null) {
-		WaitForLiferayEvent.initializeLiferayEventLog();
-
-		LexiconEntry.gotoEntryMenuItem(
-			menuItem = "Permissions",
-			rowEntry = ${dmDocumentTitle});
-
-		if (IsElementPresent(key_title = "Permissions", locator1 = "IFrame#MODAL_ANY")) {
-			IFrame.selectPermissionsFrame();
-		}
-	}
-
-	@summary = "Default summary"
-	macro gotoDocumentsAndMediaHomeFolderPG(siteName = null, pageName = null) {
-		Navigator.gotoSitePage(
-			pageName = ${pageName},
-			siteName = ${siteName});
-
-		DMDocument.enableActionsMenuOnPortlet();
-
-		Navigator.gotoSitePage(
-			pageName = ${pageName},
-			siteName = ${siteName});
-
-		Click(locator1 = "Icon#INFO_DM");
-
-		Click.waitForMenuToggleJSClick(locator1 = "Icon#VERTICAL_ELLIPSIS_BUTTON");
-
-		WaitForLiferayEvent.initializeLiferayEventLog();
-
-		MenuItem.click(menuItem = "Permissions");
-
-		SelectFrame(locator1 = "IFrame#MODAL_BODY");
 	}
 
 	@summary = "Default summary"

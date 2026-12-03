@@ -1,8 +1,6 @@
 import Canvas from '../Canvas';
 import React from 'react';
-import {act, cleanup, render, waitFor} from '@testing-library/react';
-
-jest.unmock('react-dom');
+import {act, cleanup, render, screen, waitFor} from '@testing-library/react';
 
 const EMPTY_STATE = {
 	description: 'Drop something here.',
@@ -26,8 +24,8 @@ describe('Canvas', () => {
 		expect(
 			getByRole('heading', {level: 2, name: 'Canvas Title'})
 		).toBeInTheDocument();
-		expect(getByText('Action').closest('.canvas-actions')).toBeTruthy();
-		expect(getByText('Action').closest('.canvas-header')).toBeTruthy();
+		expect(getByText(/^action$/i).closest('.canvas-actions')).toBeTruthy();
+		expect(getByText(/^action$/i).closest('.canvas-header')).toBeTruthy();
 	});
 
 	it('renders the body children', () => {
@@ -39,7 +37,7 @@ describe('Canvas', () => {
 			</Canvas>
 		);
 
-		expect(getByText('Content').closest('.canvas-body')).toBeTruthy();
+		expect(getByText(/^content$/i).closest('.canvas-body')).toBeTruthy();
 	});
 
 	it('renders the empty state as a body child', () => {
@@ -57,7 +55,7 @@ describe('Canvas', () => {
 		expect(getByText(EMPTY_STATE.description)).toBeInTheDocument();
 	});
 
-	it('renders the root and the slots as card parts', () => {
+	it('keeps the class names given to the root and the slots', () => {
 		const {container, getByTestId} = render(
 			<Canvas className="custom-canvas" testId="canvas">
 				<Canvas.Header className="custom-header" title="Canvas Title" />
@@ -66,17 +64,11 @@ describe('Canvas', () => {
 			</Canvas>
 		);
 
-		expect(getByTestId('canvas')).toHaveClass(
-			'canvas-root',
-			'card',
-			'custom-canvas'
-		);
+		expect(getByTestId('canvas')).toHaveClass('custom-canvas');
 		expect(container.querySelector('.canvas-header')).toHaveClass(
-			'card-header',
 			'custom-header'
 		);
 		expect(container.querySelector('.canvas-body')).toHaveClass(
-			'card-body',
 			'custom-body'
 		);
 	});
@@ -121,9 +113,9 @@ describe('Canvas.EmptyState', () => {
 		expect(
 			container.querySelector('.canvas-empty-state-idle')
 		).toBeInTheDocument();
-		expect(container.querySelector('.c-empty-state')).not.toHaveClass(
-			'invisible'
-		);
+		expect(
+			screen.getByRole('heading', {name: EMPTY_STATE.title})
+		).toBeInTheDocument();
 	});
 
 	it.each(['dragging', 'over'] as const)(
@@ -136,9 +128,9 @@ describe('Canvas.EmptyState', () => {
 			expect(
 				container.querySelector(`.canvas-empty-state-${dropState}`)
 			).toBeInTheDocument();
-			expect(container.querySelector('.c-empty-state')).toHaveClass(
-				'invisible'
-			);
+			expect(
+				screen.queryByRole('heading', {name: EMPTY_STATE.title})
+			).not.toBeInTheDocument();
 		}
 	);
 });

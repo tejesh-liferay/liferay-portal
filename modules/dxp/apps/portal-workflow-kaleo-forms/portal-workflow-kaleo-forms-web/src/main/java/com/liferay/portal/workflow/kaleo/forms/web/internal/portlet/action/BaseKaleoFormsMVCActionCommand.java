@@ -27,6 +27,7 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.portlet.bridges.mvc.BaseMVCActionCommand;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
+import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ContentTypes;
@@ -43,7 +44,6 @@ import com.liferay.portal.workflow.kaleo.exception.NoSuchDefinitionVersionExcept
 import com.liferay.portal.workflow.kaleo.forms.exception.KaleoProcessDDMTemplateIdException;
 import com.liferay.portal.workflow.kaleo.forms.model.KaleoProcess;
 import com.liferay.portal.workflow.kaleo.forms.service.KaleoProcessService;
-import com.liferay.portal.workflow.kaleo.forms.service.permission.KaleoProcessPermission;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -82,7 +82,7 @@ public abstract class BaseKaleoFormsMVCActionCommand
 		long kaleoProcessId = ParamUtil.getLong(
 			httpServletRequest, "kaleoProcessId");
 
-		KaleoProcessPermission.check(
+		kaleoProcessModelResourcePermission.check(
 			permissionChecker, kaleoProcessId, actionId);
 	}
 
@@ -205,6 +205,12 @@ public abstract class BaseKaleoFormsMVCActionCommand
 	@Reference
 	protected FieldsToDDMFormValuesConverter fieldsToDDMFormValuesConverter;
 
+	@Reference(
+		target = "(model.class.name=com.liferay.portal.workflow.kaleo.forms.model.KaleoProcess)"
+	)
+	protected ModelResourcePermission<KaleoProcess>
+		kaleoProcessModelResourcePermission;
+
 	@Reference
 	protected KaleoProcessService kaleoProcessService;
 
@@ -285,16 +291,17 @@ public abstract class BaseKaleoFormsMVCActionCommand
 					currentDDMFormFieldValue.getName(),
 					currentDDMFormFieldValue.getInstanceId());
 
-			if (actualDDMFormFieldValue != null) {
-				if (actualDDMFormFieldValue.equals(currentDDMFormFieldValue)) {
-					pendingRemovalDDMFormFieldValues.add(
-						currentDDMFormFieldValue);
-				}
-				else {
-					_removeRemovedByReviewerDDMFormFieldValues(
-						currentDDMFormFieldValue.getNestedDDMFormFieldValues(),
-						actualDDMFormFieldValue.getNestedDDMFormFieldValues());
-				}
+			if (actualDDMFormFieldValue == null) {
+				continue;
+			}
+
+			if (actualDDMFormFieldValue.equals(currentDDMFormFieldValue)) {
+				pendingRemovalDDMFormFieldValues.add(currentDDMFormFieldValue);
+			}
+			else {
+				_removeRemovedByReviewerDDMFormFieldValues(
+					currentDDMFormFieldValue.getNestedDDMFormFieldValues(),
+					actualDDMFormFieldValue.getNestedDDMFormFieldValues());
 			}
 		}
 

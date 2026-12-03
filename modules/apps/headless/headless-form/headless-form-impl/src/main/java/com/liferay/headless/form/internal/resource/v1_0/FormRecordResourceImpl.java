@@ -21,8 +21,8 @@ import com.liferay.dynamic.data.mapping.service.DDMFormInstanceService;
 import com.liferay.dynamic.data.mapping.storage.DDMFormFieldValue;
 import com.liferay.dynamic.data.mapping.storage.DDMFormValues;
 import com.liferay.headless.form.dto.v1_0.FormRecord;
-import com.liferay.headless.form.dto.v1_0.util.FormRecordUtil;
 import com.liferay.headless.form.internal.dto.v1_0.util.DDMFormValuesUtil;
+import com.liferay.headless.form.internal.dto.v1_0.util.FormRecordUtil;
 import com.liferay.headless.form.resource.v1_0.FormRecordResource;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -187,12 +187,14 @@ public class FormRecordResourceImpl extends BaseFormRecordResourceImpl {
 				for (DDMFormFieldValue ddmFormFieldValue :
 						ddmFormValues.getDDMFormFieldValues()) {
 
-					if (Objects.equals(
+					if (!Objects.equals(
 							ddmFormField.getName(),
 							ddmFormFieldValue.getName())) {
 
-						_setValue(ddmFormFieldValue);
+						continue;
 					}
+
+					_setValue(ddmFormFieldValue);
 				}
 			}
 			catch (Exception exception) {

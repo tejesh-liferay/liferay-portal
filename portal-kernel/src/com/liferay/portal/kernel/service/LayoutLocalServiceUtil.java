@@ -646,8 +646,16 @@ public class LayoutLocalServiceUtil {
 		return getService().fetchDraftLayout(plid);
 	}
 
+	public static Layout fetchDraftLayout(long plid, long launchSetId) {
+		return getService().fetchDraftLayout(plid, launchSetId);
+	}
+
 	public static Map<Layout, Layout> fetchDraftLayouts(List<Layout> layouts) {
 		return getService().fetchDraftLayouts(layouts);
+	}
+
+	public static List<Layout> fetchDraftLayouts(long plid) {
+		return getService().fetchDraftLayouts(plid);
 	}
 
 	public static Layout fetchFirstLayout(
@@ -744,6 +752,12 @@ public class LayoutLocalServiceUtil {
 		return getService().getBrowsableLayout(layout);
 	}
 
+	public static long[] getClassPKsByLaunchSetId(
+		long groupId, long launchSetId) {
+
+		return getService().getClassPKsByLaunchSetId(groupId, launchSetId);
+	}
+
 	/**
 	 * Returns the primary key of the default layout for the group.
 	 *
@@ -767,21 +781,8 @@ public class LayoutLocalServiceUtil {
 		return getService().getDefaultPlid(groupId, privateLayout);
 	}
 
-	/**
-	 * Returns primary key of the default portlet layout for the group
-	 *
-	 * @param groupId the primary key of the group
-	 * @param privateLayout whether the layout is private to the group
-	 * @param portletId the primary key of the portlet
-	 * @return the primary key of the default portlet layout for the group;
-	 {@link LayoutConstants#DEFAULT_PLID} otherwise
-	 * @throws PortalException
-	 */
-	public static long getDefaultPlid(
-			long groupId, boolean privateLayout, String portletId)
-		throws PortalException {
-
-		return getService().getDefaultPlid(groupId, privateLayout, portletId);
+	public static int getDraftLayoutsCount(long plid) {
+		return getService().getDraftLayoutsCount(plid);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
@@ -1314,6 +1315,12 @@ public class LayoutLocalServiceUtil {
 	}
 
 	public static int getLayoutsCount(
+		long groupId, boolean privateLayout, int[] statuses) {
+
+		return getService().getLayoutsCount(groupId, privateLayout, statuses);
+	}
+
+	public static int getLayoutsCount(
 		long groupId, boolean privateLayout, long parentLayoutId) {
 
 		return getService().getLayoutsCount(
@@ -1368,13 +1375,6 @@ public class LayoutLocalServiceUtil {
 			user, privateLayout, includeUserGroups);
 	}
 
-	public static List<Layout> getMasterLayouts(
-		long groupId, String masterLayoutPageTemplateEntryERC) {
-
-		return getService().getMasterLayouts(
-			groupId, masterLayoutPageTemplateEntryERC);
-	}
-
 	public static int getMasterLayoutsCount(
 		long groupId, String masterLayoutPageTemplateEntryERC) {
 
@@ -1395,12 +1395,11 @@ public class LayoutLocalServiceUtil {
 
 	public static Layout getOrAddEmptyLayout(
 			String externalReferenceCode, long userId, long groupId,
-			boolean privateLayout, ServiceContext serviceContext)
+			boolean privateLayout)
 		throws Exception {
 
 		return getService().getOrAddEmptyLayout(
-			externalReferenceCode, userId, groupId, privateLayout,
-			serviceContext);
+			externalReferenceCode, userId, groupId, privateLayout);
 	}
 
 	/**
@@ -1477,13 +1476,6 @@ public class LayoutLocalServiceUtil {
 	}
 
 	public static boolean hasLayouts(
-			com.liferay.portal.kernel.model.Group group)
-		throws PortalException {
-
-		return getService().hasLayouts(group);
-	}
-
-	public static boolean hasLayouts(
 			com.liferay.portal.kernel.model.Group group, boolean privateLayout)
 		throws PortalException {
 
@@ -1536,22 +1528,6 @@ public class LayoutLocalServiceUtil {
 		return getService().hasLayouts(user, privateLayout, includeUserGroups);
 	}
 
-	public static boolean hasLayoutSetPrototypeLayout(
-			long layoutSetPrototypeId, String layoutUuid)
-		throws PortalException {
-
-		return getService().hasLayoutSetPrototypeLayout(
-			layoutSetPrototypeId, layoutUuid);
-	}
-
-	public static boolean hasLayoutSetPrototypeLayout(
-			String layoutSetPrototypeUuid, long companyId, String layoutUuid)
-		throws PortalException {
-
-		return getService().hasLayoutSetPrototypeLayout(
-			layoutSetPrototypeUuid, companyId, layoutUuid);
-	}
-
 	public static List<Layout> search(
 			long groupId, boolean privateLayout, String keywords,
 			boolean searchOnlyByTitle, String[] types, int start, int end,
@@ -1561,6 +1537,17 @@ public class LayoutLocalServiceUtil {
 		return getService().search(
 			groupId, privateLayout, keywords, searchOnlyByTitle, types, start,
 			end, orderByComparator);
+	}
+
+	public static List<Layout> search(
+			long groupId, boolean privateLayout, String keywords,
+			boolean searchOnlyByTitle, String[] types, int[] statuses,
+			int start, int end, OrderByComparator<Layout> orderByComparator)
+		throws PortalException {
+
+		return getService().search(
+			groupId, privateLayout, keywords, searchOnlyByTitle, types,
+			statuses, start, end, orderByComparator);
 	}
 
 	public static List<Layout> search(
@@ -1595,12 +1582,32 @@ public class LayoutLocalServiceUtil {
 	}
 
 	public static int searchCount(
+			com.liferay.portal.kernel.model.Group group, boolean privateLayout,
+			String keywords, boolean searchOnlyByTitle, String[] types,
+			int[] statuses)
+		throws PortalException {
+
+		return getService().searchCount(
+			group, privateLayout, keywords, searchOnlyByTitle, types, statuses);
+	}
+
+	public static int searchCount(
 			long groupId, long userId, boolean privateLayout, String keywords,
 			boolean searchOnlyByTitle, String[] types)
 		throws PortalException {
 
 		return getService().searchCount(
 			groupId, userId, privateLayout, keywords, searchOnlyByTitle, types);
+	}
+
+	public static int searchCount(
+			long groupId, long userId, boolean privateLayout, String keywords,
+			boolean searchOnlyByTitle, String[] types, int[] statuses)
+		throws PortalException {
+
+		return getService().searchCount(
+			groupId, userId, privateLayout, keywords, searchOnlyByTitle, types,
+			statuses);
 	}
 
 	/**
@@ -1828,6 +1835,17 @@ public class LayoutLocalServiceUtil {
 			groupId, privateLayout, layoutId, themeId, colorSchemeId, css);
 	}
 
+	public static Layout updateMasterLayoutPageTemplateEntry(
+			long groupId, boolean privateLayout, long layoutId,
+			String masterLayoutPageTemplateEntryERC,
+			String masterLayoutPageTemplateEntryScopeERC)
+		throws PortalException {
+
+		return getService().updateMasterLayoutPageTemplateEntry(
+			groupId, privateLayout, layoutId, masterLayoutPageTemplateEntryERC,
+			masterLayoutPageTemplateEntryScopeERC);
+	}
+
 	/**
 	 * Updates the layout replacing its master layout page template entry
 	 * external reference code
@@ -1965,9 +1983,7 @@ public class LayoutLocalServiceUtil {
 	 * @param privateLayout whether the layout is private to the group
 	 * @throws PortalException
 	 */
-	public static void updatePriorities(long groupId, boolean privateLayout)
-		throws PortalException {
-
+	public static void updatePriorities(long groupId, boolean privateLayout) {
 		getService().updatePriorities(groupId, privateLayout);
 	}
 
@@ -2109,4 +2125,4 @@ public class LayoutLocalServiceUtil {
 	private static volatile LayoutLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-374945548
+// LIFERAY-SERVICE-BUILDER-HASH:-26902534

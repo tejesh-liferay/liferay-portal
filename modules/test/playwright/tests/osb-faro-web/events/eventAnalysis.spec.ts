@@ -259,7 +259,9 @@ test(
 
 			await page.keyboard.press('Enter');
 
-			await expect(page.getByText('NUMBER')).toBeVisible();
+			await expect(
+				page.getByRole('row', {name: 'temp'}).getByText('NUMBER')
+			).toBeVisible();
 
 			await page.getByRole('link', {name: 'temp'}).click();
 
@@ -290,7 +292,9 @@ test(
 
 			await page.keyboard.press('Enter');
 
-			await expect(page.getByText('DATE')).toBeVisible();
+			await expect(
+				page.getByRole('row', {name: 'temp'}).getByText('DATE')
+			).toBeVisible();
 		});
 
 		await test.step('test', async () => {
@@ -1375,9 +1379,7 @@ test(
 
 		await page.keyboard.press('Enter');
 
-		await expect(
-			page.getByText('There are no results found.')
-		).toBeVisible();
+		await expect(page.getByText('No Results Were Found')).toBeVisible();
 	}
 );
 
@@ -1792,9 +1794,7 @@ test(
 
 		await page.keyboard.press('Enter');
 
-		await expect(
-			page.getByText('There are no results found.')
-		).toBeVisible();
+		await expect(page.getByText('No Results Were Found')).toBeVisible();
 	}
 );
 
@@ -3003,7 +3003,7 @@ test(
 
 		await page.goto(deletedAnalysisURL);
 
-		await expect(page.getByText('Analysis Not Found')).toBeVisible();
+		await expect(page.getByText('Analysis Was Not Found')).toBeVisible();
 
 		// Bulk delete the remaining analyses
 
@@ -3657,7 +3657,7 @@ test(
 				await row.getByRole('button', {name: 'Set to Hide'}).click();
 
 				await page
-					.locator('.confirmation-modal-root')
+					.getByRole('dialog')
 					.getByRole('button', {exact: true, name: 'Hide'})
 					.click();
 
@@ -3866,7 +3866,7 @@ test(
 			.click();
 
 		await page
-			.locator('.confirmation-modal-root')
+			.getByRole('dialog')
 			.getByRole('button', {exact: true, name: 'Hide'})
 			.click();
 

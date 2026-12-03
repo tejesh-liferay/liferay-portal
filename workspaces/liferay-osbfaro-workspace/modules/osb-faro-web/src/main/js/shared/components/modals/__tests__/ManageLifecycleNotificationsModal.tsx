@@ -2,25 +2,28 @@ import * as API from 'shared/api';
 import ManageLifecycleNotificationsModal from '../ManageLifecycleNotificationsModal';
 import mockStore from 'test/mock-store';
 import React from 'react';
-import {close} from 'shared/actions/modals';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {Provider} from 'react-redux';
-
-jest.unmock('react-dom');
+import {useModal} from '@clayui/modal';
 
 const DefaultComponent = ({
-	onClose = jest.fn(close),
+	onClose = jest.fn(),
 }: {
-	onClose?: typeof close;
-} = {}) => (
-	<Provider store={mockStore()}>
-		<ManageLifecycleNotificationsModal
-			groupId="23"
-			lifecycleId="1"
-			onClose={onClose}
-		/>
-	</Provider>
-);
+	onClose?: () => void;
+} = {}) => {
+	const {observer} = useModal({defaultOpen: true});
+
+	return (
+		<Provider store={mockStore()}>
+			<ManageLifecycleNotificationsModal
+				groupId="23"
+				lifecycleId="1"
+				observer={observer}
+				onClose={onClose}
+			/>
+		</Provider>
+	);
+};
 
 describe('ManageLifecycleNotificationsModal', () => {
 	beforeEach(() => {
@@ -32,14 +35,18 @@ describe('ManageLifecycleNotificationsModal', () => {
 		render(<DefaultComponent />);
 
 		expect(
-			await screen.findByText('Manage Lifecycle Notifications')
+			await screen.findByText(/^manage lifecycle notifications$/i)
 		).toBeInTheDocument();
 
-		expect(await screen.findByLabelText('New Accounts')).not.toBeChecked();
 		expect(
-			screen.getByLabelText('Account Stage Changes')
+			await screen.findByLabelText(/^new accounts$/i)
 		).not.toBeChecked();
-		expect(screen.getByLabelText('Email Frequency')).toHaveValue('monthly');
+		expect(
+			screen.getByLabelText(/^account stage changes$/i)
+		).not.toBeChecked();
+		expect(screen.getByLabelText(/^email frequency$/i)).toHaveValue(
+			'monthly'
+		);
 	});
 
 	it('renders the saved notification settings', async () => {
@@ -55,11 +62,13 @@ describe('ManageLifecycleNotificationsModal', () => {
 
 		render(<DefaultComponent />);
 
-		expect(await screen.findByLabelText('New Accounts')).toBeChecked();
+		expect(await screen.findByLabelText(/^new accounts$/i)).toBeChecked();
 		expect(
-			screen.getByLabelText('Account Stage Changes')
+			screen.getByLabelText(/^account stage changes$/i)
 		).not.toBeChecked();
-		expect(screen.getByLabelText('Email Frequency')).toHaveValue('weekly');
+		expect(screen.getByLabelText(/^email frequency$/i)).toHaveValue(
+			'weekly'
+		);
 
 		expect(
 			API.preferences.fetchLifecycleNotifications
@@ -67,23 +76,23 @@ describe('ManageLifecycleNotificationsModal', () => {
 	});
 
 	it('closes without saving when Cancel is clicked', async () => {
-		const onClose = jest.fn(close);
+		const onClose = jest.fn();
 
 		render(<DefaultComponent onClose={onClose} />);
 
-		fireEvent.click(await screen.findByText('Cancel'));
+		fireEvent.click(await screen.findByText(/^cancel$/i));
 
 		expect(onClose).toHaveBeenCalled();
 	});
 
 	it('saves the current values, including unchecked ones, and closes when Save is clicked', async () => {
-		const onClose = jest.fn(close);
+		const onClose = jest.fn();
 
 		render(<DefaultComponent onClose={onClose} />);
 
-		fireEvent.click(await screen.findByLabelText('New Accounts'));
+		fireEvent.click(await screen.findByLabelText(/^new accounts$/i));
 
-		fireEvent.click(screen.getByText('Save'));
+		fireEvent.click(screen.getByText(/^save$/i));
 
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 

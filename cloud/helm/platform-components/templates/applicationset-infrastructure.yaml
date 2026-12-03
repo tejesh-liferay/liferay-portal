@@ -37,14 +37,18 @@ spec:
                 -   {{- include "liferay-platform.chartSource" .Values.infrastructure | nindent 20 }}
                     helm:
                         parameters:
+                            -   name: clientExtensions.separateNamespace.name
+                                value: {{ include "liferay-platform.clientExtensionNamespace" (printf "liferay-%s-%s" $layout.projectId $layout.environmentId) | quote }}
                             -   name: clusterSecretStoreName
                                 value: {{ include "liferay-platform.clusterSecretStoreName" . | quote }}
                             -   name: environmentId
                                 value: {{ $layout.environmentId | quote }}
                             -   name: gateway.className
-                                value: liferay-gateway-class
+                                value: {{ .Values.gateway.className | quote }}
                             -   name: gateway.name
                                 value: {{ printf "%s-%s-gateway" $layout.projectId $layout.environmentId | quote }}
+                            -   name: overlayBucket.enabled
+                                value: "false"
                             -   name: projectId
                                 value: {{ $layout.projectId | quote }}
                             {{- with .Values.infrastructure.parameters }}

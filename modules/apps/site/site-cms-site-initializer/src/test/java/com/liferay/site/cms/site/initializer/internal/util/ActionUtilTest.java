@@ -8,6 +8,7 @@ package com.liferay.site.cms.site.initializer.internal.util;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItem;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.service.ObjectDefinitionServiceUtil;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
@@ -73,10 +74,40 @@ public class ActionUtilTest {
 	}
 
 	@Test
+	public void testGetControlPanelPortletURL() {
+		ThemeDisplay themeDisplay = Mockito.mock(ThemeDisplay.class);
+
+		String cdnBaseURL = RandomTestUtil.randomString();
+
+		Mockito.when(
+			themeDisplay.getCDNBaseURL()
+		).thenReturn(
+			cdnBaseURL
+		);
+
+		String pathFriendlyURLPrivateGroup = RandomTestUtil.randomString();
+
+		Mockito.when(
+			themeDisplay.getPathFriendlyURLPrivateGroup()
+		).thenReturn(
+			pathFriendlyURLPrivateGroup
+		);
+
+		String portletId = RandomTestUtil.randomString();
+
+		Assert.assertEquals(
+			StringBundler.concat(
+				cdnBaseURL, pathFriendlyURLPrivateGroup,
+				"{friendlyURL}/~/control_panel/manage?p_p_id=", portletId),
+			ActionUtil.getControlPanelPortletURL(themeDisplay, portletId));
+	}
+
+	@Test
 	public void testGetStructureObjectFolderCustomDropdownItems() {
 		List<DropdownItem> dropdownItems =
 			ActionUtil.getStructureObjectFolderCustomDropdownItems(
-				List.of(), _mockHttpServletRequest);
+				ServiceTrackerListTestUtil.create(List.of()),
+				_mockHttpServletRequest);
 
 		Assert.assertTrue(dropdownItems.toString(), dropdownItems.isEmpty());
 
@@ -85,7 +116,8 @@ public class ActionUtilTest {
 				CMSStructureObjectFolderContributor.class);
 
 		dropdownItems = ActionUtil.getStructureObjectFolderCustomDropdownItems(
-			List.of(cmsStructureObjectFolderContributor),
+			ServiceTrackerListTestUtil.create(
+				List.of(cmsStructureObjectFolderContributor)),
 			_mockHttpServletRequest);
 
 		Assert.assertTrue(dropdownItems.toString(), dropdownItems.isEmpty());
@@ -101,7 +133,8 @@ public class ActionUtilTest {
 		);
 
 		dropdownItems = ActionUtil.getStructureObjectFolderCustomDropdownItems(
-			List.of(cmsStructureObjectFolderContributor),
+			ServiceTrackerListTestUtil.create(
+				List.of(cmsStructureObjectFolderContributor)),
 			_mockHttpServletRequest);
 
 		Assert.assertTrue(dropdownItems.toString(), dropdownItems.isEmpty());
@@ -148,15 +181,16 @@ public class ActionUtilTest {
 
 			dropdownItems =
 				ActionUtil.getStructureObjectFolderCustomDropdownItems(
-					List.of(cmsStructureObjectFolderContributor),
+					ServiceTrackerListTestUtil.create(
+						List.of(cmsStructureObjectFolderContributor)),
 					_mockHttpServletRequest);
-
-			Assert.assertEquals(
-				dropdownItems.toString(), 1, dropdownItems.size());
 
 			DropdownItem dropdownItem = dropdownItems.get(0);
 
 			Assert.assertEquals(creationMenuIcon, dropdownItem.get("icon"));
+
+			Assert.assertEquals(
+				dropdownItems.toString(), 1, dropdownItems.size());
 		}
 	}
 

@@ -9,6 +9,7 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.service.CTCollectionService;
 import com.liferay.data.engine.rest.dto.v2_0.DataDefinition;
+import com.liferay.data.engine.rest.dto.v2_0.DataDefinitionField;
 import com.liferay.data.engine.rest.resource.v2_0.DataDefinitionResource;
 import com.liferay.data.engine.rest.test.util.DataDefinitionTestUtil;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
@@ -43,7 +44,6 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
@@ -180,6 +180,32 @@ public class DDMStructureModelListenerTest {
 	}
 
 	@Test
+	public void testUpdateDataDefinitionLocalizable() throws Exception {
+		DataDefinitionField[] dataDefinitionFields =
+			_dataDefinition.getDataDefinitionFields();
+
+		DataDefinitionField dataDefinitionField = dataDefinitionFields[0];
+
+		JournalArticle journalArticle = _addJournalArticle();
+
+		for (boolean localizable : new boolean[] {false, true}) {
+			for (DataDefinitionField nestedDataDefinitionField :
+					dataDefinitionField.getNestedDataDefinitionFields()) {
+
+				nestedDataDefinitionField.setLocalizable(localizable);
+			}
+
+			_putDataDefinition(_dataDefinition);
+
+			journalArticle = _journalArticleLocalService.getJournalArticle(
+				journalArticle.getId());
+
+			_assertDDMFormFieldValuesMap(
+				_expectedFieldValuesMap, journalArticle.getDDMFormValues());
+		}
+	}
+
+	@Test
 	public void testUpdateDataDefinitionNoChanges() throws Exception {
 		JournalArticle journalArticle = _addJournalArticle();
 
@@ -211,8 +237,7 @@ public class DDMStructureModelListenerTest {
 		ServiceRegistration<?> serviceRegistration =
 			bundleContext.registerService(
 				ModelListener.class,
-				new TestDDMStructureModelListener(runtimeException),
-				new HashMapDictionary<>());
+				new TestDDMStructureModelListener(runtimeException), null);
 
 		try {
 			_updateDataDefinition(
@@ -394,10 +419,6 @@ public class DDMStructureModelListenerTest {
 		Map<String, List<DDMFormFieldValue>> ddmFormFieldValuesMap =
 			ddmFormValues.getDDMFormFieldValuesMap(true);
 
-		Assert.assertEquals(
-			ddmFormFieldValuesMap.toString(), expectedFieldValuesMap.size(),
-			ddmFormFieldValuesMap.size());
-
 		for (Map.Entry<String, List<String>> entry :
 				expectedFieldValuesMap.entrySet()) {
 
@@ -407,10 +428,6 @@ public class DDMStructureModelListenerTest {
 			Assert.assertNotNull(ddmFormFieldValues);
 
 			List<String> expectedFieldValues = entry.getValue();
-
-			Assert.assertEquals(
-				ddmFormFieldValues.toString(), expectedFieldValues.size(),
-				ddmFormFieldValues.size());
 
 			for (int i = 0; i < expectedFieldValues.size(); i++) {
 				String stringValue = StringPool.BLANK;
@@ -425,7 +442,15 @@ public class DDMStructureModelListenerTest {
 
 				Assert.assertEquals(expectedFieldValues.get(i), stringValue);
 			}
+
+			Assert.assertEquals(
+				ddmFormFieldValues.toString(), expectedFieldValues.size(),
+				ddmFormFieldValues.size());
 		}
+
+		Assert.assertEquals(
+			ddmFormFieldValuesMap.toString(), expectedFieldValuesMap.size(),
+			ddmFormFieldValuesMap.size());
 	}
 
 	private void _assertDataDefinitionStructureKeyChanged(
@@ -455,6 +480,21 @@ public class DDMStructureModelListenerTest {
 			expectedDDMStructureKey, document.get("ddmStructureKey"));
 	}
 
+	private DataDefinition _putDataDefinition(DataDefinition dataDefinition)
+		throws Exception {
+
+		DataDefinitionResource.Builder dataDefinitionResourcedBuilder =
+			_dataDefinitionResourceFactory.create();
+
+		DataDefinitionResource dataDefinitionResource =
+			dataDefinitionResourcedBuilder.user(
+				TestPropsValues.getUser()
+			).build();
+
+		return dataDefinitionResource.putDataDefinition(
+			_dataDefinition.getId(), dataDefinition);
+	}
+
 	private void _updateBasicWebContent() throws PortalException {
 		Company company = _companyLocalService.getCompany(
 			_group.getCompanyId());
@@ -478,14 +518,6 @@ public class DDMStructureModelListenerTest {
 			String dataDefinitionKey, String resourceName)
 		throws Exception {
 
-		DataDefinitionResource.Builder dataDefinitionResourcedBuilder =
-			_dataDefinitionResourceFactory.create();
-
-		DataDefinitionResource dataDefinitionResource =
-			dataDefinitionResourcedBuilder.user(
-				TestPropsValues.getUser()
-			).build();
-
 		Class<?> clazz = getClass();
 
 		DataDefinition updatedDataDefinition = DataDefinition.toDTO(
@@ -493,26 +525,16 @@ public class DDMStructureModelListenerTest {
 
 		updatedDataDefinition.setDataDefinitionKey(dataDefinitionKey);
 
-		dataDefinitionResource.putDataDefinition(
-			_dataDefinition.getId(), updatedDataDefinition);
+		_putDataDefinition(updatedDataDefinition);
 	}
 
 	private DataDefinition _updateDataDefinitionStructureKey(
 			String dataDefinitionKey)
 		throws Exception {
 
-		DataDefinitionResource.Builder dataDefinitionResourcedBuilder =
-			_dataDefinitionResourceFactory.create();
-
-		DataDefinitionResource dataDefinitionResource =
-			dataDefinitionResourcedBuilder.user(
-				TestPropsValues.getUser()
-			).build();
-
 		_dataDefinition.setDataDefinitionKey(dataDefinitionKey);
 
-		return dataDefinitionResource.putDataDefinition(
-			_dataDefinition.getId(), _dataDefinition);
+		return _putDataDefinition(_dataDefinition);
 	}
 
 	private static final Map<String, List<String>> _expectedFieldValuesMap =

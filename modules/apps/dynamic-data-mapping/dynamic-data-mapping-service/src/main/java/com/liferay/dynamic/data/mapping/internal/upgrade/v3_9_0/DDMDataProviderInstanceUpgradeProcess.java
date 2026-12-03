@@ -6,6 +6,7 @@
 package com.liferay.dynamic.data.mapping.internal.upgrade.v3_9_0;
 
 import com.liferay.dynamic.data.mapping.data.provider.settings.DDMDataProviderSettingsProvider;
+import com.liferay.dynamic.data.mapping.internal.util.DDMFormValuesDeserializeUtil;
 import com.liferay.dynamic.data.mapping.io.DDMFormValuesDeserializer;
 import com.liferay.dynamic.data.mapping.io.DDMFormValuesSerializer;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
@@ -14,21 +15,25 @@ import com.liferay.dynamic.data.mapping.model.Value;
 import com.liferay.dynamic.data.mapping.storage.DDMFormFieldValue;
 import com.liferay.dynamic.data.mapping.storage.DDMFormValues;
 import com.liferay.dynamic.data.mapping.util.DDMFormFactory;
-import com.liferay.dynamic.data.mapping.util.DDMFormValuesDeserializeUtil;
 import com.liferay.dynamic.data.mapping.util.DDMFormValuesSerializeUtil;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
 import com.liferay.portal.kernel.upgrade.UpgradeProcess;
+import com.liferay.portal.kernel.util.SetUtil;
+import com.liferay.portal.kernel.util.StringUtil;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * @author Marcos Martins
@@ -82,25 +87,27 @@ public class DDMDataProviderInstanceUpgradeProcess extends UpgradeProcess {
 
 		Value value = nestedDDMFormFieldValue.getValue();
 
-		Map<Locale, String> valuesMap = value.getValues();
+		Map<Locale, String> valuesMap = new HashMap<>(value.getValues());
 
-		for (Map.Entry<Locale, String> valueEntry : valuesMap.entrySet()) {
-			String valueString = valueEntry.getValue();
+		for (Map.Entry<Locale, String> entry : valuesMap.entrySet()) {
+			String[] valueStringParts = StringUtil.split(
+				entry.getValue(), CharPool.SEMICOLON);
 
-			String[] valueStringParts = valueString.split(StringPool.SEMICOLON);
+			if ((valueStringParts.length != 2) ||
+				!_legacyOutputPathTypes.contains(valueStringParts[1])) {
 
-			if (valueStringParts.length > 1) {
-				String outputPathType = valueStringParts[1];
-				String outputPathValue = valueStringParts[0];
-
-				if (outputPathType.equals("List")) {
-					outputPathValue = StringBundler.concat(
-						StringPool.DOLLAR, StringPool.DOUBLE_PERIOD,
-						outputPathValue);
-				}
-
-				valuesMap.put(valueEntry.getKey(), outputPathValue);
+				continue;
 			}
+
+			String outputPathValue = valueStringParts[0];
+
+			if (valueStringParts[1].equals("List")) {
+				outputPathValue = StringBundler.concat(
+					StringPool.DOLLAR, StringPool.DOUBLE_PERIOD,
+					outputPathValue);
+			}
+
+			value.addString(entry.getKey(), outputPathValue);
 		}
 	}
 
@@ -165,6 +172,9 @@ public class DDMDataProviderInstanceUpgradeProcess extends UpgradeProcess {
 		return DDMFormValuesSerializeUtil.serialize(
 			ddmFormValues, _ddmFormValuesSerializer);
 	}
+
+	private static final Set<String> _legacyOutputPathTypes = SetUtil.fromArray(
+		"List", "Number", "Text");
 
 	private final DDMFormValuesDeserializer _ddmFormValuesDeserializer;
 	private final DDMFormValuesSerializer _ddmFormValuesSerializer;

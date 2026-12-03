@@ -12,7 +12,6 @@ import com.liferay.fragment.listener.FragmentEntryLinkListener;
 import com.liferay.fragment.listener.FragmentEntryLinkListenerRegistry;
 import com.liferay.fragment.model.FragmentEntry;
 import com.liferay.fragment.model.FragmentEntryLink;
-import com.liferay.fragment.renderer.DefaultFragmentRendererContext;
 import com.liferay.fragment.renderer.FragmentRenderer;
 import com.liferay.fragment.renderer.FragmentRendererRegistry;
 import com.liferay.fragment.service.FragmentEntryLinkLocalServiceUtil;
@@ -128,6 +127,22 @@ import org.osgi.framework.FrameworkUtil;
  * @author Eudaldo Alonso
  */
 public class ActionUtil {
+
+	public static void addFriendlyURLHelpLayoutStructureItem(
+		long fragmentEntryLinkId, LayoutStructure layoutStructure,
+		String parentItemId, int position) {
+
+		LayoutStructureItem layoutStructureItem =
+			layoutStructure.addFragmentStyledLayoutStructureItem(
+				fragmentEntryLinkId, parentItemId, position);
+
+		layoutStructureItem.updateItemConfig(
+			JSONUtil.put(
+				"cssClasses", JSONUtil.put("text-secondary")
+			).put(
+				"styles", JSONUtil.put("marginBottom", "5")
+			));
+	}
 
 	public static void deleteCompareContentLayoutPageTemplateEntry(
 			long classNameId, long groupId)
@@ -297,6 +312,14 @@ public class ActionUtil {
 		ObjectDefinition objectDefinition =
 			ObjectDefinitionLocalServiceUtil.fetchObjectDefinitionByClassName(
 				layout.getCompanyId(), layoutPageTemplateEntry.getClassName());
+
+		if (CMSFileTypeUtil.hasFileObjectField(objectDefinition)) {
+			_addFriendlyURLHelpFragmentEntryLink(
+				addedFragmentEntryLinks, fragmentEntryLinkService,
+				fragmentRendererRegistry, layout, layoutStructure,
+				formStyledLayoutStructureItem, segmentsExperienceId,
+				serviceContext);
+		}
 
 		InfoFieldSet infoFieldSet = (InfoFieldSet)infoForm.getInfoFieldSetEntry(
 			objectDefinition.getName());
@@ -579,7 +602,7 @@ public class ActionUtil {
 	}
 
 	public static List<DropdownItem> getAllSectionCreationMenuDropdownItems(
-		List<CMSStructureObjectFolderContributor>
+		ServiceTrackerList<CMSStructureObjectFolderContributor>
 			cmsStructureObjectFolderContributors,
 		HttpServletRequest httpServletRequest) {
 
@@ -843,7 +866,7 @@ public class ActionUtil {
 
 		sb.append(themeDisplay.getCDNBaseURL());
 		sb.append(themeDisplay.getPathFriendlyURLPrivateGroup());
-		sb.append("/asset-library-{id}/~/control_panel/manage?p_p_id=");
+		sb.append("{friendlyURL}/~/control_panel/manage?p_p_id=");
 		sb.append(portletId);
 
 		return sb.toString();
@@ -1068,6 +1091,27 @@ public class ActionUtil {
 		return dropdownItems;
 	}
 
+	public static String getFriendlyURLHelpEditableValues(long companyId) {
+		JSONObject elementTextJSONObject = JSONFactoryUtil.createJSONObject();
+
+		for (Locale locale :
+				LanguageUtil.getCompanyAvailableLocales(companyId)) {
+
+			elementTextJSONObject.put(
+				LocaleUtil.toLanguageId(locale),
+				LanguageUtil.get(
+					locale,
+					"the-file-is-only-reachable-through-the-friendly-url-of-" +
+						"the-default-language"));
+		}
+
+		return JSONUtil.toString(
+			JSONUtil.put(
+				FragmentEntryProcessorConstants.
+					KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR,
+				JSONUtil.put("element-text", elementTextJSONObject)));
+	}
+
 	public static DropdownItem getGenerateContentWithAIDropdownItem(
 		HttpServletRequest httpServletRequest) {
 
@@ -1159,7 +1203,7 @@ public class ActionUtil {
 
 	public static List<DropdownItem>
 		getStructureObjectFolderCustomDropdownItems(
-			List<CMSStructureObjectFolderContributor>
+			ServiceTrackerList<CMSStructureObjectFolderContributor>
 				cmsStructureObjectFolderContributors,
 			HttpServletRequest httpServletRequest) {
 
@@ -1547,18 +1591,10 @@ public class ActionUtil {
 			fragmentRendererRegistry.getFragmentRenderer(fragmentEntryKey);
 
 		if (fragmentRenderer != null) {
-			DefaultFragmentRendererContext defaultFragmentRendererContext =
-				new DefaultFragmentRendererContext(null);
-
 			return fragmentEntryLinkService.addFragmentEntryLink(
-				null, layout.getGroupId(), null, null, null,
-				segmentsExperienceId, layout.getPlid(), StringPool.BLANK,
-				StringPool.BLANK, StringPool.BLANK,
-				JSONFactoryUtil.toString(
-					fragmentRenderer.getConfigurationJSONObject(
-						defaultFragmentRendererContext)),
-				editableValues, StringPool.BLANK, 0, fragmentEntryKey,
-				fragmentRenderer.getType(), serviceContext);
+				null, layout.getGroupId(), null, null, segmentsExperienceId,
+				layout.getPlid(), editableValues, fragmentEntryKey,
+				serviceContext);
 		}
 
 		FragmentEntry fragmentEntry =
@@ -1576,14 +1612,37 @@ public class ActionUtil {
 		}
 
 		return fragmentEntryLinkService.addFragmentEntryLink(
-			null, layout.getGroupId(), null,
-			fragmentEntry.getExternalReferenceCode(),
+			null, layout.getGroupId(), fragmentEntry.getExternalReferenceCode(),
 			ScopeUtil.getItemScopeExternalReferenceCode(
 				fragmentEntry.getGroupId(), layout.getGroupId()),
-			segmentsExperienceId, layout.getPlid(), fragmentEntry.getCss(),
-			fragmentEntry.getHtml(), fragmentEntry.getJs(),
-			fragmentEntry.getConfiguration(), editableValues, StringPool.BLANK,
-			0, contributedRendererKey, fragmentEntry.getType(), serviceContext);
+			segmentsExperienceId, layout.getPlid(), editableValues,
+			contributedRendererKey, serviceContext);
+	}
+
+	private static void _addFriendlyURLHelpFragmentEntryLink(
+			List<FragmentEntryLink> addedFragmentEntryLinks,
+			FragmentEntryLinkService fragmentEntryLinkService,
+			FragmentRendererRegistry fragmentRendererRegistry, Layout layout,
+			LayoutStructure layoutStructure,
+			LayoutStructureItem parentLayoutStructureItem,
+			long segmentsExperienceId, ServiceContext serviceContext)
+		throws Exception {
+
+		FragmentEntryLink fragmentEntryLink = _addFragmentEntryLink(
+			getFriendlyURLHelpEditableValues(layout.getCompanyId()),
+			"BASIC_COMPONENT-paragraph", fragmentEntryLinkService,
+			fragmentRendererRegistry, layout, segmentsExperienceId,
+			serviceContext);
+
+		if (fragmentEntryLink == null) {
+			return;
+		}
+
+		addFriendlyURLHelpLayoutStructureItem(
+			fragmentEntryLink.getFragmentEntryLinkId(), layoutStructure,
+			parentLayoutStructureItem.getItemId(), -1);
+
+		addedFragmentEntryLinks.add(fragmentEntryLink);
 	}
 
 	private static void _addInfoFieldFragmentEntryLink(

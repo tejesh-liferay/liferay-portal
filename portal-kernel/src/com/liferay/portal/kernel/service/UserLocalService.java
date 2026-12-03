@@ -20,7 +20,6 @@ import com.liferay.portal.kernel.model.PersistedModel;
 import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.UserGroupRole;
-import com.liferay.portal.kernel.search.BaseModelSearchResult;
 import com.liferay.portal.kernel.search.Hits;
 import com.liferay.portal.kernel.search.Indexable;
 import com.liferay.portal.kernel.search.IndexableType;
@@ -375,7 +374,7 @@ public interface UserLocalService
 	 that login does not exist.
 	 * @see AuthPipeline
 	 */
-	@Transactional(propagation = Propagation.SUPPORTS)
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int authenticateByEmailAddress(
 			long companyId, String emailAddress, String password,
 			Map<String, String[]> headerMap, Map<String, String[]> parameterMap,
@@ -401,7 +400,7 @@ public interface UserLocalService
 	 that login does not exist.
 	 * @see AuthPipeline
 	 */
-	@Transactional(propagation = Propagation.SUPPORTS)
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int authenticateByScreenName(
 			long companyId, String screenName, String password,
 			Map<String, String[]> headerMap, Map<String, String[]> parameterMap,
@@ -427,49 +426,11 @@ public interface UserLocalService
 	 that login does not exist.
 	 * @see AuthPipeline
 	 */
-	@Transactional(propagation = Propagation.SUPPORTS)
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int authenticateByUserId(
 			long companyId, long userId, String password,
 			Map<String, String[]> headerMap, Map<String, String[]> parameterMap,
 			Map<String, Object> resultsMap)
-		throws PortalException;
-
-	/**
-	 * Attempts to authenticate the user using HTTP basic access authentication,
-	 * without using the AuthPipeline. Primarily used for authenticating users
-	 * of <code>tunnel-web</code>.
-	 *
-	 * <p>
-	 * Authentication type specifies what <code>login</code> contains.The valid
-	 * values are:
-	 * </p>
-	 *
-	 * <ul>
-	 * <li>
-	 * <code>CompanyConstants.AUTH_TYPE_EA</code> - <code>login</code> is the
-	 * user's email address
-	 * </li>
-	 * <li>
-	 * <code>CompanyConstants.AUTH_TYPE_SN</code> - <code>login</code> is the
-	 * user's screen name
-	 * </li>
-	 * <li>
-	 * <code>CompanyConstants.AUTH_TYPE_ID</code> - <code>login</code> is the
-	 * user's primary key
-	 * </li>
-	 * </ul>
-	 *
-	 * @param companyId the primary key of the user's company
-	 * @param authType the type of authentication to perform
-	 * @param login either the user's email address, screen name, or primary
-	 key depending on the value of <code>authType</code>
-	 * @param password the user's password
-	 * @return the user's primary key if authentication is successful;
-	 <code>0</code> otherwise
-	 */
-	@Transactional(propagation = Propagation.SUPPORTS)
-	public long authenticateForBasic(
-			long companyId, String authType, String login, String password)
 		throws PortalException;
 
 	/**
@@ -488,7 +449,7 @@ public interface UserLocalService
 	 * @deprecated As of Cavanaugh (7.4.x), with no direct replacement
 	 */
 	@Deprecated
-	@Transactional(propagation = Propagation.SUPPORTS)
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public long authenticateForDigest(
 			long companyId, String userName, String realm, String nonce,
 			String method, String uri, String response)
@@ -538,15 +499,6 @@ public interface UserLocalService
 	 */
 	public void checkLoginFailureByScreenName(long companyId, String screenName)
 		throws PortalException;
-
-	/**
-	 * Checks if the user's password is expired based on the password policy,
-	 * and performs maintenance on the user's grace login and password reset
-	 * data.
-	 *
-	 * @param user the user
-	 */
-	public void checkPasswordExpired(User user) throws PortalException;
 
 	public void clearGroupUsers(long groupId);
 
@@ -758,16 +710,6 @@ public interface UserLocalService
 		DynamicQuery dynamicQuery, Projection projection);
 
 	/**
-	 * Encrypts the primary key of the user. Used when encrypting the user's
-	 * credentials for storage in an automatic login cookie.
-	 *
-	 * @param name the primary key of the user
-	 * @return the user's encrypted primary key
-	 */
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public String encryptUserId(String name) throws PortalException;
-
-	/**
 	 * Returns the guest user for the company.
 	 *
 	 * @param companyId the primary key of the company
@@ -859,35 +801,6 @@ public interface UserLocalService
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ActionableDynamicQuery getActionableDynamicQuery();
-
-	/**
-	 * Returns a range of all the users belonging to the company.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param companyId the primary key of the company
-	 * @param start the lower bound of the range of users
-	 * @param end the upper bound of the range of users (not inclusive)
-	 * @return the range of users belonging to the company
-	 */
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<User> getCompanyUsers(long companyId, int start, int end);
-
-	/**
-	 * Returns the number of users belonging to the company.
-	 *
-	 * @param companyId the primary key of the company
-	 * @return the number of users belonging to the company
-	 */
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getCompanyUsersCount(long companyId);
 
 	/**
 	 * @deprecated As of Cavanaugh (7.4.x), replaced by {@link
@@ -1013,25 +926,6 @@ public interface UserLocalService
 			long roleId, int start, int end,
 			OrderByComparator<User> orderByComparator)
 		throws PortalException;
-
-	/**
-	 * Returns all the users who have not had any announcements of the type
-	 * delivered, excluding the default user.
-	 *
-	 * @param type the type of announcement
-	 * @return the users who have not had any annoucements of the type delivered
-	 */
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<User> getNoAnnouncementsDeliveries(String type);
-
-	/**
-	 * Returns all the users who do not belong to any groups, excluding the
-	 * default user.
-	 *
-	 * @return the users who do not belong to any groups
-	 */
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<User> getNoGroups();
 
 	/**
 	 * Returns the organizationIds of the organizations associated with the user.
@@ -1259,18 +1153,6 @@ public interface UserLocalService
 		throws PortalException;
 
 	/**
-	 * Returns the number of users with a mutual social relation with both of
-	 * the given users.
-	 *
-	 * @param userId1 the primary key of the first user
-	 * @param userId2 the primary key of the second user
-	 * @return the number of users with a mutual social relation with the user
-	 */
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getSocialUsersCount(long userId1, long userId2)
-		throws PortalException;
-
-	/**
 	 * Returns the number of users with a mutual social relation of the type
 	 * with both of the given users.
 	 *
@@ -1462,8 +1344,7 @@ public interface UserLocalService
 		OrderByComparator<User> orderByComparator);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<User> getUsersByRoleId(long roleId, int start, int end)
-		throws PortalException;
+	public List<User> getUsersByRoleId(long roleId, int start, int end);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public List<User> getUsersByRoleName(
@@ -1800,35 +1681,6 @@ public interface UserLocalService
 	public Map<Long, Integer> searchCounts(
 		long companyId, int status, long[] groupIds);
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public BaseModelSearchResult<User> searchUsers(
-			long companyId, String keywords, int status,
-			LinkedHashMap<String, Object> params, int start, int end, Sort sort)
-		throws PortalException;
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public BaseModelSearchResult<User> searchUsers(
-			long companyId, String keywords, int status,
-			LinkedHashMap<String, Object> params, int start, int end,
-			Sort[] sorts)
-		throws PortalException;
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public BaseModelSearchResult<User> searchUsers(
-			long companyId, String firstName, String middleName,
-			String lastName, String screenName, String emailAddress, int status,
-			LinkedHashMap<String, Object> params, boolean andSearch, int start,
-			int end, Sort sort)
-		throws PortalException;
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public BaseModelSearchResult<User> searchUsers(
-			long companyId, String firstName, String middleName,
-			String lastName, String screenName, String emailAddress, int status,
-			LinkedHashMap<String, Object> params, boolean andSearch, int start,
-			int end, Sort[] sorts)
-		throws PortalException;
-
 	/**
 	 * Sends an email address verification to the user.
 	 *
@@ -2046,16 +1898,6 @@ public interface UserLocalService
 		throws PortalException;
 
 	/**
-	 * Updates the user's creation date.
-	 *
-	 * @param userId the primary key of the user
-	 * @param createDate the new creation date
-	 * @return the user
-	 */
-	public User updateCreateDate(long userId, Date createDate)
-		throws PortalException;
-
-	/**
 	 * Updates the user's email address.
 	 *
 	 * @param userId the primary key of the user
@@ -2107,8 +1949,7 @@ public interface UserLocalService
 
 	@Indexable(type = IndexableType.REINDEX)
 	public User updateExternalReferenceCode(
-			User user, String externalReferenceCode)
-		throws PortalException;
+		User user, String externalReferenceCode);
 
 	/**
 	 * Sets the groups the user is in, removing and adding groups as necessary.
@@ -2168,17 +2009,6 @@ public interface UserLocalService
 			ServiceContext serviceContext)
 		throws PortalException;
 
-	/**
-	 * Updates the user's job title.
-	 *
-	 * @param userId the primary key of the user
-	 * @param jobTitle the user's job title
-	 * @return the user
-	 */
-	@Indexable(type = IndexableType.REINDEX)
-	public User updateJobTitle(long userId, String jobTitle)
-		throws PortalException;
-
 	@CTAware(onProduction = true)
 	public User updateLanguageId(long userId, String languageId)
 		throws PortalException;
@@ -2203,8 +2033,7 @@ public interface UserLocalService
 		type = IndexableType.REINDEX
 	)
 	@Transactional(enabled = false)
-	public User updateLastLogin(User user, String loginIP)
-		throws PortalException;
+	public User updateLastLogin(User user, String loginIP);
 
 	/**
 	 * Updates whether the user is locked out from logging in.
@@ -2308,23 +2137,6 @@ public interface UserLocalService
 	public User updatePassword(
 			long userId, String password1, String password2,
 			boolean passwordReset, boolean silentUpdate)
-		throws PortalException;
-
-	/**
-	 * Updates the user's password with manually input information. This method
-	 * should only be used when performing maintenance.
-	 *
-	 * @param userId the primary key of the user
-	 * @param password the user's new password
-	 * @param passwordEncrypted the user's new encrypted password
-	 * @param passwordReset whether the user should be asked to reset their
-	 password the next time they login
-	 * @param passwordModifiedDate the new password modified date
-	 * @return the user
-	 */
-	public User updatePasswordManually(
-			long userId, String password, boolean passwordEncrypted,
-			boolean passwordReset, Date passwordModifiedDate)
 		throws PortalException;
 
 	/**
@@ -2492,4 +2304,4 @@ public interface UserLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1521364222
+// LIFERAY-SERVICE-BUILDER-HASH:-842499857

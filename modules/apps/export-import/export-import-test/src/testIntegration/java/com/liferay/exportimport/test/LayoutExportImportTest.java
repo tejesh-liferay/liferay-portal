@@ -22,11 +22,17 @@ import com.liferay.dynamic.data.mapping.service.DDMStructureLocalServiceUtil;
 import com.liferay.dynamic.data.mapping.test.util.DDMStructureTestUtil;
 import com.liferay.dynamic.data.mapping.test.util.DDMTemplateTestUtil;
 import com.liferay.exportimport.kernel.configuration.ExportImportConfigurationFactory;
+import com.liferay.exportimport.kernel.configuration.ExportImportConfigurationParameterMapFactoryUtil;
 import com.liferay.exportimport.kernel.configuration.ExportImportConfigurationSettingsMapFactoryUtil;
 import com.liferay.exportimport.kernel.configuration.constants.ExportImportConfigurationConstants;
 import com.liferay.exportimport.kernel.exception.LARTypeException;
+import com.liferay.exportimport.kernel.lar.ExportImportDateUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportHelperUtil;
+import com.liferay.exportimport.kernel.lar.PortletDataContext;
 import com.liferay.exportimport.kernel.lar.PortletDataHandlerKeys;
+import com.liferay.exportimport.kernel.lifecycle.ExportImportLifecycleEvent;
+import com.liferay.exportimport.kernel.lifecycle.ExportImportLifecycleListener;
+import com.liferay.exportimport.kernel.lifecycle.constants.ExportImportLifecycleConstants;
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.exportimport.kernel.service.ExportImportConfigurationLocalServiceUtil;
 import com.liferay.exportimport.kernel.service.ExportImportLocalServiceUtil;
@@ -51,6 +57,7 @@ import com.liferay.journal.constants.JournalPortletKeys;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.service.JournalArticleLocalService;
 import com.liferay.journal.test.util.JournalTestUtil;
+import com.liferay.layout.admin.constants.LayoutAdminPortletKeys;
 import com.liferay.layout.friendly.url.LayoutFriendlyURLEntryHelper;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateEntryTypeConstants;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
@@ -104,6 +111,7 @@ import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.ScopeUtil;
 import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.xml.Document;
@@ -127,10 +135,12 @@ import java.io.Serializable;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Scanner;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -138,6 +148,11 @@ import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import org.osgi.framework.Bundle;
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.FrameworkUtil;
+import org.osgi.framework.ServiceRegistration;
 
 /**
  * @author Eduardo García
@@ -291,6 +306,84 @@ public class LayoutExportImportTest extends BaseExportImportTestCase {
 		finally {
 			importedGroup = originalImportedGroup;
 		}
+	}
+
+	@Test
+	@TestInfo("LPD-108615")
+	public void testEnableLocalStagingKeepsLayoutAddedToStagingGroupDuringPublication()
+		throws Exception {
+
+		LayoutTestUtil.addTypePortletLayout(group);
+
+		AtomicReference<Layout> stagingLayoutAtomicReference =
+			new AtomicReference<>();
+
+		Bundle bundle = FrameworkUtil.getBundle(LayoutExportImportTest.class);
+
+		BundleContext bundleContext = bundle.getBundleContext();
+
+		ServiceRegistration<ExportImportLifecycleListener> serviceRegistration =
+			bundleContext.registerService(
+				ExportImportLifecycleListener.class,
+				new ExportImportLifecycleListener() {
+
+					@Override
+					public boolean isParallel() {
+						return false;
+					}
+
+					@Override
+					public void onExportImportLifecycleEvent(
+							ExportImportLifecycleEvent
+								exportImportLifecycleEvent)
+						throws Exception {
+
+						if (exportImportLifecycleEvent.getCode() !=
+								ExportImportLifecycleConstants.
+									EVENT_LAYOUT_IMPORT_STARTED) {
+
+							return;
+						}
+
+						List<Serializable> attributes =
+							exportImportLifecycleEvent.getAttributes();
+
+						PortletDataContext portletDataContext =
+							(PortletDataContext)attributes.get(0);
+
+						if ((portletDataContext.getSourceGroupId() !=
+								group.getGroupId()) ||
+							(stagingLayoutAtomicReference.get() != null)) {
+
+							return;
+						}
+
+						stagingLayoutAtomicReference.set(
+							LayoutTestUtil.addTypePortletLayout(
+								portletDataContext.getGroupId()));
+					}
+
+				},
+				null);
+
+		try {
+			GroupTestUtil.enableLocalStaging(group);
+		}
+		finally {
+			serviceRegistration.unregister();
+		}
+
+		Layout stagingLayout = stagingLayoutAtomicReference.get();
+
+		Assert.assertNotNull(stagingLayout);
+
+		Group stagingGroup = group.getStagingGroup();
+
+		Assert.assertEquals(
+			stagingGroup.getGroupId(), stagingLayout.getGroupId());
+
+		Assert.assertNotNull(
+			_layoutLocalService.fetchLayout(stagingLayout.getPlid()));
 	}
 
 	@Test
@@ -1598,6 +1691,74 @@ public class LayoutExportImportTest extends BaseExportImportTestCase {
 			importedLayout2.getPriority() > importedLayout3.getPriority());
 	}
 
+	@Test
+	@TestInfo("LPD-108615")
+	public void testPublishToLiveKeepsLiveLayoutWithDifferentExternalReferenceCode()
+		throws Exception {
+
+		GroupTestUtil.enableLocalStaging(group);
+
+		Group stagingGroup = group.getStagingGroup();
+
+		Layout stagingLayout = LayoutTestUtil.addTypePortletLayout(
+			stagingGroup);
+
+		_publishToLive(stagingGroup);
+
+		Layout liveLayout = _layoutLocalService.getLayoutByUuidAndGroupId(
+			stagingLayout.getUuid(), group.getGroupId(), false);
+
+		Assert.assertEquals(
+			stagingLayout.getExternalReferenceCode(),
+			liveLayout.getExternalReferenceCode());
+
+		liveLayout.setExternalReferenceCode(RandomTestUtil.randomString());
+
+		liveLayout = _layoutLocalService.updateLayout(liveLayout);
+
+		_publishToLive(stagingGroup);
+
+		liveLayout = _layoutLocalService.getLayout(liveLayout.getPlid());
+
+		liveLayout.setExternalReferenceCode(RandomTestUtil.randomString());
+
+		liveLayout = _layoutLocalService.updateLayout(liveLayout);
+
+		Map<String, String[]> parameterMap =
+			ExportImportConfigurationParameterMapFactoryUtil.
+				buildParameterMap();
+
+		parameterMap.put(
+			ExportImportDateUtil.RANGE,
+			new String[] {ExportImportDateUtil.RANGE_DATE_RANGE});
+
+		Map<String, Serializable> settingsMap =
+			ExportImportConfigurationSettingsMapFactoryUtil.
+				buildPublishLayoutLocalSettingsMap(
+					TestPropsValues.getUser(), stagingGroup.getGroupId(),
+					stagingGroup.getLiveGroupId(), false,
+					ExportImportHelperUtil.getAllLayoutIds(
+						stagingGroup.getGroupId(), false),
+					parameterMap);
+
+		long time = System.currentTimeMillis();
+
+		settingsMap.put("endDate", new Date(time - Time.DAY));
+		settingsMap.put("startDate", new Date(time - (2 * Time.DAY)));
+
+		StagingUtil.publishLayouts(
+			TestPropsValues.getUserId(),
+			ExportImportConfigurationLocalServiceUtil.
+				addDraftExportImportConfiguration(
+					TestPropsValues.getUserId(),
+					ExportImportConfigurationConstants.
+						TYPE_PUBLISH_LAYOUT_LOCAL,
+					settingsMap));
+
+		Assert.assertNotNull(
+			_layoutLocalService.fetchLayout(liveLayout.getPlid()));
+	}
+
 	protected void testAvailableLocales(
 			Collection<Locale> sourceAvailableLocales,
 			Collection<Locale> targetAvailableLocales, boolean expectFailure)
@@ -1785,6 +1946,15 @@ public class LayoutExportImportTest extends BaseExportImportTestCase {
 			exportImportConfiguration, larFile);
 	}
 
+	private void _publishToLive(Group stagingGroup) throws Exception {
+		StagingUtil.publishLayouts(
+			TestPropsValues.getUserId(),
+			ExportImportConfigurationFactory.
+				buildDefaultLocalPublishingExportImportConfiguration(
+					TestPropsValues.getUser(), stagingGroup.getGroupId(),
+					stagingGroup.getLiveGroupId(), false));
+	}
+
 	private void _testExportImportLayoutUtilityPageEntryWithPreviewFileEntry()
 		throws Exception {
 
@@ -1800,7 +1970,7 @@ public class LayoutExportImportTest extends BaseExportImportTestCase {
 				serviceContext);
 
 		Repository repository = PortletFileRepositoryUtil.addPortletRepository(
-			group.getGroupId(), RandomTestUtil.randomString(),
+			group.getGroupId(), LayoutAdminPortletKeys.GROUP_PAGES,
 			ServiceContextTestUtil.getServiceContext(group.getGroupId()));
 
 		String randomString = StringUtil.randomString();
@@ -1810,7 +1980,7 @@ public class LayoutExportImportTest extends BaseExportImportTestCase {
 				null, group.getGroupId(), TestPropsValues.getUserId(),
 				LayoutPageTemplateEntry.class.getName(),
 				layoutUtilityPageEntry.getLayoutUtilityPageEntryId(),
-				RandomTestUtil.randomString(), repository.getDlFolderId(),
+				LayoutAdminPortletKeys.GROUP_PAGES, repository.getDlFolderId(),
 				new ByteArrayInputStream(randomString.getBytes()),
 				RandomTestUtil.randomString(), ContentTypes.IMAGE_PNG, false);
 

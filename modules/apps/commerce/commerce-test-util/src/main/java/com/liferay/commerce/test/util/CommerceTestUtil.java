@@ -57,8 +57,8 @@ import com.liferay.portal.kernel.model.Country;
 import com.liferay.portal.kernel.model.Region;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.CountryLocalServiceUtil;
-import com.liferay.portal.kernel.service.RegionLocalServiceUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.test.util.CountryTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
@@ -306,8 +306,8 @@ public class CommerceTestUtil {
 		throws Exception {
 
 		return CommerceChannelLocalServiceUtil.addCommerceChannel(
-			StringPool.BLANK, AccountConstants.ACCOUNT_ENTRY_ID_DEFAULT,
-			RandomTestUtil.nextLong(), RandomTestUtil.randomString(),
+			StringPool.BLANK, AccountConstants.ACCOUNT_ENTRY_ID_DEFAULT, 0,
+			RandomTestUtil.randomString(),
 			CommerceChannelConstants.CHANNEL_TYPE_SITE, null,
 			commerceCurrencyCode, ServiceContextTestUtil.getServiceContext());
 	}
@@ -550,7 +550,8 @@ public class CommerceTestUtil {
 
 		Country country = _setUpCountry(serviceContext);
 
-		Region region = _setUpRegion(country, serviceContext);
+		Region region = CommerceInventoryTestUtil.addRegion(
+			country.getCountryId(), serviceContext);
 
 		return CommerceAddressLocalServiceUtil.addCommerceAddress(
 			StringPool.BLANK, User.class.getName(), userId,
@@ -630,6 +631,23 @@ public class CommerceTestUtil {
 		return CommerceOrderLocalServiceUtil.updateCommerceOrder(commerceOrder);
 	}
 
+	public static void runWithGuestBrowsingDisabled(
+			long groupId, UnsafeRunnable<Exception> unsafeRunnable)
+		throws Exception {
+
+		try (GroupConfigurationTemporarySwapper
+				groupConfigurationTemporarySwapper =
+					new GroupConfigurationTemporarySwapper(
+						groupId,
+						CommerceConstants.SERVICE_NAME_COMMERCE_ACCOUNT,
+						HashMapDictionaryBuilder.<String, Object>put(
+							"guestBrowsingEnabled", false
+						).build())) {
+
+			unsafeRunnable.run();
+		}
+	}
+
 	public static void runWithGuestCheckoutDisabledOnB2BChannel(
 			long groupId, UnsafeRunnable<Exception> unsafeRunnable)
 		throws Exception {
@@ -683,30 +701,14 @@ public class CommerceTestUtil {
 
 		if (country == null) {
 			country = CountryLocalServiceUtil.addCountry(
-				null, "ZZ", "ZZZ", true, true, null,
-				RandomTestUtil.randomString(), "000",
+				null, CountryTestUtil.randomA2(serviceContext.getCompanyId()),
+				CountryTestUtil.randomA3(serviceContext.getCompanyId()), true,
+				true, null, RandomTestUtil.randomString(), "000",
 				RandomTestUtil.randomDouble(), true, false, false,
 				serviceContext);
 		}
 
 		return country;
-	}
-
-	private static Region _setUpRegion(
-			Country country, ServiceContext serviceContext)
-		throws Exception {
-
-		Region region = RegionLocalServiceUtil.fetchRegion(
-			country.getCountryId(), "ZZ");
-
-		if (region != null) {
-			return region;
-		}
-
-		return RegionLocalServiceUtil.addRegion(
-			null, country.getCountryId(), true, RandomTestUtil.randomString(),
-			RandomTestUtil.randomDouble(), RandomTestUtil.randomString(),
-			serviceContext);
 	}
 
 }

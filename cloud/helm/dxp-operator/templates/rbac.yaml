@@ -6,6 +6,7 @@ metadata:
         {{- include "dxp-operator.labels" . | nindent 8 }}
     name: {{ include "dxp-operator.fullname" . }}
 rules:
+    {{- if .Values.clientExtensions.enabled }}
     -   apiGroups:
             -   ""
         resources:
@@ -14,6 +15,7 @@ rules:
             -   get
             -   list
             -   watch
+    {{- end }}
     -   apiGroups:
             -   ""
         resources:
@@ -28,9 +30,17 @@ rules:
         verbs:
             -   get
             -   list
-            -   patch
             -   update
             -   watch
+    {{- if .Values.clientExtensions.enabled }}
+    -   apiGroups:
+            -   ""
+        resources:
+            -   pods
+        verbs:
+            -   get
+            -   list
+    {{- end }}
     -   apiGroups:
             -   ""
         resources:
@@ -39,7 +49,6 @@ rules:
             -   create
             -   get
             -   list
-            -   patch
             -   update
             -   watch
     -   apiGroups:
@@ -57,7 +66,10 @@ rules:
         verbs:
             -   get
             -   list
+            {{- if .Values.clientExtensions.enabled }}
             -   patch
+            {{- end }}
+            -   update
             -   watch
     -   apiGroups:
             -   apps
@@ -66,7 +78,6 @@ rules:
         verbs:
             -   get
             -   list
-            -   patch
             -   update
             -   watch
     -   apiGroups:
@@ -78,6 +89,7 @@ rules:
             -   list
             -   patch
             -   watch
+    {{- if .Values.clientExtensions.enabled }}
     -   apiGroups:
             -   batch
         resources:
@@ -101,6 +113,7 @@ rules:
         verbs:
             -   get
             -   list
+            -   patch
             -   watch
     -   apiGroups:
             -   cx.liferay.com
@@ -116,6 +129,7 @@ rules:
             -   get
             -   patch
             -   update
+    {{- end }}
     -   apiGroups:
             -   keda.sh
         resources:
@@ -132,8 +146,6 @@ rules:
         verbs:
             -   get
             -   list
-            -   patch
-            -   update
             -   watch
     -   apiGroups:
             -   licensing.liferay.com
@@ -147,7 +159,6 @@ rules:
             -   liferayenvironments/status
         verbs:
             -   get
-            -   patch
             -   update
 ---
 apiVersion: rbac.authorization.k8s.io/v1

@@ -40,7 +40,6 @@ import com.liferay.subscription.service.SubscriptionLocalServiceUtil;
 import com.liferay.taglib.security.PermissionsURLTag;
 import com.liferay.trash.TrashHelper;
 import com.liferay.wiki.configuration.WikiGroupServiceConfiguration;
-import com.liferay.wiki.configuration.WikiGroupServiceOverriddenConfiguration;
 import com.liferay.wiki.constants.WikiWebKeys;
 import com.liferay.wiki.model.WikiNode;
 import com.liferay.wiki.model.WikiPage;
@@ -54,7 +53,6 @@ import com.liferay.wiki.web.internal.display.context.helper.WikiRequestHelper;
 import com.liferay.wiki.web.internal.security.permission.resource.WikiNodePermission;
 import com.liferay.wiki.web.internal.security.permission.resource.WikiPagePermission;
 import com.liferay.wiki.web.internal.util.WikiPortletUtil;
-import com.liferay.wiki.web.internal.util.WikiWebComponentProvider;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -333,11 +331,8 @@ public class WikiListPagesDisplayContext {
 			return "there-are-no-drafts";
 		}
 		else if (navigation.equals("frontpage")) {
-			WikiWebComponentProvider wikiWebComponentProvider =
-				WikiWebComponentProvider.getWikiWebComponentProvider();
-
 			WikiGroupServiceConfiguration wikiGroupServiceConfiguration =
-				wikiWebComponentProvider.getWikiGroupServiceConfiguration();
+				_wikiRequestHelper.getWikiGroupServiceConfiguration();
 
 			return LanguageUtil.format(
 				_httpServletRequest, "there-is-no-x",
@@ -546,11 +541,8 @@ public class WikiListPagesDisplayContext {
 			}
 		}
 		else if (navigation.equals("frontpage")) {
-			WikiWebComponentProvider wikiWebComponentProvider =
-				WikiWebComponentProvider.getWikiWebComponentProvider();
-
 			WikiGroupServiceConfiguration wikiGroupServiceConfiguration =
-				wikiWebComponentProvider.getWikiGroupServiceConfiguration();
+				_wikiRequestHelper.getWikiGroupServiceConfiguration();
 
 			searchContainer.setResultsAndTotal(
 				() -> ListUtil.fromArray(
@@ -610,16 +602,14 @@ public class WikiListPagesDisplayContext {
 			return false;
 		}
 
-		WikiGroupServiceOverriddenConfiguration
-			wikiGroupServiceOverriddenConfiguration =
-				_wikiRequestHelper.getWikiGroupServiceOverriddenConfiguration();
+		WikiGroupServiceConfiguration wikiGroupServiceConfiguration =
+			_wikiRequestHelper.getWikiGroupServiceConfiguration();
 
 		if (!WikiPagePermission.contains(
 				_wikiRequestHelper.getPermissionChecker(), wikiPage,
 				ActionKeys.SUBSCRIBE) ||
-			(!wikiGroupServiceOverriddenConfiguration.emailPageAddedEnabled() &&
-			 !wikiGroupServiceOverriddenConfiguration.
-				 emailPageUpdatedEnabled())) {
+			(!wikiGroupServiceConfiguration.emailPageAddedEnabled() &&
+			 !wikiGroupServiceConfiguration.emailPageUpdatedEnabled())) {
 
 			return false;
 		}

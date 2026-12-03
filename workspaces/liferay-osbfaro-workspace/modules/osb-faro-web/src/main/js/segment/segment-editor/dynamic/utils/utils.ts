@@ -1,6 +1,7 @@
 import dateFns from 'date-fns';
 import {
 	ACCOUNT_PROPERTIES,
+	CAMPAIGN_PROPERTY,
 	INDIVIDUAL_PROPERTIES,
 	ORGANIZATION_PROPERTIES,
 	SESSION_PROPERTIES,
@@ -92,6 +93,26 @@ export const createSearchTermProperty = (name: string): Property =>
 		name,
 		propertyKey: 'search-term',
 		type: PropertyTypes.SearchTerm,
+	});
+
+/**
+ * A campaign listed in the sidebar's Campaigns section. It keeps the campaign
+ * ID so that dragging it in creates a criterion already set to that campaign.
+ */
+export const createCampaignProperty = ({
+	id,
+	name,
+}: {
+	id: string;
+	name: string;
+}): Property =>
+	new Property({
+		entityName: CAMPAIGN_PROPERTY.entityName,
+		id,
+		label: name,
+		name: CAMPAIGN_PROPERTY.name,
+		propertyKey: CAMPAIGN_PROPERTY.propertyKey,
+		type: PropertyTypes.Campaign,
 	});
 
 export const createVocabularyProperty = ({
@@ -398,9 +419,11 @@ export const findPropertyByCriterion = (
 		)
 	) {
 		if (getPropertyContextFromRaw(propertyName) !== FieldContexts.Custom) {
+			const [accountPropertyName] = (propertyName ?? '').split('@');
+
 			return ACCOUNT_PROPERTIES.find(
 				(property: Property | undefined) =>
-					property?.name === propertyName
+					property?.name === accountPropertyName
 			);
 		}
 
@@ -436,6 +459,16 @@ export const findPropertyByCriterion = (
 			],
 			''
 		);
+	}
+	else if (
+		[
+			CustomFunctionOperators.CampaignsFilter,
+			NotOperators.NotCampaignsFilter,
+		].includes(
+			operatorName as unknown as CustomFunctionOperators | NotOperators
+		)
+	) {
+		return CAMPAIGN_PROPERTY;
 	}
 	else if (
 		[
@@ -577,10 +610,14 @@ export const convertFieldMappingToAccountProperty = (
 		? fieldMapping.get('rawType')
 		: fieldMapping.rawType;
 
+	const accountProperty = ACCOUNT_PROPERTIES.find(
+		(property: Property | undefined) => property?.name === id
+	);
+
 	return new Property({
 		entityName: Liferay.Language.get('account'),
 		id,
-		label: displayName || name,
+		label: accountProperty?.label || displayName || name,
 		name: id,
 		propertyKey: FieldOwnerTypes.Account,
 		type: `account-${type.toLowerCase()}` as PropertyTypes,

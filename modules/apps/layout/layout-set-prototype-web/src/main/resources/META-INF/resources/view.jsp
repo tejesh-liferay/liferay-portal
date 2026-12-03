@@ -9,31 +9,6 @@
 
 <liferay-ui:error exception="<%= RequiredLayoutSetPrototypeException.class %>" message="you-cannot-delete-site-templates-that-are-used-by-a-site" />
 
-<%
-String executeLayoutSetPrototypeSyncErrorMessage = (String)SessionMessages.get(renderRequest, "executeLayoutSetPrototypeSyncErrorMessage");
-String executeLayoutSetPrototypeSyncInfoMessage = (String)SessionMessages.get(renderRequest, "executeLayoutSetPrototypeSyncInfoMessage");
-%>
-
-<c:if test="<%= executeLayoutSetPrototypeSyncErrorMessage != null %>">
-	<aui:script>
-		Liferay.Util.openToast({
-			message:
-				'<%= UnicodeFormatter.toString(executeLayoutSetPrototypeSyncErrorMessage) %>',
-			type: 'danger',
-		});
-	</aui:script>
-</c:if>
-
-<c:if test="<%= executeLayoutSetPrototypeSyncInfoMessage != null %>">
-	<aui:script>
-		Liferay.Util.openToast({
-			message:
-				'<%= UnicodeFormatter.toString(executeLayoutSetPrototypeSyncInfoMessage) %>',
-			type: 'info',
-		});
-	</aui:script>
-</c:if>
-
 <clay:management-toolbar
 	managementToolbarDisplayContext="<%= new LayoutSetPrototypeManagementToolbarDisplayContext(request, layoutSetPrototypeDisplayContext, liferayPortletRequest, liferayPortletResponse, layoutSetPrototypeDisplayContext.getSearchContainer()) %>"
 	propsTransformer="{LayoutSetPrototypeManagementToolbarPropsTransformer} from layout-set-prototype-web"
@@ -49,8 +24,7 @@ String executeLayoutSetPrototypeSyncInfoMessage = (String)SessionMessages.get(re
 	>
 		<liferay-ui:search-container-row
 			className="com.liferay.portal.kernel.model.LayoutSetPrototype"
-			escapedModel="<%= true %>"
-			keyProperty="layoutSetPrototypeId"
+			keyPropertyName="layoutSetPrototypeId"
 			modelVar="layoutSetPrototype"
 		>
 
@@ -84,7 +58,12 @@ String executeLayoutSetPrototypeSyncInfoMessage = (String)SessionMessages.get(re
 						</div>
 
 						<div class="h5">
-							<aui:a href="<%= (rowURL != null) ? rowURL.toString() : StringPool.BLANK %>" target="_blank"><%= layoutSetPrototype.getName(locale) %></aui:a>
+							<clay:link
+								href="<%= rowURL %>"
+								label="<%= layoutSetPrototype.getName(locale) %>"
+								target="_blank"
+								translated="<%= false %>"
+							/>
 						</div>
 
 						<div class="h6 text-default">
@@ -126,13 +105,14 @@ String executeLayoutSetPrototypeSyncInfoMessage = (String)SessionMessages.get(re
 							iconAfter="shortcut"
 							label="<%= layoutSetPrototype.getName(locale) %>"
 							target="_blank"
+							translated="<%= false %>"
 						/>
 					</liferay-ui:search-container-column-text>
 
 					<liferay-ui:search-container-column-text
 						cssClass="table-cell-expand table-cell-minw-300"
 						name="description"
-						value="<%= layoutSetPrototype.getDescription(locale) %>"
+						value="<%= HtmlUtil.escape(layoutSetPrototype.getDescription(locale)) %>"
 					/>
 
 					<liferay-ui:search-container-column-date

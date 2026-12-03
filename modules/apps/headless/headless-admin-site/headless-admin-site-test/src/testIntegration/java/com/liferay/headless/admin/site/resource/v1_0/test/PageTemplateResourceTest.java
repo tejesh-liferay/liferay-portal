@@ -9,6 +9,8 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.depot.constants.DepotConstants;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryLocalService;
+import com.liferay.document.library.kernel.model.DLFolderConstants;
+import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.exportimport.kernel.service.StagingLocalService;
 import com.liferay.exportimport.test.util.LazyReferencingTestUtil;
 import com.liferay.headless.admin.site.client.dto.v1_0.ContentPageSpecification;
@@ -32,9 +34,12 @@ import com.liferay.headless.admin.site.resource.v1_0.test.util.AssetTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.FileEntryTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.LayoutPageTemplateEntryTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.PageSpecificationsTestUtil;
+import com.liferay.headless.admin.site.resource.v1_0.test.util.ProblemExceptionTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.SettingsTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.ThumbnailHttpServer;
+import com.liferay.headless.admin.site.resource.v1_0.test.util.ThumbnailURLReferenceTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.ThumbnailURLReferenceUtil;
+import com.liferay.headless.admin.site.resource.v1_0.test.util.URLFetchSecurityCompanyConfigurationUtil;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateCollectionTypeConstants;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateConstants;
 import com.liferay.layout.page.template.model.LayoutPageTemplateCollection;
@@ -45,8 +50,6 @@ import com.liferay.layout.page.template.service.LayoutPageTemplateEntryService;
 import com.liferay.petra.function.UnsafeBiConsumer;
 import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.function.UnsafeFunction;
-import com.liferay.petra.function.UnsafeRunnable;
-import com.liferay.petra.function.UnsafeSupplier;
 import com.liferay.petra.io.StreamUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringPool;
@@ -56,6 +59,7 @@ import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepository;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
 import com.liferay.portal.kernel.repository.model.FileEntry;
@@ -63,12 +67,14 @@ import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
@@ -160,8 +166,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 
 		_enableLocalStaging(irrelevantGroup);
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() -> pageTemplateResource.deleteSitePageTemplate(
 				irrelevantGroup.getExternalReferenceCode(),
 				pageTemplate.getExternalReferenceCode()));
@@ -176,8 +182,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			});
 
 		_withDepotEntry(
-			group -> _assertProblemException(
-				"BAD_REQUEST", null,
+			group -> ProblemExceptionTestUtil.assertProblemException(
+				"BAD_REQUEST", "The site does not support this operation",
 				() -> pageTemplateResource.deleteSitePageTemplate(
 					group.getExternalReferenceCode(),
 					RandomTestUtil.randomString())));
@@ -197,11 +203,14 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 		_testGetSitePageTemplateWithNestedFields(
 			_getWidgetPageTemplate(testGroup));
 
-		_assertProblemException(
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		ProblemExceptionTestUtil.assertProblemException(
 			"NOT_FOUND", null,
 			() -> pageTemplateResource.getSitePageTemplate(
-				testGroup.getExternalReferenceCode(),
-				RandomTestUtil.randomString()));
+				testGroup.getExternalReferenceCode(), externalReferenceCode));
+
+		_testGetSitePageTemplateStatus();
 
 		_enableLocalStaging();
 
@@ -212,8 +221,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 				widgetPageTemplate, group.getExternalReferenceCode()));
 
 		_withDepotEntry(
-			group -> _assertProblemException(
-				"BAD_REQUEST", null,
+			group -> ProblemExceptionTestUtil.assertProblemException(
+				"BAD_REQUEST", "The site does not support this operation",
 				() -> pageTemplateResource.getSitePageTemplate(
 					group.getExternalReferenceCode(),
 					RandomTestUtil.randomString())));
@@ -257,8 +266,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			});
 
 		_withDepotEntry(
-			group -> _assertProblemException(
-				"BAD_REQUEST", null,
+			group -> ProblemExceptionTestUtil.assertProblemException(
+				"BAD_REQUEST", "The site does not support this operation",
 				() -> _getSitePageTemplatesPageTotalCount(
 					group.getExternalReferenceCode())));
 	}
@@ -313,13 +322,13 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 
 		_enableLocalStaging();
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() -> _testPatchSitePageTemplate(
 				contentPageTemplate, testGroup.getExternalReferenceCode()));
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() -> _testPatchSitePageTemplate(
 				widgetPageTemplate, testGroup.getExternalReferenceCode()));
 
@@ -334,8 +343,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 						curWidgetPageTemplate.getExternalReferenceCode()),
 					group.getExternalReferenceCode());
 
-				_assertProblemException(
-					"BAD_REQUEST", null,
+				ProblemExceptionTestUtil.assertProblemException(
+					"BAD_REQUEST", "The site does not support this operation",
 					() -> {
 						ContentPageTemplate curContentPageTemplate =
 							_getContentPageTemplate(group);
@@ -348,8 +357,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			});
 
 		_withDepotEntry(
-			group -> _assertProblemException(
-				"BAD_REQUEST", null,
+			group -> ProblemExceptionTestUtil.assertProblemException(
+				"BAD_REQUEST", "The site does not support this operation",
 				() -> {
 					PageTemplate pageTemplate = _getPageTemplate(group);
 
@@ -361,7 +370,7 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 
 	@Override
 	@Test
-	@TestInfo("LPD-92443")
+	@TestInfo({"LPD-92443", "LPD-107149"})
 	public void testPostSitePageTemplate() throws Exception {
 		PageTemplate randomPageTemplate = randomPageTemplate();
 
@@ -396,6 +405,7 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 		_testPostSitePageTemplateWithPageTemplateSet();
 		_testPostSitePageTemplateWithThumbnail();
 		_testPostSitePageTemplateWithThumbnailURLReferenceExternalReferenceCodeAndFileBase64();
+		_testPostSitePageTemplateWithThumbnailURLReferenceExternalReferenceCodeDLFileEntryProblemException();
 		_testPostSitePageTemplateWithThumbnailURLReferenceExternalReferenceCodeEmptyAndFileBase64();
 		_testPostSitePageTemplateWithThumbnailURLReferenceExternalReferenceCodeNullAndFileBase64();
 		_testPostSitePageTemplateWithThumbnailURLReferenceExternalReferenceCodeNullAndURL();
@@ -403,13 +413,14 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 		_testPostSitePageTemplateWithThumbnailURLReferenceFileBase64AndURL();
 		_testPostSitePageTemplateWithThumbnailURLReferenceNonexistingProblemException();
 		_testPostSitePageTemplateWithThumbnailURLReferenceURL();
+		_testPostSitePageTemplateWithThumbnailURLReferenceURLFetchSecurity();
 		_testPostSitePageTemplateWithThumbnailURLReferenceURLUnsupportedProtocolProblemException();
 		_testPostSitePageTemplateWithWidgetPageTypeIsDeprecated();
 
 		_enableLocalStaging();
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() -> _postSitePageTemplate(
 				_getPageTemplate(testGroup),
 				testGroup.getExternalReferenceCode()));
@@ -420,16 +431,16 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 					companyGroupWidgetPageTemplate,
 					group.getExternalReferenceCode());
 
-				_assertProblemException(
-					"BAD_REQUEST", null,
+				ProblemExceptionTestUtil.assertProblemException(
+					"BAD_REQUEST", "The site does not support this operation",
 					() -> pageTemplateResource.postSitePageTemplate(
 						group.getExternalReferenceCode(),
 						_getContentPageTemplate(group)));
 			});
 
 		_withDepotEntry(
-			group -> _assertProblemException(
-				"BAD_REQUEST", null,
+			group -> ProblemExceptionTestUtil.assertProblemException(
+				"BAD_REQUEST", "The site does not support this operation",
 				() -> pageTemplateResource.postSitePageTemplate(
 					group.getExternalReferenceCode(),
 					_getPageTemplate(group))));
@@ -574,13 +585,13 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 		_assertStagingGroupPageTemplateThumbnail(
 			fileEntry, contentPageTemplate);
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() -> _testPutSitePageTemplate(
 				contentPageTemplate, testGroup.getExternalReferenceCode()));
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() -> _testPutSitePageTemplate(
 				widgetPageTemplate, testGroup.getExternalReferenceCode()));
 
@@ -595,8 +606,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 						curWidgetPageTemplate.getExternalReferenceCode()),
 					group.getExternalReferenceCode());
 
-				_assertProblemException(
-					"BAD_REQUEST", null,
+				ProblemExceptionTestUtil.assertProblemException(
+					"BAD_REQUEST", "The site does not support this operation",
 					() -> {
 						ContentPageTemplate curContentPageTemplate =
 							_getContentPageTemplate(group);
@@ -609,8 +620,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			});
 
 		_withDepotEntry(
-			group -> _assertProblemException(
-				"BAD_REQUEST", null,
+			group -> ProblemExceptionTestUtil.assertProblemException(
+				"BAD_REQUEST", "The site does not support this operation",
 				() -> {
 					PageTemplate pageTemplate = _getPageTemplate(group);
 
@@ -752,7 +763,7 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			String pageTemplateExternalReferenceCode)
 		throws Exception {
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST", "The page template must be of type basic",
 			() -> pageTemplateResource.postSitePageTemplatePageSpecification(
 				testGroup.getExternalReferenceCode(),
@@ -762,24 +773,6 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 						setType(() -> Type.CONTENT_PAGE_SPECIFICATION);
 					}
 				}));
-	}
-
-	private void _assertProblemException(
-			String expectedStatus, String expectedTitle,
-			UnsafeRunnable<Exception> unsafeRunnable)
-		throws Exception {
-
-		try {
-			unsafeRunnable.run();
-
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Problem problem = problemException.getProblem();
-
-			Assert.assertEquals(expectedStatus, problem.getStatus());
-			Assert.assertEquals(expectedTitle, problem.getTitle());
-		}
 	}
 
 	private void _assertStagingGroupPageTemplateThumbnail(
@@ -802,6 +795,17 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 		Assert.assertEquals(
 			stagingGroupFileEntry.getFileEntryId(),
 			layoutPageTemplateEntry.getPreviewFileEntryId());
+	}
+
+	private void _assertStatus(
+			PageTemplate pageTemplate, PageTemplate.Status status)
+		throws Exception {
+
+		PageTemplate getPageTemplate = pageTemplateResource.getSitePageTemplate(
+			testGroup.getExternalReferenceCode(),
+			pageTemplate.getExternalReferenceCode());
+
+		Assert.assertEquals(status, getPageTemplate.getStatus());
 	}
 
 	private void _assertThumbnailFileEntryId(
@@ -954,16 +958,22 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 	}
 
 	private PageTemplate _getPageTemplate(Group group) throws Exception {
-		List<UnsafeSupplier<PageTemplate, Exception>> unsafeSuppliers =
-			Arrays.asList(
-				() -> _getContentPageTemplate(group),
-				() -> _getWidgetPageTemplate(group));
+		List<PageTemplate.Type> types = Arrays.asList(
+			PageTemplate.Type.CONTENT_PAGE_TEMPLATE,
+			PageTemplate.Type.WIDGET_PAGE_TEMPLATE);
 
-		UnsafeSupplier<PageTemplate, Exception> unsafeSupplier =
-			unsafeSuppliers.get(
-				RandomTestUtil.randomInt(0, unsafeSuppliers.size() - 1));
+		return _getPageTemplate(
+			group, types.get(RandomTestUtil.randomInt(0, types.size() - 1)));
+	}
 
-		return unsafeSupplier.get();
+	private PageTemplate _getPageTemplate(Group group, PageTemplate.Type type)
+		throws Exception {
+
+		if (Objects.equals(type, PageTemplate.Type.CONTENT_PAGE_TEMPLATE)) {
+			return _getContentPageTemplate(group);
+		}
+
+		return _getWidgetPageTemplate(group);
 	}
 
 	private PageTemplateResource _getPageTemplateResource() throws Exception {
@@ -1163,15 +1173,15 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			ThumbnailURLReference thumbnailURLReference)
 		throws Exception {
 
-		PageTemplate pageTemplate = randomPageTemplate();
-
-		pageTemplate.setThumbnailURLReference(thumbnailURLReference);
+		PageTemplate pageTemplate = _randomPageTemplate(thumbnailURLReference);
 
 		PageTemplateResource pageTemplateResource = _getPageTemplateResource();
 
 		PageTemplate postPageTemplate =
-			pageTemplateResource.postSitePageTemplate(
-				testGroup.getExternalReferenceCode(), pageTemplate);
+			URLFetchSecurityCompanyConfigurationUtil.swap(
+				() -> pageTemplateResource.postSitePageTemplate(
+					testGroup.getExternalReferenceCode(), pageTemplate),
+				true);
 
 		if (expectedExternalReferenceCode == null) {
 			ThumbnailURLReference postThumbnailURLReference =
@@ -1210,9 +1220,12 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 
 		PageTemplateResource pageTemplateResource = _getPageTemplateResource();
 
-		PageTemplate putPageTemplate = pageTemplateResource.putSitePageTemplate(
-			testGroup.getExternalReferenceCode(),
-			pageTemplate.getExternalReferenceCode(), pageTemplate);
+		PageTemplate putPageTemplate =
+			URLFetchSecurityCompanyConfigurationUtil.swap(
+				() -> pageTemplateResource.putSitePageTemplate(
+					testGroup.getExternalReferenceCode(),
+					pageTemplate.getExternalReferenceCode(), pageTemplate),
+				true);
 
 		if (expectedExternalReferenceCode == null) {
 			ThumbnailURLReference putThumbnailURLReference =
@@ -1226,6 +1239,17 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			expectedBytes, expectedExternalReferenceCode, putPageTemplate);
 
 		return putPageTemplate;
+	}
+
+	private PageTemplate _randomPageTemplate(
+			ThumbnailURLReference thumbnailURLReference)
+		throws Exception {
+
+		PageTemplate pageTemplate = randomPageTemplate();
+
+		pageTemplate.setThumbnailURLReference(thumbnailURLReference);
+
+		return pageTemplate;
 	}
 
 	private void _testCreatingPageTemplateSetWithLazyReferencingEnabled(
@@ -1301,7 +1325,7 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 				fetchLayoutPageTemplateEntryByExternalReferenceCode(
 					pageTemplateExternalReferenceCode, group.getGroupId()));
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"NOT_FOUND", null,
 			() -> pageTemplateResource.deleteSitePageTemplate(
 				group.getExternalReferenceCode(),
@@ -1317,6 +1341,49 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 
 		assertEquals(pageTemplate, getPageTemplate);
 		assertValid(getPageTemplate);
+	}
+
+	private void _testGetSitePageTemplateStatus() throws Exception {
+		PageTemplate pageTemplate = testPostSitePageTemplate_addPageTemplate(
+			_getContentPageTemplate(testGroup));
+
+		_assertStatus(pageTemplate, PageTemplate.Status.DRAFT);
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			_layoutPageTemplateEntryLocalService.
+				getLayoutPageTemplateEntryByExternalReferenceCode(
+					pageTemplate.getExternalReferenceCode(),
+					testGroup.getGroupId());
+
+		Layout layout = _layoutLocalService.getLayout(
+			layoutPageTemplateEntry.getPlid());
+
+		ReflectionTestUtil.invoke(
+			_mvcActionCommand, "_publishLayoutPageTemplateEntry",
+			new Class<?>[] {Layout.class, Layout.class, long.class},
+			layout.fetchDraftLayout(), layout, TestPropsValues.getUserId());
+
+		_assertStatus(pageTemplate, PageTemplate.Status.APPROVED);
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		draftLayout.setStatus(WorkflowConstants.STATUS_DRAFT);
+
+		_layoutLocalService.updateLayout(draftLayout);
+
+		_assertStatus(pageTemplate, PageTemplate.Status.DRAFT);
+
+		ReflectionTestUtil.invoke(
+			_mvcActionCommand, "_publishLayoutPageTemplateEntry",
+			new Class<?>[] {Layout.class, Layout.class, long.class},
+			layout.fetchDraftLayout(), layout, TestPropsValues.getUserId());
+
+		_assertStatus(pageTemplate, PageTemplate.Status.APPROVED);
+
+		_assertStatus(
+			testPostSitePageTemplate_addPageTemplate(
+				_getWidgetPageTemplate(testGroup)),
+			PageTemplate.Status.APPROVED);
 	}
 
 	private void _testGetSitePageTemplateWithNestedFields(
@@ -1592,9 +1659,19 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 	private void _testPatchSitePageTemplateWithPageTemplateSet()
 		throws Exception {
 
+		_testPatchSitePageTemplateWithPageTemplateSet(
+			PageTemplate.Type.CONTENT_PAGE_TEMPLATE);
+		_testPatchSitePageTemplateWithPageTemplateSet(
+			PageTemplate.Type.WIDGET_PAGE_TEMPLATE);
+	}
+
+	private void _testPatchSitePageTemplateWithPageTemplateSet(
+			PageTemplate.Type type)
+		throws Exception {
+
 		PageTemplate pageTemplate =
 			testPostSitePageTemplateSetPageTemplate_addPageTemplate(
-				randomPageTemplate());
+				_getPageTemplate(testGroup, type));
 
 		PageTemplate patchPageTemplate;
 
@@ -1627,7 +1704,7 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			};
 		}
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST", null,
 			() -> pageTemplateResource.patchSitePageTemplate(
 				testGroup.getExternalReferenceCode(),
@@ -1695,7 +1772,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			Assert.assertEquals("BAD_REQUEST", problem.getStatus());
 			Assert.assertEquals(
 				"Unable to download file from " +
-					thumbnailURLReference.getUrl(),
+					thumbnailURLReference.getUrl() +
+						" because of restricted host invalid.example.test",
 				problem.getTitle());
 		}
 	}
@@ -1704,15 +1782,13 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			String expectedTitle, String externalReferenceCode, String url)
 		throws Exception {
 
-		PageTemplate pageTemplate = randomPageTemplate();
-
 		ThumbnailURLReference thumbnailURLReference =
 			new ThumbnailURLReference();
 
 		thumbnailURLReference.setExternalReferenceCode(externalReferenceCode);
 		thumbnailURLReference.setUrl(url);
 
-		pageTemplate.setThumbnailURLReference(thumbnailURLReference);
+		PageTemplate pageTemplate = _randomPageTemplate(thumbnailURLReference);
 
 		PageTemplateResource pageTemplateResource = _getPageTemplateResource();
 
@@ -1793,7 +1869,7 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 					PageSpecification.Status.APPROVED)
 			});
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST",
 			"The page specification is invalid or has not been approved",
 			() -> _postSitePageTemplate(
@@ -1814,7 +1890,7 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 				widgetPageSpecification, widgetPageSpecification
 			});
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST", "Exactly one page specification is required",
 			() -> _postSitePageTemplate(
 				pageTemplate, testGroup.getExternalReferenceCode()));
@@ -1824,7 +1900,7 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 		pageTemplate.setPageSpecifications(
 			() -> new PageSpecification[] {widgetPageSpecification});
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST",
 			"The page specification is invalid or has not been approved",
 			() -> _postSitePageTemplate(
@@ -1834,7 +1910,7 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			RandomTestUtil::randomString);
 		widgetPageSpecification.setStatus(PageSpecification.Status.APPROVED);
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST",
 			"The provided external reference code does not point to a widget " +
 				"page specification",
@@ -1880,12 +1956,29 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 	private void _testPostSitePageTemplateWithPageTemplateSet()
 		throws Exception {
 
-		PageTemplate pageTemplate = randomPageTemplate();
+		_testPostSitePageTemplateWithPageTemplateSet(
+			PageTemplate.Type.CONTENT_PAGE_TEMPLATE);
+		_testPostSitePageTemplateWithPageTemplateSet(
+			PageTemplate.Type.WIDGET_PAGE_TEMPLATE);
+	}
+
+	private void _testPostSitePageTemplateWithPageTemplateSet(
+			PageTemplate.Type type)
+		throws Exception {
+
+		PageTemplate pageTemplate = _getPageTemplate(testGroup, type);
+
+		String expectedTitle = null;
+
+		if (Objects.equals(type, PageTemplate.Type.WIDGET_PAGE_TEMPLATE)) {
+			expectedTitle =
+				"The page template set does not belong to this site";
+		}
 
 		pageTemplate.setPageTemplateSet(() -> null);
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", expectedTitle,
 			() -> _postSitePageTemplate(
 				pageTemplate, testGroup.getExternalReferenceCode()));
 
@@ -1896,8 +1989,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 				}
 			});
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", expectedTitle,
 			() -> _postSitePageTemplate(
 				pageTemplate, testGroup.getExternalReferenceCode()));
 
@@ -1930,12 +2023,10 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			_thumbnail1Bytes, fileEntry.getExternalReferenceCode(),
 			postPageTemplate);
 
-		pageTemplate = randomPageTemplate();
-
 		ThumbnailURLReference thumbnailURLReference =
 			ThumbnailURLReferenceUtil.getRandomThumbnailURLReference();
 
-		pageTemplate.setThumbnailURLReference(thumbnailURLReference);
+		pageTemplate = _randomPageTemplate(thumbnailURLReference);
 
 		try {
 			testPostSitePageTemplateSetPageTemplate_addPageTemplate(
@@ -1947,7 +2038,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			Assert.assertEquals("BAD_REQUEST", problem.getStatus());
 			Assert.assertEquals(
 				"Unable to download file from " +
-					thumbnailURLReference.getUrl(),
+					thumbnailURLReference.getUrl() +
+						" because of restricted host invalid.example.test",
 				problem.getTitle());
 		}
 	}
@@ -1968,6 +2060,49 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 
 		_postSitePageTemplateAndAssertThumbnailURLReference(
 			_thumbnail1Bytes, externalReferenceCode, thumbnailURLReference);
+	}
+
+	private void _testPostSitePageTemplateWithThumbnailURLReferenceExternalReferenceCodeDLFileEntryProblemException()
+		throws Exception {
+
+		FileEntry fileEntry = _dlAppLocalService.addFileEntry(
+			RandomTestUtil.randomString(), TestPropsValues.getUserId(),
+			testGroup.getGroupId(), DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString() + ".png", ContentTypes.IMAGE_PNG,
+			_thumbnail1Bytes, null, null, null,
+			ServiceContextTestUtil.getServiceContext(testGroup.getGroupId()));
+
+		ThumbnailURLReference thumbnailURLReference =
+			new ThumbnailURLReference();
+
+		thumbnailURLReference.setExternalReferenceCode(
+			fileEntry.getExternalReferenceCode());
+
+		PageTemplate contentPageTemplate = _getPageTemplate(
+			testGroup, PageTemplate.Type.CONTENT_PAGE_TEMPLATE);
+
+		contentPageTemplate.setThumbnailURLReference(thumbnailURLReference);
+
+		PageTemplateResource pageTemplateResource = _getPageTemplateResource();
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"Unable to use file entry " + fileEntry.getFileEntryId() +
+				" as a preview",
+			() -> pageTemplateResource.postSitePageTemplate(
+				testGroup.getExternalReferenceCode(), contentPageTemplate));
+
+		PageTemplate widgetPageTemplate = _getPageTemplate(
+			testGroup, PageTemplate.Type.WIDGET_PAGE_TEMPLATE);
+
+		widgetPageTemplate.setThumbnailURLReference(thumbnailURLReference);
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"Unable to use file entry " + fileEntry.getFileEntryId() +
+				" as a preview",
+			() -> pageTemplateResource.postSitePageTemplate(
+				testGroup.getExternalReferenceCode(), widgetPageTemplate));
 	}
 
 	private void _testPostSitePageTemplateWithThumbnailURLReferenceExternalReferenceCodeEmptyAndFileBase64()
@@ -2048,16 +2183,32 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 	private void _testPostSitePageTemplateWithThumbnailURLReferenceURL()
 		throws Exception {
 
-		String externalReferenceCode = RandomTestUtil.randomString();
-
 		ThumbnailURLReference thumbnailURLReference =
-			new ThumbnailURLReference();
-
-		thumbnailURLReference.setExternalReferenceCode(externalReferenceCode);
-		thumbnailURLReference.setUrl(_thumbnail1URL);
+			ThumbnailURLReferenceTestUtil.getThumbnailURLReference(
+				_thumbnail1URL);
 
 		_postSitePageTemplateAndAssertThumbnailURLReference(
-			_thumbnail1Bytes, externalReferenceCode, thumbnailURLReference);
+			_thumbnail1Bytes, thumbnailURLReference.getExternalReferenceCode(),
+			thumbnailURLReference);
+	}
+
+	private void _testPostSitePageTemplateWithThumbnailURLReferenceURLFetchSecurity()
+		throws Exception {
+
+		PageTemplateResource pageTemplateResource = _getPageTemplateResource();
+
+		ThumbnailURLReferenceTestUtil.testThumbnailURLReferenceURLFetchSecurity(
+			(thumbnailURLReference, pageTemplate) ->
+				_assertThumbnailURLReference(
+					_thumbnail1Bytes,
+					thumbnailURLReference.getExternalReferenceCode(),
+					pageTemplate),
+			PageTemplate::getThumbnailURLReference,
+			pageTemplate -> pageTemplateResource.postSitePageTemplate(
+				testGroup.getExternalReferenceCode(), pageTemplate),
+			() -> _randomPageTemplate(
+				ThumbnailURLReferenceTestUtil.getThumbnailURLReference(
+					_thumbnail1URL)));
 	}
 
 	private void _testPostSitePageTemplateWithThumbnailURLReferenceURLUnsupportedProtocolProblemException()
@@ -2249,13 +2400,23 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 	private void _testPutSitePageTemplateWithPageTemplateSet()
 		throws Exception {
 
+		_testPutSitePageTemplateWithPageTemplateSet(
+			PageTemplate.Type.CONTENT_PAGE_TEMPLATE);
+		_testPutSitePageTemplateWithPageTemplateSet(
+			PageTemplate.Type.WIDGET_PAGE_TEMPLATE);
+	}
+
+	private void _testPutSitePageTemplateWithPageTemplateSet(
+			PageTemplate.Type type)
+		throws Exception {
+
 		PageTemplate pageTemplate =
 			testPostSitePageTemplateSetPageTemplate_addPageTemplate(
-				randomPageTemplate());
+				_getPageTemplate(testGroup, type));
 
 		pageTemplate.setPageTemplateSet(() -> null);
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST", null,
 			() -> pageTemplateResource.putSitePageTemplate(
 				testGroup.getExternalReferenceCode(),
@@ -2268,7 +2429,7 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 				}
 			});
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST", null,
 			() -> pageTemplateResource.putSitePageTemplate(
 				testGroup.getExternalReferenceCode(),
@@ -2346,7 +2507,8 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 			Assert.assertEquals("BAD_REQUEST", problem.getStatus());
 			Assert.assertEquals(
 				"Unable to download file from " +
-					thumbnailURLReference.getUrl(),
+					thumbnailURLReference.getUrl() +
+						" because of restricted host invalid.example.test",
 				problem.getTitle());
 		}
 	}
@@ -2495,6 +2657,9 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 	private DepotEntryLocalService _depotEntryLocalService;
 
 	@Inject
+	private DLAppLocalService _dlAppLocalService;
+
+	@Inject
 	private LayoutLocalService _layoutLocalService;
 
 	@Inject
@@ -2507,6 +2672,11 @@ public class PageTemplateResourceTest extends BasePageTemplateResourceTestCase {
 
 	@Inject
 	private LayoutPageTemplateEntryService _layoutPageTemplateEntryService;
+
+	@Inject(
+		filter = "mvc.command.name=/layout_content_page_editor/publish_layout_page_template_entry"
+	)
+	private MVCActionCommand _mvcActionCommand;
 
 	@Inject
 	private PortletFileRepository _portletFileRepository;

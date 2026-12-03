@@ -23,6 +23,7 @@ import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 
 import java.io.File;
 
@@ -109,6 +110,7 @@ public class CommerceShippingMethodLocalServiceImpl
 		commerceShippingMethod.setEngineKey(engineKey);
 		commerceShippingMethod.setPriority(priority);
 		commerceShippingMethod.setTrackingURL(trackingURL);
+		commerceShippingMethod.setStatus(WorkflowConstants.STATUS_APPROVED);
 
 		commerceShippingMethod = commerceShippingMethodPersistence.update(
 			commerceShippingMethod);
@@ -195,27 +197,6 @@ public class CommerceShippingMethodLocalServiceImpl
 	}
 
 	@Override
-	public List<CommerceAddressRestriction> getCommerceAddressRestrictions(
-		long commerceShippingMethodId, int start, int end,
-		OrderByComparator<CommerceAddressRestriction> orderByComparator) {
-
-		return _commerceAddressRestrictionLocalService.
-			getCommerceAddressRestrictions(
-				CommerceShippingMethod.class.getName(),
-				commerceShippingMethodId, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getCommerceAddressRestrictionsCount(
-		long commerceShippingMethodId) {
-
-		return _commerceAddressRestrictionLocalService.
-			getCommerceAddressRestrictionsCount(
-				CommerceShippingMethod.class.getName(),
-				commerceShippingMethodId);
-	}
-
-	@Override
 	public List<CommerceShippingMethod> getCommerceShippingMethods(
 		long groupId, boolean active, int start, int end,
 		OrderByComparator<CommerceShippingMethod> orderByComparator) {
@@ -254,11 +235,6 @@ public class CommerceShippingMethodLocalServiceImpl
 
 				return null;
 			});
-	}
-
-	@Override
-	public int getCommerceShippingMethodsCount(long groupId) {
-		return commerceShippingMethodPersistence.countByGroupId(groupId);
 	}
 
 	@Override

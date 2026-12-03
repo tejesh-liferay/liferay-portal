@@ -1,6 +1,5 @@
 import moment from 'moment';
 import React from 'react';
-import {DEFAULT_ACTIVITY_MAX} from 'shared/api/activities';
 import getEventDashboardUrl, {
 	EventDashboardContext,
 } from './getEventDashboardUrl';
@@ -10,15 +9,14 @@ import {
 	formatUTCDate,
 	getCustomDateFormat,
 } from 'shared/util/date';
-import {getSafeDecodedURIComponent} from './util';
+import {getSafeDecodedURIComponent, isBlank} from './util';
 import {AssetTypes, TimeIntervals} from 'shared/util/constants';
+import {PayloadLayout} from 'shared/util/payloadTables';
 import {RangeSelectors} from 'shared/types';
 import {Routes, toRoute} from 'shared/util/router';
 import {sub} from 'shared/util/lang';
-import {toLocale} from 'shared/util/numbers';
 import {UserSession, UserSessionEvent} from 'shared/queries/UserSessionQuery';
 
-export const CHART_ACTIVITY_ID = 'activities';
 export const CHART_ID = 'individualActivity';
 
 export const INTERVAL_MAP = {
@@ -47,19 +45,6 @@ export type SessionEvent = {
 	subtitle: string | undefined;
 	time: moment.Moment;
 	title: string;
-};
-
-export type UserSessionAttributes = {
-	contentLanguageID: string;
-	description: string;
-	devicePixelRatioz: number;
-	header: string;
-	keywords: string;
-	languageID: string;
-	screenHeight: number;
-	screenWidth: number;
-	timezoneOffset: string;
-	userAgent: string;
 };
 
 export type VerticalTimelineHeader = {
@@ -184,33 +169,6 @@ export const mapEventMetricToActivityHistory = (
 	) ?? [];
 
 /**
- * Format actvitiy metrics for use in ChangeLegend
- * @param {Object} changeMetrics - History data points.
- * @param {number} changeMetrics.activityChange - The activity count change from
- *                                                previous period.
- * @param {number} changeMetrics.activityCount - The activity count.
- * @return {Array} Activity metrics formatted for use in ChangeLegend.
- */
-export const buildLegendItems = ({
-	activityChange,
-	activityCount,
-}: {
-	activityChange: number;
-	activityCount: number;
-}): {change: number; id: string; secondaryInfo: string; title: string}[] => [
-	{
-		change: activityChange,
-		id: CHART_ACTIVITY_ID,
-		secondaryInfo: sub(Liferay.Language.get('x-day-change'), [
-			DEFAULT_ACTIVITY_MAX,
-		]) as string,
-		title: sub(Liferay.Language.get('total-activity-count-x'), [
-			toLocale(activityCount),
-		]) as string,
-	},
-];
-
-/**
  * An external data source reaches Analytics Cloud through a webhook, which it
  * announces in the session's user agent. Its events are not page bound, so they
  * are neither linked to a dashboard nor grouped by page.
@@ -242,6 +200,59 @@ const toAttributeMap = (
 	Object.fromEntries(attributes.map(({name, value}) => [name, value]));
 
 /**
+ * The fields a payload table can show as rows: every field the source carries
+ * with a plain value, in the order the API returned them, so a field added to
+ * the query shows up without a change here. Apollo's metadata, empty values and
+ * nested values (an event's properties and acquisition parameters get tables of
+ * their own) are left out.
+ */
+export const getDisplayableFields = (
+	source: object
+): Record<string, unknown> => {
+	const isApolloMetadata = (key: string) => key.startsWith('__');
+
+	const isNested = (value: unknown) => typeof value === 'object';
+
+	return Object.fromEntries(
+		Object.entries(source).filter(
+			([key, value]) =>
+				!isApolloMetadata(key) && !isBlank(value) && !isNested(value)
+		)
+	);
+};
+
+/**
+ * How the timeline lays out a session's attributes when its row is expanded:
+ * a single table of every field the session carries.
+ */
+export const SESSION_PAYLOAD_LAYOUT: PayloadLayout = {
+	groups: [],
+	title: Liferay.Language.get('session-attributes'),
+};
+
+/**
+ * How the timeline lays out the payload `formatEvents` builds when a row is
+ * expanded. The event's own properties join its attributes, while the campaign
+ * the touch carried and its acquisition parameters each get a table, with the
+ * campaign name linking to the campaign's page.
+ */
+export const ACTIVITY_PAYLOAD_LAYOUT: PayloadLayout = {
+	groups: [
+		{key: 'properties'},
+		{
+			key: 'campaign',
+			links: {campaignName: 'campaignUrl'},
+			title: Liferay.Language.get('campaign'),
+		},
+		{
+			key: 'acquisitionProperties',
+			title: Liferay.Language.get('utm-parameters'),
+		},
+	],
+	title: Liferay.Language.get('event-attributes'),
+};
+
+/**
  * Formats UserSessions events and maps its attributes to the required to be used in VerticalTimeline component.
  * @param {Array} events Array of UserSessions events.
  * @returns {Array.<Object>} Array of objects for a vertical timeline.
@@ -256,14 +267,10 @@ export const formatEvents = (
 	return events.map((event) => {
 		const {
 			acquisitionProperties,
-			applicationId,
 			assetTitle,
+			campaignEntityId,
 			canonicalUrl,
 			createDate,
-			eventDate,
-			eventId,
-			experienceId,
-			experienceName,
 			name,
 			pageTitle,
 			properties,
@@ -271,13 +278,11 @@ export const formatEvents = (
 
 		const campaign = getEventCampaign(event);
 
+		const {channelId, groupId} = context;
+
 		return {
 			attributes: {
-				applicationId,
-				...(eventDate && {eventDate}),
-				eventId,
-				...(experienceId && {experienceId}),
-				...(experienceName && {experienceName}),
+				...getDisplayableFields(event),
 				...(properties?.length && {
 					properties: toAttributeMap(properties),
 				}),
@@ -285,6 +290,26 @@ export const formatEvents = (
 					acquisitionProperties: toAttributeMap(
 						acquisitionProperties
 					),
+				}),
+
+				// The campaign also gets a group of its own, which links the
+				// name to the campaign's page. The page is keyed by the
+				// campaign's own id rather than the utm_cid the touch carried,
+				// and only a resolved campaign has one.
+
+				...(campaign && {
+					campaign: {
+						campaignName: campaign.campaignName,
+						...(campaignEntityId &&
+							channelId &&
+							groupId && {
+								campaignUrl: toRoute(Routes.CAMPAIGNS_DETAIL, {
+									channelId,
+									groupId,
+									id: campaignEntityId,
+								}),
+							}),
+					},
 				}),
 			},
 			...(campaign && {campaign}),
@@ -418,7 +443,8 @@ export const groupEventsByPage = (
 
 				// The page group's own subtitle and campaign label already show
 				// the page URL and the touch it came from, so its nested
-				// events don't repeat either.
+				// events don't repeat either. Their details still name the
+				// campaign, which lives in their attributes.
 
 				nestedItems: formattedPageEvents.map((event) => ({
 					...event,
@@ -653,21 +679,11 @@ export const formatSessions = (
 			const items: VerticalTimelineSession[] = [];
 
 			daySessions.forEach((session) => {
-				const events = (session.events ??
-					[]) as unknown as UserSessionEvent[];
+				const events = session.events ?? [];
 
 				items.push({
 					applicationId: events[0]?.applicationId ?? '',
-					attributes: {
-						contentLanguageID: session.contentLanguageID,
-						devicePixelRatioz: session.devicePixelRatioz,
-						header: Liferay.Language.get('session-attributes'),
-						languageID: session.languageID,
-						screenHeight: session.screenHeight,
-						screenWidth: session.screenWidth,
-						timezoneOffset: session.timezoneOffset,
-						userAgent: session.userAgent,
-					},
+					attributes: getDisplayableFields(session),
 					becameKnown: session.becameKnown,
 					browserName: session.browserName,
 					device: session.deviceType,

@@ -36,7 +36,6 @@ import com.liferay.dynamic.data.mapping.util.DDMBeanTranslatorUtil;
 import com.liferay.exportimport.content.processor.ExportImportContentProcessor;
 import com.liferay.exportimport.kernel.lar.PortletDataContext;
 import com.liferay.exportimport.kernel.lar.PortletDataContextFactoryUtil;
-import com.liferay.exportimport.test.util.TestReaderWriter;
 import com.liferay.exportimport.test.util.TestUserIdStrategy;
 import com.liferay.journal.article.dynamic.data.mapping.form.field.type.constants.JournalArticleDDMFormFieldTypeConstants;
 import com.liferay.journal.constants.JournalFolderConstants;
@@ -56,6 +55,7 @@ import com.liferay.portal.kernel.repository.capabilities.ThumbnailCapability;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.service.ClassNameLocalServiceUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.constants.TestDataConstants;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
@@ -72,6 +72,8 @@ import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.xml.Document;
 import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.SAXReaderUtil;
+import com.liferay.portal.kernel.zip.ZipReader;
+import com.liferay.portal.kernel.zip.ZipWriter;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -119,14 +121,14 @@ public class DDMFormValuesExportImportContentProcessorTest {
 
 		_stagingGroup = _liveGroup.getStagingGroup();
 
-		TestReaderWriter testReaderWriter = new TestReaderWriter();
+		_zipWriter = new ZipWriter();
 
 		_portletDataContextExport =
 			PortletDataContextFactoryUtil.createExportPortletDataContext(
 				_stagingGroup.getCompanyId(), _stagingGroup.getGroupId(),
 				new HashMap<>(),
 				new Date(System.currentTimeMillis() - Time.HOUR), new Date(),
-				testReaderWriter);
+				_zipWriter);
 
 		Document document = SAXReaderUtil.createDocument();
 
@@ -134,7 +136,7 @@ public class DDMFormValuesExportImportContentProcessorTest {
 
 		manifestRootElement.addElement("header");
 
-		testReaderWriter.addEntry("/manifest.xml", document.asXML());
+		_zipWriter.addEntry("/manifest.xml", document.asXML());
 
 		Element rootElement = SAXReaderUtil.createElement("root");
 
@@ -143,7 +145,8 @@ public class DDMFormValuesExportImportContentProcessorTest {
 		_portletDataContextImport =
 			PortletDataContextFactoryUtil.createImportPortletDataContext(
 				_liveGroup.getCompanyId(), _liveGroup.getGroupId(),
-				new HashMap<>(), new TestUserIdStrategy(), testReaderWriter);
+				new HashMap<>(), new TestUserIdStrategy(),
+				new ZipReader(_zipWriter.getFile()));
 
 		_portletDataContextImport.setImportDataRootElement(rootElement);
 
@@ -266,6 +269,9 @@ public class DDMFormValuesExportImportContentProcessorTest {
 			newDLFileEntry);
 
 		classPKs.put(fileEntryId, newDLFileEntry.getPrimaryKey());
+
+		_portletDataContextImport.setZipReader(
+			new ZipReader(_zipWriter.getFile()));
 
 		_exportImportContentProcessor.replaceImportContentReferences(
 			_portletDataContextImport, _journalArticle, exportDDMFormValues);
@@ -391,6 +397,9 @@ public class DDMFormValuesExportImportContentProcessorTest {
 
 		classPKs.put(fileEntryId, newDLFileEntry.getPrimaryKey());
 
+		_portletDataContextImport.setZipReader(
+			new ZipReader(_zipWriter.getFile()));
+
 		_exportImportContentProcessor.replaceImportContentReferences(
 			_portletDataContextImport, _journalArticle, exportDDMFormValues);
 
@@ -480,6 +489,9 @@ public class DDMFormValuesExportImportContentProcessorTest {
 
 		classPKs.put(resourcePrimKey, newJournalArticle.getResourcePrimKey());
 
+		_portletDataContextImport.setZipReader(
+			new ZipReader(_zipWriter.getFile()));
+
 		_exportImportContentProcessor.replaceImportContentReferences(
 			_portletDataContextImport, _fileEntry, exportDDMFormValues);
 
@@ -551,15 +563,67 @@ public class DDMFormValuesExportImportContentProcessorTest {
 			_portletDataContextExport.getMissingReferencesElement(
 			).elements();
 
-		Assert.assertEquals(
-			missingReferenceElements.toString(), 1,
-			missingReferenceElements.size());
-
 		Element missingReferenceElement = missingReferenceElements.get(0);
 
 		Assert.assertEquals(
 			PortletDataContext.REFERENCE_TYPE_LAZY,
 			missingReferenceElement.attributeValue("type"));
+
+		Assert.assertEquals(
+			missingReferenceElements.toString(), 1,
+			missingReferenceElements.size());
+	}
+
+	@Test
+	@TestInfo("LPD-108748")
+	public void testReplaceLayoutExportContentReferencesWithLegacyValue()
+		throws Exception {
+
+		_journalArticle = JournalTestUtil.addArticle(
+			TestPropsValues.getUserId(), _stagingGroup.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		Layout stagingLayout = LayoutTestUtil.addTypePortletLayout(
+			_stagingGroup);
+
+		_createDDMFormWithJournalField(
+			_stagingGroup, _journalArticle, stagingLayout);
+
+		List<DDMFormFieldValue> ddmFormFieldValues =
+			_journalDDMFormValues.getDDMFormFieldValues();
+
+		DDMFormFieldValue ddmFormFieldValue = ddmFormFieldValues.get(1);
+
+		Value value = ddmFormFieldValue.getValue();
+
+		value.addString(
+			LocaleUtil.US,
+			JSONUtil.put(
+				"groupId", stagingLayout.getGroupId()
+			).put(
+				"layoutId", String.valueOf(stagingLayout.getLayoutId())
+			).put(
+				"privateLayout", stagingLayout.isPrivateLayout()
+			).toString());
+
+		DDMFormValues exportDDMFormValues =
+			_exportImportContentProcessor.replaceExportContentReferences(
+				_portletDataContextExport, _journalArticle,
+				_journalDDMFormValues, true, true);
+
+		ddmFormFieldValues = exportDDMFormValues.getDDMFormFieldValues();
+
+		ddmFormFieldValue = ddmFormFieldValues.get(1);
+
+		value = ddmFormFieldValue.getValue();
+
+		JSONObject jsonObject = JSONFactoryUtil.createJSONObject(
+			value.getString(LocaleUtil.US));
+
+		Assert.assertEquals(
+			stagingLayout.getUuid(), jsonObject.getString("id"));
+		Assert.assertEquals(
+			stagingLayout.getLayoutId(), jsonObject.getLong("layoutId"));
 	}
 
 	@Test
@@ -587,6 +651,9 @@ public class DDMFormValuesExportImportContentProcessorTest {
 		Value value = ddmFormFieldValue.getValue();
 
 		String valueString = value.getString(LocaleUtil.US);
+
+		_portletDataContextImport.setZipReader(
+			new ZipReader(_zipWriter.getFile()));
 
 		_exportImportContentProcessor.replaceImportContentReferences(
 			_portletDataContextImport, _journalArticle, ddmFormValues);
@@ -875,5 +942,6 @@ public class DDMFormValuesExportImportContentProcessorTest {
 	private PortletDataContext _portletDataContextExport;
 	private PortletDataContext _portletDataContextImport;
 	private Group _stagingGroup;
+	private ZipWriter _zipWriter;
 
 }

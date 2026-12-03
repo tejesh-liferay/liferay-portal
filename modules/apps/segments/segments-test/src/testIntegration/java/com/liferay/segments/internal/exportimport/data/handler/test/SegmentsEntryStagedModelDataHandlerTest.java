@@ -9,13 +9,10 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.expando.kernel.model.ExpandoColumn;
 import com.liferay.expando.kernel.model.ExpandoColumnConstants;
 import com.liferay.expando.kernel.model.ExpandoTable;
-import com.liferay.expando.kernel.model.adapter.StagedExpandoColumn;
 import com.liferay.expando.kernel.service.ExpandoColumnLocalService;
 import com.liferay.expando.kernel.service.ExpandoColumnLocalServiceUtil;
 import com.liferay.expando.test.util.ExpandoTestUtil;
 import com.liferay.exportimport.kernel.lar.StagedModelDataHandlerUtil;
-import com.liferay.exportimport.staged.model.repository.StagedModelRepository;
-import com.liferay.exportimport.staged.model.repository.StagedModelRepositoryRegistryUtil;
 import com.liferay.exportimport.test.util.lar.BaseStagedModelDataHandlerTestCase;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
@@ -32,10 +29,8 @@ import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
-import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
-import com.liferay.portal.model.adapter.util.ModelAdapterUtil;
 import com.liferay.portal.odata.normalizer.Normalizer;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
@@ -77,11 +72,6 @@ public class SegmentsEntryStagedModelDataHandlerTest
 
 		_expandoTable = ExpandoTestUtil.addTable(
 			PortalUtil.getClassNameId(User.class), "CUSTOM_FIELDS");
-
-		_stagedModelRepository =
-			(StagedModelRepository<StagedExpandoColumn>)
-				StagedModelRepositoryRegistryUtil.getStagedModelRepository(
-					StagedExpandoColumn.class.getName());
 	}
 
 	@Test
@@ -115,73 +105,26 @@ public class SegmentsEntryStagedModelDataHandlerTest
 	}
 
 	@Test
+	@TestInfo("LPD-112773")
 	public void testExportImportSegmentsEntryWithEntityFieldCustomField()
 		throws Exception {
 
-		initExport();
-
-		ExpandoColumn expandoColumn = _addExpandoColumn(
-			_expandoTable, RandomTestUtil.randomString(),
-			ExpandoColumnConstants.STRING,
-			ExpandoColumnConstants.INDEX_TYPE_KEYWORD);
-
-		StagedExpandoColumn stagedExpandoColumn = ModelAdapterUtil.adapt(
-			expandoColumn, ExpandoColumn.class, StagedExpandoColumn.class);
-
-		StagedModelDataHandlerUtil.exportStagedModel(
-			portletDataContext, stagedExpandoColumn);
-
-		String columnValue = RandomTestUtil.randomString();
-
-		String filterString = String.format(
-			"(customField/%s eq '%s')", _encodeName(expandoColumn),
-			columnValue);
-
-		_segmentsEntry = SegmentsTestUtil.addSegmentsEntry(
-			stagingGroup.getGroupId(), _getCriteria(filterString));
-
-		StagedModelDataHandlerUtil.exportStagedModel(
-			portletDataContext, _segmentsEntry);
-
-		_expandoColumnLocalService.deleteColumn(expandoColumn.getColumnId());
-
-		try (SafeCloseable safeCloseable = initImportWithSafeCloseable()) {
-			StagedExpandoColumn exportedStagedExpandoColumn =
-				(StagedExpandoColumn)readExportedStagedModel(
-					stagedExpandoColumn);
-
-			StagedModelDataHandlerUtil.importStagedModel(
-				portletDataContext, exportedStagedExpandoColumn);
-
-			List<StagedExpandoColumn> stagedExpandoColumns =
-				_stagedModelRepository.fetchStagedModelsByUuidAndCompanyId(
-					stagedExpandoColumn.getUuid(), liveGroup.getCompanyId());
-
-			if (ListUtil.isEmpty(stagedExpandoColumns)) {
-				return;
-			}
-
-			StagedExpandoColumn importedStagedExpandoColumn =
-				stagedExpandoColumns.get(0);
-
-			SegmentsEntry exportedSegmentsEntry =
-				(SegmentsEntry)readExportedStagedModel(_segmentsEntry);
-
-			StagedModelDataHandlerUtil.importStagedModel(
-				portletDataContext, exportedSegmentsEntry);
-
-			_importedSegmentsEntry = (SegmentsEntry)getStagedModel(
-				_segmentsEntry.getUuid(), liveGroup);
-
-			String importedFilterString = _getFilterString(
-				_importedSegmentsEntry.getCriteriaObj());
-
-			Assert.assertEquals(
-				String.format(
-					"(customField/%s eq '%s')",
-					_encodeName(importedStagedExpandoColumn), columnValue),
-				importedFilterString);
-		}
+		_testExportImportSegmentsEntryWithEntityFieldCustomField(
+			"(customField/%s eq '%s')");
+		_testExportImportSegmentsEntryWithEntityFieldCustomField(
+			"(customField/%s ge '%s')");
+		_testExportImportSegmentsEntryWithEntityFieldCustomField(
+			"(customField/%s gt '%s')");
+		_testExportImportSegmentsEntryWithEntityFieldCustomField(
+			"(customField/%s le '%s')");
+		_testExportImportSegmentsEntryWithEntityFieldCustomField(
+			"(customField/%s lt '%s')");
+		_testExportImportSegmentsEntryWithEntityFieldCustomField(
+			"(not (contains(customField/%s, '%s')))");
+		_testExportImportSegmentsEntryWithEntityFieldCustomField(
+			"(not (customField/%s eq '%s'))");
+		_testExportImportSegmentsEntryWithEntityFieldCustomField(
+			"contains(customField/%s, '%s')");
 	}
 
 	@Test
@@ -325,6 +268,56 @@ public class SegmentsEntryStagedModelDataHandlerTest
 		return criterion.getFilterString();
 	}
 
+	private void _testExportImportSegmentsEntryWithEntityFieldCustomField(
+			String filterStringFormat)
+		throws Exception {
+
+		initExport();
+
+		ExpandoColumn expandoColumn = _addExpandoColumn(
+			_expandoTable, RandomTestUtil.randomString(),
+			ExpandoColumnConstants.STRING,
+			ExpandoColumnConstants.INDEX_TYPE_KEYWORD);
+
+		String columnValue = RandomTestUtil.randomString();
+
+		String filterString = String.format(
+			filterStringFormat, _encodeName(expandoColumn), columnValue);
+
+		_segmentsEntry = SegmentsTestUtil.addSegmentsEntry(
+			stagingGroup.getGroupId(), _getCriteria(filterString));
+
+		StagedModelDataHandlerUtil.exportStagedModel(
+			portletDataContext, _segmentsEntry);
+
+		_expandoColumnLocalService.deleteColumn(expandoColumn.getColumnId());
+
+		try (SafeCloseable safeCloseable = initImportWithSafeCloseable()) {
+			ExpandoColumn importedExpandoColumn = _addExpandoColumn(
+				_expandoTable, expandoColumn.getName(),
+				ExpandoColumnConstants.STRING,
+				ExpandoColumnConstants.INDEX_TYPE_KEYWORD);
+
+			SegmentsEntry exportedSegmentsEntry =
+				(SegmentsEntry)readExportedStagedModel(_segmentsEntry);
+
+			StagedModelDataHandlerUtil.importStagedModel(
+				portletDataContext, exportedSegmentsEntry);
+
+			_importedSegmentsEntry = (SegmentsEntry)getStagedModel(
+				_segmentsEntry.getUuid(), liveGroup);
+
+			String importedFilterString = _getFilterString(
+				_importedSegmentsEntry.getCriteriaObj());
+
+			Assert.assertEquals(
+				String.format(
+					filterStringFormat, _encodeName(importedExpandoColumn),
+					columnValue),
+				importedFilterString);
+		}
+	}
+
 	@Inject
 	private ExpandoColumnLocalService _expandoColumnLocalService;
 
@@ -336,8 +329,6 @@ public class SegmentsEntryStagedModelDataHandlerTest
 
 	@Inject
 	private SegmentsEntryLocalService _segmentsEntryLocalService;
-
-	private StagedModelRepository<StagedExpandoColumn> _stagedModelRepository;
 
 	@Inject(
 		filter = "segments.criteria.contributor.key=user",

@@ -74,6 +74,7 @@ public interface CommerceAvailabilityEstimateLocalService
 	public CommerceAvailabilityEstimate addCommerceAvailabilityEstimate(
 		CommerceAvailabilityEstimate commerceAvailabilityEstimate);
 
+	@Indexable(type = IndexableType.REINDEX)
 	public CommerceAvailabilityEstimate addCommerceAvailabilityEstimate(
 			String externalReferenceCode, Map<Locale, String> titleMap,
 			double priority, ServiceContext serviceContext)
@@ -295,9 +296,6 @@ public interface CommerceAvailabilityEstimateLocalService
 	public int getCommerceAvailabilityEstimatesCount();
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getCommerceAvailabilityEstimatesCount(long companyId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ExportActionableDynamicQuery getExportActionableDynamicQuery(
 		PortletDataContext portletDataContext);
 
@@ -340,6 +338,7 @@ public interface CommerceAvailabilityEstimateLocalService
 	public CommerceAvailabilityEstimate updateCommerceAvailabilityEstimate(
 		CommerceAvailabilityEstimate commerceAvailabilityEstimate);
 
+	@Indexable(type = IndexableType.REINDEX)
 	public CommerceAvailabilityEstimate updateCommerceAvailabilityEstimate(
 			String externalReferenceCode, long commerceAvailabilityEstimateId,
 			Map<Locale, String> titleMap, double priority,
@@ -347,4 +346,4 @@ public interface CommerceAvailabilityEstimateLocalService
 		throws PortalException;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1615138873
+// LIFERAY-SERVICE-BUILDER-HASH:-365119822

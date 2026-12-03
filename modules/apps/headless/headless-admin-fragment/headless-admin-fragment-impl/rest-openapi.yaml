@@ -266,6 +266,10 @@ components:
             description:
                 A group of related fields in a fragment's configuration.
             properties:
+                collapsed:
+                    description:
+                        Whether the field set is collapsed by default in the page editor's configuration panel.
+                    type: boolean
                 configurationRole:
                     description:
                         The role of the field set in the page editor's configuration panel.
@@ -641,6 +645,10 @@ components:
                     description:
                         The external reference code of the resource file's fragment set, used to reference an existing fragment set. Takes precedence over `fragmentSet` when both are set.
                     type: string
+                friendlyUrlPath:
+                    description:
+                        The resource file's friendly URL path, unique within the site. When omitted, POST uses the file name, made unique, and PUT keeps the current friendly URL path.
+                    type: string
                 name:
                     description:
                         The resource file's name.
@@ -933,7 +941,7 @@ components:
             type: object
 info:
     description:
-        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.admin.fragment.client', and version '1.0.7'."
+        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.admin.fragment.client', and version '1.0.8'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -986,6 +994,7 @@ paths:
                                     $ref: "#/components/schemas/FragmentSet"
                                 type: array
             tags: ["FragmentSet"]
+            x-feature-flag: LPD-57283
     "/design-libraries/{designLibraryExternalReferenceCode}/fragment-sets/{fragmentSetExternalReferenceCode}":
         delete:
             description:
@@ -1008,6 +1017,7 @@ paths:
                         application/json: {}
                         application/xml: {}
             tags: ["FragmentSet"]
+            x-feature-flag: LPD-57283
         get:
             description:
                 Retrieves a specific fragment set of a design library.
@@ -1041,6 +1051,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/FragmentSet"
             tags: ["FragmentSet"]
+            x-feature-flag: LPD-57283
     "/sites/{siteExternalReferenceCode}/fragment-sets":
         get:
             description:
@@ -1086,6 +1097,7 @@ paths:
                                     $ref: "#/components/schemas/FragmentSet"
                                 type: array
             tags: ["FragmentSet"]
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new fragment set.
@@ -1114,6 +1126,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/FragmentSet"
             tags: ["FragmentSet"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragment-sets/{fragmentSetExternalReferenceCode}":
         delete:
             description:
@@ -1136,6 +1149,7 @@ paths:
                         application/json: {}
                         application/xml: {}
             tags: ["FragmentSet"]
+            x-feature-flag: LPD-39244
         get:
             description:
                 Retrieves a specific fragment set of a site.
@@ -1169,6 +1183,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/FragmentSet"
             tags: ["FragmentSet"]
+            x-feature-flag: LPD-39244
         put:
             description:
                 Updates the fragment set with the given external reference code, or creates it if it does not exist. On update, `dateModified`, `description`, and `name` are honored; any values sent for `dateCreated`, `externalReferenceCode`, `key`, and `marketplace` are ignored.
@@ -1210,6 +1225,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/FragmentSet"
             tags: ["FragmentSet"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragment-sets/{fragmentSetExternalReferenceCode}/fragments":
         get:
             description:
@@ -1256,6 +1272,7 @@ paths:
                                     $ref: "#/components/schemas/Fragment"
                                 type: array
             tags: ["Fragment"]
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new fragment to a fragment set.
@@ -1289,6 +1306,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/Fragment"
             tags: ["Fragment"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragment-sets/{fragmentSetExternalReferenceCode}/resource-files":
         get:
             description:
@@ -1335,6 +1353,7 @@ paths:
                                     $ref: "#/components/schemas/ResourceFile"
                                 type: array
             tags: ["ResourceFile"]
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new resource file to a fragment set.
@@ -1368,6 +1387,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ResourceFile"
             tags: ["ResourceFile"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragment-sets/{fragmentSetExternalReferenceCode}/resource-folders":
         get:
             description:
@@ -1414,6 +1434,7 @@ paths:
                                     $ref: "#/components/schemas/ResourceFolder"
                                 type: array
             tags: ["ResourceFolder"]
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new resource folder to a fragment set.
@@ -1447,6 +1468,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ResourceFolder"
             tags: ["ResourceFolder"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragments":
         get:
             description:
@@ -1492,6 +1514,7 @@ paths:
                                     $ref: "#/components/schemas/Fragment"
                                 type: array
             tags: ["Fragment"]
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new fragment to a site.
@@ -1520,6 +1543,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/Fragment"
             tags: ["Fragment"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragments/{fragmentExternalReferenceCode}":
         delete:
             description:
@@ -1542,6 +1566,7 @@ paths:
                         application/json: {}
                         application/xml: {}
             tags: ["Fragment"]
+            x-feature-flag: LPD-39244
         get:
             description:
                 Retrieves a specific fragment of a site.
@@ -1575,6 +1600,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/Fragment"
             tags: ["Fragment"]
+            x-feature-flag: LPD-39244
         put:
             description:
                 Updates the fragment with the given external reference code, or creates it if it does not exist.
@@ -1616,6 +1642,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/Fragment"
             tags: ["Fragment"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-files":
         get:
             description:
@@ -1661,6 +1688,7 @@ paths:
                                     $ref: "#/components/schemas/ResourceFile"
                                 type: array
             tags: ["ResourceFile"]
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new resource file to the site.
@@ -1689,6 +1717,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ResourceFile"
             tags: ["ResourceFile"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-files/{resourceFileExternalReferenceCode}":
         delete:
             description:
@@ -1711,6 +1740,7 @@ paths:
                         application/json: {}
                         application/xml: {}
             tags: ["ResourceFile"]
+            x-feature-flag: LPD-39244
         get:
             description:
                 Retrieves a specific resource file of a site.
@@ -1744,6 +1774,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ResourceFile"
             tags: ["ResourceFile"]
+            x-feature-flag: LPD-39244
         put:
             description:
                 Updates the resource file with the given external reference code, or creates it if it does not exist. On update, `fileURLReference` and `name` are required, `dateModified` is honored, and any values sent for `dateCreated`, `externalReferenceCode`, `fragmentSet`, `fragmentSetExternalReferenceCode`, `resourceFolder`, and `resourceFolderExternalReferenceCode` are ignored.
@@ -1785,6 +1816,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ResourceFile"
             tags: ["ResourceFile"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-folders":
         get:
             description:
@@ -1830,6 +1862,7 @@ paths:
                                     $ref: "#/components/schemas/ResourceFolder"
                                 type: array
             tags: ["ResourceFolder"]
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new resource folder to the site.
@@ -1858,6 +1891,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ResourceFolder"
             tags: ["ResourceFolder"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-folders/{resourceFolderExternalReferenceCode}":
         delete:
             description:
@@ -1880,6 +1914,7 @@ paths:
                         application/json: {}
                         application/xml: {}
             tags: ["ResourceFolder"]
+            x-feature-flag: LPD-39244
         get:
             description:
                 Retrieves a specific resource folder of a site.
@@ -1913,6 +1948,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ResourceFolder"
             tags: ["ResourceFolder"]
+            x-feature-flag: LPD-39244
         put:
             description:
                 Updates the resource folder with the given external reference code, or creates it if it does not exist. On update, `dateModified` and `name` are honored; any values sent for `dateCreated`, `externalReferenceCode`, `fragmentSet`, `fragmentSetExternalReferenceCode`, `parentResourceFolder`, and `parentResourceFolderExternalReferenceCode` are ignored.
@@ -1954,6 +1990,7 @@ paths:
                             schema:
                                 $ref: "#/components/schemas/ResourceFolder"
             tags: ["ResourceFolder"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-folders/{resourceFolderExternalReferenceCode}/resource-files":
         get:
             description:
@@ -2000,6 +2037,7 @@ paths:
                                     $ref: "#/components/schemas/ResourceFile"
                                 type: array
             tags: ["ResourceFile"]
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-folders/{resourceFolderExternalReferenceCode}/resource-folders":
         get:
             description:
@@ -2046,3 +2084,4 @@ paths:
                                     $ref: "#/components/schemas/ResourceFolder"
                                 type: array
             tags: ["ResourceFolder"]
+            x-feature-flag: LPD-39244

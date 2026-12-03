@@ -14,18 +14,18 @@ String uploadProgressId = "dlFileEntryUploadProgress";
 
 FileEntry fileEntry = (FileEntry)request.getAttribute(WebKeys.DOCUMENT_LIBRARY_FILE_ENTRY);
 
-long fileEntryId = BeanParamUtil.getLong(fileEntry, request, "fileEntryId");
+long fileEntryId = BeanParamUtil.getLong(fileEntry, request, "fileEntryId", FileEntry::getFileEntryId);
 
-long repositoryId = BeanParamUtil.getLong(fileEntry, request, "repositoryId");
+long repositoryId = BeanParamUtil.getLong(fileEntry, request, "repositoryId", FileEntry::getRepositoryId);
 
 if (repositoryId <= 0) {
 
 	// <liferay-ui:asset_add_button /> only passes in groupId
 
-	repositoryId = BeanParamUtil.getLong(fileEntry, request, "groupId");
+	repositoryId = BeanParamUtil.getLong(fileEntry, request, "groupId", FileEntry::getGroupId);
 }
 
-long folderId = BeanParamUtil.getLong(fileEntry, request, "folderId");
+long folderId = BeanParamUtil.getLong(fileEntry, request, "folderId", FileEntry::getFolderId);
 
 Folder folder = null;
 
@@ -484,7 +484,9 @@ renderResponse.setTitle(headerTitle);
 								<div class="<%= updateVersionDetails ? StringPool.BLANK : "hide" %>" id="<portlet:namespace />versionDetails">
 									<aui:input checked="<%= dlVersionNumberIncrease == DLVersionNumberIncrease.MAJOR %>" label="major-version" name="versionIncrease" type="radio" value="<%= DLVersionNumberIncrease.MAJOR %>" />
 
-									<aui:input checked="<%= dlVersionNumberIncrease == DLVersionNumberIncrease.MINOR %>" label="minor-version" name="versionIncrease" type="radio" value="<%= DLVersionNumberIncrease.MINOR %>" />
+									<c:if test="<%= DLRepositoryUtil.isMinorVersionEnabled(repositoryId) %>">
+										<aui:input checked="<%= dlVersionNumberIncrease == DLVersionNumberIncrease.MINOR %>" label="minor-version" name="versionIncrease" type="radio" value="<%= DLVersionNumberIncrease.MINOR %>" />
+									</c:if>
 
 									<aui:input checked="<%= (dlVersionNumberIncrease == DLVersionNumberIncrease.AUTOMATIC) || (dlVersionNumberIncrease == DLVersionNumberIncrease.NONE) %>" label="keep-current-version-number" name="versionIncrease" type="radio" value="<%= DLVersionNumberIncrease.NONE %>" />
 
@@ -656,6 +658,7 @@ renderResponse.setTitle(headerTitle);
 
 	<%
 	request.setAttribute("edit_file_entry.jsp-checkedOut", checkedOut);
+	request.setAttribute("edit_file_entry.jsp-repositoryId", repositoryId);
 	%>
 
 	<liferay-util:include page="/document_library/version_details.jsp" servletContext="<%= application %>" />
