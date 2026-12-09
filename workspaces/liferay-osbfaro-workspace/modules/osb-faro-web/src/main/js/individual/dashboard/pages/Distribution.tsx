@@ -1,8 +1,6 @@
 import * as API from 'shared/api';
 import ClayLink from '@clayui/link';
-import DistributionBase, {
-	CONTEXT_OPTIONS,
-} from 'contacts/components/Distribution';
+import DistributionBase from 'contacts/components/Distribution';
 const Distribution = DistributionBase as React.ComponentType<any>;
 import NoResultsDisplay from 'shared/components/NoResultsDisplay';
 import React from 'react';
@@ -15,11 +13,9 @@ import {
 	INDIVIDUALS_DASHBOARD_DISTRUBTIONS_KEY,
 } from 'shared/actions/distributions';
 import {get} from 'lodash';
-import {Routes, toRoute} from 'shared/util/router';
 import {Sizes} from 'shared/util/constants';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
 import {useDataSources} from 'shared/context/dataSources';
-import {useParams} from 'react-router-dom';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 const connector = connect(null, {
 	fetchDistribution: fetchIndividualsDistribution,
@@ -34,9 +30,9 @@ interface IIndividualsDistributionProps extends PropsFromRedux {
 export const IndividualsDistribution: React.FC<
 	IIndividualsDistributionProps
 > = ({knownIndividualCount, ...otherProps}) => {
-	const {groupId} = useParams();
+	const {currentUser, dataSourcesURL} = usePageConfig();
+
 	const dataSourceStates = useDataSources();
-	const currentUser = useCurrentUser();
 	const authorized = currentUser.isAdmin();
 
 	return (
@@ -68,12 +64,7 @@ export const IndividualsDistribution: React.FC<
 								button
 								className="button-root"
 								displayType="primary"
-								href={toRoute(
-									Routes.SETTINGS_DATA_SOURCE_LIST,
-									{
-										groupId,
-									}
-								)}
+								href={dataSourcesURL}
 							>
 								{Liferay.Language.get('connect-data-source')}
 							</ClayLink>
@@ -81,7 +72,7 @@ export const IndividualsDistribution: React.FC<
 					</>
 				}
 				displayCard
-				title={Liferay.Language.get('no-data-sources-connected')}
+				title={Liferay.Language.get('no-data-sources-are-connected')}
 			/>
 
 			<StatesRenderer.Success>
@@ -89,7 +80,6 @@ export const IndividualsDistribution: React.FC<
 					<div className="row">
 						<div className="col-xl-12">
 							<Distribution
-								contextOptions={[CONTEXT_OPTIONS[0]]}
 								distributionsKey={
 									INDIVIDUALS_DASHBOARD_DISTRUBTIONS_KEY
 								}

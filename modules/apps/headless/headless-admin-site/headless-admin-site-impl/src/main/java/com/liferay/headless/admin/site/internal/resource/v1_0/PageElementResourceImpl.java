@@ -23,12 +23,11 @@ import com.liferay.layout.util.structure.LayoutStructure;
 import com.liferay.layout.util.structure.LayoutStructureItem;
 import com.liferay.layout.util.structure.LayoutStructureItemUtil;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
-import com.liferay.portal.kernel.service.LayoutLocalService;
+import com.liferay.portal.kernel.service.LayoutService;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.vulcan.dto.converter.DTOConverter;
@@ -67,16 +66,10 @@ public class PageElementResourceImpl extends BasePageElementResourceImpl {
 			String pageElementExternalReferenceCode)
 		throws Exception {
 
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-74328")) {
-
-			throw new UnsupportedOperationException();
-		}
-
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			contextCompany.getCompanyId(), siteExternalReferenceCode);
 
-		Layout layout = _layoutLocalService.getLayoutByExternalReferenceCode(
+		Layout layout = _layoutService.getLayoutByExternalReferenceCode(
 			pageSpecificationExternalReferenceCode, groupId);
 
 		SegmentsExperience segmentsExperience = _getSegmentsExperience(
@@ -115,16 +108,10 @@ public class PageElementResourceImpl extends BasePageElementResourceImpl {
 			String pageElementExternalReferenceCode)
 		throws Exception {
 
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-74328")) {
-
-			throw new UnsupportedOperationException();
-		}
-
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			contextCompany.getCompanyId(), siteExternalReferenceCode);
 
-		Layout layout = _layoutLocalService.getLayoutByExternalReferenceCode(
+		Layout layout = _layoutService.getLayoutByExternalReferenceCode(
 			pageSpecificationExternalReferenceCode, groupId);
 
 		SegmentsExperience segmentsExperience = _getSegmentsExperience(
@@ -170,16 +157,10 @@ public class PageElementResourceImpl extends BasePageElementResourceImpl {
 				String pageElementExternalReferenceCode, Boolean flatten)
 		throws Exception {
 
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-74328")) {
-
-			throw new UnsupportedOperationException();
-		}
-
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			contextCompany.getCompanyId(), siteExternalReferenceCode);
 
-		Layout layout = _layoutLocalService.getLayoutByExternalReferenceCode(
+		Layout layout = _layoutService.getLayoutByExternalReferenceCode(
 			pageSpecificationExternalReferenceCode, groupId);
 
 		SegmentsExperience segmentsExperience = _getSegmentsExperience(
@@ -218,16 +199,10 @@ public class PageElementResourceImpl extends BasePageElementResourceImpl {
 				String pageExperienceExternalReferenceCode, Boolean flatten)
 		throws Exception {
 
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-74328")) {
-
-			throw new UnsupportedOperationException();
-		}
-
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			contextCompany.getCompanyId(), siteExternalReferenceCode);
 
-		Layout layout = _layoutLocalService.getLayoutByExternalReferenceCode(
+		Layout layout = _layoutService.getLayoutByExternalReferenceCode(
 			pageSpecificationExternalReferenceCode, groupId);
 
 		SegmentsExperience segmentsExperience = _getSegmentsExperience(
@@ -262,16 +237,10 @@ public class PageElementResourceImpl extends BasePageElementResourceImpl {
 			String pageExperienceExternalReferenceCode, PageElement pageElement)
 		throws Exception {
 
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-74328")) {
-
-			throw new UnsupportedOperationException();
-		}
-
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			contextCompany.getCompanyId(), siteExternalReferenceCode);
 
-		Layout layout = _layoutLocalService.getLayoutByExternalReferenceCode(
+		Layout layout = _layoutService.getLayoutByExternalReferenceCode(
 			pageSpecificationExternalReferenceCode, groupId);
 
 		SegmentsExperience segmentsExperience = _getSegmentsExperience(
@@ -319,16 +288,10 @@ public class PageElementResourceImpl extends BasePageElementResourceImpl {
 			String pageElementExternalReferenceCode, PageElement pageElement)
 		throws Exception {
 
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-74328")) {
-
-			throw new UnsupportedOperationException();
-		}
-
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			contextCompany.getCompanyId(), siteExternalReferenceCode);
 
-		Layout layout = _layoutLocalService.getLayoutByExternalReferenceCode(
+		Layout layout = _layoutService.getLayoutByExternalReferenceCode(
 			pageSpecificationExternalReferenceCode, groupId);
 
 		SegmentsExperience segmentsExperience = _getSegmentsExperience(
@@ -521,11 +484,11 @@ public class PageElementResourceImpl extends BasePageElementResourceImpl {
 	private InfoItemServiceRegistry _infoItemServiceRegistry;
 
 	@Reference
-	private LayoutLocalService _layoutLocalService;
-
-	@Reference
 	private LayoutPageTemplateStructureLocalService
 		_layoutPageTemplateStructureLocalService;
+
+	@Reference
+	private LayoutService _layoutService;
 
 	@Reference
 	private LayoutServiceContextHelper _layoutServiceContextHelper;

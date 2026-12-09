@@ -5,7 +5,6 @@
 
 import {Page, expect} from '@playwright/test';
 
-import {clickAndExpectToBeHidden} from '../../../../utils/clickAndExpectToBeHidden';
 import {clickAndExpectToBeVisible} from '../../../../utils/clickAndExpectToBeVisible';
 import {waitForAlert} from '../../../../utils/waitForAlert';
 import {faroConfig} from '../faro.config';
@@ -69,7 +68,7 @@ export async function createDataSource(page) {
 
 	const input = page.locator('#value');
 
-	await expect(input).not.toHaveValue('');
+	await expect(input).not.toHaveValue('Loading');
 
 	const token = await input.inputValue();
 
@@ -85,7 +84,7 @@ export async function disconnectDataSourceFromAC(page: Page) {
 		trigger: page.getByRole('button', {name: 'Disconnect Data Source'}),
 	});
 
-	await waitForAlert(page, 'Success:Data source disconnected.', {
+	await waitForAlert(page, 'Success:Data Source Disconnected', {
 		autoClose: false,
 	});
 }
@@ -119,10 +118,7 @@ export async function gotoLatestLiferayDXPDataSource(page, project) {
 		trigger: page.getByRole('button', {name: 'Order'}),
 	});
 
-	await clickAndExpectToBeHidden({
-		target: page.getByText('Order By'),
-		trigger: page.getByRole('button', {name: 'Order'}),
-	});
+	await page.waitForURL(/field=createDate/);
 
 	await clickAndExpectToBeVisible({
 		target: page.getByText('Synced Data', {exact: true}),
@@ -137,25 +133,11 @@ export async function gotoLatestLiferayDXPDataSource(page, project) {
 
 export async function renameDataSource({
 	newDataSourceName,
-	oldDataSourceName,
 	page,
 }: {
 	newDataSourceName: string;
-	oldDataSourceName: string;
 	page: Page;
 }) {
-	const dataSource = await findDataSource({
-		dataSourceName: oldDataSourceName,
-		page,
-	});
-
-	if (dataSource) {
-		await dataSource.click();
-	}
-	else {
-		return;
-	}
-
 	await page.getByRole('button', {name: 'Edit'}).click();
 
 	await page.locator('#dataSourceName').click();
@@ -169,6 +151,6 @@ export async function renameDataSource({
 	await page.getByRole('button', {name: 'Submit'}).click();
 
 	await expect(
-		page.getByRole('heading', {exact: true, name: newDataSourceName})
+		page.getByText(newDataSourceName, {exact: true}).first()
 	).toBeVisible();
 }

@@ -1,5 +1,6 @@
 import * as API from 'shared/api';
 import Card from 'shared/components/Card';
+import ClayButton from '@clayui/button';
 import ClayLink from '@clayui/link';
 import NoResultsDisplay from 'shared/components/NoResultsDisplay';
 import React, {useMemo} from 'react';
@@ -24,9 +25,9 @@ import {FilterByType, FilterInputType, FilterOptionType} from 'shared/types';
 import {IndividualsListCDPColumns} from 'shared/util/table-columns';
 import {Map, Set} from 'immutable';
 import {RangeKeyTimeRanges, Sizes} from 'shared/util/constants';
-import {useParams} from 'react-router-dom';
 import {useRequest} from 'shared/hooks/useRequest';
 import {useStatefulPagination} from 'shared/hooks/useStatefulPagination';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 const MAX_DELTA = 500;
 
@@ -140,11 +141,18 @@ function transformCountriesInQueryString(countries: string[]) {
 		.join(Conjunctions.Or);
 }
 
-const IndividualsList: React.FC = () => {
-	const {channelId = '', groupId = ''} = useParams<{
-		channelId: string;
-		groupId: string;
-	}>();
+interface IIndividualsListProps {
+	campaignId?: string;
+	onClearFilters?: () => void;
+}
+
+const IndividualsList: React.FC<IIndividualsListProps> = ({
+	campaignId,
+	onClearFilters,
+}) => {
+	const config = usePageConfig();
+
+	const {channelId = '', groupId = ''} = config;
 
 	const paginationParams = useStatefulPagination(undefined, {
 		initialFilterBy: Map({
@@ -199,37 +207,63 @@ const IndividualsList: React.FC = () => {
 			paginationParams.filterBy.get('individualTypes')?.toArray() || [],
 	};
 
-	const renderNoResults = () => (
-		<NoResultsDisplay
-			description={
-				<>
-					{Liferay.Language.get(
-						'connect-a-data-source-with-people-data'
+	const renderNoResults = () => {
+		if (campaignId) {
+			return (
+				<NoResultsDisplay
+					description={Liferay.Language.get(
+						'review-your-filters-and-try-again'
 					)}
-
-					<ClayLink
-						className="d-block mb-3"
-						href={URLConstants.DataSourceConnection}
-						key="DOCUMENTATION"
-						target="_blank"
+					icon={{
+						border: false,
+						size: Sizes.XXXLarge,
+						symbol: 'ac_no_results_found',
+					}}
+					spacer
+					title={Liferay.Language.get('no-results-were-found')}
+				>
+					<ClayButton
+						displayType="secondary"
+						onClick={onClearFilters}
 					>
+						{Liferay.Language.get('clear-filters')}
+					</ClayButton>
+				</NoResultsDisplay>
+			);
+		}
+
+		return (
+			<NoResultsDisplay
+				description={
+					<>
 						{Liferay.Language.get(
-							'access-our-documentation-to-learn-more'
+							'connect-a-data-source-with-people-data'
 						)}
-					</ClayLink>
-				</>
-			}
-			icon={{
-				border: false,
-				size: Sizes.XXXLarge,
-				symbol: 'ac_satellite',
-			}}
-			spacer
-			title={Liferay.Language.get(
-				'no-individuals-synced-from-data-sources'
-			)}
-		/>
-	);
+
+						<ClayLink
+							className="d-block mb-3"
+							href={URLConstants.DataSourceConnection}
+							key="DOCUMENTATION"
+							target="_blank"
+						>
+							{Liferay.Language.get(
+								'access-our-documentation-to-learn-more'
+							)}
+						</ClayLink>
+					</>
+				}
+				icon={{
+					border: false,
+					size: Sizes.XXXLarge,
+					symbol: 'ac_satellite',
+				}}
+				spacer
+				title={Liferay.Language.get(
+					'no-individuals-have-been-synced-from-data-sources'
+				)}
+			/>
+		);
+	};
 
 	return (
 		<Card>
@@ -241,10 +275,7 @@ const IndividualsList: React.FC = () => {
 					<SearchableEntityTable
 						{...paginationParams}
 						columns={[
-							IndividualsListCDPColumns.getNameEmail({
-								channelId,
-								groupId,
-							}),
+							IndividualsListCDPColumns.getNameEmail(config),
 							IndividualsListCDPColumns.accountNames,
 							IndividualsListCDPColumns.country,
 							IndividualsListCDPColumns.firstSeen,
@@ -256,6 +287,7 @@ const IndividualsList: React.FC = () => {
 							accountTypes: selectedFilters.accountTypes.length
 								? selectedFilters.accountTypes
 								: undefined,
+							campaignId,
 							channelId,
 							filter: selectedFilters.filter,
 							groupId,

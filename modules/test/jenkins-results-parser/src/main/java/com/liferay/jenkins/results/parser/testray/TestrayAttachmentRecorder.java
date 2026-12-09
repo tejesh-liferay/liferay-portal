@@ -227,6 +227,46 @@ public class TestrayAttachmentRecorder {
 		return liferayLogMaxSizeInMB * 1024 * 1024;
 	}
 
+	private File _getPortalDir() {
+		String portalUpstreamBranchName = _startProperties.getProperty(
+			"PORTAL_UPSTREAM_BRANCH_NAME");
+
+		if (JenkinsResultsParserUtil.isNullOrEmpty(portalUpstreamBranchName)) {
+			return null;
+		}
+
+		try {
+			String portalBaseBranchName =
+				JenkinsResultsParserUtil.getBuildProperty(
+					JenkinsResultsParserUtil.combine(
+						"portal.base.branch.name[", portalUpstreamBranchName,
+						"]"));
+
+			if (JenkinsResultsParserUtil.isNullOrEmpty(portalBaseBranchName)) {
+				portalBaseBranchName = portalUpstreamBranchName;
+			}
+
+			String portalDirPath = JenkinsResultsParserUtil.getBuildProperty(
+				JenkinsResultsParserUtil.combine(
+					"portal.dir[", portalBaseBranchName, "]"));
+
+			File portalDir = new File(portalDirPath);
+
+			if (!portalDir.exists()) {
+				System.out.println(
+					"Unable to record portal attachments from missing " +
+						"directory " + portalDir);
+
+				return null;
+			}
+
+			return portalDir;
+		}
+		catch (IOException ioException) {
+			return null;
+		}
+	}
+
 	private List<String> _getPortalLogWarnings() {
 		List<String> portalLogWarnings = new ArrayList<>();
 
@@ -259,34 +299,20 @@ public class TestrayAttachmentRecorder {
 			return _portalWorkspaceGitRepository;
 		}
 
-		String portalUpstreamBranchName = _startProperties.getProperty(
-			"PORTAL_UPSTREAM_BRANCH_NAME");
+		File portalDir = _getPortalDir();
 
-		if (JenkinsResultsParserUtil.isNullOrEmpty(portalUpstreamBranchName)) {
+		if (portalDir == null) {
 			return null;
 		}
 
-		try {
-			String portalDirPath = JenkinsResultsParserUtil.getBuildProperty(
-				JenkinsResultsParserUtil.combine(
-					"portal.dir[", portalUpstreamBranchName, "]"));
+		System.out.println("Recording Testray attachments from " + portalDir);
 
-			File portalDir = new File(portalDirPath);
+		_portalWorkspaceGitRepository =
+			(PortalWorkspaceGitRepository)
+				GitRepositoryFactory.getWorkspaceGitRepository(
+					portalDir.getName());
 
-			if (!portalDir.exists()) {
-				return null;
-			}
-
-			_portalWorkspaceGitRepository =
-				(PortalWorkspaceGitRepository)
-					GitRepositoryFactory.getWorkspaceGitRepository(
-						portalDir.getName());
-
-			return _portalWorkspaceGitRepository;
-		}
-		catch (IOException ioException) {
-			return null;
-		}
+		return _portalWorkspaceGitRepository;
 	}
 
 	private List<String> _getPoshiWarnings() {
@@ -573,6 +599,10 @@ public class TestrayAttachmentRecorder {
 		PortalWorkspaceGitRepository portalWorkspaceGitRepository =
 			_getPortalWorkspaceGitRepository();
 
+		if (portalWorkspaceGitRepository == null) {
+			return;
+		}
+
 		File gradlePluginsFile = new File(
 			portalWorkspaceGitRepository.getDirectory(),
 			"tmp/gradle_plugins.tar");
@@ -781,17 +811,26 @@ public class TestrayAttachmentRecorder {
 			_getPortalWorkspaceGitRepository();
 
 		if (portalWorkspaceGitRepository != null) {
-			File playwrightReportFile = new File(
+			String playwrightTestDirPath = Environment.get(
+				"PLAYWRIGHT_TEST_DIR");
+
+			if (JenkinsResultsParserUtil.isNullOrEmpty(playwrightTestDirPath)) {
+				playwrightTestDirPath = "modules/test/playwright";
+			}
+
+			File playwrightTestDir = new File(
 				portalWorkspaceGitRepository.getDirectory(),
-				"modules/test/playwright/playwright-report/index.html");
+				playwrightTestDirPath);
+
+			File playwrightReportFile = new File(
+				playwrightTestDir, "playwright-report/index.html");
 
 			if (playwrightReportFile.exists()) {
 				_copyToRecordedFilesBuildDir(
 					playwrightReportFile.getParentFile());
 
 				File playwrightTestResultsDir = new File(
-					portalWorkspaceGitRepository.getDirectory(),
-					"modules/test/playwright/test-results");
+					playwrightTestDir, "test-results");
 
 				if (playwrightTestResultsDir.exists()) {
 					_copyToRecordedFilesBuildDir(playwrightTestResultsDir);

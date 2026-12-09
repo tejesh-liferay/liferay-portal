@@ -8,8 +8,11 @@ package com.liferay.portal.webserver.test;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.counter.kernel.service.CounterLocalServiceUtil;
 import com.liferay.document.library.helper.DLURLHelper;
+import com.liferay.document.library.kernel.exception.NoSuchFileVersionException;
 import com.liferay.document.library.kernel.model.DLFileEntry;
+import com.liferay.document.library.kernel.model.DLFolder;
 import com.liferay.document.library.kernel.model.DLFolderConstants;
+import com.liferay.document.library.kernel.model.DLVersionNumberIncrease;
 import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -32,6 +35,7 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
 import com.liferay.portal.kernel.repository.model.FileEntry;
+import com.liferay.portal.kernel.repository.model.FileVersion;
 import com.liferay.portal.kernel.repository.model.Folder;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
@@ -47,6 +51,7 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalServiceUtil;
 import com.liferay.portal.kernel.servlet.HttpHeaders;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.constants.TestDataConstants;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
@@ -62,6 +67,7 @@ import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.webserver.WebServerServletTokenUtil;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.props.test.util.PropsTemporarySwapper;
 import com.liferay.portal.repository.liferayrepository.LiferayRepository;
 import com.liferay.portal.test.rule.FeatureFlag;
@@ -297,6 +303,101 @@ public class WebServerServletTest {
 	}
 
 	@Test
+	@TestInfo("LPD-116066")
+	public void testSendFileWithDraftVersion() throws Exception {
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), TestPropsValues.getUserId());
+
+		String title = RandomTestUtil.randomString() + ".txt";
+
+		FileEntry fileEntry = _dlAppLocalService.addFileEntry(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID, title,
+			ContentTypes.TEXT_PLAIN, TestDataConstants.TEST_BYTE_ARRAY, null,
+			null, null, serviceContext);
+
+		serviceContext.setWorkflowAction(WorkflowConstants.ACTION_SAVE_DRAFT);
+
+		_dlAppLocalService.updateFileEntry(
+			TestPropsValues.getUserId(), fileEntry.getFileEntryId(), title,
+			ContentTypes.TEXT_PLAIN, title, StringPool.BLANK, StringPool.BLANK,
+			StringPool.BLANK, DLVersionNumberIncrease.MINOR,
+			RandomTestUtil.randomBytes(), null, null, null, serviceContext);
+
+		FileVersion fileVersion = fileEntry.getFileVersion();
+
+		Assert.assertTrue(fileVersion.isApproved());
+
+		FileVersion latestFileVersion = fileEntry.getLatestFileVersion(true);
+
+		Assert.assertTrue(latestFileVersion.isDraft());
+
+		Assert.assertThrows(
+			NoSuchFileVersionException.class,
+			() -> _sendFile(fileEntry, latestFileVersion.getVersion(), _user));
+
+		MockHttpServletResponse mockHttpServletResponse = _sendFile(
+			fileEntry, fileVersion.getVersion(), _user);
+
+		Assert.assertArrayEquals(
+			TestDataConstants.TEST_BYTE_ARRAY,
+			mockHttpServletResponse.getContentAsByteArray());
+
+		mockHttpServletResponse = _sendFile(
+			fileEntry, latestFileVersion.getVersion(),
+			TestPropsValues.getUser());
+
+		Assert.assertEquals(
+			latestFileVersion.getSize(),
+			mockHttpServletResponse.getContentAsByteArray().length);
+	}
+
+	@Test
+	@TestInfo("LPD-113625")
+	public void testSendFileWithOnlyAccessPermissionOnFolder()
+		throws Exception {
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), TestPropsValues.getUserId());
+
+		Folder folder = _dlAppLocalService.addFolder(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			serviceContext);
+
+		Role guestRole = RoleLocalServiceUtil.getRole(
+			_group.getCompanyId(), RoleConstants.GUEST);
+
+		ResourcePermissionLocalServiceUtil.setResourcePermissions(
+			_group.getCompanyId(), DLFolder.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(folder.getFolderId()), guestRole.getRoleId(),
+			new String[] {ActionKeys.ACCESS});
+
+		Role siteMemberRole = RoleLocalServiceUtil.getRole(
+			_group.getCompanyId(), RoleConstants.SITE_MEMBER);
+
+		ResourcePermissionLocalServiceUtil.setResourcePermissions(
+			_group.getCompanyId(), DLFolder.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(folder.getFolderId()), siteMemberRole.getRoleId(),
+			new String[] {ActionKeys.ACCESS});
+
+		String title = RandomTestUtil.randomString() + ".txt";
+
+		_dlAppLocalService.addFileEntry(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			folder.getFolderId(), title, ContentTypes.TEXT_PLAIN,
+			TestDataConstants.TEST_BYTE_ARRAY, null, null, null,
+			serviceContext);
+
+		_assertSendFile(folder, title);
+	}
+
+	@Test
 	public void testSendFileWithoutDownloadPermission() throws Exception {
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -349,6 +450,51 @@ public class WebServerServletTest {
 		catch (Exception exception) {
 			Assert.assertTrue(exception instanceof PortalException);
 		}
+
+		User user = UserTestUtil.addGroupUser(
+			_group, RoleConstants.SITE_MEMBER);
+
+		try {
+			_sendFile(folder, title, user);
+
+			Assert.fail();
+		}
+		catch (Exception exception) {
+			Assert.assertTrue(exception instanceof PortalException);
+		}
+		finally {
+			UserLocalServiceUtil.deleteUser(user);
+		}
+	}
+
+	@Test
+	@TestInfo({"LPD-113625", "LPS-181561"})
+	public void testSendFileWithoutViewPermission() throws Exception {
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), TestPropsValues.getUserId());
+
+		Folder folder = _dlAppLocalService.addFolder(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			serviceContext);
+
+		String title = RandomTestUtil.randomString() + ".txt";
+
+		FileEntry fileEntry = _dlAppLocalService.addFileEntry(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			folder.getFolderId(), title, ContentTypes.TEXT_PLAIN,
+			TestDataConstants.TEST_BYTE_ARRAY, null, null, null,
+			serviceContext);
+
+		_removeResourcePermission(
+			fileEntry.getFileEntryId(), RoleConstants.GUEST, ActionKeys.VIEW);
+		_removeResourcePermission(
+			fileEntry.getFileEntryId(), RoleConstants.SITE_MEMBER,
+			ActionKeys.VIEW);
+
+		_assertSendFile(folder, title);
 	}
 
 	@Test
@@ -358,6 +504,8 @@ public class WebServerServletTest {
 		_testServiceGroupIdUUID("html", "video/mp4");
 		_testServicePortletFileEntry(ContentTypes.IMAGE_PNG);
 		_testServicePortletFileEntry(ContentTypes.TEXT_HTML);
+		_testServiceWithoutTrailingSlash("/documents");
+		_testServiceWithoutTrailingSlash("/image");
 	}
 
 	@Test
@@ -599,6 +747,29 @@ public class WebServerServletTest {
 		return layout.getIconImageId();
 	}
 
+	private void _assertSendFile(Folder folder, String title) throws Exception {
+		MockHttpServletResponse mockHttpServletResponse = _sendFile(
+			folder, title, _user);
+
+		Assert.assertArrayEquals(
+			TestDataConstants.TEST_BYTE_ARRAY,
+			mockHttpServletResponse.getContentAsByteArray());
+
+		User user = UserTestUtil.addGroupUser(
+			_group, RoleConstants.SITE_MEMBER);
+
+		try {
+			mockHttpServletResponse = _sendFile(folder, title, user);
+
+			Assert.assertArrayEquals(
+				TestDataConstants.TEST_BYTE_ARRAY,
+				mockHttpServletResponse.getContentAsByteArray());
+		}
+		finally {
+			UserLocalServiceUtil.deleteUser(user);
+		}
+	}
+
 	private MockHttpServletRequest _createImageMockHttpServletRequest(
 		long imageId) {
 
@@ -723,6 +894,58 @@ public class WebServerServletTest {
 			guestRole.getRoleId(), actionId);
 	}
 
+	private MockHttpServletResponse _sendFile(
+			FileEntry fileEntry, String version, User user)
+		throws Exception {
+
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		mockHttpServletRequest.setAttribute(WebKeys.USER, user);
+		mockHttpServletRequest.setParameter("version", version);
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		ReflectionTestUtil.invoke(
+			_webServerServlet, "sendFile",
+			new Class<?>[] {
+				HttpServletRequest.class, HttpServletResponse.class, User.class,
+				String[].class
+			},
+			mockHttpServletRequest, mockHttpServletResponse, user,
+			new String[] {
+				String.valueOf(fileEntry.getGroupId()),
+				String.valueOf(fileEntry.getFolderId()), fileEntry.getTitle()
+			});
+
+		return mockHttpServletResponse;
+	}
+
+	private MockHttpServletResponse _sendFile(
+			Folder folder, String title, User user)
+		throws Exception {
+
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		mockHttpServletRequest.setAttribute(WebKeys.USER, user);
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		ReflectionTestUtil.invoke(
+			_webServerServlet, "sendFile",
+			new Class<?>[] {
+				HttpServletRequest.class, HttpServletResponse.class, User.class,
+				long.class, long.class, String.class
+			},
+			mockHttpServletRequest, mockHttpServletResponse, user,
+			_group.getGroupId(), folder.getFolderId(), title);
+
+		return mockHttpServletResponse;
+	}
+
 	private MockHttpServletResponse _serviceDocumentRequest(
 			FileEntry fileEntry, User user)
 		throws Exception {
@@ -794,6 +1017,27 @@ public class WebServerServletTest {
 		mockHttpServletRequest.setRequestURI(
 			StringBundler.concat(
 				"/", repository.getRepositoryId(), "/", fileEntry.getUuid()));
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		_webServerServlet.service(
+			mockHttpServletRequest, mockHttpServletResponse);
+
+		return mockHttpServletResponse;
+	}
+
+	private MockHttpServletResponse _serviceServletPathRequest(
+			String requestURI, String servletPath)
+		throws Exception {
+
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		mockHttpServletRequest.setAttribute(
+			WebKeys.USER, TestPropsValues.getUser());
+		mockHttpServletRequest.setRequestURI(requestURI);
+		mockHttpServletRequest.setServletPath(servletPath);
 
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
@@ -1187,6 +1431,20 @@ public class WebServerServletTest {
 			StringBundler.concat(
 				"/portlet_file_entry/", _group.getGroupId(), "/test.html/",
 				fileEntry.getUuid()));
+	}
+
+	private void _testServiceWithoutTrailingSlash(String servletPath)
+		throws Exception {
+
+		MockHttpServletResponse expectedMockHttpServletResponse =
+			_serviceServletPathRequest(
+				servletPath + StringPool.SLASH, servletPath);
+		MockHttpServletResponse actualMockHttpServletResponse =
+			_serviceServletPathRequest(servletPath, servletPath);
+
+		Assert.assertEquals(
+			expectedMockHttpServletResponse.getStatus(),
+			actualMockHttpServletResponse.getStatus());
 	}
 
 	private void _updateGroupToPrivateSite(Group group) throws Exception {

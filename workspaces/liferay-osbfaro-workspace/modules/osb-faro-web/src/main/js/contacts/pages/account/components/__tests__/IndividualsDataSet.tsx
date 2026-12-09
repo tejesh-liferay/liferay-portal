@@ -2,11 +2,9 @@ import IndividualsDataSet, {getVisitorType} from '../IndividualsDataSet';
 import React from 'react';
 import {cleanup, render, screen} from '@testing-library/react';
 import {warmFrontendDataSet} from 'test/warm-frontend-data-set';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 let lastFDSProps: any;
-let mockSearch = '';
 
 jest.mock('@liferay/frontend-data-set-web', () => ({
 	...jest.requireActual('@liferay/frontend-data-set-web'),
@@ -17,11 +15,19 @@ jest.mock('@liferay/frontend-data-set-web', () => ({
 	},
 }));
 
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useLocation: () => ({search: mockSearch}),
-	useParams: () => ({channelId: '456', groupId: '23', id: 'acc-1'}),
-}));
+const renderDataSet = (
+	ui: React.ReactElement = <IndividualsDataSet />,
+	params: {[name: string]: string} = {}
+) =>
+	render(
+		<WorkspacePage
+			channelId="456"
+			groupId="23"
+			params={{id: 'acc-1', ...params}}
+		>
+			{ui}
+		</WorkspacePage>
+	);
 
 beforeAll(warmFrontendDataSet);
 
@@ -29,13 +35,12 @@ describe('IndividualsDataSet', () => {
 	beforeEach(() => {
 		jest.clearAllMocks();
 		lastFDSProps = undefined;
-		mockSearch = '';
 	});
 
 	afterEach(cleanup);
 
 	it('should render the FrontendDataSet with the dataset id', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		expect(screen.getByTestId('fds-component')).toHaveAttribute(
 			'id',
@@ -44,7 +49,7 @@ describe('IndividualsDataSet', () => {
 	});
 
 	it('should call the account individuals api with the group and account ids', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		expect(lastFDSProps.apiURL).toBe(
 			'/o/faro/contacts/23/account/acc-1/individuals?channelId=456&rangeKey=30'
@@ -52,15 +57,13 @@ describe('IndividualsDataSet', () => {
 	});
 
 	it('should default the range to the last thirty days', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		expect(lastFDSProps.apiURL).toContain('rangeKey=30');
 	});
 
 	it('should request the range that is on the query string', () => {
-		mockSearch = '?rangeKey=7';
-
-		render(<IndividualsDataSet />);
+		renderDataSet(<IndividualsDataSet />, {rangeKey: '7'});
 
 		expect(lastFDSProps.apiURL).toBe(
 			'/o/faro/contacts/23/account/acc-1/individuals?channelId=456&rangeKey=7'
@@ -68,10 +71,11 @@ describe('IndividualsDataSet', () => {
 	});
 
 	it('should request a custom range by its bounds alone', () => {
-		mockSearch =
-			'?rangeEnd=2026-02-20&rangeKey=CUSTOM&rangeStart=2026-02-10';
-
-		render(<IndividualsDataSet />);
+		renderDataSet(<IndividualsDataSet />, {
+			rangeEnd: '2026-02-20',
+			rangeKey: 'CUSTOM',
+			rangeStart: '2026-02-10',
+		});
 
 		expect(lastFDSProps.apiURL).toBe(
 			'/o/faro/contacts/23/account/acc-1/individuals?channelId=456&rangeEnd=2026-02-20&rangeStart=2026-02-10'
@@ -79,7 +83,7 @@ describe('IndividualsDataSet', () => {
 	});
 
 	it('should tell an empty result apart by the selected period', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		expect(lastFDSProps.emptyState.description).toBe(
 			'No activities were found on the selected period.'
@@ -90,7 +94,7 @@ describe('IndividualsDataSet', () => {
 	});
 
 	it('should configure the dataset with pagination shown', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		expect(lastFDSProps.showPagination).toBe(true);
 		expect(lastFDSProps.pagination).toBeDefined();
@@ -98,7 +102,7 @@ describe('IndividualsDataSet', () => {
 
 	describe('preview', () => {
 		it('should use its own dataset id', () => {
-			render(<IndividualsDataSet preview />);
+			renderDataSet(<IndividualsDataSet preview />);
 
 			expect(screen.getByTestId('fds-component')).toHaveAttribute(
 				'id',
@@ -107,13 +111,13 @@ describe('IndividualsDataSet', () => {
 		});
 
 		it('should request only five individuals', () => {
-			render(<IndividualsDataSet preview />);
+			renderDataSet(<IndividualsDataSet preview />);
 
 			expect(lastFDSProps.views[0].initialPaginationDelta).toBe(5);
 		});
 
 		it('should hide the management bar, the search and the pagination', () => {
-			render(<IndividualsDataSet preview />);
+			renderDataSet(<IndividualsDataSet preview />);
 
 			expect(lastFDSProps.showManagementBar).toBe(false);
 			expect(lastFDSProps.showSearch).toBe(false);
@@ -122,7 +126,7 @@ describe('IndividualsDataSet', () => {
 		});
 
 		it('should declare the same columns as the full table, none sortable', () => {
-			render(<IndividualsDataSet preview />);
+			renderDataSet(<IndividualsDataSet preview />);
 
 			const fields = lastFDSProps.views[0].schema.fields;
 
@@ -138,15 +142,19 @@ describe('IndividualsDataSet', () => {
 		});
 
 		it('should keep the total events sort of the full table', () => {
-			render(<IndividualsDataSet preview />);
+			renderDataSet(<IndividualsDataSet preview />);
 
-			expect(lastFDSProps.sorts[0].key).toBe('activitiesCount');
-			expect(lastFDSProps.sorts[0].direction).toBe('desc');
+			const activeSort = lastFDSProps.sorts.find(
+				(sort: any) => sort.active
+			);
+
+			expect(activeSort.key).toBe('activitiesCount');
+			expect(activeSort.direction).toBe('desc');
 		});
 	});
 
 	it('should declare the six expected sortable columns', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		const fields = lastFDSProps.views[0].schema.fields;
 
@@ -164,7 +172,7 @@ describe('IndividualsDataSet', () => {
 	});
 
 	it('should no longer declare the department column', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		const fields = lastFDSProps.views[0].schema.fields;
 
@@ -174,7 +182,7 @@ describe('IndividualsDataSet', () => {
 	});
 
 	it('should label the columns from the language bundle', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		const fields = lastFDSProps.views[0].schema.fields;
 
@@ -188,10 +196,31 @@ describe('IndividualsDataSet', () => {
 		]);
 	});
 
-	it('should sort the individuals by total events descending', () => {
-		render(<IndividualsDataSet />);
+	it('should offer every sortable column in the Order menu, total events descending by default', () => {
+		renderDataSet();
 
 		expect(lastFDSProps.sorts).toEqual([
+			{
+				active: false,
+				default: false,
+				direction: 'asc',
+				key: 'name',
+				label: 'Individual Name',
+			},
+			{
+				active: false,
+				default: false,
+				direction: 'asc',
+				key: 'jobTitle',
+				label: 'Job Title',
+			},
+			{
+				active: false,
+				default: false,
+				direction: 'asc',
+				key: 'sessionsCount',
+				label: 'Visitor Type',
+			},
 			{
 				active: true,
 				default: true,
@@ -199,41 +228,132 @@ describe('IndividualsDataSet', () => {
 				key: 'activitiesCount',
 				label: 'Total Events',
 			},
+			{
+				active: false,
+				default: false,
+				direction: 'asc',
+				key: 'averageSessionDuration',
+				label: 'Avg. Session Duration',
+			},
+			{
+				active: false,
+				default: false,
+				direction: 'asc',
+				key: 'lastActivityDate',
+				label: 'Last Active',
+			},
 		]);
 	});
 
 	it('should abbreviate the total events', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		const renderer = lastFDSProps.customDataRenderers.totalEventsRenderer;
 
-		expect(renderer({value: 6700})).toBe('6.7K');
-		expect(renderer({})).toBe('');
+		const {container} = render(<div>{renderer({value: 6700})}</div>);
+
+		expect(container.textContent).toBe('6.7K');
+	});
+
+	it('should render zero total events as zero', () => {
+		renderDataSet();
+
+		const renderer = lastFDSProps.customDataRenderers.totalEventsRenderer;
+
+		const {container} = render(<div>{renderer({value: 0})}</div>);
+
+		expect(container.textContent).toBe('0');
+	});
+
+	it('should render missing total events as no data', () => {
+		renderDataSet();
+
+		const renderer = lastFDSProps.customDataRenderers.totalEventsRenderer;
+
+		render(<div>{renderer({})}</div>);
+
+		expect(screen.getByText('–')).toBeInTheDocument();
+	});
+
+	it('should render no sessions as no activities in the visitor type', () => {
+		renderDataSet();
+
+		const renderer = lastFDSProps.customDataRenderers.visitorTypeRenderer;
+
+		render(<div>{renderer({value: 0})}</div>);
+
+		expect(screen.getByText(/^no activities$/i)).toBeInTheDocument();
+	});
+
+	it('should render a missing visitor type as no data', () => {
+		renderDataSet();
+
+		const renderer = lastFDSProps.customDataRenderers.visitorTypeRenderer;
+
+		render(<div>{renderer({})}</div>);
+
+		expect(screen.getByText('–')).toBeInTheDocument();
 	});
 
 	it('should format the average session duration', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		const renderer =
 			lastFDSProps.customDataRenderers.avgSessionDurationRenderer;
 
-		expect(renderer({value: 675000})).toBe('00:11:15');
-		expect(renderer({})).toBe('');
+		const {container} = render(<div>{renderer({value: 675000})}</div>);
+
+		expect(container.textContent).toBe('00:11:15');
+	});
+
+	it('should format a zero average session duration', () => {
+		renderDataSet();
+
+		const renderer =
+			lastFDSProps.customDataRenderers.avgSessionDurationRenderer;
+
+		const {container} = render(<div>{renderer({value: 0})}</div>);
+
+		expect(container.textContent).toBe('00:00:00');
+	});
+
+	it('should render a missing average session duration as no data', () => {
+		renderDataSet();
+
+		const renderer =
+			lastFDSProps.customDataRenderers.avgSessionDurationRenderer;
+
+		render(<div>{renderer({})}</div>);
+
+		expect(screen.getByText('–')).toBeInTheDocument();
 	});
 
 	it('should read the job title from the individual properties', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		const renderer = lastFDSProps.customDataRenderers.jobTitleRenderer;
 
-		expect(
-			renderer({itemData: {properties: {jobTitle: 'Estimator'}}})
-		).toBe('Estimator');
-		expect(renderer({itemData: {}})).toBe('');
+		render(
+			<div>
+				{renderer({itemData: {properties: {jobTitle: 'Estimator'}}})}
+			</div>
+		);
+
+		expect(screen.getByText('Estimator')).toBeInTheDocument();
 	});
 
-	it('should wire the individual name renderer to the contacts individual route', () => {
-		render(<IndividualsDataSet />);
+	it('should render a missing job title as no data', () => {
+		renderDataSet();
+
+		const renderer = lastFDSProps.customDataRenderers.jobTitleRenderer;
+
+		render(<div>{renderer({itemData: {}})}</div>);
+
+		expect(screen.getByText('–')).toBeInTheDocument();
+	});
+
+	it('should link the individual name to the individual page', () => {
+		renderDataSet();
 
 		const renderer =
 			lastFDSProps.customDataRenderers.individualNameRenderer;
@@ -243,17 +363,16 @@ describe('IndividualsDataSet', () => {
 			value: 'Ada Lovelace',
 		});
 
-		expect(link.props.href).toContain(
-			'/contacts/individuals/known-individuals/individual-1'
-		);
+		expect(link.props.href).toBe('/individual?id=individual-1&rangeKey=30');
 		expect(link.props.children).toBe('Ada Lovelace');
 	});
 
 	it('should carry the range to the individual profile', () => {
-		mockSearch =
-			'?rangeEnd=2026-02-20&rangeKey=CUSTOM&rangeStart=2026-02-10';
-
-		render(<IndividualsDataSet />);
+		renderDataSet(<IndividualsDataSet />, {
+			rangeEnd: '2026-02-20',
+			rangeKey: 'CUSTOM',
+			rangeStart: '2026-02-10',
+		});
 
 		const renderer =
 			lastFDSProps.customDataRenderers.individualNameRenderer;
@@ -269,7 +388,7 @@ describe('IndividualsDataSet', () => {
 	});
 
 	it('should not put the channel id on the individual profile query', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		const renderer =
 			lastFDSProps.customDataRenderers.individualNameRenderer;
@@ -283,7 +402,7 @@ describe('IndividualsDataSet', () => {
 	});
 
 	it('should format the last active date', () => {
-		render(<IndividualsDataSet />);
+		renderDataSet();
 
 		const renderer = lastFDSProps.customDataRenderers.lastActiveRenderer;
 

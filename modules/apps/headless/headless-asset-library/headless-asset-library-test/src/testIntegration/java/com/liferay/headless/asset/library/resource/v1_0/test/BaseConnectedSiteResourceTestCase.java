@@ -23,7 +23,6 @@ import com.liferay.headless.asset.library.client.pagination.Pagination;
 import com.liferay.headless.asset.library.client.resource.v1_0.ConnectedSiteResource;
 import com.liferay.headless.asset.library.client.serdes.v1_0.ConnectedSiteSerDes;
 import com.liferay.headless.batch.engine.client.dto.v1_0.ImportTask;
-import com.liferay.headless.batch.engine.client.http.HttpInvoker.HttpResponse;
 import com.liferay.headless.batch.engine.client.resource.v1_0.ImportTaskResource;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.reflect.ReflectionUtil;
@@ -561,24 +560,29 @@ public abstract class BaseConnectedSiteResourceTestCase {
 			String... parameters)
 		throws Exception {
 
-		ImportTaskResource importTaskResource = ImportTaskResource.builder(
-		).authentication(
-			_testCompanyAdminUser.getEmailAddress(),
-			PropsValues.DEFAULT_ADMIN_PASSWORD
-		).endpoint(
-			testCompany.getVirtualHostname(),
-			PortalUtil.getPortalServerPort(false), "http"
-		).parameters(
-			parameters
-		).build();
+		HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
 
-		HttpResponse httpResponse =
-			importTaskResource.deleteImportTaskHttpResponse(
-				"com.liferay.headless.asset.library.dto.v1_0.ConnectedSite",
-				null, null, null, null,
-				JSONUtil.putAll(
-					JSONUtil.put(
-						"externalReferenceCode", () -> externalReferenceCode)));
+		httpInvoker.body(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"externalReferenceCode", () -> externalReferenceCode)
+			).toString(),
+			"application/json");
+		httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
+		for (int i = 0; i < parameters.length; i += 2) {
+			httpInvoker.parameter(parameters[i], parameters[i + 1]);
+		}
+
+		httpInvoker.path(
+			"http://" + testCompany.getVirtualHostname() + ":" +
+				PortalUtil.getPortalServerPort(false) +
+					"/o/headless-batch-engine/v1.0/import-task/com.liferay.headless.asset.library.dto.v1_0.ConnectedSite");
+		httpInvoker.userNameAndPassword(
+			_testCompanyAdminUser.getEmailAddress() + ":" +
+				PropsValues.DEFAULT_ADMIN_PASSWORD);
+
+		HttpInvoker.HttpResponse httpResponse = httpInvoker.invoke();
 
 		Assert.assertEquals(expectedStatusCode, httpResponse.getStatusCode());
 
@@ -675,6 +679,16 @@ public abstract class BaseConnectedSiteResourceTestCase {
 
 		for (String additionalAssertFieldName :
 				getAdditionalAssertFieldNames()) {
+
+			if (Objects.equals(
+					"ddmStructuresAvailable", additionalAssertFieldName)) {
+
+				if (connectedSite.getDdmStructuresAvailable() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
 
 			if (Objects.equals("descriptiveName", additionalAssertFieldName)) {
 				if (connectedSite.getDescriptiveName() == null) {
@@ -874,6 +888,19 @@ public abstract class BaseConnectedSiteResourceTestCase {
 
 		for (String additionalAssertFieldName :
 				getAdditionalAssertFieldNames()) {
+
+			if (Objects.equals(
+					"ddmStructuresAvailable", additionalAssertFieldName)) {
+
+				if (!Objects.deepEquals(
+						connectedSite1.getDdmStructuresAvailable(),
+						connectedSite2.getDdmStructuresAvailable())) {
+
+					return false;
+				}
+
+				continue;
+			}
 
 			if (Objects.equals("descriptiveName", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
@@ -1091,6 +1118,11 @@ public abstract class BaseConnectedSiteResourceTestCase {
 		sb.append(" ");
 		sb.append(operator);
 		sb.append(" ");
+
+		if (entityFieldName.equals("ddmStructuresAvailable")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
+		}
 
 		if (entityFieldName.equals("descriptiveName")) {
 			Object object = connectedSite.getDescriptiveName();
@@ -1353,6 +1385,7 @@ public abstract class BaseConnectedSiteResourceTestCase {
 	protected ConnectedSite randomConnectedSite() throws Exception {
 		return new ConnectedSite() {
 			{
+				ddmStructuresAvailable = RandomTestUtil.randomBoolean();
 				descriptiveName = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
 				externalReferenceCode = StringUtil.toLowerCase(
@@ -1613,4 +1646,4 @@ public abstract class BaseConnectedSiteResourceTestCase {
 			_connectedSiteResource;
 
 }
-// LIFERAY-REST-BUILDER-HASH:-1432969686
+// LIFERAY-REST-BUILDER-HASH:-1769774256

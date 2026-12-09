@@ -7,7 +7,6 @@ package com.liferay.portal.instances.internal.exporter;
 
 import com.liferay.petra.io.unsync.UnsyncByteArrayInputStream;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.metatype.annotations.ExtendedObjectClassDefinition;
 import com.liferay.portal.db.partition.util.DBPartitionUtil;
 import com.liferay.portal.instances.exporter.PortalInstanceExporter;
@@ -20,6 +19,8 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.Validator;
+
+import java.nio.charset.StandardCharsets;
 
 import java.util.ArrayList;
 import java.util.Dictionary;
@@ -94,9 +95,11 @@ public class PortalInstanceExporterImpl implements PortalInstanceExporter {
 				continue;
 			}
 
-			if (_isApplicable(companyId, scopedConfiguration)) {
-				scopedConfigurations.add(scopedConfiguration);
+			if (!_isApplicable(companyId, scopedConfiguration)) {
+				continue;
 			}
+
+			scopedConfigurations.add(scopedConfiguration);
 		}
 
 		for (ScopedConfiguration scopedConfiguration : scopedConfigurations) {
@@ -116,7 +119,7 @@ public class PortalInstanceExporterImpl implements PortalInstanceExporter {
 
 		Dictionary<String, String> dictionary = ConfigurationHandler.read(
 			new UnsyncByteArrayInputStream(
-				dictionaryString.getBytes(StringPool.UTF8)));
+				dictionaryString.getBytes(StandardCharsets.UTF_8)));
 
 		Object value = dictionary.get(
 			ExtendedObjectClassDefinition.Scope.GROUP.getPropertyKey());

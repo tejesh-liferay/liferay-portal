@@ -13,7 +13,6 @@ import com.liferay.commerce.constants.CommerceOrderConstants;
 import com.liferay.commerce.constants.CommerceWebKeys;
 import com.liferay.commerce.context.CommerceContext;
 import com.liferay.commerce.currency.model.CommerceMoney;
-import com.liferay.commerce.helper.CommerceShippingHelper;
 import com.liferay.commerce.model.CommerceAddress;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceOrderType;
@@ -47,6 +46,7 @@ import com.liferay.commerce.shipping.engine.fixed.service.CommerceShippingFixedO
 import com.liferay.commerce.term.model.CommerceTermEntry;
 import com.liferay.commerce.term.service.CommerceTermEntryLocalService;
 import com.liferay.commerce.util.CommerceShippingEngineRegistry;
+import com.liferay.commerce.util.CommerceShippingUtil;
 import com.liferay.commerce.util.comparator.CommerceShippingMethodPriorityComparator;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
@@ -250,23 +250,26 @@ public class DefaultCommerceCheckoutStepHttpHelper
 		for (CommerceShippingOption commerceShippingOption :
 				commerceShippingOptions) {
 
-			if (shippingOptionName.equals(commerceShippingOption.getKey())) {
-				CommerceShippingFixedOption commerceShippingFixedOption =
-					_commerceShippingFixedOptionLocalService.
-						fetchCommerceShippingFixedOption(
-							commerceOrder.getCompanyId(),
-							commerceShippingOption.getKey());
-
-				if (commerceShippingFixedOption != null) {
-					deliveryCommerceTermEntries =
-						_commerceTermEntryLocalService.
-							getDeliveryCommerceTermEntries(
-								commerceOrder.getCompanyId(),
-								commerceOrder.getCommerceOrderTypeId(),
-								commerceShippingFixedOption.
-									getCommerceShippingFixedOptionId());
-				}
+			if (!shippingOptionName.equals(commerceShippingOption.getKey())) {
+				continue;
 			}
+
+			CommerceShippingFixedOption commerceShippingFixedOption =
+				_commerceShippingFixedOptionLocalService.
+					fetchCommerceShippingFixedOption(
+						commerceOrder.getCompanyId(),
+						commerceShippingOption.getKey());
+
+			if (commerceShippingFixedOption == null) {
+				continue;
+			}
+
+			deliveryCommerceTermEntries =
+				_commerceTermEntryLocalService.getDeliveryCommerceTermEntries(
+					commerceOrder.getCompanyId(),
+					commerceOrder.getCommerceOrderTypeId(),
+					commerceShippingFixedOption.
+						getCommerceShippingFixedOptionId());
 		}
 
 		if (ListUtil.isEmpty(deliveryCommerceTermEntries)) {
@@ -568,7 +571,7 @@ public class DefaultCommerceCheckoutStepHttpHelper
 		throws PortalException {
 
 		if (!commerceOrder.isOpen() || !commerceOrder.isShippable() ||
-			_commerceShippingHelper.isFreeShipping(commerceOrder)) {
+			CommerceShippingUtil.isFreeShipping(commerceOrder)) {
 
 			return false;
 		}
@@ -988,13 +991,15 @@ public class DefaultCommerceCheckoutStepHttpHelper
 				}
 			}
 
-			if (highestPriorityCommerceShippingOption == null) {
-				highestPriorityCommerceShippingOption =
-					commerceShippingOptions.get(0);
+			if (highestPriorityCommerceShippingOption != null) {
+				continue;
+			}
 
-				if (commerceShippingOptionAccountEntryRel == null) {
-					break;
-				}
+			highestPriorityCommerceShippingOption = commerceShippingOptions.get(
+				0);
+
+			if (commerceShippingOptionAccountEntryRel == null) {
+				break;
 			}
 		}
 
@@ -1059,9 +1064,6 @@ public class DefaultCommerceCheckoutStepHttpHelper
 	@Reference
 	private CommerceShippingFixedOptionLocalService
 		_commerceShippingFixedOptionLocalService;
-
-	@Reference
-	private CommerceShippingHelper _commerceShippingHelper;
 
 	@Reference
 	private CommerceShippingMethodLocalService

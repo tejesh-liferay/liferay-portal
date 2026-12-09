@@ -1,8 +1,6 @@
 import CompositionCard from '../CompositionCard';
 import React from 'react';
-import {render} from '@testing-library/react';
-
-jest.unmock('react-dom');
+import {render, screen} from '@testing-library/react';
 
 describe('CompositionCard', () => {
 	it('should render', () => {
@@ -15,5 +13,19 @@ describe('CompositionCard', () => {
 		);
 
 		expect(container).toMatchSnapshot();
+	});
+
+	it('should render the counts and percentages as processing while the membership is processing', () => {
+		render(
+			<CompositionCard
+				activeIndividualCount={0}
+				individualCount={0}
+				knownIndividualCount={0}
+				membershipProcessing
+			/>
+		);
+
+		expect(screen.getAllByText(/^processing$/i)).toHaveLength(4);
+		expect(screen.queryByText('0')).not.toBeInTheDocument();
 	});
 });

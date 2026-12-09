@@ -27,7 +27,6 @@ import com.liferay.portal.kernel.dao.search.SearchContainer;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.Role;
-import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.LiferayPortletRequest;
 import com.liferay.portal.kernel.portlet.LiferayPortletResponse;
@@ -220,11 +219,9 @@ public class DLViewEntriesDisplayContext {
 		PermissionChecker permissionChecker =
 			_themeDisplay.getPermissionChecker();
 
-		User user = _themeDisplay.getUser();
-
 		if ((_themeDisplay.getUserId() == fileEntry.getUserId()) ||
 			permissionChecker.isContentReviewer(
-				user.getCompanyId(), _themeDisplay.getScopeGroupId()) ||
+				fileEntry.getCompanyId(), fileEntry.getGroupId()) ||
 			DLFileEntryPermission.contains(
 				permissionChecker, fileEntry, ActionKeys.UPDATE)) {
 
@@ -242,6 +239,10 @@ public class DLViewEntriesDisplayContext {
 		_redirect = ParamUtil.getString(_httpServletRequest, "redirect");
 
 		return _redirect;
+	}
+
+	public long getRepositoryId() {
+		return _dlAdminDisplayContext.getRepositoryId();
 	}
 
 	public SearchContainer<RepositoryEntry> getSearchContainer()

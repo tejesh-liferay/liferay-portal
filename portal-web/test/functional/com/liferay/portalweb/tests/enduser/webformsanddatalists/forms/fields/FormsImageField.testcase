@@ -246,8 +246,8 @@ definition {
 		FormPortlet.waitFormRenderer(text = "Submit");
 
 		FormFields.addRepeatableField(
-			key_fieldName = "Image",
-			key_repeatableFieldNumber = 1);
+			fieldName = "Image",
+			repeatableFieldNumber = 1);
 
 		FormFields.viewFieldRepeatableButton(
 			fieldName = "Image",
@@ -332,16 +332,6 @@ definition {
 		FormPortlet.viewSuccessPage(
 			successPageDescription = "Your information was successfully received. Thank you for filling out the form.",
 			successPageTitle = "Thank you.");
-	}
-
-	@description = "Verify that changes to the Field can be canceled"
-	@ignore = "Test Stub"
-	@priority = 5
-	test ChangesCanBeCanceled {
-		property portal.acceptance = "false";
-
-		// TODO LPS-133038 ChangesCanBeCanceled pending implementation
-
 	}
 
 	@description = "Verify that an Image Description can be added to an uploaded Image"
@@ -533,7 +523,7 @@ definition {
 			SystemSettings.gotoConfiguration(
 				configurationCategory = "Forms",
 				configurationName = "Forms",
-				configurationScope = "Site Scope");
+				configurationScope = "Virtual Instance Scope");
 
 			FormFields.editText(
 				fieldName = "guestUploadMaximumFileSize",
@@ -655,16 +645,6 @@ definition {
 		AssertElementNotPresent(
 			key_fieldValue = "Document_1.jpg",
 			locator1 = "FormFields#TEXT_FIELD_3");
-	}
-
-	@description = " Verify that the Field Type can be changed"
-	@ignore = "Test Stub"
-	@priority = 5
-	test TypeCanBeChanged {
-		property portal.acceptance = "false";
-
-		// TODO LPS-133037 TypeCanBeChanged pending implementation
-
 	}
 
 }

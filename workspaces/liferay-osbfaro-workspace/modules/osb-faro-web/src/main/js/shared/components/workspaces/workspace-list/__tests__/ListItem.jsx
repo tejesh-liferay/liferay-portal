@@ -4,22 +4,17 @@ import React from 'react';
 import WorkspaceListItem from '../ListItem';
 import {cleanup, fireEvent, render} from '@testing-library/react';
 import {ProjectStates} from 'shared/util/constants';
-import {MemoryRouter} from 'react-router-dom';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
 
 describe('WorkspaceListItem', () => {
 	afterEach(cleanup);
 
 	it('should render', () => {
 		const {container} = render(
-			<MemoryRouter>
-				<WorkspaceListItem
-					accountName=''
-					projectState={ProjectStates.Ready}
-				/>
-			</MemoryRouter>
+			<WorkspaceListItem
+				accountName=''
+				projectState={ProjectStates.Ready}
+			/>
 		);
 
 		expect(container).toMatchSnapshot();
@@ -30,15 +25,13 @@ describe('WorkspaceListItem', () => {
 			Promise.resolve(data.mockProject('23'))
 		);
 
-		const {container, queryByText} = render(
-			<MemoryRouter>
-				<WorkspaceListItem projectState={ProjectStates.Unavailable} />
-			</MemoryRouter>
+		const {container, getByText, queryByText} = render(
+			<WorkspaceListItem projectState={ProjectStates.Unavailable} />
 		);
 
-		const button = queryByText('Workspace unavailable; click to reload.');
+		const button = getByText(/^workspace unavailable; click to reload\.$/i);
 
-		expect(button).toBeTruthy();
+		expect(button).toBeInTheDocument();
 
 		fireEvent.click(button);
 
@@ -47,66 +40,58 @@ describe('WorkspaceListItem', () => {
 		await waitForLoadingToBeRemoved(container);
 
 		expect(
-			queryByText('Workspace unavailable; click to reload.')
+			queryByText(/^workspace unavailable; click to reload\.$/i)
 		).toBeNull();
 	});
 
 	it('should render a workspace with projects you can join', () => {
-		const {queryByText} = render(
-			<MemoryRouter>
-				<WorkspaceListItem
-					isJoinableProjects
-					projectState={ProjectStates.Ready}
-				/>
-			</MemoryRouter>
+		const {getByText} = render(
+			<WorkspaceListItem
+				isJoinableProjects
+				projectState={ProjectStates.Ready}
+			/>
 		);
 
-		expect(queryByText('Request Access')).toBeTruthy();
+		expect(getByText(/^request access$/i)).toBeInTheDocument();
 	});
 
 	it('should render a workspace with a deactivated project', () => {
-		const {queryByText} = render(
-			<MemoryRouter>
-				<WorkspaceListItem projectState={ProjectStates.Deactivated} />
-			</MemoryRouter>
+		const {getByText} = render(
+			<WorkspaceListItem projectState={ProjectStates.Deactivated} />
 		);
-		expect(queryByText('Activate')).toBeTruthy();
+		expect(getByText(/^activate$/i)).toBeInTheDocument();
 	});
 
 	it('should render contact sales and the Analytics Cloud limit message when hasLimitReached and ldpEnabled is false', () => {
 		const {getByText} = render(
-			<MemoryRouter>
-				<WorkspaceListItem
-					hasLimitReached
-					projectState={ProjectStates.Ready}
-				/>
-			</MemoryRouter>
+			<WorkspaceListItem
+				hasLimitReached
+				projectState={ProjectStates.Ready}
+			/>
 		);
 
 		expect(
 			getByText(
-				'Access to Analytics Cloud has been restricted because your workspace has reached the known individuals or page view limit. Please contact sales to proceed.'
+				/^access to analytics cloud has been restricted because your workspace has reached the known individuals or page view limit\. please contact sales to proceed\.$/i
 			)
-		).toBeTruthy();
+		).toBeInTheDocument();
 
-		expect(getByText('Contact Sales')).toBeTruthy();
+		expect(getByText(/^contact sales$/i)).toBeInTheDocument();
 	});
 
 	it('should render the Liferay Data Platform limit message when hasLimitReached and ldpEnabled is true', () => {
 		const {getByText} = render(
-			<MemoryRouter>
-				<WorkspaceListItem
-					hasLimitReached
-					ldpEnabled
-					projectState={ProjectStates.Ready}
-				/>
-			</MemoryRouter>
+			<WorkspaceListItem
+				hasLimitReached
+				ldpEnabled
+				projectState={ProjectStates.Ready}
+			/>
 		);
 
 		expect(
 			getByText(
-				'Access to Liferay Data Platform has been restricted because your workspace has reached the known individuals or page view limit. Please contact sales to proceed.'
+				/^access to liferay data platform has been restricted because your workspace has reached the known individuals or page view limit\. please contact sales to proceed\.$/i
 			)
-		).toBeTruthy();
+		).toBeInTheDocument();
 	});
 });

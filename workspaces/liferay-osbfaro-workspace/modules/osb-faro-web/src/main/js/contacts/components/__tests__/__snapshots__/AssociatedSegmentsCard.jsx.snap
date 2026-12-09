@@ -67,12 +67,9 @@ exports[`AssociatedSegmentsCard should render 1`] = `
               >
                 <svg
                   class="lexicon-icon lexicon-icon-individual_dynamic_segment icon-root"
+                  data-file="individual_dynamic_segment.svg"
                   role="presentation"
-                >
-                  <use
-                    href="#individual_dynamic_segment"
-                  />
-                </svg>
+                />
               </div>
             </div>
             <div
@@ -86,8 +83,7 @@ exports[`AssociatedSegmentsCard should render 1`] = `
                 <strong>
                   <a
                     class="list-group-link"
-                    data-discover="true"
-                    href="/workspace/23/contacts/segments/0"
+                    href="/segment?id=0"
                   >
                     Seattle0
                   </a>
@@ -109,12 +105,9 @@ exports[`AssociatedSegmentsCard should render 1`] = `
               >
                 <svg
                   class="lexicon-icon lexicon-icon-individual_dynamic_segment icon-root"
+                  data-file="individual_dynamic_segment.svg"
                   role="presentation"
-                >
-                  <use
-                    href="#individual_dynamic_segment"
-                  />
-                </svg>
+                />
               </div>
             </div>
             <div
@@ -128,8 +121,7 @@ exports[`AssociatedSegmentsCard should render 1`] = `
                 <strong>
                   <a
                     class="list-group-link"
-                    data-discover="true"
-                    href="/workspace/23/contacts/segments/1"
+                    href="/segment?id=1"
                   >
                     Seattle1
                   </a>
@@ -222,7 +214,7 @@ exports[`AssociatedSegmentsCard should render with an no results display 1`] = `
           class="no-results-content"
         >
           <div
-            class="h4 no-results-title"
+            class="h4 mb-3 no-results-title"
           >
             No items were found.
           </div>

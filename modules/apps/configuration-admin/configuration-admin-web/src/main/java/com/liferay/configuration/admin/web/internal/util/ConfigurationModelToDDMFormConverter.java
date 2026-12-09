@@ -224,10 +224,12 @@ public class ConfigurationModelToDDMFormConverter {
 			ddmForm.getDDMFormFieldsMap(false);
 
 		for (AttributeDefinition attributeDefinition : attributeDefinitions) {
-			if (!ddmFormFieldsMap.containsKey(attributeDefinition.getID())) {
-				ddmForm.addDDMFormField(
-					_getDDMFormField(attributeDefinition, required));
+			if (ddmFormFieldsMap.containsKey(attributeDefinition.getID())) {
+				continue;
 			}
+
+			ddmForm.addDDMFormField(
+				_getDDMFormField(attributeDefinition, required));
 		}
 	}
 
@@ -619,26 +621,22 @@ public class ConfigurationModelToDDMFormConverter {
 		Bundle bundle = FrameworkUtil.getBundle(
 			ConfigurationModelToDDMFormConverter.class);
 
-		_serviceTrackerMap =
-			(ServiceTrackerMap<String, ConfigurationFieldOptionsProvider>)
-				(ServiceTrackerMap)ServiceTrackerMapFactory.openSingleValueMap(
-					bundle.getBundleContext(),
-					ConfigurationFieldOptionsProvider.class, null,
-					(serviceReference, emitter) -> {
-						for (String configurationPid :
-								_getPropertyValues(
-									serviceReference, "configuration.pid")) {
+		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
+			bundle.getBundleContext(), ConfigurationFieldOptionsProvider.class,
+			null,
+			(serviceReference, emitter) -> {
+				for (String configurationPid :
+						_getPropertyValues(
+							serviceReference, "configuration.pid")) {
 
-							for (String fieldName :
-									_getPropertyValues(
-										serviceReference,
-										"configuration.field.name")) {
+					for (String fieldName :
+							_getPropertyValues(
+								serviceReference, "configuration.field.name")) {
 
-								emitter.emit(
-									_getKey(configurationPid, fieldName));
-							}
-						}
-					});
+						emitter.emit(_getKey(configurationPid, fieldName));
+					}
+				}
+			});
 	}
 
 	private final ConfigurationModel _configurationModel;

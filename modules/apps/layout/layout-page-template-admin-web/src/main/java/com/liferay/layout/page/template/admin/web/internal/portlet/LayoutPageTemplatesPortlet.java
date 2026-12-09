@@ -15,6 +15,7 @@ import com.liferay.layout.page.template.admin.web.internal.configuration.LayoutP
 import com.liferay.layout.page.template.admin.web.internal.constants.LayoutPageTemplateAdminWebKeys;
 import com.liferay.layout.page.template.admin.web.internal.display.context.AssetDisplayPageUsagesDisplayContext;
 import com.liferay.layout.page.template.admin.web.internal.display.context.DisplayPageDisplayContext;
+import com.liferay.layout.page.template.admin.web.internal.display.context.LayoutPageTemplatesAdminDisplayContext;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
@@ -108,6 +109,9 @@ public class LayoutPageTemplatesPortlet extends MVCPortlet {
 			throw new PortletException();
 		}
 
+		ServiceContext serviceContext =
+			ServiceContextThreadLocal.getServiceContext();
+
 		try {
 			List<LayoutPrototype> layoutPrototypes =
 				_layoutPrototypeLocalService.getLayoutPrototypes(
@@ -119,16 +123,15 @@ public class LayoutPageTemplatesPortlet extends MVCPortlet {
 						fetchFirstLayoutPageTemplateEntry(
 							layoutPrototype.getLayoutPrototypeId());
 
-				if (layoutPageTemplateEntry == null) {
-					_layoutPageTemplateEntryLocalService.
-						addGlobalLayoutPageTemplateEntry(layoutPrototype);
+				if (layoutPageTemplateEntry != null) {
+					continue;
 				}
+
+				_layoutPageTemplateEntryLocalService.
+					addGlobalLayoutPageTemplateEntry(layoutPrototype);
 			}
 
-			ServiceContext serviceContext = ServiceContextFactory.getInstance(
-				renderRequest);
-
-			ServiceContextThreadLocal.pushServiceContext(serviceContext);
+			serviceContext = ServiceContextFactory.getInstance(renderRequest);
 		}
 		catch (Exception exception) {
 			if (_log.isWarnEnabled()) {
@@ -136,36 +139,50 @@ public class LayoutPageTemplatesPortlet extends MVCPortlet {
 			}
 		}
 
-		renderRequest.setAttribute(
-			DisplayPageDisplayContext.class.getName(),
-			new DisplayPageDisplayContext(
-				_portal.getHttpServletRequest(renderRequest),
-				_infoItemServiceRegistry,
-				_portal.getLiferayPortletRequest(renderRequest),
-				_portal.getLiferayPortletResponse(renderResponse)));
-		renderRequest.setAttribute(
-			InfoItemServiceRegistry.class.getName(), _infoItemServiceRegistry);
-		renderRequest.setAttribute(
-			LayoutPageTemplateAdminWebKeys.
-				ASSET_DISPLAY_PAGE_USAGES_DISPLAY_CONTEXT,
-			new AssetDisplayPageUsagesDisplayContext(
-				_assetDisplayPageEntryService, _assetEntryService,
-				_portal.getHttpServletRequest(renderRequest),
-				_infoSearchClassMapperRegistry, _infoItemServiceRegistry,
-				_portal, renderRequest, renderResponse));
-		renderRequest.setAttribute(
-			LayoutPageTemplateAdminWebConfiguration.class.getName(),
-			_layoutPageTemplateAdminWebConfiguration);
-		renderRequest.setAttribute(
-			LayoutPageTemplateAdminWebKeys.ITEM_SELECTOR, _itemSelector);
+		ServiceContextThreadLocal.pushServiceContext(serviceContext);
 
-		if ((scopeGroup != null) && scopeGroup.isCompany()) {
-			renderResponse.setTitle(
-				_language.get(
-					themeDisplay.getLocale(), "widget-page-templates"));
+		try {
+			renderRequest.setAttribute(
+				DisplayPageDisplayContext.class.getName(),
+				new DisplayPageDisplayContext(
+					_portal.getHttpServletRequest(renderRequest),
+					_infoItemServiceRegistry,
+					_portal.getLiferayPortletRequest(renderRequest),
+					_portal.getLiferayPortletResponse(renderResponse)));
+			renderRequest.setAttribute(
+				InfoItemServiceRegistry.class.getName(),
+				_infoItemServiceRegistry);
+			renderRequest.setAttribute(
+				LayoutPageTemplateAdminWebKeys.
+					ASSET_DISPLAY_PAGE_USAGES_DISPLAY_CONTEXT,
+				new AssetDisplayPageUsagesDisplayContext(
+					_assetDisplayPageEntryService, _assetEntryService,
+					_portal.getHttpServletRequest(renderRequest),
+					_infoSearchClassMapperRegistry, _infoItemServiceRegistry,
+					_portal, renderRequest, renderResponse));
+			renderRequest.setAttribute(
+				LayoutPageTemplateAdminWebConfiguration.class.getName(),
+				_layoutPageTemplateAdminWebConfiguration);
+			renderRequest.setAttribute(
+				LayoutPageTemplateAdminWebKeys.ITEM_SELECTOR, _itemSelector);
+			renderRequest.setAttribute(
+				LayoutPageTemplateAdminWebKeys.
+					LAYOUT_PAGE_TEMPLATES_ADMIN_DISPLAY_CONTEXT,
+				new LayoutPageTemplatesAdminDisplayContext(
+					_portal.getLiferayPortletRequest(renderRequest),
+					_portal.getLiferayPortletResponse(renderResponse)));
+
+			if ((scopeGroup != null) && scopeGroup.isCompany()) {
+				renderResponse.setTitle(
+					_language.get(
+						themeDisplay.getLocale(), "widget-page-templates"));
+			}
+
+			super.doDispatch(renderRequest, renderResponse);
 		}
-
-		super.doDispatch(renderRequest, renderResponse);
+		finally {
+			ServiceContextThreadLocal.popServiceContext();
+		}
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

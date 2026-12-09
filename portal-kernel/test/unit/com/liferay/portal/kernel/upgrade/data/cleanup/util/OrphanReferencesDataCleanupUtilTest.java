@@ -7,10 +7,17 @@ package com.liferay.portal.kernel.upgrade.data.cleanup.util;
 
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.upgrade.recorder.UpgradeSQLRecorder;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+
+import java.util.List;
+import java.util.Objects;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -24,22 +31,8 @@ public class OrphanReferencesDataCleanupUtilTest {
 
 	@Test
 	public void testExecuteDeleteWithRetry() throws Exception {
-		PreparedStatement preparedStatement = Mockito.mock(
-			PreparedStatement.class);
-
-		Mockito.doThrow(
-			new SQLException(RandomTestUtil.randomString(), _SQL_STATE_DEADLOCK)
-		).doReturn(
-			RandomTestUtil.randomInt()
-		).when(
-			preparedStatement
-		).executeUpdate();
-
-		_invokeExecuteDelete(preparedStatement);
-
-		Mockito.verify(
-			preparedStatement, Mockito.times(2)
-		).executeUpdate();
+		_testExecuteDeleteWithRetry(LoggerTestUtil.DEBUG);
+		_testExecuteDeleteWithRetry(LoggerTestUtil.INFO);
 	}
 
 	@Test
@@ -53,26 +46,50 @@ public class OrphanReferencesDataCleanupUtilTest {
 			preparedStatement
 		).executeUpdate();
 
-		try {
-			_invokeExecuteDelete(preparedStatement);
+		int maxRetries = ReflectionTestUtil.getFieldValue(
+			OrphanReferencesDataCleanupUtil.class,
+			"_DELETE_DEADLOCK_MAX_RETRIES");
 
-			Assert.fail();
-		}
-		catch (Exception exception) {
-			SQLException sqlException = (SQLException)exception;
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				OrphanReferencesDataCleanupUtil.class.getName(),
+				LoggerTestUtil.WARN)) {
+
+			logCapture.resetPriority(LoggerTestUtil.INFO);
+
+			try {
+				_invokeExecuteDelete(
+					RandomTestUtil.randomString(), preparedStatement);
+
+				Assert.fail();
+			}
+			catch (Exception exception) {
+				SQLException sqlException = (SQLException)exception;
+
+				Assert.assertEquals(
+					_SQL_STATE_DEADLOCK, sqlException.getSQLState());
+			}
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
 
 			Assert.assertEquals(
-				_SQL_STATE_DEADLOCK, sqlException.getSQLState());
+				logEntries.toString(), maxRetries, logEntries.size());
+
+			for (LogEntry logEntry : logEntries) {
+				Assert.assertEquals(
+					LoggerTestUtil.INFO, logEntry.getPriority());
+			}
 		}
 
-		int expectedAttempts =
-			(int)ReflectionTestUtil.getFieldValue(
-				OrphanReferencesDataCleanupUtil.class,
-				"_DELETE_DEADLOCK_MAX_RETRIES") + 1;
+		int expectedAttempts = maxRetries + 1;
 
 		Mockito.verify(
 			preparedStatement, Mockito.times(expectedAttempts)
 		).executeUpdate();
+
+		List<UpgradeSQLRecorder.FailedSQL> failedSQLs =
+			UpgradeSQLRecorder.getFailedSQLs();
+
+		Assert.assertEquals(failedSQLs.toString(), 1, failedSQLs.size());
 	}
 
 	@Test
@@ -88,7 +105,8 @@ public class OrphanReferencesDataCleanupUtilTest {
 		).executeUpdate();
 
 		try {
-			_invokeExecuteDelete(preparedStatement);
+			_invokeExecuteDelete(
+				RandomTestUtil.randomString(), preparedStatement);
 
 			Assert.fail();
 		}
@@ -104,7 +122,8 @@ public class OrphanReferencesDataCleanupUtilTest {
 		).executeUpdate();
 	}
 
-	private void _invokeExecuteDelete(PreparedStatement preparedStatement)
+	private void _invokeExecuteDelete(
+			String deleteSQL, PreparedStatement preparedStatement)
 		throws Exception {
 
 		Connection connection = Mockito.mock(Connection.class);
@@ -115,10 +134,71 @@ public class OrphanReferencesDataCleanupUtilTest {
 			preparedStatement
 		);
 
-		ReflectionTestUtil.invoke(
-			OrphanReferencesDataCleanupUtil.class, "_executeDelete",
-			new Class<?>[] {Connection.class, String.class}, connection,
-			RandomTestUtil.randomString());
+		UpgradeSQLRecorder.start();
+
+		try {
+			ReflectionTestUtil.invoke(
+				OrphanReferencesDataCleanupUtil.class, "_executeDelete",
+				new Class<?>[] {Connection.class, String.class},
+				UpgradeSQLRecorder.getConnectionWrapper(connection), deleteSQL);
+		}
+		finally {
+			UpgradeSQLRecorder.stop();
+		}
+	}
+
+	private void _testExecuteDeleteWithRetry(String priority) throws Exception {
+		PreparedStatement preparedStatement = Mockito.mock(
+			PreparedStatement.class);
+
+		SQLException sqlException = new SQLException(
+			RandomTestUtil.randomString(), _SQL_STATE_DEADLOCK);
+
+		Mockito.doThrow(
+			sqlException
+		).doReturn(
+			RandomTestUtil.randomInt()
+		).when(
+			preparedStatement
+		).executeUpdate();
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				OrphanReferencesDataCleanupUtil.class.getName(),
+				LoggerTestUtil.WARN)) {
+
+			logCapture.resetPriority(priority);
+
+			String deleteSQL = RandomTestUtil.randomString();
+
+			_invokeExecuteDelete(deleteSQL, preparedStatement);
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			LogEntry logEntry = logEntries.get(0);
+
+			Assert.assertEquals(
+				"Retrying delete after a database deadlock: " + deleteSQL,
+				logEntry.getMessage());
+			Assert.assertEquals(priority, logEntry.getPriority());
+
+			if (Objects.equals(priority, LoggerTestUtil.DEBUG)) {
+				Assert.assertSame(sqlException, logEntry.getThrowable());
+			}
+			else {
+				Assert.assertNull(logEntry.getThrowable());
+			}
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
+		}
+
+		Mockito.verify(
+			preparedStatement, Mockito.times(2)
+		).executeUpdate();
+
+		List<UpgradeSQLRecorder.FailedSQL> failedSQLs =
+			UpgradeSQLRecorder.getFailedSQLs();
+
+		Assert.assertTrue(failedSQLs.isEmpty());
 	}
 
 	private static final String _SQL_STATE_CONSTRAINT_VIOLATION = "23000";

@@ -47,6 +47,7 @@ import com.liferay.data.engine.field.type.util.LocalizedValueUtil;
 import com.liferay.depot.util.SiteConnectedGroupGroupProviderUtil;
 import com.liferay.document.library.kernel.document.conversion.DocumentConversionUtil;
 import com.liferay.document.library.kernel.model.DLFileEntry;
+import com.liferay.frontend.js.audiences.DetectedAudienceEntryUtil;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItem;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItemList;
 import com.liferay.info.collection.provider.CollectionQuery;
@@ -84,6 +85,7 @@ import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Company;
+import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.module.configuration.ConfigurationException;
@@ -123,6 +125,8 @@ import com.liferay.segments.SegmentsEntryRetriever;
 import com.liferay.segments.constants.SegmentsEntryConstants;
 import com.liferay.segments.constants.SegmentsWebKeys;
 import com.liferay.segments.context.RequestContextMapper;
+import com.liferay.staging.StagingGroupHelper;
+import com.liferay.staging.StagingGroupHelperUtil;
 
 import jakarta.portlet.PortletConfig;
 import jakarta.portlet.PortletPreferences;
@@ -369,9 +373,22 @@ public class AssetPublisherDisplayContext {
 		AssetListEntry assetListEntry = fetchAssetListEntry();
 
 		if (isSelectionStyleAssetList() && (assetListEntry != null)) {
-			_assetEntryQuery = _assetListAssetEntryProvider.getAssetEntryQuery(
-				assetListEntry, _getSegmentsEntryIds(assetListEntry),
-				_getSegmentsAnonymousUserId());
+			if (FeatureFlagManagerUtil.isEnabled(
+					assetListEntry.getCompanyId(), "LPD-109242") &&
+				!FeatureFlagManagerUtil.isEnabled(
+					CompanyConstants.SYSTEM, "LPD-78863")) {
+
+				_assetEntryQuery =
+					_assetListAssetEntryProvider.getAssetEntryQuery(
+						assetListEntry, _getAudienceEntryERCs(),
+						_getSegmentsAnonymousUserId());
+			}
+			else {
+				_assetEntryQuery =
+					_assetListAssetEntryProvider.getAssetEntryQuery(
+						assetListEntry, _getSegmentsEntryIds(assetListEntry),
+						_getSegmentsAnonymousUserId());
+			}
 		}
 		else {
 			_assetEntryQuery = _assetPublisherHelper.getAssetEntryQuery(
@@ -435,12 +452,16 @@ public class AssetPublisherDisplayContext {
 		return _assetEntryResults;
 	}
 
-	public JSONArray getAssetEntryTypesJSONArray() throws Exception {
+	public JSONArray getAssetEntryTypesJSONArray(long groupId)
+		throws Exception {
+
 		List<AssetRendererFactory<?>> assetRendererFactories = ListUtil.sort(
 			AssetRendererFactoryRegistryUtil.getAssetRendererFactories(
 				_themeDisplay.getCompanyId()),
 			new AssetRendererFactoryTypeNameComparator(
 				_themeDisplay.getLocale()));
+
+		Map<Long, JSONArray> groupIdsJSONArrays = new HashMap<>();
 
 		return JSONUtil.toJSONArray(
 			assetRendererFactories,
@@ -452,6 +473,11 @@ public class AssetPublisherDisplayContext {
 				return JSONUtil.put(
 					"classNameId",
 					_portal.getClassNameId(assetRendererFactory.getClassName())
+				).put(
+					"groupIds",
+					_getGroupIdsJSONArray(
+						groupId, groupIdsJSONArrays,
+						assetRendererFactory.getPortletId())
 				).put(
 					"label",
 					assetRendererFactory.getTypeName(_themeDisplay.getLocale())
@@ -510,15 +536,17 @@ public class AssetPublisherDisplayContext {
 		for (Map.Entry<String, String[]> entry : parameters.entrySet()) {
 			String[] values = entry.getValue();
 
-			if (ArrayUtil.isNotEmpty(values)) {
-				String name = entry.getKey();
+			if (ArrayUtil.isEmpty(values)) {
+				continue;
+			}
 
-				if (values.length == 1) {
-					_attributes.put(name, values[0]);
-				}
-				else {
-					_attributes.put(name, values);
-				}
+			String name = entry.getKey();
+
+			if (values.length == 1) {
+				_attributes.put(name, values[0]);
+			}
+			else {
+				_attributes.put(name, values);
 			}
 		}
 
@@ -1068,11 +1096,7 @@ public class AssetPublisherDisplayContext {
 			FeatureFlagManagerUtil.isEnabled(
 				_themeDisplay.getCompanyId(), "LPD-89171")) {
 
-			String redirect = ParamUtil.getString(_portletRequest, "redirect");
-
-			if (Validator.isNull(redirect)) {
-				redirect = _portal.getCurrentURL(_portletRequest);
-			}
+			String redirect = AssetPublisherUtil.getRedirect(_portletRequest);
 
 			if (Validator.isNotNull(redirect)) {
 				portletURL.setParameter("redirect", redirect);
@@ -2210,9 +2234,13 @@ public class AssetPublisherDisplayContext {
 				assetEntryAssetTagNames[i] = assetTag.getName();
 			}
 
-			if (ArrayUtil.containsAll(assetEntryAssetTagNames, assetTagNames)) {
-				filteredAssetEntries.add(assetEntry);
+			if (!ArrayUtil.containsAll(
+					assetEntryAssetTagNames, assetTagNames)) {
+
+				continue;
 			}
+
+			filteredAssetEntries.add(assetEntry);
 		}
 
 		return filteredAssetEntries;
@@ -2229,6 +2257,12 @@ public class AssetPublisherDisplayContext {
 		).buildString();
 	}
 
+	private String[] _getAudienceEntryERCs() {
+		return DetectedAudienceEntryUtil.getAudienceEntryERCs(
+			_portal.getOriginalServletRequest(
+				_portal.getHttpServletRequest(_portletRequest)));
+	}
+
 	private Comparator<ClassType> _getClassTypeComparator() {
 		if (_classTypeComparator != null) {
 			return _classTypeComparator;
@@ -2238,6 +2272,36 @@ public class AssetPublisherDisplayContext {
 			_themeDisplay.getLocale());
 
 		return _classTypeComparator;
+	}
+
+	private JSONArray _getGroupIdsJSONArray(
+			long groupId, Map<Long, JSONArray> groupIdsJSONArrays,
+			String portletId)
+		throws PortalException {
+
+		StagingGroupHelper stagingGroupHelper =
+			StagingGroupHelperUtil.getStagingGroupHelper();
+
+		long stagedPortletGroupId = stagingGroupHelper.getStagedPortletGroupId(
+			groupId, portletId);
+
+		JSONArray groupIdsJSONArray = groupIdsJSONArrays.get(
+			stagedPortletGroupId);
+
+		if (groupIdsJSONArray != null) {
+			return groupIdsJSONArray;
+		}
+
+		long[] groupIds =
+			SiteConnectedGroupGroupProviderUtil.
+				getCurrentAndAncestorSiteAndDepotGroupIds(
+					new long[] {stagedPortletGroupId});
+
+		groupIdsJSONArray = JSONUtil.putAll(ArrayUtil.toArray(groupIds));
+
+		groupIdsJSONArrays.put(stagedPortletGroupId, groupIdsJSONArray);
+
+		return groupIdsJSONArray;
 	}
 
 	private InfoPage<AssetEntry> _getInfoPage(
@@ -2269,6 +2333,18 @@ public class AssetPublisherDisplayContext {
 
 			if (ArrayUtil.isNotEmpty(getAllAssetTagNames())) {
 				assetTagNames = new String[][] {getAllAssetTagNames()};
+			}
+
+			if (FeatureFlagManagerUtil.isEnabled(
+					assetListEntry.getCompanyId(), "LPD-109242") &&
+				!FeatureFlagManagerUtil.isEnabled(
+					CompanyConstants.SYSTEM, "LPD-78863")) {
+
+				return _assetListAssetEntryProvider.getAssetEntriesInfoPage(
+					assetCategoryIds, assetListEntry, assetTagNames,
+					_getAudienceEntryERCs(), searchContainer.getEnd(),
+					StringPool.BLANK, searchContainer.getStart(),
+					_getSegmentsAnonymousUserId());
 			}
 
 			return _assetListAssetEntryProvider.getAssetEntriesInfoPage(
@@ -2467,9 +2543,8 @@ public class AssetPublisherDisplayContext {
 
 		_stringListServiceTrackerMap =
 			ServiceTrackerMapFactory.openMultiValueMap(
-				bundle.getBundleContext(),
-				(Class<AssetEntryAction<?>>)(Class<?>)AssetEntryAction.class,
-				null, new PropertyServiceReferenceMapper<>("model.class.name"),
+				bundle.getBundleContext(), AssetEntryAction.class, null,
+				new PropertyServiceReferenceMapper<>("model.class.name"),
 				Collections.reverseOrder(
 					new PropertyServiceReferenceComparator<>(
 						"asset.entry.action.order")));

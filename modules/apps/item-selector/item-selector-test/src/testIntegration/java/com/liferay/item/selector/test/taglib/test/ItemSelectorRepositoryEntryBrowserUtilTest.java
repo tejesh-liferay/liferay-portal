@@ -29,6 +29,7 @@ import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.JavaConstants;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.test.rule.Inject;
@@ -87,12 +88,12 @@ public class ItemSelectorRepositoryEntryBrowserUtilTest {
 		List<BreadcrumbEntry> breadcrumbEntries = _getBreadcrumbEntries(
 			dlFolder.getFolderId());
 
-		Assert.assertEquals(
-			breadcrumbEntries.toString(), 3, breadcrumbEntries.size());
-
 		BreadcrumbEntry breadcrumbEntry = breadcrumbEntries.get(2);
 
 		Assert.assertEquals(dlFolder.getName(), breadcrumbEntry.getTitle());
+
+		Assert.assertEquals(
+			breadcrumbEntries.toString(), 3, breadcrumbEntries.size());
 	}
 
 	@Test
@@ -145,6 +146,10 @@ public class ItemSelectorRepositoryEntryBrowserUtilTest {
 
 			mockLiferayPortletActionRequest.setAttribute(
 				WebKeys.THEME_DISPLAY, _themeDisplay);
+
+			mockHttpServletRequest.setAttribute(
+				JavaConstants.JAKARTA_PORTLET_REQUEST,
+				mockLiferayPortletActionRequest);
 
 			Bundle bundle = FrameworkUtil.getBundle(ImageSelectorTag.class);
 

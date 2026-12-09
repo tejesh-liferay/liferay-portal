@@ -42,14 +42,29 @@ public interface AccountResource {
 		throws Exception;
 
 	public Page<Account> getWorkspaceGroupChannelAccountsPage(
-			Long groupId, String channelId, String lifecycleStage,
-			String rangeEnd, String rangeKey, String rangeStart, String search,
-			Pagination pagination, String sortString)
+			Long groupId, String channelId, String accountLifecycleId,
+			String lifecycleStage, String rangeEnd, String rangeKey,
+			String rangeStart, String search, Pagination pagination,
+			String sortString)
 		throws Exception;
 
 	public HttpInvoker.HttpResponse
 			getWorkspaceGroupChannelAccountsPageHttpResponse(
-				Long groupId, String channelId, String lifecycleStage,
+				Long groupId, String channelId, String accountLifecycleId,
+				String lifecycleStage, String rangeEnd, String rangeKey,
+				String rangeStart, String search, Pagination pagination,
+				String sortString)
+		throws Exception;
+
+	public Page<Account> getWorkspaceGroupChannelCampaignAccountsPage(
+			Long groupId, String channelId, String campaignId, String rangeEnd,
+			String rangeKey, String rangeStart, String search,
+			Pagination pagination, String sortString)
+		throws Exception;
+
+	public HttpInvoker.HttpResponse
+			getWorkspaceGroupChannelCampaignAccountsPageHttpResponse(
+				Long groupId, String channelId, String campaignId,
 				String rangeEnd, String rangeKey, String rangeStart,
 				String search, Pagination pagination, String sortString)
 		throws Exception;
@@ -145,6 +160,12 @@ public interface AccountResource {
 			return this;
 		}
 
+		public Builder timeout(int timeout) {
+			_timeout = timeout;
+
+			return this;
+		}
+
 		private Builder() {
 		}
 
@@ -157,6 +178,7 @@ public interface AccountResource {
 		private Map<String, String> _parameters = new LinkedHashMap<>();
 		private int _port = 8080;
 		private String _scheme = "http";
+		private int _timeout;
 
 	}
 
@@ -250,6 +272,8 @@ public interface AccountResource {
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.timeout(_builder._timeout);
+
 			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
 
 			httpInvoker.path(
@@ -269,15 +293,17 @@ public interface AccountResource {
 		}
 
 		public Page<Account> getWorkspaceGroupChannelAccountsPage(
-				Long groupId, String channelId, String lifecycleStage,
-				String rangeEnd, String rangeKey, String rangeStart,
-				String search, Pagination pagination, String sortString)
+				Long groupId, String channelId, String accountLifecycleId,
+				String lifecycleStage, String rangeEnd, String rangeKey,
+				String rangeStart, String search, Pagination pagination,
+				String sortString)
 			throws Exception {
 
 			HttpInvoker.HttpResponse httpResponse =
 				getWorkspaceGroupChannelAccountsPageHttpResponse(
-					groupId, channelId, lifecycleStage, rangeEnd, rangeKey,
-					rangeStart, search, pagination, sortString);
+					groupId, channelId, accountLifecycleId, lifecycleStage,
+					rangeEnd, rangeKey, rangeStart, search, pagination,
+					sortString);
 
 			String content = httpResponse.getContent();
 
@@ -340,9 +366,10 @@ public interface AccountResource {
 
 		public HttpInvoker.HttpResponse
 				getWorkspaceGroupChannelAccountsPageHttpResponse(
-					Long groupId, String channelId, String lifecycleStage,
-					String rangeEnd, String rangeKey, String rangeStart,
-					String search, Pagination pagination, String sortString)
+					Long groupId, String channelId, String accountLifecycleId,
+					String lifecycleStage, String rangeEnd, String rangeKey,
+					String rangeStart, String search, Pagination pagination,
+					String sortString)
 			throws Exception {
 
 			HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
@@ -364,7 +391,14 @@ public interface AccountResource {
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.timeout(_builder._timeout);
+
 			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+
+			if (accountLifecycleId != null) {
+				httpInvoker.parameter(
+					"accountLifecycleId", String.valueOf(accountLifecycleId));
+			}
 
 			if (lifecycleStage != null) {
 				httpInvoker.parameter(
@@ -414,6 +448,150 @@ public interface AccountResource {
 			return httpInvoker.invoke();
 		}
 
+		public Page<Account> getWorkspaceGroupChannelCampaignAccountsPage(
+				Long groupId, String channelId, String campaignId,
+				String rangeEnd, String rangeKey, String rangeStart,
+				String search, Pagination pagination, String sortString)
+			throws Exception {
+
+			HttpInvoker.HttpResponse httpResponse =
+				getWorkspaceGroupChannelCampaignAccountsPageHttpResponse(
+					groupId, channelId, campaignId, rangeEnd, rangeKey,
+					rangeStart, search, pagination, sortString);
+
+			String content = httpResponse.getContent();
+
+			if ((httpResponse.getStatusCode() / 100) != 2) {
+				_logger.log(
+					Level.WARNING,
+					"Unable to process HTTP response content: " + content);
+				_logger.log(
+					Level.WARNING,
+					"HTTP response message: " + httpResponse.getMessage());
+				_logger.log(
+					Level.WARNING,
+					"HTTP response status code: " +
+						httpResponse.getStatusCode());
+
+				Problem.ProblemException problemException = null;
+
+				if (Objects.equals(
+						httpResponse.getContentType(), "application/json")) {
+
+					problemException = new Problem.ProblemException(
+						Problem.toDTO(content));
+				}
+				else {
+					_logger.log(
+						Level.WARNING,
+						"Unable to process content type: " +
+							httpResponse.getContentType());
+
+					Problem problem = new Problem();
+
+					problem.setStatus(
+						String.valueOf(httpResponse.getStatusCode()));
+
+					problemException = new Problem.ProblemException(problem);
+				}
+
+				throw problemException;
+			}
+			else {
+				_logger.fine("HTTP response content: " + content);
+				_logger.fine(
+					"HTTP response message: " + httpResponse.getMessage());
+				_logger.fine(
+					"HTTP response status code: " +
+						httpResponse.getStatusCode());
+			}
+
+			try {
+				return Page.of(content, AccountSerDes::toDTO);
+			}
+			catch (Exception e) {
+				_logger.log(
+					Level.WARNING,
+					"Unable to process HTTP response: " + content, e);
+
+				throw new Problem.ProblemException(Problem.toDTO(content));
+			}
+		}
+
+		public HttpInvoker.HttpResponse
+				getWorkspaceGroupChannelCampaignAccountsPageHttpResponse(
+					Long groupId, String channelId, String campaignId,
+					String rangeEnd, String rangeKey, String rangeStart,
+					String search, Pagination pagination, String sortString)
+			throws Exception {
+
+			HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
+
+			if (_builder._locale != null) {
+				httpInvoker.header(
+					"Accept-Language", _builder._locale.toLanguageTag());
+			}
+
+			for (Map.Entry<String, String> entry :
+					_builder._headers.entrySet()) {
+
+				httpInvoker.header(entry.getKey(), entry.getValue());
+			}
+
+			for (Map.Entry<String, String> entry :
+					_builder._parameters.entrySet()) {
+
+				httpInvoker.parameter(entry.getKey(), entry.getValue());
+			}
+
+			httpInvoker.timeout(_builder._timeout);
+
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+
+			if (rangeEnd != null) {
+				httpInvoker.parameter("rangeEnd", String.valueOf(rangeEnd));
+			}
+
+			if (rangeKey != null) {
+				httpInvoker.parameter("rangeKey", String.valueOf(rangeKey));
+			}
+
+			if (rangeStart != null) {
+				httpInvoker.parameter("rangeStart", String.valueOf(rangeStart));
+			}
+
+			if (search != null) {
+				httpInvoker.parameter("search", String.valueOf(search));
+			}
+
+			if (pagination != null) {
+				httpInvoker.parameter(
+					"page", String.valueOf(pagination.getPage()));
+				httpInvoker.parameter(
+					"pageSize", String.valueOf(pagination.getPageSize()));
+			}
+
+			if (sortString != null) {
+				httpInvoker.parameter("sort", sortString);
+			}
+
+			httpInvoker.path(
+				_builder._scheme + "://" + _builder._host + ":" +
+					_builder._port + _builder._contextPath +
+						"/o/faro-rest/v1.0/workspace/{groupId}/channels/{channelId}/campaigns/{campaignId}/accounts");
+
+			httpInvoker.path("groupId", groupId);
+			httpInvoker.path("channelId", channelId);
+			httpInvoker.path("campaignId", campaignId);
+
+			if ((_builder._login != null) && (_builder._password != null)) {
+				httpInvoker.userNameAndPassword(
+					_builder._login + ":" + _builder._password);
+			}
+
+			return httpInvoker.invoke();
+		}
+
 		private AccountResourceImpl(Builder builder) {
 			_builder = builder;
 		}
@@ -426,4 +604,4 @@ public interface AccountResource {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-2074771572
+// LIFERAY-REST-BUILDER-HASH:1159836195

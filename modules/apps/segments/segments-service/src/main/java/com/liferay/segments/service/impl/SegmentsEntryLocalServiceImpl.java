@@ -236,7 +236,8 @@ public class SegmentsEntryLocalServiceImpl
 				Group group = _groupLocalService.getGroup(
 					segmentsEntry.getGroupId());
 
-				count = _segmentsExperiencePersistence.countBySEERC_SESERC(
+				count = _segmentsExperiencePersistence.countByC_SEERC_SESERC(
+					segmentsEntry.getCompanyId(),
 					segmentsEntry.getExternalReferenceCode(),
 					group.getExternalReferenceCode());
 			}
@@ -263,7 +264,8 @@ public class SegmentsEntryLocalServiceImpl
 			Validator.isNotNull(group.getExternalReferenceCode())) {
 
 			_segmentsExperienceLocalService.
-				deleteSegmentsEntrySegmentsExperiences(
+				deleteCompanySegmentsEntrySegmentsExperiences(
+					segmentsEntry.getCompanyId(),
 					segmentsEntry.getExternalReferenceCode(),
 					group.getExternalReferenceCode());
 		}
@@ -333,16 +335,6 @@ public class SegmentsEntryLocalServiceImpl
 		}
 
 		return null;
-	}
-
-	@Override
-	public List<SegmentsEntry> getSegmentsEntries(
-		long groupId, int start, int end,
-		OrderByComparator<SegmentsEntry> orderByComparator) {
-
-		return segmentsEntryPersistence.findByGroupId(
-			_portal.getCurrentAndAncestorSiteGroupIds(groupId), start, end,
-			orderByComparator);
 	}
 
 	@Override
@@ -528,6 +520,19 @@ public class SegmentsEntryLocalServiceImpl
 					new BooleanClause<>(booleanQuery, BooleanClauseOccur.MUST)
 				});
 		}
+		else {
+			BooleanQuery booleanQuery = new BooleanQuery();
+
+			booleanQuery.addTerm(
+				"source",
+				StringUtil.toLowerCase(SegmentsEntryConstants.SOURCE_AUDIENCE));
+
+			searchContext.setBooleanClauses(
+				new BooleanClause[] {
+					new BooleanClause<>(
+						booleanQuery, BooleanClauseOccur.MUST_NOT)
+				});
+		}
 
 		searchContext.setCompanyId(companyId);
 		searchContext.setEnd(end);
@@ -632,6 +637,7 @@ public class SegmentsEntryLocalServiceImpl
 	private boolean _isActive(boolean active, String source) {
 		if (!active ||
 			SegmentsEntryConstants.SOURCE_ASAH_FARO_BACKEND.equals(source) ||
+			SegmentsEntryConstants.SOURCE_AUDIENCE.equals(source) ||
 			ExportImportThreadLocal.isImportInProcess() ||
 			FeatureFlagManagerUtil.isEnabled(
 				CompanyConstants.SYSTEM, "LPD-78863")) {
@@ -655,16 +661,20 @@ public class SegmentsEntryLocalServiceImpl
 			Criteria.Criterion criterion = criteria.getCriterion(
 				SegmentsEntrySegmentsCriteriaContributor.KEY);
 
-			if (criterion != null) {
-				String filterString = criterion.getFilterString();
-
-				if (Validator.isNotNull(filterString) &&
-					filterString.contains(
-						String.valueOf(segmentsEntry.getSegmentsEntryId()))) {
-
-					_reindexSegmentsEntryRels2(referredSegmentsEntry);
-				}
+			if (criterion == null) {
+				continue;
 			}
+
+			String filterString = criterion.getFilterString();
+
+			if (Validator.isNull(filterString) ||
+				!filterString.contains(
+					String.valueOf(segmentsEntry.getSegmentsEntryId()))) {
+
+				continue;
+			}
+
+			_reindexSegmentsEntryRels2(referredSegmentsEntry);
 		}
 	}
 

@@ -1,11 +1,10 @@
 Bundle-Name: Liferay Commerce Inventory API
 Bundle-SymbolicName: com.liferay.commerce.inventory.api
-Bundle-Version: 37.0.1
+Bundle-Version: 40.0.0
 Export-Package:\
 	com.liferay.commerce.inventory.configuration,\
 	com.liferay.commerce.inventory.constants,\
 	com.liferay.commerce.inventory.engine,\
-	com.liferay.commerce.inventory.engine.contributor,\
 	com.liferay.commerce.inventory.exception,\
 	com.liferay.commerce.inventory.method,\
 	com.liferay.commerce.inventory.model,\

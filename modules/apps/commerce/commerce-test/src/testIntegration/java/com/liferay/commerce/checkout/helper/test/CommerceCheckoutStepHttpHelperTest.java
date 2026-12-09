@@ -35,6 +35,7 @@ import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.settings.ModifiableSettings;
 import com.liferay.portal.kernel.settings.Settings;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.util.CountryTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -93,8 +94,6 @@ public class CommerceCheckoutStepHttpHelperTest {
 			String.valueOf(CommerceChannelConstants.SITE_TYPE_B2B));
 
 		modifiableSettings.store();
-
-		_countryLocalService.deleteCompanyCountries(_group.getCompanyId());
 	}
 
 	@After
@@ -155,20 +154,17 @@ public class CommerceCheckoutStepHttpHelperTest {
 
 		if (_country == null) {
 			_country = _countryLocalService.addCountry(
-				null, "ZZ", "ZZZ", true, true, null,
-				RandomTestUtil.randomString(), "000",
+				null, CountryTestUtil.randomA2(_serviceContext.getCompanyId()),
+				CountryTestUtil.randomA3(_serviceContext.getCompanyId()), true,
+				true, null, RandomTestUtil.randomString(), "000",
 				RandomTestUtil.randomDouble(), true, false, false,
 				_serviceContext);
+		}
 
-			_region = _regionLocalService.addRegion(
-				null, _country.getCountryId(), true,
-				RandomTestUtil.randomString(), RandomTestUtil.randomDouble(),
-				"ZZ", _serviceContext);
-		}
-		else {
-			_region = _regionLocalService.getRegion(
-				_country.getCountryId(), "ZZ");
-		}
+		_region = _regionLocalService.addRegion(
+			null, _country.getCountryId(), true, RandomTestUtil.randomString(),
+			RandomTestUtil.randomDouble(), RandomTestUtil.randomString(),
+			_serviceContext);
 
 		return _commerceAddressLocalService.addCommerceAddress(
 			StringPool.BLANK, AccountEntry.class.getName(), commerceAccountId,

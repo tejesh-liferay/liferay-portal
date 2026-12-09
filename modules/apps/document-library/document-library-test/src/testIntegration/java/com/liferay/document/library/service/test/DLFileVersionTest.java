@@ -26,7 +26,7 @@ import com.liferay.dynamic.data.mapping.kernel.DDMFormValues;
 import com.liferay.dynamic.data.mapping.kernel.LocalizedValue;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
 import com.liferay.dynamic.data.mapping.test.util.DDMStructureTestUtil;
-import com.liferay.dynamic.data.mapping.util.DDMBeanTranslator;
+import com.liferay.dynamic.data.mapping.util.DDMBeanTranslatorUtil;
 import com.liferay.expando.kernel.model.ExpandoColumnConstants;
 import com.liferay.expando.kernel.model.ExpandoTable;
 import com.liferay.expando.kernel.service.ExpandoColumnLocalServiceUtil;
@@ -52,7 +52,6 @@ import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.Time;
-import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 
@@ -396,7 +395,7 @@ public class DLFileVersionTest {
 
 		for (DDMStructure ddmStructure : ddmStructures) {
 			DDMFormValues ddmFormValues = createDDMFormValues(
-				_ddmBeanTranslator.translate(ddmStructure.getDDMForm()));
+				DDMBeanTranslatorUtil.translate(ddmStructure.getDDMForm()));
 
 			for (String fieldName : ddmStructure.getFieldNames()) {
 				DDMFormFieldValue ddmFormFieldValue = createDDMFormFieldValue(
@@ -481,14 +480,16 @@ public class DLFileVersionTest {
 				String fieldType = ddmStructure.getFieldType(
 					ddmFormFieldValue.getName());
 
-				if (fieldType.equals("text")) {
-					LocalizedValue localizedValue = new LocalizedValue(
-						LocaleUtil.US);
-
-					localizedValue.addString(LocaleUtil.US, metadata);
-
-					ddmFormFieldValue.setValue(localizedValue);
+				if (!fieldType.equals("text")) {
+					continue;
 				}
+
+				LocalizedValue localizedValue = new LocalizedValue(
+					LocaleUtil.US);
+
+				localizedValue.addString(LocaleUtil.US, metadata);
+
+				ddmFormFieldValue.setValue(localizedValue);
 			}
 
 			_serviceContext.setAttribute(
@@ -529,9 +530,6 @@ public class DLFileVersionTest {
 			_DATA_VERSION_3[i] = (byte)i;
 		}
 	}
-
-	@Inject
-	private DDMBeanTranslator _ddmBeanTranslator;
 
 	@DeleteAfterTestRun
 	private DLFileEntryType _dlFileEntryType;

@@ -89,6 +89,7 @@ public abstract class BaseDisplayPageTemplateFolderResourceImpl
 	 *
 	 * curl -X 'DELETE' 'http://localhost:8080/o/headless-admin-site/v1.0/design-libraries/{designLibraryExternalReferenceCode}/display-page-template-folders/{displayPageTemplateFolderExternalReferenceCode}'  -u 'test@liferay.com:test'
 	 */
+	@com.liferay.portal.vulcan.feature.flag.FeatureFlag("LPD-57283")
 	@io.swagger.v3.oas.annotations.Operation(
 		description = "Deletes a specific display page template folder of a design library."
 	)
@@ -185,6 +186,7 @@ public abstract class BaseDisplayPageTemplateFolderResourceImpl
 	 *
 	 * curl -X 'GET' 'http://localhost:8080/o/headless-admin-site/v1.0/design-libraries/{designLibraryExternalReferenceCode}/display-page-template-folders/{displayPageTemplateFolderExternalReferenceCode}'  -u 'test@liferay.com:test'
 	 */
+	@com.liferay.portal.vulcan.feature.flag.FeatureFlag("LPD-57283")
 	@io.swagger.v3.oas.annotations.Operation(
 		description = "Retrieves a specific display page template folder of a design library."
 	)
@@ -247,6 +249,7 @@ public abstract class BaseDisplayPageTemplateFolderResourceImpl
 	 *
 	 * curl -X 'GET' 'http://localhost:8080/o/headless-admin-site/v1.0/design-libraries/{designLibraryExternalReferenceCode}/display-page-template-folders/{displayPageTemplateFolderExternalReferenceCode}/permissions'  -u 'test@liferay.com:test'
 	 */
+	@com.liferay.portal.vulcan.feature.flag.FeatureFlag("LPD-57283")
 	@io.swagger.v3.oas.annotations.Parameters(
 		value = {
 			@io.swagger.v3.oas.annotations.Parameter(
@@ -310,6 +313,7 @@ public abstract class BaseDisplayPageTemplateFolderResourceImpl
 	 *
 	 * curl -X 'GET' 'http://localhost:8080/o/headless-admin-site/v1.0/design-libraries/{designLibraryExternalReferenceCode}/display-page-template-folders'  -u 'test@liferay.com:test'
 	 */
+	@com.liferay.portal.vulcan.feature.flag.FeatureFlag("LPD-57283")
 	@io.swagger.v3.oas.annotations.Operation(
 		description = "Retrieves the display page template folders of a design library."
 	)
@@ -1048,6 +1052,7 @@ public abstract class BaseDisplayPageTemplateFolderResourceImpl
 	 *
 	 * curl -X 'PUT' 'http://localhost:8080/o/headless-admin-site/v1.0/design-libraries/{designLibraryExternalReferenceCode}/display-page-template-folders/{displayPageTemplateFolderExternalReferenceCode}/permissions'  -u 'test@liferay.com:test'
 	 */
+	@com.liferay.portal.vulcan.feature.flag.FeatureFlag("LPD-57283")
 	@io.swagger.v3.oas.annotations.Parameters(
 		value = {
 			@io.swagger.v3.oas.annotations.Parameter(
@@ -1317,11 +1322,14 @@ public abstract class BaseDisplayPageTemplateFolderResourceImpl
 			"createStrategy", "INSERT");
 
 		if (StringUtil.equalsIgnoreCase(createStrategy, "INSERT")) {
-			if (parameters.containsKey("siteExternalReferenceCode")) {
+			Serializable siteExternalReferenceCode = parameters.get(
+				"siteExternalReferenceCode");
+
+			if (siteExternalReferenceCode != null) {
 				displayPageTemplateFolderUnsafeFunction =
 					displayPageTemplateFolder ->
 						postSiteDisplayPageTemplateFolder(
-							(String)parameters.get("siteExternalReferenceCode"),
+							(String)siteExternalReferenceCode,
 							displayPageTemplateFolder);
 			}
 			else {
@@ -1335,18 +1343,18 @@ public abstract class BaseDisplayPageTemplateFolderResourceImpl
 				"updateStrategy", "UPDATE");
 
 			if (StringUtil.equalsIgnoreCase(updateStrategy, "UPDATE")) {
+				Serializable siteExternalReferenceCode = parameters.get(
+					"siteExternalReferenceCode");
+
 				displayPageTemplateFolderUnsafeFunction =
 					displayPageTemplateFolder -> {
 						DisplayPageTemplateFolder
 							persistedDisplayPageTemplateFolder = null;
 
-						if (parameters.containsKey(
-								"siteExternalReferenceCode")) {
-
+						if (siteExternalReferenceCode != null) {
 							persistedDisplayPageTemplateFolder =
 								putSiteDisplayPageTemplateFolder(
-									(String)parameters.get(
-										"siteExternalReferenceCode"),
+									(String)siteExternalReferenceCode,
 									displayPageTemplateFolder.
 										getExternalReferenceCode(),
 									displayPageTemplateFolder);
@@ -1393,16 +1401,16 @@ public abstract class BaseDisplayPageTemplateFolderResourceImpl
 			Map<String, Serializable> parameters)
 		throws Exception {
 
+		Serializable siteExternalReferenceCode = parameters.get(
+			"siteExternalReferenceCode");
+
 		UnsafeFunction
 			<DisplayPageTemplateFolder, DisplayPageTemplateFolder, Exception>
 				displayPageTemplateFolderUnsafeFunction =
 					displayPageTemplateFolder -> {
-						if (parameters.containsKey(
-								"siteExternalReferenceCode")) {
-
+						if (siteExternalReferenceCode != null) {
 							deleteSiteDisplayPageTemplateFolder(
-								(String)parameters.get(
-									"siteExternalReferenceCode"),
+								(String)siteExternalReferenceCode,
 								displayPageTemplateFolder.
 									getExternalReferenceCode());
 
@@ -1465,10 +1473,13 @@ public abstract class BaseDisplayPageTemplateFolderResourceImpl
 			Map<String, Serializable> parameters, String search)
 		throws Exception {
 
-		if (parameters.containsKey("siteExternalReferenceCode")) {
+		Serializable siteExternalReferenceCode = parameters.get(
+			"siteExternalReferenceCode");
+
+		if (siteExternalReferenceCode != null) {
 			return getSiteDisplayPageTemplateFoldersPage(
-				(String)parameters.get("siteExternalReferenceCode"), search,
-				null, filter, pagination, sorts);
+				(String)siteExternalReferenceCode, search, null, filter,
+				pagination, sorts);
 		}
 		else {
 			throw new NotSupportedException(
@@ -2255,4 +2266,4 @@ public abstract class BaseDisplayPageTemplateFolderResourceImpl
 		LogFactoryUtil.getLog(BaseDisplayPageTemplateFolderResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:-150620143
+// LIFERAY-REST-BUILDER-HASH:-1664081933

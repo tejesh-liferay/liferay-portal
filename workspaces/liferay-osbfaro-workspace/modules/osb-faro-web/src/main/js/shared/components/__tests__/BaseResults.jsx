@@ -4,9 +4,6 @@ import React from 'react';
 import {cleanup, fireEvent, render, waitFor} from '@testing-library/react';
 import {noop, times} from 'lodash';
 import {SelectionProvider} from 'shared/context/selection';
-import {MemoryRouter} from 'react-router';
-
-jest.unmock('react-dom');
 
 const MAX_LENGTH = 900;
 const TOTAL = 5;
@@ -14,9 +11,7 @@ const INDIVIDUALS = times(TOTAL, i => data.mockIndividual(i));
 
 const DefaultComponent = props => (
 	<SelectionProvider>
-		<MemoryRouter>
-			<BaseResults {...props} />
-		</MemoryRouter>
+		<BaseResults {...props} />
 	</SelectionProvider>
 );
 
@@ -45,7 +40,7 @@ describe('BaseResults', () => {
 	});
 
 	it('should render w/ an error display', async () => {
-		const {getByText} = render(
+		const {findByText, getByText} = render(
 			<DefaultComponent
 				dataSourceFn={() => Promise.reject({})}
 				groupId='23'
@@ -53,18 +48,13 @@ describe('BaseResults', () => {
 			/>
 		);
 
-		await waitFor(
-			() => {
-				expect(
-					getByText('An unexpected error occurred.')
-				).toBeInTheDocument();
-			},
-			{timeout: 1000}
-		);
+		expect(
+			await findByText(/^an unexpected error occurred\.$/i)
+		).toBeInTheDocument();
 	});
 
 	it('should render w/a no results display', async () => {
-		const {getByText} = render(
+		const {findByText, getByText} = render(
 			<DefaultComponent
 				dataSourceFn={() => Promise.resolve({items: [], total: 0})}
 				groupId='23'
@@ -73,14 +63,9 @@ describe('BaseResults', () => {
 			/>
 		);
 
-		await waitFor(
-			() => {
-				expect(
-					getByText('No results were found.')
-				).toBeInTheDocument();
-			},
-			{timeout: 1000}
-		);
+		expect(
+			await findByText(/^no results were found$/i)
+		).toBeInTheDocument();
 	});
 
 	it('should put a size limit on the query based on maxLength', () => {

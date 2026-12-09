@@ -205,8 +205,15 @@ public class CollectionStyledLayoutStructureItem
 					JSONFactoryUtil.createJSONObject());
 
 			currentViewportConfigurationJSONObject.put(
+				"align", viewportConfigurationJSONObject.get("align")
+			).put(
+				"flexWrap", viewportConfigurationJSONObject.get("flexWrap")
+			).put(
+				"justify", viewportConfigurationJSONObject.get("justify")
+			).put(
 				"numberOfColumns",
-				viewportConfigurationJSONObject.get("numberOfColumns"));
+				viewportConfigurationJSONObject.get("numberOfColumns")
+			);
 
 			jsonObject.put(
 				viewportSize.getViewportSizeId(),
@@ -527,16 +534,16 @@ public class CollectionStyledLayoutStructureItem
 		}
 
 		for (ViewportSize viewportSize : _viewportSizes) {
-			if (viewportSize.equals(ViewportSize.DESKTOP)) {
+			if (viewportSize.equals(ViewportSize.DESKTOP) ||
+				!itemConfigJSONObject.has(viewportSize.getViewportSizeId())) {
+
 				continue;
 			}
 
-			if (itemConfigJSONObject.has(viewportSize.getViewportSizeId())) {
-				setViewportConfiguration(
-					viewportSize.getViewportSizeId(),
-					itemConfigJSONObject.getJSONObject(
-						viewportSize.getViewportSizeId()));
-			}
+			setViewportConfiguration(
+				viewportSize.getViewportSizeId(),
+				itemConfigJSONObject.getJSONObject(
+					viewportSize.getViewportSizeId()));
 		}
 	}
 

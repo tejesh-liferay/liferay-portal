@@ -54,7 +54,7 @@ public class SampleSQLBuilderTest {
 				"/sample.ftl");
 
 		String fileContent = new String(
-			Files.readAllBytes(Paths.get(url.toURI())), StringPool.UTF8);
+			Files.readAllBytes(Paths.get(url.toURI())), StandardCharsets.UTF_8);
 
 		Assert.assertTrue(
 			"sample.ftl must end with " + _SAMPLE_FTL_END,
@@ -64,8 +64,6 @@ public class SampleSQLBuilderTest {
 	@Test
 	public void testGenerateAndInsertSampleSQL() throws Exception {
 		ToolDependencies.wireBasic();
-
-		DBManagerUtil.setDB(DBType.HYPERSONIC, null);
 
 		Properties properties = new Properties();
 
@@ -85,6 +83,8 @@ public class SampleSQLBuilderTest {
 			System.setProperty("user.dir", tempDir.getAbsolutePath());
 
 			new SampleSQLBuilder();
+
+			DBManagerUtil.setDB(DBType.HYPERSONIC, null);
 
 			_loadHypersonic(tempDir.getAbsolutePath());
 		}

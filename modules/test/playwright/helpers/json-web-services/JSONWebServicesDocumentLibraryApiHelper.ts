@@ -20,6 +20,7 @@ export enum DLFILE_STATUS {
 
 type TDLFileEntry = {
 	fileEntryId?: string;
+	title?: string;
 };
 
 type TDLFileVersion = {
@@ -28,11 +29,13 @@ type TDLFileVersion = {
 
 export class JSONWebServicesDocumentLibraryApiHelper {
 	readonly apiHelpers: ApiHelpers;
+	readonly baseAppPath: string;
 	readonly baseFileEntryPath: string;
 	readonly baseFileVersionPath: string;
 
 	constructor(apiHelpers: ApiHelpers) {
 		this.apiHelpers = apiHelpers;
+		this.baseAppPath = '/api/jsonws/dlapp';
 		this.baseFileEntryPath = '/api/jsonws/dlfileentry';
 		this.baseFileVersionPath = '/api/jsonws/dlfileversion';
 	}
@@ -44,6 +47,26 @@ export class JSONWebServicesDocumentLibraryApiHelper {
 
 		return this.apiHelpers.post(
 			`${liferayConfig.environment.baseUrl}${this.baseFileVersionPath}/get-latest-file-version`,
+			{
+				data: urlSearchParams.toString(),
+				failOnStatusCode: true,
+				headers: await this.apiHelpers.getJSONWebServicesHeaders(),
+			}
+		);
+	}
+
+	async moveFileEntry(
+		fileEntryId: number | string,
+		newFolderId: number | string
+	): Promise<TDLFileEntry> {
+		const urlSearchParams = new URLSearchParams();
+
+		urlSearchParams.append('fileEntryId', String(fileEntryId));
+		urlSearchParams.append('newFolderId', String(newFolderId));
+		urlSearchParams.append('serviceContext', '{}');
+
+		return this.apiHelpers.post(
+			`${liferayConfig.environment.baseUrl}${this.baseAppPath}/move-file-entry`,
 			{
 				data: urlSearchParams.toString(),
 				failOnStatusCode: true,
@@ -66,6 +89,43 @@ export class JSONWebServicesDocumentLibraryApiHelper {
 
 		return this.apiHelpers.post(
 			`${liferayConfig.environment.baseUrl}${this.baseFileEntryPath}/update-status`,
+			{
+				data: urlSearchParams.toString(),
+				failOnStatusCode: true,
+				headers: await this.apiHelpers.getJSONWebServicesHeaders(),
+			}
+		);
+	}
+
+	async updateFileEntryTitle({
+		fileEntryId,
+		mimeType,
+		sourceFileName,
+		title,
+	}: {
+		fileEntryId: number | string;
+		mimeType: string;
+		sourceFileName: string;
+		title: string;
+	}): Promise<TDLFileEntry> {
+		const urlSearchParams = new URLSearchParams();
+
+		urlSearchParams.append('fileEntryId', String(fileEntryId));
+		urlSearchParams.append('sourceFileName', sourceFileName);
+		urlSearchParams.append('mimeType', mimeType);
+		urlSearchParams.append('title', title);
+		urlSearchParams.append('urlTitle', '');
+		urlSearchParams.append('description', '');
+		urlSearchParams.append('changeLog', '');
+		urlSearchParams.append('dlVersionNumberIncrease', 'NONE');
+		urlSearchParams.append('-bytes', '');
+		urlSearchParams.append('-displayDate', '');
+		urlSearchParams.append('-expirationDate', '');
+		urlSearchParams.append('-reviewDate', '');
+		urlSearchParams.append('serviceContext', '{}');
+
+		return this.apiHelpers.post(
+			`${liferayConfig.environment.baseUrl}${this.baseAppPath}/update-file-entry`,
 			{
 				data: urlSearchParams.toString(),
 				failOnStatusCode: true,

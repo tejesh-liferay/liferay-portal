@@ -10,6 +10,7 @@ import com.liferay.batch.engine.BatchEngineTaskContentType;
 import com.liferay.batch.engine.BatchEngineTaskExecuteStatus;
 import com.liferay.batch.engine.BatchEngineTaskItemDelegate;
 import com.liferay.batch.engine.BatchEngineTaskItemDelegateRegistry;
+import com.liferay.batch.engine.BatchEngineTaskItemDelegateRegistry.BatchEngineTaskItemDelegateSafeCloseable;
 import com.liferay.batch.engine.ItemClassRegistry;
 import com.liferay.batch.engine.action.ExportTaskPostAction;
 import com.liferay.batch.engine.configuration.BatchEngineTaskCompanyConfiguration;
@@ -38,7 +39,6 @@ import com.liferay.portal.kernel.module.configuration.ConfigurationException;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.search.filter.Filter;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
-import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.spring.orm.LastSessionRecorderHelperUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
@@ -196,6 +196,26 @@ public class BatchEngineExportTaskExecutorImpl
 						portalException);
 				}
 			}
+			else {
+				BatchEngineExportTask failedBatchEngineExportTask =
+					_updateBatchEngineExportTask(
+						BatchEngineTaskExecuteStatus.FAILED,
+						batchEngineExportTask, throwable.toString(), false);
+
+				return new Result() {
+
+					@Override
+					public BatchEngineExportTask getBatchEngineExportTask() {
+						return failedBatchEngineExportTask;
+					}
+
+					@Override
+					public InputStream getInputStream() {
+						return null;
+					}
+
+				};
+			}
 		}
 		finally {
 
@@ -209,9 +229,7 @@ public class BatchEngineExportTaskExecutorImpl
 	}
 
 	@Activate
-	protected void activate(
-		BundleContext bundleContext, Map<String, Object> properties) {
-
+	protected void activate(BundleContext bundleContext) {
 		_exportTaskPostActions = ServiceTrackerListFactory.open(
 			bundleContext, ExportTaskPostAction.class);
 	}
@@ -232,37 +250,30 @@ public class BatchEngineExportTaskExecutorImpl
 		Map<String, Serializable> parameters = _getParameters(
 			batchEngineExportTask);
 
-		BatchEngineTaskItemDelegate<?> batchEngineTaskItemDelegate =
-			_batchEngineTaskItemDelegateRegistry.getBatchEngineTaskItemDelegate(
-				batchEngineExportTask.getCompanyId(),
-				batchEngineExportTask.getClassName(),
-				batchEngineExportTask.getTaskItemDelegateName());
-
-		if (batchEngineTaskItemDelegate == null) {
-			throw new IllegalStateException(
-				"No batch engine delegate available for class name " +
-					batchEngineExportTask.getClassName());
-		}
-
 		UnsyncByteArrayOutputStream unsyncByteArrayOutputStream =
 			new UnsyncByteArrayOutputStream();
 
-		try (BatchEngineExportTaskItemWriter batchEngineExportTaskItemWriter =
-				_getBatchEngineExportTaskItemWriter(
-					batchEngineExportTask, parameters, settings,
-					unsyncByteArrayOutputStream);
+		try (BatchEngineTaskItemDelegateSafeCloseable
+				batchEngineTaskItemDelegateSafeCloseable =
+					_batchEngineTaskItemDelegateRegistry.
+						getBatchEngineTaskItemDelegateWithSafeCloseable(
+							batchEngineExportTask.getCompanyId(),
+							batchEngineExportTask.getClassName(),
+							batchEngineExportTask.getTaskItemDelegateName());
 
-			SafeCloseable safeCloseable =
-				NestedFieldsContextThreadLocal.
-					setNestedFieldsContextWithSafeCloseable(
-						new NestedFieldsContext(
-							NestedFieldsContextUtil.limitDepth(
-								GetterUtil.getInteger(
-									parameters.get("batchNestedFieldsDepth"))),
-							NestedFieldsContextUtil.toList(
-								MapUtil.getString(
-									parameters, "batchNestedFields")),
-							batchEngineTaskItemDelegate.getVersion()))) {
+			BatchEngineExportTaskItemWriter batchEngineExportTaskItemWriter =
+				_getBatchEngineExportTaskItemWriter(
+					batchEngineExportTask,
+					batchEngineTaskItemDelegateSafeCloseable.
+						getBatchEngineTaskItemDelegate(),
+					parameters, settings, unsyncByteArrayOutputStream);
+
+			SafeCloseable safeCloseable = _getNestedFieldsContextSafeCloseable(
+				batchEngineTaskItemDelegateSafeCloseable, parameters)) {
+
+			BatchEngineTaskItemDelegate<?> batchEngineTaskItemDelegate =
+				batchEngineTaskItemDelegateSafeCloseable.
+					getBatchEngineTaskItemDelegate();
 
 			int maxItems = settings.getMaxItems();
 
@@ -387,6 +398,7 @@ public class BatchEngineExportTaskExecutorImpl
 
 	private BatchEngineExportTaskItemWriter _getBatchEngineExportTaskItemWriter(
 			BatchEngineExportTask batchEngineExportTask,
+			BatchEngineTaskItemDelegate<?> batchEngineTaskItemDelegate,
 			Map<String, Serializable> parameters, Settings settings,
 			UnsyncByteArrayOutputStream unsyncByteArrayOutputStream)
 		throws Exception {
@@ -421,8 +433,7 @@ public class BatchEngineExportTaskExecutorImpl
 			).fieldNames(
 				batchEngineExportTask.getFieldNamesList()
 			).itemClass(
-				_itemClassRegistry.getItemClass(
-					batchEngineExportTask.getClassName())
+				_itemClassRegistry.getItemClass(batchEngineTaskItemDelegate)
 			).outputStream(
 				outputStream
 			).parameters(
@@ -494,6 +505,26 @@ public class BatchEngineExportTaskExecutorImpl
 		filteredParameters.remove("sort");
 
 		return filteredParameters;
+	}
+
+	private SafeCloseable _getNestedFieldsContextSafeCloseable(
+		BatchEngineTaskItemDelegateSafeCloseable
+			batchEngineTaskItemDelegateSafeCloseable,
+		Map<String, Serializable> parameters) {
+
+		BatchEngineTaskItemDelegate<?> batchEngineTaskItemDelegate =
+			batchEngineTaskItemDelegateSafeCloseable.
+				getBatchEngineTaskItemDelegate();
+
+		return NestedFieldsContextThreadLocal.
+			setNestedFieldsContextWithSafeCloseable(
+				new NestedFieldsContext(
+					NestedFieldsContextUtil.limitDepth(
+						GetterUtil.getInteger(
+							parameters.get("batchNestedFieldsDepth"))),
+					NestedFieldsContextUtil.toList(
+						MapUtil.getString(parameters, "batchNestedFields")),
+					batchEngineTaskItemDelegate.getVersion()));
 	}
 
 	private Map<String, Serializable> _getParameters(
@@ -623,9 +654,6 @@ public class BatchEngineExportTaskExecutorImpl
 
 	@Reference
 	private ColumnDescriptorProvider _columnDescriptorProvider;
-
-	@Reference
-	private CompanyLocalService _companyLocalService;
 
 	@Reference
 	private ConfigurationProvider _configurationProvider;

@@ -51,6 +51,10 @@ definition {
 			PagesAdmin.enablePrivatePages();
 		}
 
+		task ("Enable widget pages") {
+			PagesAdmin.enableWidgetPages();
+		}
+
 		Navigator.openURL();
 
 		PageTemplatesAdmin.openPageTemplatesAdmin(siteURLKey = "global");
@@ -134,6 +138,10 @@ definition {
 		property portal.upstream = "true";
 		property test.liferay.virtual.instance = "false";
 		property test.run.type = "single";
+
+		task ("Enable widget pages") {
+			PagesAdmin.enableWidgetPages();
+		}
 
 		User.openUsersAdmin();
 
@@ -275,7 +283,7 @@ definition {
 		SystemSettings.gotoConfiguration(
 			configurationCategory = "Forms",
 			configurationName = "Forms",
-			configurationScope = "Site Scope");
+			configurationScope = "System Scope");
 
 		FormFields.viewTextLabel(
 			fieldLabel = "Autosave Interval",
@@ -1427,7 +1435,7 @@ definition {
 		SystemSettings.gotoConfiguration(
 			configurationCategory = "Dynamic Data Mapping",
 			configurationName = "Dynamic Data Mapping Service",
-			configurationScope = "Site Scope");
+			configurationScope = "System Scope");
 
 		FormFields.viewRepeatableTextMultilineField(
 			fieldHelpText = "Set the allowed file extensions for template images. A file extension of * will permit all file extensions.",
@@ -1436,7 +1444,7 @@ definition {
 			repeatableFieldNumber = 4);
 
 		FormFields.addRepeatableField(
-			fieldName = "smallImageExtensions",
+			fieldName = "Small Image Extensions",
 			repeatableFieldNumber = 4);
 
 		FormFields.viewRepeatableTextMultilineField(
@@ -1471,7 +1479,7 @@ definition {
 		SystemSettings.gotoConfiguration(
 			configurationCategory = "Dynamic Data Mapping",
 			configurationName = "Dynamic Data Mapping Service",
-			configurationScope = "Site Scope");
+			configurationScope = "System Scope");
 
 		FormFields.viewRepeatableTextMultilineValue(
 			fieldName = "smallImageExtensions",
@@ -1519,10 +1527,6 @@ definition {
 			configurationScope = "System Scope");
 
 		FormFields.viewCheckboxLabel(
-			fieldLabel = "Apply Versioning",
-			fieldName = "applyVersioning");
-
-		FormFields.viewCheckboxLabel(
 			fieldLabel = "Explain Module Resolutions",
 			fieldName = "explainResolutions");
 
@@ -1530,7 +1534,7 @@ definition {
 			fieldLabel = "Expose Global",
 			fieldName = "exposeGlobal");
 
-		for (var fieldName : list "applyVersioning,explainResolutions,exposeGlobal") {
+		for (var fieldName : list "explainResolutions,exposeGlobal") {
 			FormFields.enableCheckbox(fieldName = ${fieldName});
 
 			FormFields.viewCheckboxChecked(fieldName = ${fieldName});
@@ -1549,9 +1553,7 @@ definition {
 
 		Refresh();
 
-		for (var fieldName : list "applyVersioning,exposeGlobal") {
-			FormFields.viewCheckboxNotChecked(fieldName = ${fieldName});
-		}
+		FormFields.viewCheckboxNotChecked(fieldName = "exposeGlobal");
 
 		SystemSettings.resetConfiguration(configurationName = "JavaScript Loader");
 	}

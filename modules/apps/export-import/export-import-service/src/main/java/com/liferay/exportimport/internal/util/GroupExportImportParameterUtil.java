@@ -11,6 +11,8 @@ import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.staging.StagingGroupHelper;
+import com.liferay.staging.StagingGroupHelperUtil;
 
 import java.util.Map;
 
@@ -60,6 +62,22 @@ public class GroupExportImportParameterUtil {
 		).build();
 	}
 
+	public static int getPhasesCount(
+		long companyId, long groupId, Map<String, String[]> parameterMap) {
+
+		if ((parameterMap == null) ||
+			!isGroupExportImportEnabled(companyId, groupId) ||
+			isGroupScoped(parameterMap)) {
+
+			return 1;
+		}
+
+		String[] groupExternalReferenceCodes =
+			getSelectedGroupExternalReferenceCodes(parameterMap);
+
+		return groupExternalReferenceCodes.length + 1;
+	}
+
 	public static String[] getSelectedGroupExternalReferenceCodes(
 		Map<String, String[]> parameterMap) {
 
@@ -73,8 +91,17 @@ public class GroupExportImportParameterUtil {
 		return groupExternalReferenceCodes;
 	}
 
-	public static boolean isGroupExportImportEnabled(long companyId) {
-		return FeatureFlagManagerUtil.isEnabled(companyId, "LPD-85946");
+	public static boolean isGroupExportImportEnabled(
+		long companyId, long groupId) {
+
+		if (!FeatureFlagManagerUtil.isEnabled(companyId, "LPD-57655")) {
+			return false;
+		}
+
+		StagingGroupHelper stagingGroupHelper =
+			StagingGroupHelperUtil.getStagingGroupHelper();
+
+		return stagingGroupHelper.isCompanyGroup(companyId, groupId);
 	}
 
 	public static boolean isGroupScoped(Map<String, String[]> parameterMap) {
@@ -113,7 +140,7 @@ public class GroupExportImportParameterUtil {
 			PortletDataHandlerKeys.LOGO, new String[] {Boolean.TRUE.toString()}
 		).put(
 			PortletDataHandlerKeys.PERMISSIONS,
-			new String[] {Boolean.FALSE.toString()}
+			new String[] {Boolean.TRUE.toString()}
 		).put(
 			PortletDataHandlerKeys.PORTLET_ARCHIVED_SETUPS_ALL,
 			new String[] {Boolean.TRUE.toString()}

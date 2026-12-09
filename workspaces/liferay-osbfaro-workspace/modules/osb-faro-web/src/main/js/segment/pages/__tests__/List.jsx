@@ -1,24 +1,16 @@
 import * as API from 'shared/api';
 import * as data from 'test/data';
 import List from '../List';
-import mockStore, {mockStoreData, mockStoreDataLDP} from 'test/mock-store';
-import ModalRenderer from 'shared/components/ModalRenderer';
+import {mockStoreData, mockStoreDataLDP} from 'test/mock-store';
 import React from 'react';
-import {act} from '@testing-library/react';
-import {ChannelContext} from 'shared/context/channel';
-import {cleanup, fireEvent, render, screen, within} from '@testing-library/react';
 import {formatDateToTimeZone, getCustomDateTimeFormat} from 'shared/util/date';
 import {getTimestamp} from 'test/data';
-import {MemoryRouter, Route, Routes as RouterRoutes} from 'react-router-dom';
-import {mockChannelContext} from 'test/mock-channel-context';
-import {Provider} from 'react-redux';
-import {Routes} from 'shared/util/router';
+import {act, cleanup, fireEvent, render, screen, within} from 'test/render';
 import {SegmentCategories, SegmentTypes} from 'shared/util/constants';
 import {UnassignedSegmentsContext} from 'shared/context/unassignedSegments';
 import {User} from 'shared/util/records';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 const MOCK_UNASSIGNED_SEGMENTS_CONTEXT = {
 	showUnassignedAlert: false,
@@ -26,44 +18,26 @@ const MOCK_UNASSIGNED_SEGMENTS_CONTEXT = {
 	unassignedSegmentsDispatch: jest.fn()
 };
 
-const DefaultComponent = ({
-	queryString = '',
-	storeData = mockStoreDataLDP,
-	...otherProps
-}) => (
-	<Provider store={mockStore(storeData)}>
-		<ModalRenderer />
-
-		<MemoryRouter
-			initialEntries={[
-				`/workspace/23/123/contacts/segments${queryString}`
-			]}
-		>
-			<RouterRoutes>
-				<Route
-					element={
-						<UnassignedSegmentsContext.Provider
-							value={MOCK_UNASSIGNED_SEGMENTS_CONTEXT}
-						>
-							<ChannelContext.Provider value={mockChannelContext()}>
-								<List
-									channelId='123'
-									currentUser={data.getImmutableMock(
-										User,
-										data.mockUser
-									)}
-									groupId='23'
-									{...otherProps}
-								/>
-							</ChannelContext.Provider>
-						</UnassignedSegmentsContext.Provider>
-					}
-					path={`${Routes.CONTACTS_LIST_SEGMENT}/*`}
-				/>
-			</RouterRoutes>
-		</MemoryRouter>
-	</Provider>
+const UnassignedSegmentsProvider = ({children}) => (
+	<UnassignedSegmentsContext.Provider value={MOCK_UNASSIGNED_SEGMENTS_CONTEXT}>
+		{children}
+	</UnassignedSegmentsContext.Provider>
 );
+
+const renderList = ({ldpEnabled = true, storeData = mockStoreDataLDP} = {}) =>
+	render(
+		<WorkspacePage channelId='123' groupId='23' ldpEnabled={ldpEnabled}>
+			<List
+				channelId='123'
+				currentUser={data.getImmutableMock(User, data.mockUser)}
+				groupId='23'
+			/>
+		</WorkspacePage>,
+		{
+			storeData,
+			wrapper: UnassignedSegmentsProvider
+		}
+	);
 
 describe('List', () => {
 	beforeEach(() => {
@@ -83,33 +57,32 @@ describe('List', () => {
 			Promise.resolve(data.mockSearch(data.mockSegment, 20))
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await act(async () => {
 			jest.runAllTimers();
 		});
 
-		const batchOption = screen.getByTestId('batch-segment-dropdown-item');
-		expect(batchOption.closest('a')).not.toHaveClass('disabled');
-
-		const realTimeOption = screen.getByTestId(
-			'real-time-segment-dropdown-item'
-		);
-		expect(realTimeOption.closest('a')).not.toHaveClass('disabled');
+		expect(
+			screen.getByTestId('batch-segment-dropdown-item')
+		).not.toHaveAttribute('disabled');
+		expect(
+			screen.getByTestId('real-time-segment-dropdown-item')
+		).not.toHaveAttribute('disabled');
 
 		expect(
-			screen.getByText('New Segment').closest('button')
+			screen.getByText(/^new segment$/i).closest('button')
 		).not.toBeDisabled();
 
 		expect(API.projects.fetchFeatureUsages).not.toHaveBeenCalled();
 	});
 
 	it('should render', async () => {
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
-		expect(screen.getByText('Segments')).toBeInTheDocument();
+		expect(screen.getByText(/^segments$/i)).toBeInTheDocument();
 	});
 
 	it('should show the sequential info icon for real time sequential segments', async () => {
@@ -122,7 +95,7 @@ describe('List', () => {
 			)
 		);
 
-		const {container} = render(<DefaultComponent />);
+		const {container} = renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
@@ -139,7 +112,7 @@ describe('List', () => {
 			)
 		);
 
-		const {container} = render(<DefaultComponent />);
+		const {container} = renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
@@ -158,7 +131,7 @@ describe('List', () => {
 			)
 		);
 
-		const {container} = render(<DefaultComponent />);
+		const {container} = renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
@@ -168,7 +141,7 @@ describe('List', () => {
 	});
 
 	it('shows the segment type dropdown', async () => {
-		render(<DefaultComponent />);
+		renderList();
 
 		await act(async () => {
 			jest.runAllTimers();
@@ -192,12 +165,12 @@ describe('List', () => {
 			.closest('.dropdown-menu')
 			.querySelectorAll('.dropdown-subheader');
 
-		expect(accountGroup).toHaveTextContent('Account');
-		expect(individualGroup).toHaveTextContent('Individual');
+		expect(accountGroup).toHaveTextContent(/account/i);
+		expect(individualGroup).toHaveTextContent(/individual/i);
 	});
 
 	it('links straight to an individual batch segment for non-LDP plans', async () => {
-		render(<DefaultComponent storeData={mockStoreData} />);
+		renderList({ldpEnabled: false, storeData: mockStoreData});
 
 		await act(async () => {
 			jest.runAllTimers();
@@ -215,10 +188,10 @@ describe('List', () => {
 
 		const newSegmentLink = screen.getByTestId('new-segment-link');
 
-		expect(newSegmentLink).toHaveTextContent('New Segment');
+		expect(newSegmentLink).toHaveTextContent(/new segment/i);
 		expect(newSegmentLink).toHaveAttribute(
 			'href',
-			'/workspace/23/123/contacts/segments/create?type=BATCH'
+			'/edit-segment?type=BATCH'
 		);
 	});
 
@@ -235,13 +208,13 @@ describe('List', () => {
 			)
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getByText('Account')).toBeInTheDocument();
+		expect(within(row).getByText(/^account$/i)).toBeInTheDocument();
 		expect(within(row).getByText('1.8K accounts')).toBeInTheDocument();
 	});
 
@@ -258,17 +231,17 @@ describe('List', () => {
 			)
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getByText('Individual')).toBeInTheDocument();
+		expect(within(row).getByText(/^individual$/i)).toBeInTheDocument();
 		expect(within(row).getByText('2.3K individuals')).toBeInTheDocument();
 	});
 
-	it('shows a dash as the membership of a segment without members', async () => {
+	it('shows zero as the membership of a segment without members', async () => {
 		API.projects.fetchFeatureUsages.mockResolvedValueOnce([]);
 		API.individualSegment.search.mockReturnValue(
 			Promise.resolve(
@@ -281,17 +254,16 @@ describe('List', () => {
 			)
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getByText('-')).toBeInTheDocument();
-		expect(within(row).queryByText('0 individuals')).toBeNull();
+		expect(within(row).getByText('0 individuals')).toBeInTheDocument();
 	});
 
-	it('shows a dash as the membership of an account segment without accounts', async () => {
+	it('shows zero as the membership of an account segment without accounts', async () => {
 		API.projects.fetchFeatureUsages.mockResolvedValueOnce([]);
 		API.individualSegment.search.mockReturnValue(
 			Promise.resolve(
@@ -304,14 +276,13 @@ describe('List', () => {
 			)
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getByText('-')).toBeInTheDocument();
-		expect(within(row).queryByText('0 accounts')).toBeNull();
+		expect(within(row).getByText('0 accounts')).toBeInTheDocument();
 	});
 
 	it('shows both columns as processing when the segment has never been counted', async () => {
@@ -327,14 +298,14 @@ describe('List', () => {
 			)
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getAllByText('Processing')).toHaveLength(2);
-		expect(within(row).queryByText('-')).toBeNull();
+		expect(within(row).getAllByText(/^processing$/i)).toHaveLength(2);
+		expect(within(row).queryByText('0 individuals')).toBeNull();
 	});
 
 	it('hides a stale count behind processing when the segment has never been counted', async () => {
@@ -350,13 +321,13 @@ describe('List', () => {
 			)
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getAllByText('Processing')).toHaveLength(2);
+		expect(within(row).getAllByText(/^processing$/i)).toHaveLength(2);
 		expect(within(row).queryByText('2.3K individuals')).toBeNull();
 	});
 
@@ -370,7 +341,7 @@ describe('List', () => {
 			)
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
@@ -393,7 +364,7 @@ describe('List', () => {
 			)
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
@@ -414,7 +385,7 @@ describe('List', () => {
 			)
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
@@ -433,13 +404,13 @@ describe('List', () => {
 			)
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		expect(within(row).getAllByText('Processing')).toHaveLength(2);
+		expect(within(row).getAllByText(/^processing$/i)).toHaveLength(2);
 	});
 
 	it('opens the manage notifications modal from the row actions', async () => {
@@ -447,20 +418,20 @@ describe('List', () => {
 			Promise.resolve(data.mockSearch(data.mockSegment, 1))
 		);
 
-		render(<DefaultComponent />);
+		renderList();
 
 		await waitForLoadingToBeRemoved(document.body);
 
 		const row = screen.getByText('Seattle0').closest('tr');
 
-		fireEvent.click(within(row).getByRole('button', {name: 'Menu'}));
+		fireEvent.click(within(row).getByRole('button', {name: /^menu$/i}));
 
 		fireEvent.click(
-			screen.getByRole('menuitem', {name: 'Manage Notifications'})
+			screen.getByRole('menuitem', {name: /^manage notifications$/i})
 		);
 
 		expect(
-			screen.getByText('Manage Segment Notifications')
+			await screen.findByText(/^manage segment notifications$/i)
 		).toBeInTheDocument();
 	});
 });

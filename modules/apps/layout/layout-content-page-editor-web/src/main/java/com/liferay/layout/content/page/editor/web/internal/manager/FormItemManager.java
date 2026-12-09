@@ -23,23 +23,20 @@ import com.liferay.fragment.service.FragmentEntryLocalService;
 import com.liferay.fragment.util.configuration.FragmentEntryConfigurationParser;
 import com.liferay.layout.content.page.editor.web.internal.exception.FormContainerParentItemRequiredException;
 import com.liferay.layout.content.page.editor.web.internal.util.layout.structure.LayoutStructureUtil;
+import com.liferay.layout.helper.DropZoneAllowedFragmentEntriesHelper;
 import com.liferay.layout.util.constants.LayoutDataItemTypeConstants;
-import com.liferay.layout.util.structure.DropZoneLayoutStructureItem;
 import com.liferay.layout.util.structure.FormStepContainerStyledLayoutStructureItem;
 import com.liferay.layout.util.structure.FormStyledLayoutStructureItem;
 import com.liferay.layout.util.structure.FragmentStyledLayoutStructureItem;
 import com.liferay.layout.util.structure.LayoutStructure;
 import com.liferay.layout.util.structure.LayoutStructureItem;
 import com.liferay.layout.util.structure.LayoutStructureItemUtil;
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
-import com.liferay.portal.kernel.log.Log;
-import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.service.GroupLocalService;
@@ -48,7 +45,6 @@ import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.ScopeUtil;
-import com.liferay.segments.constants.SegmentsExperienceConstants;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -126,27 +122,28 @@ public class FormItemManager {
 				fragmentStyledLayoutStructureItem =
 					(FragmentStyledLayoutStructureItem)layoutStructureItem;
 
-			if (Objects.equals(
+			if (!Objects.equals(
 					_getFragmentEntryLinkFormButtonType(
 						fragmentStyledLayoutStructureItem.
 							getFragmentEntryLinkId()),
 					"submit")) {
 
-				LayoutStructureItem parentLayoutStructureItem =
-					layoutStructure.getLayoutStructureItem(
-						layoutStructureItem.getParentItemId());
-
-				List<String> parentChildrenItemIds =
-					parentLayoutStructureItem.getChildrenItemIds();
-
-				layoutStructureItemChanges.addMovedLayoutStructureItems(
-					layoutStructureItem.clone(),
-					parentChildrenItemIds.indexOf(
-						layoutStructureItem.getItemId()));
-
-				layoutStructure.moveLayoutStructureItem(
-					layoutStructureItem.getItemId(), parentItemId, -1);
+				continue;
 			}
+
+			LayoutStructureItem parentLayoutStructureItem =
+				layoutStructure.getLayoutStructureItem(
+					layoutStructureItem.getParentItemId());
+
+			List<String> parentChildrenItemIds =
+				parentLayoutStructureItem.getChildrenItemIds();
+
+			layoutStructureItemChanges.addMovedLayoutStructureItems(
+				layoutStructureItem.clone(),
+				parentChildrenItemIds.indexOf(layoutStructureItem.getItemId()));
+
+			layoutStructure.moveLayoutStructureItem(
+				layoutStructureItem.getItemId(), parentItemId, -1);
 		}
 
 		return layoutStructureItemChanges;
@@ -344,16 +341,18 @@ public class FormItemManager {
 			String type = _getFragmentEntryLinkFormButtonType(
 				fragmentStyledLayoutStructureItem.getFragmentEntryLinkId());
 
-			if (Objects.equals(type, "next") ||
-				Objects.equals(type, "previous")) {
+			if (!Objects.equals(type, "next") &&
+				!Objects.equals(type, "previous")) {
 
-				layoutStructure.markLayoutStructureItemForDeletion(
-					Collections.singletonList(childrenItemId),
-					Collections.emptyList());
-
-				layoutStructureItemChanges.addRemovedLayoutStructureItems(
-					layoutStructureItem);
+				continue;
 			}
+
+			layoutStructure.markLayoutStructureItemForDeletion(
+				Collections.singletonList(childrenItemId),
+				Collections.emptyList());
+
+			layoutStructureItemChanges.addRemovedLayoutStructureItems(
+				layoutStructureItem);
 		}
 
 		return layoutStructureItemChanges;
@@ -370,8 +369,21 @@ public class FormItemManager {
 			return;
 		}
 
-		if (_hasTypeInputFragmentEntryLink(fragmentEntryLinks)) {
-			throw new FormContainerParentItemRequiredException();
+		for (FragmentEntryLink fragmentEntryLink : fragmentEntryLinks) {
+			LayoutStructureItem layoutStructureItem =
+				layoutStructure.getLayoutStructureItemByFragmentEntryLinkId(
+					fragmentEntryLink.getFragmentEntryLinkId());
+
+			if ((layoutStructureItem != null) &&
+				_hasParentFormStyledLayoutStructureItem(
+					layoutStructureItem.getParentItemId(), layoutStructure)) {
+
+				continue;
+			}
+
+			if (_isTypeInputFragmentEntryLink(fragmentEntryLink)) {
+				throw new FormContainerParentItemRequiredException();
+			}
 		}
 	}
 
@@ -380,17 +392,16 @@ public class FormItemManager {
 			String parentItemId)
 		throws PortalException {
 
+		if (_hasParentFormStyledLayoutStructureItem(
+				parentItemId, layoutStructure)) {
+
+			return;
+		}
+
 		for (String itemId : itemIds) {
-			if (_hasChildFormStyledLayoutStructureItem(
-					itemId, layoutStructure)) {
-
-				continue;
+			if (!_isValidChild(itemId, layoutStructure)) {
+				throw new FormContainerParentItemRequiredException();
 			}
-
-			checkFormContainerParentItemRequired(
-				_fragmentEntryLinkManager.getChildrenFragmentEntryLinks(
-					Collections.singletonList(itemId), layoutStructure),
-				layoutStructure, parentItemId);
 		}
 	}
 
@@ -619,14 +630,16 @@ public class FormItemManager {
 			String type = _getFragmentEntryLinkFormButtonType(
 				fragmentStyledLayoutStructureItem.getFragmentEntryLinkId());
 
-			if (Objects.equals(type, "next")) {
-				layoutStructure.markLayoutStructureItemForDeletion(
-					Collections.singletonList(childrenItemId),
-					Collections.emptyList());
-
-				layoutStructureItemChanges.addRemovedLayoutStructureItems(
-					layoutStructureItem);
+			if (!Objects.equals(type, "next")) {
+				continue;
 			}
+
+			layoutStructure.markLayoutStructureItemForDeletion(
+				Collections.singletonList(childrenItemId),
+				Collections.emptyList());
+
+			layoutStructureItemChanges.addRemovedLayoutStructureItems(
+				layoutStructureItem);
 		}
 
 		return layoutStructureItemChanges;
@@ -813,24 +826,23 @@ public class FormItemManager {
 				FORM_INPUT_SUBMIT_BUTTON);
 
 		if ((fragmentEntry == null) ||
-			!_isAllowedFragmentEntryKey(
-				fragmentEntry.getFragmentEntryKey(),
-				_getMasterDropZoneLayoutStructureItem(layout))) {
+			!_dropZoneAllowedFragmentEntriesHelper.isAllowedFragmentEntryKey(
+				layout.getCompanyId(),
+				LayoutStructureUtil.getMasterDropZoneLayoutStructureItem(
+					layout),
+				fragmentEntry.getFragmentEntryKey(), layout.getGroupId())) {
 
 			return null;
 		}
 
 		FragmentEntryLink fragmentEntryLink =
 			_fragmentEntryLinkService.addFragmentEntryLink(
-				null, layout.getGroupId(), null,
+				null, layout.getGroupId(),
 				fragmentEntry.getExternalReferenceCode(),
 				ScopeUtil.getItemScopeExternalReferenceCode(
 					fragmentEntry.getGroupId(), layout.getGroupId()),
-				segmentsExperienceId, layout.getPlid(), fragmentEntry.getCss(),
-				fragmentEntry.getHtml(), fragmentEntry.getJs(),
-				fragmentEntry.getConfiguration(), null, StringPool.BLANK, 0,
-				fragmentEntry.getFragmentEntryKey(), fragmentEntry.getType(),
-				serviceContext);
+				segmentsExperienceId, layout.getPlid(), null,
+				fragmentEntry.getFragmentEntryKey(), serviceContext);
 
 		JSONObject editableValuesJSONObject =
 			_fragmentEntryLinkManager.mergeEditableValuesJSONObject(
@@ -914,15 +926,17 @@ public class FormItemManager {
 					layoutStructureItem, segmentsExperienceId, serviceContext,
 					"previous"));
 
-			if (i < (numberOfSteps - 1)) {
-				layoutStructureItemChanges.addAddedLayoutStructureItems(
-					_addFormButtonFragmentStyledLayoutStructureItem(
-						addedFragmentEntryLinks,
-						defaultInputFragmentEntryKeysJSONObject,
-						httpServletRequest, httpServletResponse, layout,
-						layoutStructure, layoutStructureItem,
-						segmentsExperienceId, serviceContext, "next"));
+			if (i >= (numberOfSteps - 1)) {
+				continue;
 			}
+
+			layoutStructureItemChanges.addAddedLayoutStructureItems(
+				_addFormButtonFragmentStyledLayoutStructureItem(
+					addedFragmentEntryLinks,
+					defaultInputFragmentEntryKeysJSONObject, httpServletRequest,
+					httpServletResponse, layout, layoutStructure,
+					layoutStructureItem, segmentsExperienceId, serviceContext,
+					"next"));
 		}
 	}
 
@@ -979,55 +993,6 @@ public class FormItemManager {
 			null);
 	}
 
-	private DropZoneLayoutStructureItem _getMasterDropZoneLayoutStructureItem(
-		Layout layout) {
-
-		if (layout.getMasterLayoutPlid() <= 0) {
-			return null;
-		}
-
-		try {
-			LayoutStructure masterLayoutStructure =
-				LayoutStructureUtil.getLayoutStructure(
-					layout.getGroupId(), layout.getMasterLayoutPlid(),
-					SegmentsExperienceConstants.KEY_DEFAULT);
-
-			return (DropZoneLayoutStructureItem)
-				masterLayoutStructure.getDropZoneLayoutStructureItem();
-		}
-		catch (Exception exception) {
-			if (_log.isDebugEnabled()) {
-				_log.debug("Unable to get master layout structure", exception);
-			}
-		}
-
-		return null;
-	}
-
-	private boolean _hasChildFormStyledLayoutStructureItem(
-		String itemId, LayoutStructure layoutStructure) {
-
-		LayoutStructureItem layoutStructureItem =
-			layoutStructure.getLayoutStructureItem(itemId);
-
-		if (Objects.equals(
-				layoutStructureItem.getItemType(),
-				LayoutDataItemTypeConstants.TYPE_FORM)) {
-
-			return true;
-		}
-
-		for (String childrenItemId : layoutStructureItem.getChildrenItemIds()) {
-			if (_hasChildFormStyledLayoutStructureItem(
-					childrenItemId, layoutStructure)) {
-
-				return true;
-			}
-		}
-
-		return false;
-	}
-
 	private boolean _hasParentFormStyledLayoutStructureItem(
 		String itemId, LayoutStructure layoutStructure) {
 
@@ -1053,65 +1018,66 @@ public class FormItemManager {
 			layoutStructureItem.getParentItemId(), layoutStructure);
 	}
 
-	private boolean _hasTypeInputFragmentEntryLink(
-		List<FragmentEntryLink> fragmentEntryLinks) {
+	private boolean _isTypeInputFragmentEntryLink(
+		FragmentEntryLink fragmentEntryLink) {
 
-		for (FragmentEntryLink fragmentEntryLink : fragmentEntryLinks) {
-			if (!Objects.equals(
-					fragmentEntryLink.getType(),
-					FragmentConstants.TYPE_INPUT)) {
-
-				continue;
-			}
-
-			Set<String> fragmentEntryLinkFieldTypes =
-				_fragmentEntryLinkManager.getFragmentEntryLinkFieldTypes(
-					fragmentEntryLink.getFragmentEntryLinkId());
-
-			if (!fragmentEntryLinkFieldTypes.contains("localizationSelect")) {
-				return true;
-			}
-		}
-
-		return false;
-	}
-
-	private boolean _isAllowedFragmentEntryKey(
-		String fragmentEntryKey,
-		DropZoneLayoutStructureItem masterDropZoneLayoutStructureItem) {
-
-		if (masterDropZoneLayoutStructureItem == null) {
-			return true;
-		}
-
-		List<String> fragmentEntryKeys =
-			masterDropZoneLayoutStructureItem.getFragmentEntryKeys();
-
-		if (masterDropZoneLayoutStructureItem.isAllowNewFragmentEntries()) {
-			if (ListUtil.isEmpty(fragmentEntryKeys) ||
-				!fragmentEntryKeys.contains(fragmentEntryKey)) {
-
-				return true;
-			}
+		if (!Objects.equals(
+				fragmentEntryLink.getType(), FragmentConstants.TYPE_INPUT)) {
 
 			return false;
 		}
 
-		if (ListUtil.isNotEmpty(fragmentEntryKeys) &&
-			fragmentEntryKeys.contains(fragmentEntryKey)) {
+		Set<String> fragmentEntryLinkFieldTypes =
+			_fragmentEntryLinkManager.getFragmentEntryLinkFieldTypes(
+				fragmentEntryLink.getFragmentEntryLinkId());
+
+		return !fragmentEntryLinkFieldTypes.contains("localizationSelect");
+	}
+
+	private boolean _isValidChild(
+			String itemId, LayoutStructure layoutStructure)
+		throws PortalException {
+
+		LayoutStructureItem layoutStructureItem =
+			layoutStructure.getLayoutStructureItem(itemId);
+
+		if (Objects.equals(
+				layoutStructureItem.getItemType(),
+				LayoutDataItemTypeConstants.TYPE_FORM)) {
 
 			return true;
 		}
 
-		return false;
-	}
+		if (layoutStructureItem instanceof FragmentStyledLayoutStructureItem) {
+			FragmentStyledLayoutStructureItem
+				fragmentStyledLayoutStructureItem =
+					(FragmentStyledLayoutStructureItem)layoutStructureItem;
 
-	private static final Log _log = LogFactoryUtil.getLog(
-		FormItemManager.class);
+			if (_isTypeInputFragmentEntryLink(
+					_fragmentEntryLinkLocalService.getFragmentEntryLink(
+						fragmentStyledLayoutStructureItem.
+							getFragmentEntryLinkId()))) {
+
+				return false;
+			}
+		}
+
+		for (String childrenItemId : layoutStructureItem.getChildrenItemIds()) {
+			if (!_isValidChild(childrenItemId, layoutStructure)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
 
 	@Reference
 	private DefaultInputFragmentEntryConfigurationProvider
 		_defaultInputFragmentEntryConfigurationProvider;
+
+	@Reference
+	private DropZoneAllowedFragmentEntriesHelper
+		_dropZoneAllowedFragmentEntriesHelper;
 
 	@Reference
 	private FragmentCollectionContributorRegistry

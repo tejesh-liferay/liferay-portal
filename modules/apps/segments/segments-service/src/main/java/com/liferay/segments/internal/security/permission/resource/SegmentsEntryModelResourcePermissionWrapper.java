@@ -72,6 +72,13 @@ public class SegmentsEntryModelResourcePermissionWrapper
 				return false;
 			}
 
+			if (!actionId.equals(ActionKeys.VIEW) &&
+				SegmentsEntryConstants.SOURCE_AUDIENCE.equals(
+					segmentsEntry.getSource())) {
+
+				return false;
+			}
+
 			return _stagingPermission.hasPermission(
 				permissionChecker, segmentsEntry.getGroupId(),
 				SegmentsEntry.class.getName(),

@@ -9,7 +9,12 @@ components:
                     # @review
                     description:
                         The type of result.
-                    enum: [DisplayPage, None, Notification, Page, URL]
+                    enum:
+                        -   DisplayPage
+                        -   None
+                        -   Notification
+                        -   Page
+                        -   URL
                     type:
                         string
                 value:
@@ -286,7 +291,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             required:
@@ -342,7 +350,10 @@ components:
                     deprecated: true
                     description:
                         A write-only property that specifies the default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             type: object
@@ -1082,7 +1093,9 @@ components:
         ContextReference:
             properties:
                 contextSource:
-                    enum: [CollectionItem, DisplayPageItem]
+                    enum:
+                        -   CollectionItem
+                        -   DisplayPageItem
                     type: string
             required:
                 -   contextSource
@@ -1571,7 +1584,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the document's default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             type: object
@@ -1677,7 +1693,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the document data definition type's default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             required:
@@ -1785,7 +1804,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the folder's default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             required:
@@ -1952,7 +1974,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             type: object
@@ -2255,7 +2280,11 @@ components:
                         -   $ref: "#/components/schemas/FragmentMappedValue"
                 target:
                     deprecated: true
-                    enum: [Blank, Parent, Self, Top]
+                    enum:
+                        -   Blank
+                        -   Parent
+                        -   Self
+                        -   Top
                     type: string
                 value:
                     $ref: "#/components/schemas/FragmentLinkValue"
@@ -2285,7 +2314,11 @@ components:
                     # @review
                     description:
                         The fragment link value's target (blank, parent, self, top).
-                    enum: [Blank, Parent, Self, Top]
+                    enum:
+                        -   Blank
+                        -   Parent
+                        -   Self
+                        -   Top
                     type: string
         FragmentMappedValue:
             # @review
@@ -2819,7 +2852,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the article's default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             required:
@@ -2968,7 +3004,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the folder's default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             required:
@@ -3235,7 +3274,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             type: object
@@ -3324,7 +3366,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             required:
@@ -3507,7 +3552,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the thread's default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             required:
@@ -3527,7 +3575,9 @@ components:
                     # @review
                     description:
                         The message form submission type (embedded, none).
-                    enum: [Embedded, None]
+                    enum:
+                        -   Embedded
+                        -   None
                     type: string
                 notificationTextFragmentInlineValue:
                     $ref: "#/components/schemas/FragmentInlineValue"
@@ -3599,7 +3649,10 @@ components:
                     # @review
                     description:
                         The navigation menu's type (primary, secondary, social).
-                    enum: [Primary, Secondary, Social]
+                    enum:
+                        -   Primary
+                        -   Secondary
+                        -   Social
                     type: string
                 permissions:
                     items:
@@ -3796,7 +3849,9 @@ components:
                             # @review
                             description:
                                 The page collection's type (Collection, CollectionProvider).
-                            enum: [Collection, CollectionProvider]
+                            enum:
+                                -   Collection
+                                -   CollectionProvider
                             type: string
                     required:
                         -   collectionReference
@@ -3852,13 +3907,28 @@ components:
                         The page section's layout.
                     properties:
                         align:
-                            enum: [Baseline, Center, End, None, Start, Stretch]
+                            enum:
+                                -   Baseline
+                                -   Center
+                                -   End
+                                -   None
+                                -   Start
+                                -   Stretch
                             type: string
                         flexWrap:
-                            enum: [NoWrap, Wrap, WrapReverse]
+                            enum:
+                                -   NoWrap
+                                -   Wrap
+                                -   WrapReverse
                             type: string
                         justify:
-                            enum: [Center, End, None, SpaceAround, SpaceBetween, Start]
+                            enum:
+                                -   Center
+                                -   End
+                                -   None
+                                -   SpaceAround
+                                -   SpaceBetween
+                                -   Start
                             type: string
                     type: object
                 listItemStyle:
@@ -3900,12 +3970,12 @@ components:
                     # @review
                     description:
                         The type of pagination.
-                    enum: [
-                        None,
-                        Numeric,
+                    enum:
+                        -   None
+                        -   Numeric
                         # Deprecated as of Cavanaugh (7.4.x), replaced by Numeric
-                        Regular,
-                        Simple]
+                        -   Regular
+                        -   Simple
                     type: string
                 showAllItems:
                     deprecated: true
@@ -4058,8 +4128,21 @@ components:
                     # @review
                     description:
                         The page element's type (collection, collection item, column, drop zone, form, fragment, fragment drop zone, root, row, section or widget).
-                    enum: [Collection, CollectionItem, Column, DropZone, Form, FormRelationship, FormStep, FormStepContainer, Fragment, FragmentDropZone, Root, Row, Section,
-                        Widget]
+                    enum:
+                        -   Collection
+                        -   CollectionItem
+                        -   Column
+                        -   DropZone
+                        -   Form
+                        -   FormRelationship
+                        -   FormStep
+                        -   FormStepContainer
+                        -   Fragment
+                        -   FragmentDropZone
+                        -   Root
+                        -   Row
+                        -   Section
+                        -   Widget
                     type: string
         PageFormDefinition:
             # @review
@@ -4111,7 +4194,9 @@ components:
                             # @review
                             description:
                                 A flag that indicates whether the page form instance is multi step or not.
-                            enum: [simple, multistep]
+                            enum:
+                                -   simple
+                                -   multistep
                             type: string
                         localizationConfig:
                             properties:
@@ -4125,7 +4210,9 @@ components:
                                     # @review
                                     description:
                                         The state of the unlocalized fields.
-                                    enum: [Disabled, ReadOnly]
+                                    enum:
+                                        -   Disabled
+                                        -   ReadOnly
                                     type: string
                             type: object
                         numberOfSteps:
@@ -4157,22 +4244,42 @@ components:
                         The page section's layout.
                     properties:
                         align:
-                            enum: [Baseline, Center, End, None, Start, Stretch]
+                            enum:
+                                -   Baseline
+                                -   Center
+                                -   End
+                                -   None
+                                -   Start
+                                -   Stretch
                             type: string
                         contentDisplay:
-                            enum: [Block, FlexColumn, FlexRow]
+                            enum:
+                                -   Block
+                                -   FlexColumn
+                                -   FlexRow
                             type: string
                         flexWrap:
-                            enum: [NoWrap, Wrap, WrapReverse]
+                            enum:
+                                -   NoWrap
+                                -   Wrap
+                                -   WrapReverse
                             type: string
                         justify:
-                            enum: [Center, End, None, SpaceAround, SpaceBetween, Start]
+                            enum:
+                                -   Center
+                                -   End
+                                -   None
+                                -   SpaceAround
+                                -   SpaceBetween
+                                -   Start
                             type: string
                         widthType:
                             # @review
                             description:
                                 The width's type (fixed or fluid).
-                            enum: [Fixed, Fluid]
+                            enum:
+                                -   Fixed
+                                -   Fluid
                             type: string
                     type: object
                 name:
@@ -4494,7 +4601,9 @@ components:
                     # @review
                     description:
                         The custom name of a Page rule.
-                    enum: [All, Any]
+                    enum:
+                        -   All
+                        -   Any
                     type: string
                 id:
                     # @review
@@ -4562,7 +4671,9 @@ components:
                         type:
                             description:
                                 The page rule condition option's type.
-                            enum: [Equal, NotEqual]
+                            enum:
+                                -   Equal
+                                -   NotEqual
                             type: string
                         value:
                             description:
@@ -4651,7 +4762,15 @@ components:
                         The page section's html properties
                     properties:
                         htmlTag:
-                            enum: [Article, Aside, Div, Footer, Header, Main, Nav, Section]
+                            enum:
+                                -   Article
+                                -   Aside
+                                -   Div
+                                -   Footer
+                                -   Header
+                                -   Main
+                                -   Nav
+                                -   Section
                             type: string
                     type: object
                 indexed:
@@ -4666,14 +4785,25 @@ components:
                     properties:
                         align:
                             deprecated: true
-                            enum: [Baseline, Center, End, None, Start, Stretch]
+                            enum:
+                                -   Baseline
+                                -   Center
+                                -   End
+                                -   None
+                                -   Start
+                                -   Stretch
                             type: string
                         borderColor:
                             deprecated: true
                             type: string
                         borderRadius:
                             deprecated: true
-                            enum: [Circle, Large, None, Pill, Regular]
+                            enum:
+                                -   Circle
+                                -   Large
+                                -   None
+                                -   Pill
+                                -   Regular
                             type: string
                         borderWidth:
                             deprecated: true
@@ -4682,18 +4812,32 @@ components:
                             # @review
                             description:
                                 The container's type (fixed or fluid).
-                            enum: [Fixed, Fluid]
+                            enum:
+                                -   Fixed
+                                -   Fluid
                             type: string
                         contentDisplay:
                             deprecated: true
-                            enum: [Block, FlexColumn, FlexRow]
+                            enum:
+                                -   Block
+                                -   FlexColumn
+                                -   FlexRow
                             type: string
                         flexWrap:
-                            enum: [NoWrap, Wrap, WrapReverse]
+                            enum:
+                                -   NoWrap
+                                -   Wrap
+                                -   WrapReverse
                             type: string
                         justify:
                             deprecated: true
-                            enum: [Center, End, None, SpaceAround, SpaceBetween, Start]
+                            enum:
+                                -   Center
+                                -   End
+                                -   None
+                                -   SpaceAround
+                                -   SpaceBetween
+                                -   Start
                             type: string
                         marginBottom:
                             deprecated: true
@@ -4727,13 +4871,20 @@ components:
                             type: integer
                         shadow:
                             deprecated: true
-                            enum: [Default, Large, None, Regular, Small]
+                            enum:
+                                -   Default
+                                -   Large
+                                -   None
+                                -   Regular
+                                -   Small
                             type: string
                         widthType:
                             # @review
                             description:
                                 The width's type (fixed or fluid).
-                            enum: [Fixed, Fluid]
+                            enum:
+                                -   Fixed
+                                -   Fluid
                             type: string
                     type: object
                 name:
@@ -5552,7 +5703,9 @@ components:
                     # @review
                     description:
                         The target's type (specific frame or new tab).
-                    enum: [SpecificFrame, NewTab]
+                    enum:
+                        -   SpecificFrame
+                        -   NewTab
                     type: string
             type: object
         StructuredContent:
@@ -5763,7 +5916,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the structured content's default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             required:
@@ -5863,7 +6019,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the folder's default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             required:
@@ -5976,7 +6135,15 @@ components:
                     # @review
                     description:
                         The utility page template type.
-                    enum: [CookiePolicy, CreateAccount, Error, ErrorCode404, ErrorCode500, ForgotPassword, Login, TermsOfUse]
+                    enum:
+                        -   CookiePolicy
+                        -   CreateAccount
+                        -   Error
+                        -   ErrorCode404
+                        -   ErrorCode500
+                        -   ForgotPassword
+                        -   Login
+                        -   TermsOfUse
                     type: string
             type: object
         WidgetInstance:
@@ -6089,7 +6256,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
             type: object
@@ -6225,7 +6395,10 @@ components:
                 viewableBy:
                     description:
                         A write-only property that specifies the default permissions.
-                    enum: [Anyone, Members, Owner]
+                    enum:
+                        -   Anyone
+                        -   Members
+                        -   Owner
                     type: string
                     writeOnly: true
                 wikiNodeId:
@@ -6295,7 +6468,7 @@ components:
             type: object
 info:
     description:
-        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.delivery.client', and version '4.0.110'."
+        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.delivery.client', and version '4.0.111'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -6359,7 +6532,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/AssetEntry"
                                 type: array
-            tags: ["AssetEntry"]
+            tags:
+                -   AssetEntry
     "/asset-libraries/{assetLibraryId}/content-elements":
         get:
             operationId: getAssetLibraryContentElementsPage
@@ -6417,7 +6591,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentElement"
                                 type: array
-            tags: ["ContentElement"]
+            tags:
+                -   ContentElement
     "/asset-libraries/{assetLibraryId}/content-sets/by-key/{key}/content-set-elements":
         get:
             operationId: getAssetLibraryContentSetByKeyContentSetElementsPage
@@ -6434,6 +6609,14 @@ paths:
                     schema:
                         type: string
                 -   in: query
+                    description:
+                        The external reference codes of the audiences the user matches, as detected in the browser. When present, they replace the audiences read from the com.liferay.frontend.js.audiences cookie.
+                    name: audienceExternalReferenceCodes
+                    schema:
+                        items:
+                            type: string
+                        type: array
+                -   in: query
                     name: fields
                     schema:
                         type: string
@@ -6462,7 +6645,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentSetElement"
                                 type: array
-            tags: ["ContentSetElement"]
+            tags:
+                -   ContentSetElement
     "/asset-libraries/{assetLibraryId}/content-sets/by-uuid/{uuid}/content-set-elements":
         get:
             operationId: getAssetLibraryContentSetByUuidContentSetElementsPage
@@ -6479,6 +6663,14 @@ paths:
                     schema:
                         type: string
                 -   in: query
+                    description:
+                        The external reference codes of the audiences the user matches, as detected in the browser. When present, they replace the audiences read from the com.liferay.frontend.js.audiences cookie.
+                    name: audienceExternalReferenceCodes
+                    schema:
+                        items:
+                            type: string
+                        type: array
+                -   in: query
                     name: fields
                     schema:
                         type: string
@@ -6507,7 +6699,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentSetElement"
                                 type: array
-            tags: ["ContentSetElement"]
+            tags:
+                -   ContentSetElement
     "/asset-libraries/{assetLibraryId}/content-structures":
         get:
             operationId: getAssetLibraryContentStructuresPage
@@ -6569,7 +6762,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentStructure"
                                 type: array
-            tags: ["ContentStructure"]
+            tags:
+                -   ContentStructure
     "/asset-libraries/{assetLibraryId}/content-structures/permissions":
         get:
             operationId: getAssetLibraryContentStructurePermissionsPage
@@ -6601,7 +6795,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["ContentStructure"]
+            tags:
+                -   ContentStructure
         put:
             operationId: putAssetLibraryContentStructurePermissionsPage
             parameters:
@@ -6620,7 +6815,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["ContentStructure"]
+            tags:
+                -   ContentStructure
     "/asset-libraries/{assetLibraryId}/content-templates":
         get:
             operationId: getAssetLibraryContentTemplatesPage
@@ -6682,7 +6878,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentTemplate"
                                 type: array
-            tags: ["ContentTemplate"]
+            tags:
+                -   ContentTemplate
     "/asset-libraries/{assetLibraryId}/document-data-definition-types":
         get:
             operationId: getAssetLibraryDocumentDataDefinitionTypesPage
@@ -6744,7 +6941,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentDataDefinitionType"
                                 type: array
-            tags: ["DocumentDataDefinitionType"]
+            tags:
+                -   DocumentDataDefinitionType
         post:
             description:
                 Creates a new document data definition type.
@@ -6773,7 +6971,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentDataDefinitionType"
-            tags: ["DocumentDataDefinitionType"]
+            tags:
+                -   DocumentDataDefinitionType
     "/asset-libraries/{assetLibraryId}/document-folders":
         get:
             operationId: getAssetLibraryDocumentFoldersPage
@@ -6839,7 +7038,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentFolder"
                                 type: array
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         post:
             operationId: postAssetLibraryDocumentFolder
             parameters:
@@ -6866,7 +7066,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentFolder"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/asset-libraries/{assetLibraryId}/document-folders/permissions":
         get:
             operationId: getAssetLibraryDocumentFolderPermissionsPage
@@ -6898,7 +7099,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         put:
             operationId: putAssetLibraryDocumentFolderPermissionsPage
             parameters:
@@ -6917,7 +7119,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/asset-libraries/{assetLibraryId}/document-folders/rated-by-me":
         get:
             description:
@@ -6951,7 +7154,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentFolder"
                                 type: array
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/asset-libraries/{assetLibraryId}/document-metadata-sets":
         get:
             operationId: getAssetLibraryDocumentMetadataSetsPage
@@ -6991,7 +7195,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentMetadataSet"
                                 type: array
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
         post:
             operationId: postAssetLibraryDocumentMetadataSet
             parameters:
@@ -7018,7 +7223,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentMetadataSet"
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
     "/asset-libraries/{assetLibraryId}/document-metadata-sets/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -7042,7 +7248,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
         get:
             description:
                 Retrieves the asset library's Document Metadata Set by external reference code.
@@ -7080,7 +7287,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentMetadataSet"
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
         put:
             # @review
             description:
@@ -7115,7 +7323,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentMetadataSet"
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
     "/asset-libraries/{assetLibraryId}/document-shortcuts":
         get:
             operationId: getAssetLibraryDocumentShortcutsPage
@@ -7155,7 +7364,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentShortcut"
                                 type: array
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
         post:
             operationId: postAssetLibraryDocumentShortcut
             parameters:
@@ -7182,7 +7392,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentShortcut"
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
     "/asset-libraries/{assetLibraryId}/documents":
         get:
             operationId: getAssetLibraryDocumentsPage
@@ -7248,7 +7459,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Document"
                                 type: array
-            tags: ["Document"]
+            tags:
+                -   Document
         post:
             operationId: postAssetLibraryDocument
             parameters:
@@ -7278,7 +7490,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Document"
-            tags: ["Document"]
+            tags:
+                -   Document
     "/asset-libraries/{assetLibraryId}/documents/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -7302,7 +7515,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Document"]
+            tags:
+                -   Document
         get:
             # @review
             description:
@@ -7341,7 +7555,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Document"
-            tags: ["Document"]
+            tags:
+                -   Document
         put:
             # @review
             description:
@@ -7379,7 +7594,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Document"
-            tags: ["Document"]
+            tags:
+                -   Document
     "/asset-libraries/{assetLibraryId}/documents/permissions":
         get:
             operationId: getAssetLibraryDocumentPermissionsPage
@@ -7411,7 +7627,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Document"]
+            tags:
+                -   Document
         put:
             operationId: putAssetLibraryDocumentPermissionsPage
             parameters:
@@ -7430,7 +7647,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Document"]
+            tags:
+                -   Document
     "/asset-libraries/{assetLibraryId}/documents/rated-by-me":
         get:
             description:
@@ -7464,7 +7682,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Document"
                                 type: array
-            tags: ["Document"]
+            tags:
+                -   Document
     "/asset-libraries/{assetLibraryId}/languages":
         get:
             # @review
@@ -7499,7 +7718,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Language"
                                 type: array
-            tags: ["Language"]
+            tags:
+                -   Language
     "/asset-libraries/{assetLibraryId}/structured-content-folders":
         get:
             operationId: getAssetLibraryStructuredContentFoldersPage
@@ -7565,7 +7785,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/StructuredContentFolder"
                                 type: array
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         post:
             operationId: postAssetLibraryStructuredContentFolder
             parameters:
@@ -7592,7 +7813,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContentFolder"
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/asset-libraries/{assetLibraryId}/structured-content-folders/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -7616,7 +7838,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         get:
             # @review
             description:
@@ -7655,7 +7878,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContentFolder"
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         put:
             # @review
             description:
@@ -7690,7 +7914,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContentFolder"
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/asset-libraries/{assetLibraryId}/structured-content-folders/permissions":
         get:
             operationId: getAssetLibraryStructuredContentFolderPermissionsPage
@@ -7722,7 +7947,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         put:
             operationId: putAssetLibraryStructuredContentFolderPermissionsPage
             parameters:
@@ -7741,7 +7967,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/asset-libraries/{assetLibraryId}/structured-contents":
         get:
             operationId: getAssetLibraryStructuredContentsPage
@@ -7811,7 +8038,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/StructuredContent"
                                 type: array
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         post:
             operationId: postAssetLibraryStructuredContent
             parameters:
@@ -7842,7 +8070,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/asset-libraries/{assetLibraryId}/structured-contents/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -7866,7 +8095,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         get:
             operationId: getAssetLibraryStructuredContentByExternalReferenceCode
             parameters:
@@ -7902,7 +8132,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         put:
             # @review
             description:
@@ -7937,7 +8168,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/asset-libraries/{assetLibraryId}/structured-contents/permissions":
         get:
             operationId: getAssetLibraryStructuredContentPermissionsPage
@@ -7969,7 +8201,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         put:
             operationId: putAssetLibraryStructuredContentPermissionsPage
             parameters:
@@ -7988,7 +8221,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/blog-posting-images/{blogPostingImageId}":
         delete:
             description:
@@ -8006,7 +8240,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPostingImage"]
+            tags:
+                -   BlogPostingImage
         get:
             description:
                 Retrieves the blog post's image. The binary image is returned as a relative URL to the image itself.
@@ -8039,7 +8274,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BlogPostingImage"
-            tags: ["BlogPostingImage"]
+            tags:
+                -   BlogPostingImage
     "/blog-postings/{blogPostingId}":
         delete:
             description:
@@ -8057,7 +8293,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         get:
             description:
                 Retrieves the blog post.
@@ -8090,7 +8327,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BlogPosting"
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         patch:
             description:
                 Updates the blog post using only the fields received in the request body. Any other fields are left untouched. Returns the updated blog post.
@@ -8119,7 +8357,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BlogPosting"
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         put:
             description:
                 Replaces the blog post with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -8148,7 +8387,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BlogPosting"
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
     "/blog-postings/{blogPostingId}/comments":
         get:
             description:
@@ -8212,7 +8452,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Comment"
                                 type: array
-            tags: ["Comment"]
+            tags:
+                -   Comment
         post:
             description:
                 Creates a new comment on the blog post.
@@ -8241,7 +8482,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
     "/blog-postings/{blogPostingId}/my-rating":
         delete:
             description:
@@ -8259,7 +8501,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         get:
             description:
                 Retrieves the blog post rating of the user who authenticated the request.
@@ -8288,7 +8531,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         post:
             description:
                 Creates a new blog post rating by the user who authenticated the request.
@@ -8317,7 +8561,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         put:
             description:
                 Replaces an existing blog post rating by the user who authenticated the request.
@@ -8346,7 +8591,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
     "/blog-postings/{blogPostingId}/permissions":
         get:
             operationId: getBlogPostingPermissionsPage
@@ -8378,7 +8624,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         put:
             operationId: putBlogPostingPermissionsPage
             parameters:
@@ -8397,7 +8644,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
     "/blog-postings/{blogPostingId}/rendered-content-by-display-page/{displayPageKey}":
         get:
             description:
@@ -8433,7 +8681,8 @@ paths:
                         text/html:
                             schema:
                                 type: string
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
     "/comments/{commentId}":
         delete:
             description:
@@ -8451,7 +8700,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Comment"]
+            tags:
+                -   Comment
         get:
             description:
                 Retrieves the comment.
@@ -8484,7 +8734,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
         put:
             description:
                 Replaces the comment with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -8513,7 +8764,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
     "/comments/{parentCommentId}/comments":
         get:
             description:
@@ -8577,7 +8829,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Comment"
                                 type: array
-            tags: ["Comment"]
+            tags:
+                -   Comment
         post:
             description:
                 Creates a new child comment of the existing comment.
@@ -8606,7 +8859,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
     "/content-sets/{contentSetId}/content-set-elements":
         get:
             # @review
@@ -8620,6 +8874,14 @@ paths:
                     schema:
                         format: int64
                         type: integer
+                -   in: query
+                    description:
+                        The external reference codes of the audiences the user matches, as detected in the browser. When present, they replace the audiences read from the com.liferay.frontend.js.audiences cookie.
+                    name: audienceExternalReferenceCodes
+                    schema:
+                        items:
+                            type: string
+                        type: array
                 -   in: query
                     name: fields
                     schema:
@@ -8649,7 +8911,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentSetElement"
                                 type: array
-            tags: ["ContentSetElement"]
+            tags:
+                -   ContentSetElement
     "/content-structures/{contentStructureId}":
         get:
             description:
@@ -8683,7 +8946,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/ContentStructure"
-            tags: ["ContentStructure"]
+            tags:
+                -   ContentStructure
     "/content-structures/{contentStructureId}/permissions":
         get:
             operationId: getContentStructurePermissionsPage
@@ -8715,7 +8979,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["ContentStructure"]
+            tags:
+                -   ContentStructure
         put:
             operationId: putContentStructurePermissionsPage
             parameters:
@@ -8734,7 +8999,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["ContentStructure"]
+            tags:
+                -   ContentStructure
     "/content-structures/{contentStructureId}/structured-contents":
         get:
             description:
@@ -8802,7 +9068,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/StructuredContent"
                                 type: array
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/document-data-definition-types/{documentDataDefinitionTypeId}":
         delete:
             operationId: deleteDocumentDataDefinitionType
@@ -8818,7 +9085,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentDataDefinitionType"]
+            tags:
+                -   DocumentDataDefinitionType
         get:
             operationId: getDocumentDataDefinitionType
             parameters:
@@ -8845,7 +9113,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentDataDefinitionType"
-            tags: ["DocumentDataDefinitionType"]
+            tags:
+                -   DocumentDataDefinitionType
     "/document-folders/{documentFolderId}":
         delete:
             description:
@@ -8863,7 +9132,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         get:
             description:
                 Retrieves the document folder.
@@ -8896,7 +9166,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentFolder"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         patch:
             description:
                 Updates only the fields received in the request body. Any other fields are left untouched.
@@ -8925,7 +9196,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentFolder"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         put:
             description:
                 Replaces the document folder with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -8954,7 +9226,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentFolder"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/document-folders/{documentFolderId}/documents":
         get:
             description:
@@ -9022,7 +9295,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Document"
                                 type: array
-            tags: ["Document"]
+            tags:
+                -   Document
         post:
             description:
                 Creates a new document inside the folder identified by `documentFolderId`. The request body must be `multipart/form-data` with two parts, the file's bytes (`file`), and an optional JSON string (`document`) with the metadata.
@@ -9054,7 +9328,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Document"
-            tags: ["Document"]
+            tags:
+                -   Document
     "/document-folders/{documentFolderId}/my-rating":
         delete:
             description:
@@ -9072,7 +9347,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         get:
             description:
                 Retrieves the document folder's rating.
@@ -9101,7 +9377,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         post:
             description:
                 Creates a new rating for the document folder, by the user who authenticated the request.
@@ -9130,7 +9407,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         put:
             description:
                 Replaces the rating with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -9159,7 +9437,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/document-folders/{documentFolderId}/permissions":
         get:
             operationId: getDocumentFolderPermissionsPage
@@ -9191,7 +9470,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         put:
             operationId: putDocumentFolderPermissionsPage
             parameters:
@@ -9210,7 +9490,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/document-folders/{documentFolderId}/subscribe":
         put:
             operationId: putDocumentFolderSubscribe
@@ -9226,7 +9507,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/document-folders/{documentFolderId}/unsubscribe":
         put:
             operationId: putDocumentFolderUnsubscribe
@@ -9242,7 +9524,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/document-folders/{parentDocumentFolderId}/document-folders":
         get:
             description:
@@ -9310,7 +9593,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentFolder"
                                 type: array
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         post:
             description:
                 Creates a new folder in a folder identified by `parentDocumentFolderId`.
@@ -9339,7 +9623,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentFolder"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/document-metadata-sets/{documentMetadataSetId}":
         delete:
             description:
@@ -9357,7 +9642,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
         get:
             description:
                 Retrieves the document metadata set.
@@ -9390,7 +9676,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentMetadataSet"
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
     "/document-shortcuts/{documentShortcutId}":
         delete:
             description:
@@ -9408,7 +9695,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
         get:
             description:
                 Retrieves the document shortcut.
@@ -9441,7 +9729,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentShortcut"
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
         patch:
             description:
                 Updates only the fields received in the request body, leaving any other fields untouched.
@@ -9470,7 +9759,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentShortcut"
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
         put:
             description:
                 Replaces the document shortcut with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -9499,7 +9789,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentShortcut"
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
     "/documents/{documentId}":
         delete:
             description:
@@ -9517,7 +9808,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Document"]
+            tags:
+                -   Document
         get:
             description:
                 Retrieves the document.
@@ -9550,7 +9842,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Document"
-            tags: ["Document"]
+            tags:
+                -   Document
         patch:
             description:
                 Updates only the fields received in the request body, leaving any other fields untouched. The request body must be `multipart/form-data` with two parts, the file's bytes (`file`), and an optional JSON string (`document`) with the metadata.
@@ -9582,7 +9875,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Document"
-            tags: ["Document"]
+            tags:
+                -   Document
         put:
             description:
                 Replaces the document with the information sent in the request body. Any missing fields are deleted, unless they are required. The request body must be `multipart/form-data` with two parts, the file's bytes (`file`), and an optional JSON string (`document`) with the metadata.
@@ -9614,7 +9908,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Document"
-            tags: ["Document"]
+            tags:
+                -   Document
     "/documents/{documentId}/comments":
         get:
             description:
@@ -9678,7 +9973,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Comment"
                                 type: array
-            tags: ["Comment"]
+            tags:
+                -   Comment
         post:
             description:
                 Creates a new comment on the document.
@@ -9707,7 +10003,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
     "/documents/{documentId}/my-rating":
         delete:
             description:
@@ -9725,7 +10022,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Document"]
+            tags:
+                -   Document
         get:
             description:
                 Retrieves the document's rating.
@@ -9754,7 +10052,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["Document"]
+            tags:
+                -   Document
         post:
             description:
                 Creates a new rating for the document, by the user who authenticated the request.
@@ -9783,7 +10082,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["Document"]
+            tags:
+                -   Document
         put:
             description:
                 Replaces the rating with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -9812,7 +10112,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["Document"]
+            tags:
+                -   Document
     "/documents/{documentId}/permissions":
         get:
             operationId: getDocumentPermissionsPage
@@ -9844,7 +10145,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Document"]
+            tags:
+                -   Document
         put:
             operationId: putDocumentPermissionsPage
             parameters:
@@ -9863,7 +10165,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Document"]
+            tags:
+                -   Document
     "/documents/{documentId}/rendered-content-by-display-page/{displayPageKey}":
         get:
             description:
@@ -9899,7 +10202,8 @@ paths:
                         text/html:
                             schema:
                                 type: string
-            tags: ["Document"]
+            tags:
+                -   Document
     "/knowledge-base-articles/{knowledgeBaseArticleId}":
         delete:
             description:
@@ -9917,7 +10221,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         get:
             description:
                 Retrieves the knowledge base article.
@@ -9950,7 +10255,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseArticle"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         patch:
             description:
                 Updates only the fields received in the request body, leaving any other fields untouched.
@@ -9979,7 +10285,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseArticle"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         put:
             description:
                 Replaces the knowledge base article with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -10008,7 +10315,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseArticle"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/knowledge-base-articles/{knowledgeBaseArticleId}/knowledge-base-attachments":
         get:
             description:
@@ -10046,7 +10354,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/KnowledgeBaseAttachment"
                                 type: array
-            tags: ["KnowledgeBaseAttachment"]
+            tags:
+                -   KnowledgeBaseAttachment
         post:
             description:
                 Creates a new attachment for an existing knowledge base article. The request body must be `multipart/form-data` with two parts, a `file` part with the file's bytes, and an optional JSON string (`knowledgeBaseAttachment`) with the metadata.
@@ -10078,7 +10387,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseAttachment"
-            tags: ["KnowledgeBaseAttachment"]
+            tags:
+                -   KnowledgeBaseAttachment
     "/knowledge-base-articles/{knowledgeBaseArticleId}/my-rating":
         delete:
             description:
@@ -10096,7 +10406,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         get:
             description:
                 Retrieves the knowledge base article's rating.
@@ -10125,7 +10436,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         post:
             description:
                 Creates a rating for the knowledge base article.
@@ -10154,7 +10466,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         put:
             description:
                 Replaces the rating with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -10183,7 +10496,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/knowledge-base-articles/{knowledgeBaseArticleId}/permissions":
         get:
             operationId: getKnowledgeBaseArticlePermissionsPage
@@ -10215,7 +10529,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         put:
             operationId: putKnowledgeBaseArticlePermissionsPage
             parameters:
@@ -10234,7 +10549,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/knowledge-base-articles/{knowledgeBaseArticleId}/subscribe":
         put:
             operationId: putKnowledgeBaseArticleSubscribe
@@ -10250,7 +10566,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/knowledge-base-articles/{knowledgeBaseArticleId}/unsubscribe":
         put:
             operationId: putKnowledgeBaseArticleUnsubscribe
@@ -10266,7 +10583,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/knowledge-base-articles/{parentKnowledgeBaseArticleId}/knowledge-base-articles":
         get:
             description:
@@ -10334,7 +10652,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/KnowledgeBaseArticle"
                                 type: array
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         post:
             description:
                 Creates a child knowledge base article of the knowledge base article identified by `parentKnowledgeBaseArticleId`.
@@ -10363,7 +10682,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseArticle"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/knowledge-base-attachments/{knowledgeBaseAttachmentId}":
         delete:
             description:
@@ -10381,7 +10701,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseAttachment"]
+            tags:
+                -   KnowledgeBaseAttachment
         get:
             description:
                 Retrieves the knowledge base attachment.
@@ -10414,7 +10735,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseAttachment"
-            tags: ["KnowledgeBaseAttachment"]
+            tags:
+                -   KnowledgeBaseAttachment
     "/knowledge-base-folders/{knowledgeBaseFolderId}":
         delete:
             description:
@@ -10432,7 +10754,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
         get:
             description:
                 Retrieves the knowledge base folder.
@@ -10465,7 +10788,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseFolder"
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
         patch:
             description:
                 Updates only the fields received in the request body, leaving any other fields untouched.
@@ -10494,7 +10818,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseFolder"
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
         put:
             description:
                 Replaces the knowledge base folder with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -10523,7 +10848,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseFolder"
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
     "/knowledge-base-folders/{knowledgeBaseFolderId}/knowledge-base-articles":
         get:
             description:
@@ -10591,7 +10917,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/KnowledgeBaseArticle"
                                 type: array
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         post:
             description:
                 Creates a new knowledge base article in the folder.
@@ -10620,7 +10947,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseArticle"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/knowledge-base-folders/{knowledgeBaseFolderId}/permissions":
         get:
             operationId: getKnowledgeBaseFolderPermissionsPage
@@ -10652,7 +10980,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
         put:
             operationId: putKnowledgeBaseFolderPermissionsPage
             parameters:
@@ -10671,7 +11000,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
     "/knowledge-base-folders/{parentKnowledgeBaseFolderId}/knowledge-base-folders":
         get:
             description:
@@ -10717,7 +11047,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/KnowledgeBaseFolder"
                                 type: array
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
         post:
             description:
                 Creates a knowledge base folder inside the parent folder.
@@ -10746,7 +11077,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseFolder"
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
     "/message-board-attachments/{messageBoardAttachmentId}":
         delete:
             description:
@@ -10764,7 +11096,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardAttachment"]
+            tags:
+                -   MessageBoardAttachment
         get:
             description:
                 Retrieves the message board attachment.
@@ -10797,7 +11130,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardAttachment"
-            tags: ["MessageBoardAttachment"]
+            tags:
+                -   MessageBoardAttachment
     "/message-board-messages/{messageBoardMessageId}":
         delete:
             description:
@@ -10815,7 +11149,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         get:
             description:
                 Retrieves the message board message.
@@ -10848,7 +11183,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardMessage"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         patch:
             description:
                 Updates only the fields received in the request body, leaving any other fields untouched.
@@ -10877,7 +11213,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardMessage"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         put:
             description:
                 Replaces the message board message with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -10906,7 +11243,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardMessage"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/message-board-messages/{messageBoardMessageId}/mark-as-answer":
         put:
             operationId: putMessageBoardMessageMarkAsAnswer
@@ -10922,7 +11260,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/message-board-messages/{messageBoardMessageId}/message-board-attachments":
         get:
             description:
@@ -10960,7 +11299,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardAttachment"
                                 type: array
-            tags: ["MessageBoardAttachment"]
+            tags:
+                -   MessageBoardAttachment
         post:
             description:
                 Creates an attachment for the message board message. The request body must be `multipart/form-data` with two parts, the file's bytes (`file`), and an optional JSON string (`MessageBoardAttachment`) with the metadata.
@@ -10992,7 +11332,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardAttachment"
-            tags: ["MessageBoardAttachment"]
+            tags:
+                -   MessageBoardAttachment
     "/message-board-messages/{messageBoardMessageId}/my-rating":
         delete:
             description:
@@ -11010,7 +11351,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         get:
             description:
                 Retrieves the message board message's rating.
@@ -11039,7 +11381,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         post:
             description:
                 Creates a rating for the message board message.
@@ -11068,7 +11411,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         put:
             description:
                 Replaces the rating with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -11097,7 +11441,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/message-board-messages/{messageBoardMessageId}/permissions":
         get:
             operationId: getMessageBoardMessagePermissionsPage
@@ -11129,7 +11474,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         put:
             operationId: putMessageBoardMessagePermissionsPage
             parameters:
@@ -11148,7 +11494,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/message-board-messages/{messageBoardMessageId}/subscribe":
         put:
             operationId: putMessageBoardMessageSubscribe
@@ -11164,7 +11511,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/message-board-messages/{messageBoardMessageId}/unmark-as-answer":
         put:
             operationId: putMessageBoardMessageUnmarkAsAnswer
@@ -11180,7 +11528,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/message-board-messages/{messageBoardMessageId}/unsubscribe":
         put:
             operationId: putMessageBoardMessageUnsubscribe
@@ -11196,7 +11545,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/message-board-messages/{parentMessageBoardMessageId}/message-board-messages":
         get:
             description:
@@ -11264,7 +11614,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardMessage"
                                 type: array
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         post:
             description:
                 Creates a child message board message of the parent message.
@@ -11293,7 +11644,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardMessage"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/message-board-sections/{messageBoardSectionId}":
         delete:
             description:
@@ -11311,7 +11663,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
         get:
             description:
                 Retrieves the message board section.
@@ -11344,7 +11697,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardSection"
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
         patch:
             description:
                 Updates only the fields received in the request body, leaving any other fields untouched.
@@ -11373,7 +11727,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardSection"
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
         put:
             description:
                 Replaces the message board section with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -11402,7 +11757,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardSection"
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
     "/message-board-sections/{messageBoardSectionId}/message-board-threads":
         get:
             description:
@@ -11466,7 +11822,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardThread"
                                 type: array
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
         post:
             description:
                 Creates a new message board thread inside a section.
@@ -11495,7 +11852,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardThread"
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
     "/message-board-sections/{messageBoardSectionId}/permissions":
         get:
             operationId: getMessageBoardSectionPermissionsPage
@@ -11527,7 +11885,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
         put:
             operationId: putMessageBoardSectionPermissionsPage
             parameters:
@@ -11546,7 +11905,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
     "/message-board-sections/{messageBoardSectionId}/subscribe":
         put:
             operationId: putMessageBoardSectionSubscribe
@@ -11562,7 +11922,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
     "/message-board-sections/{messageBoardSectionId}/unsubscribe":
         put:
             operationId: putMessageBoardSectionUnsubscribe
@@ -11578,7 +11939,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
     "/message-board-sections/{parentMessageBoardSectionId}/message-board-sections":
         get:
             description:
@@ -11642,7 +12004,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardSection"
                                 type: array
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
         post:
             description:
                 Creates a new message board section in the parent section.
@@ -11671,7 +12034,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardSection"
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
     "/message-board-threads/ranked":
         get:
             operationId: getMessageBoardThreadsRankedPage
@@ -11728,7 +12092,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardThread"
                                 type: array
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
     "/message-board-threads/{messageBoardThreadId}":
         delete:
             description:
@@ -11746,7 +12111,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
         get:
             description:
                 Retrieves the message board thread.
@@ -11779,7 +12145,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardThread"
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
         patch:
             description:
                 Updates only the fields received in the request body, leaving any other fields untouched.
@@ -11808,7 +12175,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardThread"
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
         put:
             description:
                 Replaces the message board thread with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -11837,7 +12205,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardThread"
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
     "/message-board-threads/{messageBoardThreadId}/message-board-attachments":
         get:
             description:
@@ -11875,7 +12244,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardAttachment"
                                 type: array
-            tags: ["MessageBoardAttachment"]
+            tags:
+                -   MessageBoardAttachment
         post:
             description:
                 Creates a new attachment for the message board thread. The request body should be `multipart/form-data` with two parts, the file's bytes (`file`), and an optional JSON string (`knowledgeBaseAttachment`) with the metadata.
@@ -11907,7 +12277,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardAttachment"
-            tags: ["MessageBoardAttachment"]
+            tags:
+                -   MessageBoardAttachment
     "/message-board-threads/{messageBoardThreadId}/message-board-messages":
         get:
             description:
@@ -11971,7 +12342,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardMessage"
                                 type: array
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         post:
             description:
                 Creates a new message in the message board thread.
@@ -12000,7 +12372,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardMessage"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/message-board-threads/{messageBoardThreadId}/my-rating":
         delete:
             description:
@@ -12018,7 +12391,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
         get:
             description:
                 Retrieves the message board thread's rating.
@@ -12047,7 +12421,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
         post:
             description:
                 Creates the message board thread's rating.
@@ -12076,7 +12451,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
         put:
             description:
                 Replaces the rating with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -12105,7 +12481,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
     "/message-board-threads/{messageBoardThreadId}/permissions":
         get:
             operationId: getMessageBoardThreadPermissionsPage
@@ -12137,7 +12514,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
         put:
             operationId: putMessageBoardThreadPermissionsPage
             parameters:
@@ -12156,7 +12534,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
     "/message-board-threads/{messageBoardThreadId}/subscribe":
         put:
             operationId: putMessageBoardThreadSubscribe
@@ -12172,7 +12551,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
     "/message-board-threads/{messageBoardThreadId}/unsubscribe":
         put:
             operationId: putMessageBoardThreadUnsubscribe
@@ -12188,7 +12568,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
     "/navigation-menus/{navigationMenuId}":
         delete:
             deprecated: true
@@ -12208,7 +12589,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
         get:
             deprecated: true
             operationId: getNavigationMenu
@@ -12240,7 +12622,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/NavigationMenu"
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
         put:
             deprecated: true
             # @review
@@ -12271,7 +12654,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/NavigationMenu"
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
     "/navigation-menus/{navigationMenuId}/permissions":
         get:
             deprecated: true
@@ -12304,7 +12688,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
         put:
             deprecated: true
             operationId: putNavigationMenuPermissionsPage
@@ -12324,7 +12709,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
     "/sites/{siteId}/blog-posting-images":
         get:
             description:
@@ -12388,7 +12774,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/BlogPostingImage"
                                 type: array
-            tags: ["BlogPostingImage"]
+            tags:
+                -   BlogPostingImage
         post:
             description:
                 Creates a blog post image. The request body must be `multipart/form-data` with two parts, the file's bytes (`file`), and an optional JSON string (`blogPostingImage`) with the metadata.
@@ -12420,7 +12807,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BlogPostingImage"
-            tags: ["BlogPostingImage"]
+            tags:
+                -   BlogPostingImage
     "/sites/{siteId}/blog-posting-images/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -12444,7 +12832,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPostingImage"]
+            tags:
+                -   BlogPostingImage
         get:
             # @review
             description:
@@ -12483,7 +12872,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BlogPostingImage"
-            tags: ["BlogPostingImage"]
+            tags:
+                -   BlogPostingImage
     "/sites/{siteId}/blog-postings":
         get:
             description:
@@ -12547,7 +12937,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/BlogPosting"
                                 type: array
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         post:
             description:
                 Creates a new blog post.
@@ -12576,7 +12967,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BlogPosting"
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
     "/sites/{siteId}/blog-postings/by-external-reference-code/{blogPostingExternalReferenceCode}/comments/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -12605,7 +12997,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Comment"]
+            tags:
+                -   Comment
         get:
             # @review
             description:
@@ -12649,7 +13042,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
         put:
             # @review
             description:
@@ -12689,7 +13083,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
     "/sites/{siteId}/blog-postings/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -12713,7 +13108,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         get:
             # @review
             description:
@@ -12752,7 +13148,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BlogPosting"
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         put:
             # @review
             description:
@@ -12787,7 +13184,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BlogPosting"
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
     "/sites/{siteId}/blog-postings/by-friendly-url-path/{friendlyUrlPath}":
         get:
             operationId: getSiteBlogPostingByFriendlyUrlPath
@@ -12824,7 +13222,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BlogPosting"
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
     "/sites/{siteId}/blog-postings/permissions":
         get:
             operationId: getSiteBlogPostingPermissionsPage
@@ -12856,7 +13255,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
         put:
             operationId: putSiteBlogPostingPermissionsPage
             parameters:
@@ -12875,7 +13275,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
     "/sites/{siteId}/blog-postings/subscribe":
         put:
             operationId: putSiteBlogPostingSubscribe
@@ -12891,7 +13292,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
     "/sites/{siteId}/blog-postings/unsubscribe":
         put:
             operationId: putSiteBlogPostingUnsubscribe
@@ -12907,7 +13309,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["BlogPosting"]
+            tags:
+                -   BlogPosting
     "/sites/{siteId}/comments/by-external-reference-code/{parentCommentExternalReferenceCode}/comments/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -12936,7 +13339,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Comment"]
+            tags:
+                -   Comment
         get:
             # @review
             description:
@@ -12980,7 +13384,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
         put:
             # @review
             description:
@@ -13020,7 +13425,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
     "/sites/{siteId}/content-elements":
         get:
             operationId: getSiteContentElementsPage
@@ -13078,7 +13484,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentElement"
                                 type: array
-            tags: ["ContentElement"]
+            tags:
+                -   ContentElement
     "/sites/{siteId}/content-set-providers/by-key/{key}/content-set-elements":
         get:
             operationId: getSiteContentSetProviderByKeyContentSetElementsPage
@@ -13123,7 +13530,9 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentSetElement"
                                 type: array
-            tags: ["ContentSetElement"]
+            tags:
+                -   ContentSetElement
+            x-feature-flag: LPD-32867
     "/sites/{siteId}/content-sets/by-key/{key}/content-set-elements":
         get:
             description:
@@ -13142,6 +13551,14 @@ paths:
                     schema:
                         type: string
                 -   in: query
+                    description:
+                        The external reference codes of the audiences the user matches, as detected in the browser. When present, they replace the audiences read from the com.liferay.frontend.js.audiences cookie.
+                    name: audienceExternalReferenceCodes
+                    schema:
+                        items:
+                            type: string
+                        type: array
+                -   in: query
                     name: fields
                     schema:
                         type: string
@@ -13170,7 +13587,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentSetElement"
                                 type: array
-            tags: ["ContentSetElement"]
+            tags:
+                -   ContentSetElement
     "/sites/{siteId}/content-sets/by-uuid/{uuid}/content-set-elements":
         get:
             description:
@@ -13189,6 +13607,14 @@ paths:
                     schema:
                         type: string
                 -   in: query
+                    description:
+                        The external reference codes of the audiences the user matches, as detected in the browser. When present, they replace the audiences read from the com.liferay.frontend.js.audiences cookie.
+                    name: audienceExternalReferenceCodes
+                    schema:
+                        items:
+                            type: string
+                        type: array
+                -   in: query
                     name: fields
                     schema:
                         type: string
@@ -13217,7 +13643,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentSetElement"
                                 type: array
-            tags: ["ContentSetElement"]
+            tags:
+                -   ContentSetElement
     "/sites/{siteId}/content-structures":
         get:
             description:
@@ -13281,7 +13708,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentStructure"
                                 type: array
-            tags: ["ContentStructure"]
+            tags:
+                -   ContentStructure
     "/sites/{siteId}/content-structures/permissions":
         get:
             operationId: getSiteContentStructurePermissionsPage
@@ -13313,7 +13741,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["ContentStructure"]
+            tags:
+                -   ContentStructure
         put:
             operationId: putSiteContentStructurePermissionsPage
             parameters:
@@ -13332,7 +13761,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["ContentStructure"]
+            tags:
+                -   ContentStructure
     "/sites/{siteId}/content-templates":
         get:
             operationId: getSiteContentTemplatesPage
@@ -13394,7 +13824,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ContentTemplate"
                                 type: array
-            tags: ["ContentTemplate"]
+            tags:
+                -   ContentTemplate
     "/sites/{siteId}/content-templates/{contentTemplateId}":
         get:
             operationId: getSiteContentTemplate
@@ -13431,7 +13862,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/ContentTemplate"
-            tags: ["ContentTemplate"]
+            tags:
+                -   ContentTemplate
     "/sites/{siteId}/document-data-definition-types":
         get:
             operationId: getSiteDocumentDataDefinitionTypesPage
@@ -13493,7 +13925,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentDataDefinitionType"
                                 type: array
-            tags: ["DocumentDataDefinitionType"]
+            tags:
+                -   DocumentDataDefinitionType
         post:
             description:
                 Creates a new document data definition type.
@@ -13522,7 +13955,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentDataDefinitionType"
-            tags: ["DocumentDataDefinitionType"]
+            tags:
+                -   DocumentDataDefinitionType
     "/sites/{siteId}/document-folders":
         get:
             description:
@@ -13590,7 +14024,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentFolder"
                                 type: array
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         post:
             description:
                 Creates a new document folder.
@@ -13619,7 +14054,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentFolder"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/sites/{siteId}/document-folders/permissions":
         get:
             operationId: getSiteDocumentFolderPermissionsPage
@@ -13651,7 +14087,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         put:
             operationId: putSiteDocumentFolderPermissionsPage
             parameters:
@@ -13670,7 +14107,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/sites/{siteId}/document-folders/rated-by-me":
         get:
             description:
@@ -13704,7 +14142,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentFolder"
                                 type: array
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/sites/{siteId}/document-metadata-sets":
         get:
             operationId: getSiteDocumentMetadataSetsPage
@@ -13744,7 +14183,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentMetadataSet"
                                 type: array
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
         post:
             operationId: postSiteDocumentMetadataSet
             parameters:
@@ -13771,7 +14211,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentMetadataSet"
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
     "/sites/{siteId}/document-metadata-sets/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -13795,7 +14236,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
         get:
             description:
                 Retrieves the site's Document Metadata Set by external reference code.
@@ -13833,7 +14275,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentMetadataSet"
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
         put:
             # @review
             description:
@@ -13868,7 +14311,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentMetadataSet"
-            tags: ["DocumentMetadataSet"]
+            tags:
+                -   DocumentMetadataSet
     "/sites/{siteId}/document-shortcuts":
         get:
             operationId: getSiteDocumentShortcutsPage
@@ -13908,7 +14352,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/DocumentShortcut"
                                 type: array
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
         post:
             operationId: postSiteDocumentShortcut
             parameters:
@@ -13935,7 +14380,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentShortcut"
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
     "/sites/{siteId}/document-shortcuts/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -13959,7 +14405,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
         get:
             # @review
             description:
@@ -13986,7 +14433,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentShortcut"
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
         put:
             operationId: putSiteDocumentShortcutByExternalReferenceCode
             parameters:
@@ -14018,7 +14466,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentShortcut"
-            tags: ["DocumentShortcut"]
+            tags:
+                -   DocumentShortcut
     "/sites/{siteId}/documents":
         get:
             description:
@@ -14086,7 +14535,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Document"
                                 type: array
-            tags: ["Document"]
+            tags:
+                -   Document
         post:
             description:
                 Creates a new document. The request body must be `multipart/form-data` with two parts, the file's bytes (`file`), and an optional JSON string (`document`) with the metadata.
@@ -14118,7 +14568,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Document"
-            tags: ["Document"]
+            tags:
+                -   Document
     "/sites/{siteId}/documents-folder/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -14142,7 +14593,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         get:
             # @review
             description:
@@ -14169,7 +14621,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentFolder"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
         put:
             # @review
             description:
@@ -14204,7 +14657,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/DocumentFolder"
-            tags: ["DocumentFolder"]
+            tags:
+                -   DocumentFolder
     "/sites/{siteId}/documents/by-external-reference-code/{documentExternalReferenceCode}/comments/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -14233,7 +14687,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Comment"]
+            tags:
+                -   Comment
         get:
             # @review
             description:
@@ -14277,7 +14732,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
         put:
             # @review
             description:
@@ -14317,7 +14773,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
     "/sites/{siteId}/documents/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -14341,7 +14798,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Document"]
+            tags:
+                -   Document
         get:
             # @review
             description:
@@ -14380,7 +14838,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Document"
-            tags: ["Document"]
+            tags:
+                -   Document
         put:
             # @review
             description:
@@ -14418,7 +14877,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Document"
-            tags: ["Document"]
+            tags:
+                -   Document
     "/sites/{siteId}/documents/permissions":
         get:
             operationId: getSiteDocumentPermissionsPage
@@ -14450,7 +14910,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Document"]
+            tags:
+                -   Document
         put:
             operationId: putSiteDocumentPermissionsPage
             parameters:
@@ -14469,7 +14930,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Document"]
+            tags:
+                -   Document
     "/sites/{siteId}/documents/rated-by-me":
         get:
             description:
@@ -14503,7 +14965,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Document"
                                 type: array
-            tags: ["Document"]
+            tags:
+                -   Document
     "/sites/{siteId}/knowledge-base-articles":
         get:
             description:
@@ -14571,7 +15034,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/KnowledgeBaseArticle"
                                 type: array
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         post:
             description:
                 Creates a new knowledge base article.
@@ -14600,7 +15064,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseArticle"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/sites/{siteId}/knowledge-base-articles/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -14624,7 +15089,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         get:
             # @review
             description:
@@ -14663,7 +15129,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseArticle"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         put:
             # @review
             description:
@@ -14698,7 +15165,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseArticle"
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/sites/{siteId}/knowledge-base-articles/by-external-reference-code/{knowledgeBaseArticleExternalReferenceCode}/knowledge-base-attachments/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -14727,7 +15195,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseAttachment"]
+            tags:
+                -   KnowledgeBaseAttachment
         get:
             # @review
             description:
@@ -14771,7 +15240,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseAttachment"
-            tags: ["KnowledgeBaseAttachment"]
+            tags:
+                -   KnowledgeBaseAttachment
     "/sites/{siteId}/knowledge-base-articles/permissions":
         get:
             operationId: getSiteKnowledgeBaseArticlePermissionsPage
@@ -14803,7 +15273,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
         put:
             operationId: putSiteKnowledgeBaseArticlePermissionsPage
             parameters:
@@ -14822,7 +15293,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/sites/{siteId}/knowledge-base-articles/subscribe":
         put:
             operationId: putSiteKnowledgeBaseArticleSubscribe
@@ -14838,7 +15310,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/sites/{siteId}/knowledge-base-articles/unsubscribe":
         put:
             operationId: putSiteKnowledgeBaseArticleUnsubscribe
@@ -14854,7 +15327,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseArticle"]
+            tags:
+                -   KnowledgeBaseArticle
     "/sites/{siteId}/knowledge-base-folders":
         get:
             description:
@@ -14900,7 +15374,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/KnowledgeBaseFolder"
                                 type: array
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
         post:
             description:
                 Creates a new knowledge base folder.
@@ -14929,7 +15404,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseFolder"
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
     "/sites/{siteId}/knowledge-base-folders/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -14953,7 +15429,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
         get:
             # @review
             description:
@@ -14992,7 +15469,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseFolder"
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
         put:
             # @review
             description:
@@ -15027,7 +15505,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/KnowledgeBaseFolder"
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
     "/sites/{siteId}/knowledge-base-folders/permissions":
         get:
             operationId: getSiteKnowledgeBaseFolderPermissionsPage
@@ -15059,7 +15538,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
         put:
             operationId: putSiteKnowledgeBaseFolderPermissionsPage
             parameters:
@@ -15078,7 +15558,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["KnowledgeBaseFolder"]
+            tags:
+                -   KnowledgeBaseFolder
     "/sites/{siteId}/languages":
         get:
             # @review
@@ -15113,7 +15594,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Language"
                                 type: array
-            tags: ["Language"]
+            tags:
+                -   Language
     "/sites/{siteId}/message-board-messages":
         # @review
         get:
@@ -15182,7 +15664,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardMessage"
                                 type: array
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/sites/{siteId}/message-board-messages/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -15206,7 +15689,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         get:
             # @review
             description:
@@ -15245,7 +15729,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardMessage"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         put:
             # @review
             description:
@@ -15280,7 +15765,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardMessage"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/sites/{siteId}/message-board-messages/by-external-reference-code/{messageBoardMessageExternalReferenceCode}/message-board-attachments/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -15309,7 +15795,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardAttachment"]
+            tags:
+                -   MessageBoardAttachment
         get:
             # @review
             description:
@@ -15349,7 +15836,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardAttachment"
-            tags: ["MessageBoardAttachment"]
+            tags:
+                -   MessageBoardAttachment
     "/sites/{siteId}/message-board-messages/by-friendly-url-path/{friendlyUrlPath}":
         get:
             operationId: getSiteMessageBoardMessageByFriendlyUrlPath
@@ -15390,7 +15878,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardMessage"
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/sites/{siteId}/message-board-messages/permissions":
         get:
             operationId: getSiteMessageBoardMessagePermissionsPage
@@ -15422,7 +15911,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
         put:
             operationId: putSiteMessageBoardMessagePermissionsPage
             parameters:
@@ -15441,7 +15931,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/sites/{siteId}/message-board-section/by-friendly-url-path/{friendlyUrlPath}":
         get:
             operationId: getSiteMessageBoardSectionByFriendlyUrlPath
@@ -15470,7 +15961,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardSection"
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
     "/sites/{siteId}/message-board-sections":
         get:
             description:
@@ -15538,7 +16030,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardSection"
                                 type: array
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
         post:
             description:
                 Creates a new message board section.
@@ -15567,7 +16060,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardSection"
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
     "/sites/{siteId}/message-board-sections/permissions":
         get:
             operationId: getSiteMessageBoardSectionPermissionsPage
@@ -15599,7 +16093,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
         put:
             operationId: putSiteMessageBoardSectionPermissionsPage
             parameters:
@@ -15618,7 +16113,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardSection"]
+            tags:
+                -   MessageBoardSection
     "/sites/{siteId}/message-board-threads":
         get:
             description:
@@ -15686,7 +16182,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardThread"
                                 type: array
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
         post:
             description:
                 Creates a new message board thread.
@@ -15715,7 +16212,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardThread"
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
     "/sites/{siteId}/message-board-threads/by-friendly-url-path/{friendlyUrlPath}":
         get:
             operationId: getSiteMessageBoardThreadByFriendlyUrlPath
@@ -15756,7 +16254,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/MessageBoardThread"
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
     "/sites/{siteId}/message-board-threads/permissions":
         get:
             operationId: getSiteMessageBoardThreadPermissionsPage
@@ -15788,7 +16287,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
         put:
             operationId: putSiteMessageBoardThreadPermissionsPage
             parameters:
@@ -15807,7 +16307,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["MessageBoardThread"]
+            tags:
+                -   MessageBoardThread
     "/sites/{siteId}/navigation-menus":
         get:
             deprecated: true
@@ -15864,7 +16365,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/NavigationMenu"
                                 type: array
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
         post:
             deprecated: true
             # @review
@@ -15895,7 +16397,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/NavigationMenu"
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
     "/sites/{siteId}/navigation-menus/by-external-reference-code/{externalReferenceCode}":
         delete:
             deprecated: true
@@ -15920,7 +16423,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
         get:
             deprecated: true
             # @review
@@ -15960,7 +16464,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/NavigationMenu"
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
         put:
             deprecated: true
             # @review
@@ -15996,7 +16501,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/NavigationMenu"
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
     "/sites/{siteId}/navigation-menus/permissions":
         get:
             deprecated: true
@@ -16029,7 +16535,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
         put:
             deprecated: true
             operationId: putSiteNavigationMenuPermissionsPage
@@ -16049,7 +16556,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["NavigationMenu"]
+            tags:
+                -   NavigationMenu
     "/sites/{siteId}/site-pages":
         get:
             # @review
@@ -16114,7 +16622,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/SitePage"
                                 type: array
-            tags: ["SitePage"]
+            tags:
+                -   SitePage
         post:
             description:
                 Adds a new site page
@@ -16146,7 +16655,9 @@ paths:
                     description:
                         default response
             # @review
-            tags: ["SitePage"]
+            tags:
+                -   SitePage
+            x-feature-flag: LPS-178052
     "/sites/{siteId}/site-pages/{friendlyUrlPath}":
         get:
             # @review
@@ -16190,7 +16701,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/SitePage"
-            tags: ["SitePage"]
+            tags:
+                -   SitePage
     "/sites/{siteId}/site-pages/{friendlyUrlPath}/experiences":
         get:
             # @review
@@ -16238,7 +16750,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/SitePage"
                                 type: array
-            tags: ["SitePage"]
+            tags:
+                -   SitePage
     "/sites/{siteId}/site-pages/{friendlyUrlPath}/experiences/{experienceKey}":
         get:
             # @review
@@ -16287,7 +16800,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/SitePage"
-            tags: ["SitePage"]
+            tags:
+                -   SitePage
     "/sites/{siteId}/site-pages/{friendlyUrlPath}/experiences/{experienceKey}/rendered-page":
         get:
             description:
@@ -16328,7 +16842,8 @@ paths:
                         text/html:
                             schema:
                                 type: string
-            tags: ["SitePage"]
+            tags:
+                -   SitePage
     "/sites/{siteId}/site-pages/{friendlyUrlPath}/rendered-page":
         get:
             description:
@@ -16364,7 +16879,8 @@ paths:
                         text/html:
                             schema:
                                 type: string
-            tags: ["SitePage"]
+            tags:
+                -   SitePage
     "/sites/{siteId}/structured-content-folders":
         get:
             description:
@@ -16432,7 +16948,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/StructuredContentFolder"
                                 type: array
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         post:
             description:
                 Creates a new structured content folder.
@@ -16461,7 +16978,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContentFolder"
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/sites/{siteId}/structured-content-folders/by-external-reference-code/{externalReferenceCode}":
         delete:
             operationId: deleteSiteStructuredContentFolderByExternalReferenceCode
@@ -16482,7 +17000,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         get:
             operationId: getSiteStructuredContentFolderByExternalReferenceCode
             parameters:
@@ -16518,7 +17037,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContentFolder"
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         put:
             operationId: putSiteStructuredContentFolderByExternalReferenceCode
             parameters:
@@ -16550,7 +17070,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContentFolder"
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/sites/{siteId}/structured-content-folders/permissions":
         get:
             operationId: getSiteStructuredContentFolderPermissionsPage
@@ -16582,7 +17103,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         put:
             operationId: putSiteStructuredContentFolderPermissionsPage
             parameters:
@@ -16601,7 +17123,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/sites/{siteId}/structured-contents":
         get:
             description:
@@ -16673,7 +17196,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/StructuredContent"
                                 type: array
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         post:
             description:
                 Creates a new structured content.
@@ -16706,7 +17230,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/sites/{siteId}/structured-contents/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -16730,7 +17255,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         get:
             # @review
             description:
@@ -16769,7 +17295,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         put:
             # @review
             description:
@@ -16804,7 +17331,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/sites/{siteId}/structured-contents/by-external-reference-code/{structuredContentExternalReferenceCode}/comments/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -16833,7 +17361,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Comment"]
+            tags:
+                -   Comment
         get:
             # @review
             description:
@@ -16877,7 +17406,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
         put:
             # @review
             description:
@@ -16917,7 +17447,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
     "/sites/{siteId}/structured-contents/by-key/{key}":
         get:
             description:
@@ -16960,7 +17491,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/sites/{siteId}/structured-contents/by-uuid/{uuid}":
         get:
             description:
@@ -17003,7 +17535,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/sites/{siteId}/structured-contents/permissions":
         get:
             operationId: getSiteStructuredContentPermissionsPage
@@ -17035,7 +17568,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         put:
             operationId: putSiteStructuredContentPermissionsPage
             parameters:
@@ -17054,7 +17588,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/sites/{siteId}/wiki-nodes":
         get:
             # @review
@@ -17117,7 +17652,8 @@ paths:
                             schema:
                                 items:
                                     $ref: "#/components/schemas/WikiNode"
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
         post:
             description:
                 Creates a new wiki node
@@ -17146,7 +17682,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiNode"
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
     "/sites/{siteId}/wiki-nodes/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -17170,7 +17707,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
         get:
             # @review
             description:
@@ -17209,7 +17747,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiNode"
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
         put:
             # @review
             description:
@@ -17244,7 +17783,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiNode"
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
     "/sites/{siteId}/wiki-nodes/permissions":
         get:
             operationId: getSiteWikiNodePermissionsPage
@@ -17276,7 +17816,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
         put:
             operationId: putSiteWikiNodePermissionsPage
             parameters:
@@ -17295,7 +17836,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
     "/sites/{siteId}/wiki-pages/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -17319,7 +17861,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
         get:
             # @review
             description:
@@ -17358,7 +17901,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiPage"
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
         put:
             # @review
             description:
@@ -17393,7 +17937,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiPage"
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
     "/sites/{siteId}/wiki-pages/by-external-reference-code/{wikiPageExternalReferenceCode}/wiki-page-attachments/by-external-reference-code/{externalReferenceCode}":
         delete:
             # @review
@@ -17422,7 +17967,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiPageAttachment"]
+            tags:
+                -   WikiPageAttachment
         get:
             # @review
             description:
@@ -17462,7 +18008,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiPageAttachment"
-            tags: ["WikiPageAttachment"]
+            tags:
+                -   WikiPageAttachment
     "/sites/{siteId}/{userId}/message-board-messages/activity":
         # @review
         get:
@@ -17503,7 +18050,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/MessageBoardMessage"
                                 type: array
-            tags: ["MessageBoardMessage"]
+            tags:
+                -   MessageBoardMessage
     "/structured-content-folder/{structuredContentFolderId}/permissions":
         get:
             operationId: getStructuredContentFolderPermissionsPage
@@ -17535,7 +18083,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         put:
             operationId: putStructuredContentFolderPermissionsPage
             parameters:
@@ -17554,7 +18103,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/structured-content-folders/{parentStructuredContentFolderId}/structured-content-folders":
         get:
             description:
@@ -17618,7 +18168,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/StructuredContentFolder"
                                 type: array
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         post:
             description:
                 Creates a new structured content folder in an existing folder.
@@ -17647,7 +18198,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContentFolder"
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/structured-content-folders/{structuredContentFolderId}":
         delete:
             description:
@@ -17665,7 +18217,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         get:
             description:
                 Retrieves the structured content folder.
@@ -17698,7 +18251,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContentFolder"
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         patch:
             description:
                 Updates only the fields received in the request body, leaving any other fields untouched.
@@ -17727,7 +18281,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContentFolder"
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
         put:
             description:
                 Replaces the structured content folder with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -17756,7 +18311,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContentFolder"
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/structured-content-folders/{structuredContentFolderId}/structured-contents":
         get:
             description:
@@ -17828,7 +18384,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/StructuredContent"
                                 type: array
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         post:
             description:
                 Creates a new structured content in the folder.
@@ -17861,7 +18418,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/structured-content-folders/{structuredContentFolderId}/subscribe":
         put:
             operationId: putStructuredContentFolderSubscribe
@@ -17877,7 +18435,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/structured-content-folders/{structuredContentFolderId}/unsubscribe":
         put:
             operationId: putStructuredContentFolderUnsubscribe
@@ -17893,7 +18452,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContentFolder"]
+            tags:
+                -   StructuredContentFolder
     "/structured-contents/{structuredContentId}":
         delete:
             description:
@@ -17911,7 +18471,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         get:
             description:
                 Retrieves the structured content via its ID.
@@ -17948,7 +18509,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         patch:
             description:
                 Updates only the fields received in the request body, leaving any other fields untouched.
@@ -17981,7 +18543,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         put:
             description:
                 Replaces the structured content with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -18014,7 +18577,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/StructuredContent"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/structured-contents/{structuredContentId}/comments":
         get:
             description:
@@ -18078,7 +18642,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Comment"
                                 type: array
-            tags: ["Comment"]
+            tags:
+                -   Comment
         post:
             description:
                 Creates a new comment on the structured content.
@@ -18107,7 +18672,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Comment"
-            tags: ["Comment"]
+            tags:
+                -   Comment
     "/structured-contents/{structuredContentId}/my-rating":
         delete:
             description:
@@ -18125,7 +18691,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         get:
             description:
                 Retrieves the structured content's rating.
@@ -18154,7 +18721,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         post:
             description:
                 Create a rating for the structured content.
@@ -18183,7 +18751,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         put:
             description:
                 Replaces the rating with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -18212,7 +18781,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Rating"
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/structured-contents/{structuredContentId}/permissions":
         get:
             operationId: getStructuredContentPermissionsPage
@@ -18244,7 +18814,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
         put:
             operationId: putStructuredContentPermissionsPage
             parameters:
@@ -18263,7 +18834,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/structured-contents/{structuredContentId}/rendered-content-by-display-page/{displayPageKey}":
         get:
             description:
@@ -18299,7 +18871,8 @@ paths:
                         text/html:
                             schema:
                                 type: string
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/structured-contents/{structuredContentId}/rendered-content/{contentTemplateId}":
         get:
             description:
@@ -18335,7 +18908,8 @@ paths:
                         text/html:
                             schema:
                                 type: string
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/structured-contents/{structuredContentId}/subscribe":
         put:
             operationId: putStructuredContentSubscribe
@@ -18351,7 +18925,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/structured-contents/{structuredContentId}/unsubscribe":
         put:
             operationId: putStructuredContentUnsubscribe
@@ -18367,7 +18942,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["StructuredContent"]
+            tags:
+                -   StructuredContent
     "/wiki-nodes/{wikiNodeId}":
         # @review
         delete:
@@ -18386,7 +18962,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
         get:
             description:
                 Retrieves the wiki node
@@ -18419,7 +18996,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiNode"
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
         put:
             description:
                 Replaces the wiki node with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -18448,7 +19026,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiNode"
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
     "/wiki-nodes/{wikiNodeId}/permissions":
         get:
             operationId: getWikiNodePermissionsPage
@@ -18480,7 +19059,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
         put:
             operationId: putWikiNodePermissionsPage
             parameters:
@@ -18499,7 +19079,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
     "/wiki-nodes/{wikiNodeId}/subscribe":
         put:
             operationId: putWikiNodeSubscribe
@@ -18515,7 +19096,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
     "/wiki-nodes/{wikiNodeId}/unsubscribe":
         put:
             operationId: putWikiNodeUnsubscribe
@@ -18531,7 +19113,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiNode"]
+            tags:
+                -   WikiNode
     "/wiki-nodes/{wikiNodeId}/wiki-pages":
         get:
             # @review
@@ -18594,7 +19177,8 @@ paths:
                             schema:
                                 items:
                                     $ref: "#/components/schemas/WikiPage"
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
         post:
             description:
                 Creates a new wiki page
@@ -18623,7 +19207,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiPage"
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
     "/wiki-page-attachments/{wikiPageAttachmentId}":
         delete:
             # @review
@@ -18642,7 +19227,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiPageAttachment"]
+            tags:
+                -   WikiPageAttachment
         get:
             description:
                 Retrieves the wiki page attachment.
@@ -18675,7 +19261,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiPageAttachment"
-            tags: ["WikiPageAttachment"]
+            tags:
+                -   WikiPageAttachment
     "/wiki-pages/{parentWikiPageId}/wiki-pages":
         get:
             # @review
@@ -18712,7 +19299,8 @@ paths:
                             schema:
                                 items:
                                     $ref: "#/components/schemas/WikiPage"
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
         post:
             description:
                 Creates a child wiki page of the parent wiki page.
@@ -18741,7 +19329,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiPage"
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
     "/wiki-pages/{wikiPageId}":
         # @review
         delete:
@@ -18760,7 +19349,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
         get:
             description:
                 Retrieves the wiki page
@@ -18793,7 +19383,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiPage"
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
         put:
             description:
                 Replaces the wiki page with the information sent in the request body. Any missing fields are deleted, unless they are required.
@@ -18822,7 +19413,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiPage"
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
     "/wiki-pages/{wikiPageId}/permissions":
         get:
             operationId: getWikiPagePermissionsPage
@@ -18854,7 +19446,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
         put:
             operationId: putWikiPagePermissionsPage
             parameters:
@@ -18873,7 +19466,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
     "/wiki-pages/{wikiPageId}/subscribe":
         put:
             operationId: putWikiPageSubscribe
@@ -18889,7 +19483,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
     "/wiki-pages/{wikiPageId}/unsubscribe":
         put:
             operationId: putWikiPageUnsubscribe
@@ -18905,7 +19500,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["WikiPage"]
+            tags:
+                -   WikiPage
     "/wiki-pages/{wikiPageId}/wiki-page-attachments":
         get:
             # @review
@@ -18944,7 +19540,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/WikiPageAttachment"
                                 type: array
-            tags: ["WikiPageAttachment"]
+            tags:
+                -   WikiPageAttachment
         post:
             description:
                 Creates an attachment for the wiki page. The request body must be `multipart/form-data` with two parts, the file's bytes (`file`), and an optional JSON string (`WikiPageAttachment`) with the metadata.
@@ -18976,4 +19573,5 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/WikiPageAttachment"
-            tags: ["WikiPageAttachment"]
+            tags:
+                -   WikiPageAttachment

@@ -206,8 +206,7 @@ public class ResourcePermissionLocalServiceUtil {
 	}
 
 	public static void copyModelResourcePermissions(
-			long companyId, String name, long sourcePrimKey, long targetPrimKey)
-		throws PortalException {
+		long companyId, String name, long sourcePrimKey, long targetPrimKey) {
 
 		getService().copyModelResourcePermissions(
 			companyId, name, sourcePrimKey, targetPrimKey);
@@ -280,8 +279,7 @@ public class ResourcePermissionLocalServiceUtil {
 	}
 
 	public static void deleteResourcePermissions(
-			long companyId, String name, int scope)
-		throws PortalException {
+		long companyId, String name, int scope) {
 
 		getService().deleteResourcePermissions(companyId, name, scope);
 	}
@@ -621,23 +619,6 @@ public class ResourcePermissionLocalServiceUtil {
 	}
 
 	/**
-	 * Returns the resource permissions that apply to the resource.
-	 *
-	 * @param companyId the primary key of the resource's company
-	 * @param groupId the primary key of the resource's group
-	 * @param name the resource's name, which can be either a class name or a
-	 portlet ID
-	 * @param primKey the primary key of the resource
-	 * @return the resource permissions associated with the resource
-	 */
-	public static List<ResourcePermission> getResourceResourcePermissions(
-		long companyId, long groupId, String name, String primKey) {
-
-		return getService().getResourceResourcePermissions(
-			companyId, groupId, name, primKey);
-	}
-
-	/**
 	 * Returns all the resource permissions for the role.
 	 *
 	 * @param roleId the primary key of the role
@@ -677,9 +658,8 @@ public class ResourcePermissionLocalServiceUtil {
 	}
 
 	public static List<com.liferay.portal.kernel.model.Role> getRoles(
-			long companyId, String name, int scope, String primKey,
-			String actionId)
-		throws PortalException {
+		long companyId, String name, int scope, String primKey,
+		String actionId) {
 
 		return getService().getRoles(companyId, name, scope, primKey, actionId);
 	}
@@ -1124,4 +1104,4 @@ public class ResourcePermissionLocalServiceUtil {
 	private static volatile ResourcePermissionLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1987294269
+// LIFERAY-SERVICE-BUILDER-HASH:-418465419

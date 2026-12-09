@@ -1,9 +1,6 @@
 import HeaderCell from '../HeaderCell';
 import React from 'react';
 import {render} from '@testing-library/react';
-import {MemoryRouter} from 'react-router';
-
-jest.unmock('react-dom');
 
 describe('HeaderCell', () => {
 	it('should render', () => {
@@ -24,9 +21,7 @@ describe('HeaderCell', () => {
 
 	it('should render the header cell as a link if headerLink is true', () => {
 		const {container} = render(
-			<MemoryRouter>
-				<HeaderCell headerLink />
-			</MemoryRouter>
+			<HeaderCell headerLink />
 		);
 
 		expect(container.querySelector('.button-root')).toHaveAttribute(

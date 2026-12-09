@@ -5,7 +5,6 @@
 
 package com.liferay.knowledge.base.internal.helper;
 
-import com.liferay.diff.DiffHtml;
 import com.liferay.diff.DiffVersion;
 import com.liferay.diff.DiffVersionsInfo;
 import com.liferay.knowledge.base.internal.util.KBArticleDiffUtil;
@@ -19,6 +18,7 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Function;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -54,12 +54,14 @@ public class AdminHelperImpl implements AdminHelper {
 				previousVersion = curKBArticle.getVersion();
 			}
 
-			if ((curKBArticle.getVersion() > targetVersion) &&
-				((curKBArticle.getVersion() < nextVersion) ||
-				 (nextVersion == 0))) {
+			if ((curKBArticle.getVersion() <= targetVersion) ||
+				((curKBArticle.getVersion() >= nextVersion) &&
+				 (nextVersion != 0))) {
 
-				nextVersion = curKBArticle.getVersion();
+				continue;
 			}
+
+			nextVersion = curKBArticle.getVersion();
 		}
 
 		List<DiffVersion> diffVersions = new ArrayList<>();
@@ -78,21 +80,18 @@ public class AdminHelperImpl implements AdminHelper {
 	@Override
 	public String getKBArticleDiff(
 			long resourcePrimKey, int sourceVersion, int targetVersion,
-			String param)
+			Function<KBArticle, String> kbArticleAttributeGetterFunction)
 		throws Exception {
 
 		return KBArticleDiffUtil.getKBArticleDiff(
 			version -> _kbArticleService.getKBArticle(resourcePrimKey, version),
-			sourceVersion, targetVersion, param, _diffHtml);
+			sourceVersion, targetVersion, kbArticleAttributeGetterFunction);
 	}
 
 	@Override
 	public String[] unescapeSections(String sections) {
 		return KBSectionEscapeUtil.unescapeSections(sections);
 	}
-
-	@Reference
-	private DiffHtml _diffHtml;
 
 	@Reference
 	private KBArticleService _kbArticleService;

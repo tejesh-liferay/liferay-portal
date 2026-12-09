@@ -9,7 +9,7 @@ import com.liferay.exportimport.internal.data.handler.BatchEnginePortletDataHand
 import com.liferay.exportimport.internal.data.handler.BatchEnginePortletDataHandlerRegistryUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportDateUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportPathUtil;
-import com.liferay.exportimport.kernel.lar.ExportImportProcessCallbackRegistry;
+import com.liferay.exportimport.kernel.lar.ExportImportProcessCallbackUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.exportimport.kernel.lar.ManifestSummary;
 import com.liferay.exportimport.kernel.lar.PortletDataContext;
@@ -140,17 +140,19 @@ public class DeletionSystemEventExporterImpl
 					BatchEnginePortletDataHandlerRegistryUtil.getByClassName(
 						portletDataContext.getCompanyId(), entry.getKey());
 
-				if (batchEnginePortletDataHandler != null) {
-					batchEnginePortletDataHandler.exportDeletionSystemEvents(
-						entry.getKey(), portletDataContext, entry.getValue());
+				if (batchEnginePortletDataHandler == null) {
+					continue;
 				}
+
+				batchEnginePortletDataHandler.exportDeletionSystemEvents(
+					entry.getKey(), portletDataContext, entry.getValue());
 			}
 		}
 
 		if (ListUtil.isNotEmpty(systemEvents) &&
 			ExportImportThreadLocal.isStagingInProcess()) {
 
-			_exportImportProcessCallbackRegistry.registerCallback(
+			ExportImportProcessCallbackUtil.registerCallback(
 				portletDataContext.getExportImportProcessId(),
 				new DeleteSystemEventsCallable(
 					TransformUtil.transform(
@@ -379,10 +381,6 @@ public class DeletionSystemEventExporterImpl
 
 	private static final Log _log = LogFactoryUtil.getLog(
 		DeletionSystemEventExporterImpl.class);
-
-	@Reference
-	private ExportImportProcessCallbackRegistry
-		_exportImportProcessCallbackRegistry;
 
 	@Reference
 	private JSONFactory _jsonFactory;

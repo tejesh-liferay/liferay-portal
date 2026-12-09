@@ -15,7 +15,6 @@ import com.liferay.commerce.constants.CommercePaymentMethodConstants;
 import com.liferay.commerce.constants.CommerceShipmentConstants;
 import com.liferay.commerce.context.CommerceContext;
 import com.liferay.commerce.context.CommerceContextFactory;
-import com.liferay.commerce.discount.exception.CommerceDiscountLimitationTimesException;
 import com.liferay.commerce.discount.model.CommerceDiscount;
 import com.liferay.commerce.discount.service.CommerceDiscountLocalService;
 import com.liferay.commerce.discount.service.CommerceDiscountUsageEntryLocalService;
@@ -26,7 +25,6 @@ import com.liferay.commerce.exception.CommerceOrderShippingAddressException;
 import com.liferay.commerce.exception.CommerceOrderShippingMethodException;
 import com.liferay.commerce.exception.CommerceOrderStatusException;
 import com.liferay.commerce.exception.CommerceOrderValidatorException;
-import com.liferay.commerce.helper.CommerceShippingHelper;
 import com.liferay.commerce.internal.order.status.CompletedCommerceOrderStatusImpl;
 import com.liferay.commerce.internal.order.status.PartiallyShippedCommerceOrderStatusImpl;
 import com.liferay.commerce.internal.order.status.ShippedCommerceOrderStatusImpl;
@@ -52,8 +50,10 @@ import com.liferay.commerce.service.CommerceOrderLocalService;
 import com.liferay.commerce.service.CommerceShipmentLocalService;
 import com.liferay.commerce.service.CommerceShippingMethodLocalService;
 import com.liferay.commerce.subscription.CommerceSubscriptionEntryHelperUtil;
+import com.liferay.commerce.util.CommerceShippingUtil;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -62,6 +62,7 @@ import com.liferay.portal.kernel.messaging.DestinationNames;
 import com.liferay.portal.kernel.messaging.Message;
 import com.liferay.portal.kernel.messaging.MessageBusUtil;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -195,20 +196,22 @@ public class CommerceOrderEngineImpl implements CommerceOrderEngine {
 		}
 
 		for (CommerceOrderStatus commerceOrderStatus : commerceOrderStatuses) {
-			if ((!_commerceShippingHelper.isShippable(commerceOrder) &&
-				 commerceOrderStatus.isValidForOrder(commerceOrder) &&
-				 (commerceOrderStatus.getPriority() >
-					 currentCommerceOrderStatus.getPriority())) ||
-				((((commerceOrderStatus.getPriority() ==
-					CommerceOrderConstants.ORDER_STATUS_ANY) &&
-				   (currentCommerceOrderStatus.getKey() !=
-					   CommerceOrderConstants.ORDER_STATUS_OPEN)) ||
-				  (commerceOrderStatus.getPriority() ==
-					  nextCommerceOrderStatus.getPriority())) &&
-				 commerceOrderStatus.isTransitionCriteriaMet(commerceOrder))) {
+			if ((CommerceShippingUtil.isShippable(commerceOrder) ||
+				 !commerceOrderStatus.isValidForOrder(commerceOrder) ||
+				 (commerceOrderStatus.getPriority() <=
+					 currentCommerceOrderStatus.getPriority())) &&
+				((((commerceOrderStatus.getPriority() !=
+					CommerceOrderConstants.ORDER_STATUS_ANY) ||
+				   (currentCommerceOrderStatus.getKey() ==
+					   CommerceOrderConstants.ORDER_STATUS_OPEN)) &&
+				  (commerceOrderStatus.getPriority() !=
+					  nextCommerceOrderStatus.getPriority())) ||
+				 !commerceOrderStatus.isTransitionCriteriaMet(commerceOrder))) {
 
-				nextCommerceOrderStatuses.add(commerceOrderStatus);
+				continue;
 			}
+
+			nextCommerceOrderStatuses.add(commerceOrderStatus);
 		}
 
 		return nextCommerceOrderStatuses;
@@ -576,6 +579,18 @@ public class CommerceOrderEngineImpl implements CommerceOrderEngine {
 
 				Message message = new Message();
 
+				if (FeatureFlagManagerUtil.isEnabled(
+						commerceOrder.getCompanyId(), "LPD-69290")) {
+
+					message.put("companyId", commerceOrder.getCompanyId());
+
+					if ((userId != 0) &&
+						Validator.isNull(PrincipalThreadLocal.getName())) {
+
+						message.put("principalName", String.valueOf(userId));
+					}
+				}
+
 				DTOConverter<?, ?> commerceOrderDTOConverter =
 					_dtoConverterRegistry.getDTOConverter(
 						"Liferay.Headless.Commerce.Admin.Order",
@@ -686,14 +701,6 @@ public class CommerceOrderEngineImpl implements CommerceOrderEngine {
 				_commerceDiscountLocalService.getActiveCommerceDiscount(
 					companyId, couponCode, true);
 
-			if (!_commerceDiscountUsageEntryLocalService.
-					validateDiscountLimitationUsage(
-						commerceAccountId,
-						commerceDiscount.getCommerceDiscountId())) {
-
-				throw new CommerceDiscountLimitationTimesException();
-			}
-
 			_commerceDiscountUsageEntryLocalService.
 				addCommerceDiscountUsageEntry(
 					commerceAccountId, commerceOrderId,
@@ -746,8 +753,8 @@ public class CommerceOrderEngineImpl implements CommerceOrderEngine {
 				commerceOrder.getGroupId(), true);
 
 		if ((commerceShippingMethod == null) && (count > 0) &&
-			_commerceShippingHelper.isShippable(commerceOrder) &&
-			!_commerceShippingHelper.isFreeShipping(commerceOrder)) {
+			CommerceShippingUtil.isShippable(commerceOrder) &&
+			!CommerceShippingUtil.isFreeShipping(commerceOrder)) {
 
 			throw new CommerceOrderShippingMethodException();
 		}
@@ -803,9 +810,6 @@ public class CommerceOrderEngineImpl implements CommerceOrderEngine {
 
 	@Reference
 	private CommerceShipmentLocalService _commerceShipmentLocalService;
-
-	@Reference
-	private CommerceShippingHelper _commerceShippingHelper;
 
 	@Reference
 	private CommerceShippingMethodLocalService

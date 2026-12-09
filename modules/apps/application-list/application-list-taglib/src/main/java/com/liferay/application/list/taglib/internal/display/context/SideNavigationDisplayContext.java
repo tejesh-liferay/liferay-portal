@@ -11,10 +11,7 @@ import com.liferay.application.list.PanelCategory;
 import com.liferay.application.list.constants.ApplicationListWebKeys;
 import com.liferay.application.list.constants.PanelCategoryKeys;
 import com.liferay.application.list.display.context.logic.PanelCategoryHelper;
-import com.liferay.item.selector.ItemSelector;
-import com.liferay.item.selector.criteria.URLItemSelectorReturnType;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.module.service.Snapshot;
 import com.liferay.portal.kernel.portlet.LiferayPortletURL;
 import com.liferay.portal.kernel.portlet.RequestBackedPortletURLFactoryUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
@@ -23,7 +20,6 @@ import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.SessionClicks;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.product.navigation.product.menu.constants.ProductNavigationProductMenuPortletKeys;
-import com.liferay.site.item.selector.SiteItemSelectorCriterion;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -31,6 +27,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * @author Thiago Buarque
@@ -67,11 +64,6 @@ public class SideNavigationDisplayContext {
 			return Collections.emptyMap();
 		}
 
-		String itemSelectedEventName = String.format(
-			"_%s_selectSite",
-			ProductNavigationProductMenuPortletKeys.
-				PRODUCT_NAVIGATION_PRODUCT_MENU);
-
 		return HashMapBuilder.<String, Object>put(
 			"canonicalName", _panelCategory.getLabel(LocaleUtil.ENGLISH)
 		).put(
@@ -79,10 +71,6 @@ public class SideNavigationDisplayContext {
 			String.format(
 				"%s/product_icons/%s_sm.svg",
 				_themeDisplay.getPathThemeImages(), _panelCategory.getKey())
-		).put(
-			"colorScheme", _getColorScheme()
-		).put(
-			"colorSchemeSessionKey", _COLOR_SCHEME_SESSION_KEY
 		).put(
 			"expandedKeys", _getExpandedKeys()
 		).put(
@@ -119,41 +107,17 @@ public class SideNavigationDisplayContext {
 		).put(
 			"selectedPortletId", _portletId
 		).put(
-			"siteAdministrationItemSelectedEventName", itemSelectedEventName
-		).put(
-			"siteAdministrationItemSelectorUrl",
-			() -> {
-				ItemSelector itemSelector = _itemSelectorSnapshot.get();
-
-				SiteItemSelectorCriterion siteItemSelectorCriterion =
-					new SiteItemSelectorCriterion();
-
-				siteItemSelectorCriterion.setDesiredItemSelectorReturnTypes(
-					new URLItemSelectorReturnType());
-
-				return String.valueOf(
-					itemSelector.getItemSelectorURL(
-						RequestBackedPortletURLFactoryUtil.create(
-							_httpServletRequest),
-						itemSelectedEventName, siteItemSelectorCriterion));
-			}
+			"sidebarStateSessionKey", _SESSION_KEY_SIDEBAR_STATE
 		).put(
 			"visible", isVisible()
-		).put(
-			"visibleSessionKey", _VISIBLE_SESSION_KEY
 		).build();
 	}
 
 	public boolean isVisible() {
 		String state = SessionClicks.get(
-			_httpServletRequest, _VISIBLE_SESSION_KEY, "visible");
+			_httpServletRequest, _SESSION_KEY_SIDEBAR_STATE, "closed");
 
-		return state.equals("visible");
-	}
-
-	private String _getColorScheme() {
-		return SessionClicks.get(
-			_httpServletRequest, _COLOR_SCHEME_SESSION_KEY, "light");
+		return Objects.equals(state, "open");
 	}
 
 	private List<String> _getExpandedKeys() {
@@ -297,9 +261,11 @@ public class SideNavigationDisplayContext {
 			Map<String, Object> panelCategoryPropsItem =
 				_getPanelCategoryPropsItem(childPanelCategory, null);
 
-			if (panelCategoryPropsItem != null) {
-				propsItems.add(panelCategoryPropsItem);
+			if (panelCategoryPropsItem == null) {
+				continue;
 			}
+
+			propsItems.add(panelCategoryPropsItem);
 		}
 
 		return propsItems;
@@ -331,22 +297,19 @@ public class SideNavigationDisplayContext {
 			Map<String, Object> panelCategoryPropsItem =
 				_getPanelCategoryPropsItem(childPanelCategory, scope);
 
-			if (panelCategoryPropsItem != null) {
-				scopePropsItems.add(panelCategoryPropsItem);
+			if (panelCategoryPropsItem == null) {
+				continue;
 			}
+
+			scopePropsItems.add(panelCategoryPropsItem);
 		}
 
 		return scopePropsItems;
 	}
 
-	private static final String _COLOR_SCHEME_SESSION_KEY =
-		"com_liferay_application_list_taglib_SideNavigationColorScheme";
+	private static final String _SESSION_KEY_SIDEBAR_STATE =
+		"com.liferay.application.list_sidebarState";
 
-	private static final String _VISIBLE_SESSION_KEY =
-		"com_liferay_application_list_taglib_SideNavigationState";
-
-	private static final Snapshot<ItemSelector> _itemSelectorSnapshot =
-		new Snapshot<>(SideNavigationDisplayContext.class, ItemSelector.class);
 	private static final Map<String, String> _scopes = HashMapBuilder.put(
 		PanelCategoryKeys.CONTROL_PANEL_INSTANCE, "instance"
 	).put(

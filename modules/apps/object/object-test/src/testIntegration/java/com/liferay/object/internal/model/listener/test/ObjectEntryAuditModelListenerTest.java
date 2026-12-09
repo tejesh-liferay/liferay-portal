@@ -30,7 +30,6 @@ import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.TreeMapBuilder;
-import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -116,6 +115,10 @@ public class ObjectEntryAuditModelListenerTest {
 	public void testOnAfterCreateWithLocalizedValues() throws Exception {
 		_addObjectEntry("en_US", "Description", "Descrição");
 
+		AuditMessage auditMessage = _auditMessages.peek();
+
+		Assert.assertEquals("objectentry", auditMessage.getResourceType());
+
 		_assertLocalizedValues(
 			TreeMapBuilder.put(
 				"description", "Description"
@@ -124,7 +127,6 @@ public class ObjectEntryAuditModelListenerTest {
 			).build());
 	}
 
-	@FeatureFlag("LPD-11388")
 	@Test
 	public void testOnAfterCreateWithLocationObjectField() throws Exception {
 		ObjectFieldUtil.addCustomObjectField(
@@ -234,10 +236,11 @@ public class ObjectEntryAuditModelListenerTest {
 		JSONObject additionalInfoJSONObject = _pollAdditionalInfoJSONObject();
 
 		for (String key : additionalInfoJSONObject.keySet()) {
-			if (key.startsWith(_objectField.getName())) {
-				localizedValues.put(
-					key, additionalInfoJSONObject.getString(key));
+			if (!key.startsWith(_objectField.getName())) {
+				continue;
 			}
+
+			localizedValues.put(key, additionalInfoJSONObject.getString(key));
 		}
 
 		Assert.assertEquals(expectedLocalizedValues, localizedValues);
@@ -293,6 +296,10 @@ public class ObjectEntryAuditModelListenerTest {
 		_auditMessages.clear();
 
 		_updateObjectEntry("Description 2", objectEntry, "Descrição");
+
+		AuditMessage auditMessage = _auditMessages.peek();
+
+		Assert.assertEquals("objectentry", auditMessage.getResourceType());
 
 		_assertModifiedAttributes("description=Description>Description 2");
 	}

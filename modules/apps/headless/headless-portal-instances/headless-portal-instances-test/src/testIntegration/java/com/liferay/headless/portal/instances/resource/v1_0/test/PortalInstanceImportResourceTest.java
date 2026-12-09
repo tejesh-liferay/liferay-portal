@@ -12,6 +12,7 @@ import com.liferay.headless.portal.instances.client.http.HttpInvoker;
 import com.liferay.headless.portal.instances.client.problem.Problem;
 import com.liferay.headless.portal.instances.client.resource.v1_0.PortalInstanceImportResource;
 import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.db.partition.util.DBPartitionUtil;
 import com.liferay.portal.kernel.dao.db.DB;
 import com.liferay.portal.kernel.dao.db.DBManagerUtil;
@@ -22,11 +23,15 @@ import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Company;
+import com.liferay.portal.kernel.model.GroupConstants;
+import com.liferay.portal.kernel.model.Release;
+import com.liferay.portal.kernel.model.ReleaseConstants;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.VirtualHost;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
+import com.liferay.portal.kernel.service.ReleaseLocalService;
 import com.liferay.portal.kernel.service.VirtualHostLocalService;
 import com.liferay.portal.kernel.test.util.CompanyTestUtil;
 import com.liferay.portal.kernel.test.util.HTTPTestUtil;
@@ -45,6 +50,10 @@ import com.liferay.portal.util.PortalInstances;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import org.junit.Assert;
 import org.junit.Assume;
@@ -107,9 +116,12 @@ public class PortalInstanceImportResourceTest
 		_testPostPortalInstanceImportBatch();
 		_testPostPortalInstanceImportExistingDBPartition();
 		_testPostPortalInstanceImportExportedValuesInUse();
+		_testPostPortalInstanceImportGroupNameInUse();
 		_testPostPortalInstanceImportInProgress();
 		_testPostPortalInstanceImportInvalidSchemaName();
+		_testPostPortalInstanceImportMissingServiceModule();
 		_testPostPortalInstanceImportNonexistentDBPartition();
+		_testPostPortalInstanceImportOutdatedSchemaVersion();
 		_testPostPortalInstanceImportSuccess();
 		_testPostPortalInstanceImportWithoutOmniadminPermission();
 	}
@@ -184,7 +196,11 @@ public class PortalInstanceImportResourceTest
 			sql = sql + " cascade";
 		}
 
-		try (Connection connection = DataAccess.getConnection();
+		try (SafeCloseable safeCloseable =
+				CompanyThreadLocal.setCompanyIdWithSafeCloseable(
+					PortalInstancePool.getDefaultCompanyId());
+
+			Connection connection = DataAccess.getConnection();
 
 			PreparedStatement preparedStatement = connection.prepareStatement(
 				sql)) {
@@ -375,6 +391,84 @@ public class PortalInstanceImportResourceTest
 		_dropExportedSchema(companyId);
 	}
 
+	private void _testPostPortalInstanceImportGroupNameInUse()
+		throws Exception {
+
+		long companyId = _exportCompany();
+
+		PortalInstanceImport portalInstanceImport1 =
+			_randomPortalInstanceImport(companyId);
+
+		portalInstanceImport1.setName(GroupConstants.GUEST);
+
+		FutureTask<Problem> futureTask = new FutureTask<>(
+			() -> {
+				try {
+					portalInstanceImportResource.postPortalInstanceImport(
+						portalInstanceImport1);
+
+					return null;
+				}
+				catch (Problem.ProblemException problemException) {
+					return problemException.getProblem();
+				}
+			});
+
+		PortalInstanceImport portalInstanceImport2 =
+			_randomPortalInstanceImport(companyId);
+
+		try {
+			try (LogCapture logCapture1 = LoggerTestUtil.configureLog4JLogger(
+					_CLASS_NAME_PORTAL_INSTANCE_IMPORT_RESOURCE_IMPL,
+					LoggerTestUtil.OFF);
+				LogCapture logCapture2 = LoggerTestUtil.configureLog4JLogger(
+					"com.liferay.portal.vulcan.internal.jaxrs.exception." +
+						"mapper.ExceptionMapper",
+					LoggerTestUtil.OFF)) {
+
+				Thread thread = new Thread(futureTask);
+
+				thread.setDaemon(true);
+				thread.setName(
+					PortalInstanceImportResourceTest.class.getSimpleName() +
+						"-postPortalInstanceImport");
+
+				thread.start();
+
+				Problem problem = futureTask.get(10, TimeUnit.MINUTES);
+
+				Assert.assertEquals(
+					"INTERNAL_SERVER_ERROR", problem.getStatus());
+			}
+			catch (TimeoutException timeoutException) {
+				futureTask.cancel(true);
+
+				throw timeoutException;
+			}
+
+			Assert.assertFalse(PortalInstances.isCompanyInImportProcess());
+			Assert.assertNull(
+				_virtualHostLocalService.fetchVirtualHost(
+					portalInstanceImport1.getVirtualHost()));
+
+			PortalInstance portalInstance =
+				portalInstanceImportResource.postPortalInstanceImport(
+					portalInstanceImport2);
+
+			Assert.assertEquals(
+				Long.valueOf(companyId), portalInstance.getCompanyId());
+			Assert.assertEquals(
+				portalInstanceImport2.getWebId(),
+				portalInstance.getPortalInstanceId());
+		}
+		finally {
+			_deleteCompanyByVirtualHost(portalInstanceImport1.getVirtualHost());
+			_deleteCompanyByVirtualHost(portalInstanceImport2.getVirtualHost());
+
+			_dropExportedSchema(companyId);
+		}
+	}
+
 	private void _testPostPortalInstanceImportInProgress() throws Exception {
 		PortalInstanceImport portalInstanceImport = new PortalInstanceImport();
 
@@ -415,6 +509,45 @@ public class PortalInstanceImportResourceTest
 		}
 	}
 
+	private void _testPostPortalInstanceImportMissingServiceModule()
+		throws Exception {
+
+		long companyId = _exportCompany();
+
+		try {
+			String schemaName = DBPartitionUtil.getExportedPartitionName(
+				companyId);
+
+			try (SafeCloseable safeCloseable =
+					CompanyThreadLocal.setCompanyIdWithSafeCloseable(
+						PortalInstancePool.getDefaultCompanyId())) {
+
+				DB db = DBManagerUtil.getDB();
+
+				db.runSQL(
+					StringBundler.concat(
+						"delete from ", schemaName, ".Release_ where ",
+						"servletContextName = '",
+						_SERVLET_CONTEXT_NAME_BLOGS_SERVICE, "'"));
+			}
+
+			PortalInstanceImport portalInstanceImport =
+				new PortalInstanceImport();
+
+			portalInstanceImport.setSchemaName(schemaName);
+
+			_assertPostPortalInstanceImportProblemTitle(
+				portalInstanceImport,
+				StringBundler.concat(
+					"Unable to insert the database partition ", schemaName,
+					" because it does not have module ",
+					_SERVLET_CONTEXT_NAME_BLOGS_SERVICE));
+		}
+		finally {
+			_dropExportedSchema(companyId);
+		}
+	}
+
 	private void _testPostPortalInstanceImportNonexistentDBPartition()
 		throws Exception {
 
@@ -442,6 +575,47 @@ public class PortalInstanceImportResourceTest
 				"Unable to insert the database partition " + schemaName +
 					" because it does not exist",
 				problem.getTitle());
+		}
+	}
+
+	private void _testPostPortalInstanceImportOutdatedSchemaVersion()
+		throws Exception {
+
+		long companyId = _exportCompany();
+
+		try {
+			String schemaName = DBPartitionUtil.getExportedPartitionName(
+				companyId);
+
+			try (SafeCloseable safeCloseable =
+					CompanyThreadLocal.setCompanyIdWithSafeCloseable(
+						PortalInstancePool.getDefaultCompanyId())) {
+
+				DB db = DBManagerUtil.getDB();
+
+				db.runSQL(
+					StringBundler.concat(
+						"update ", schemaName, ".Release_ set schemaVersion = ",
+						"'0.0.1' where servletContextName = 'portal'"));
+			}
+
+			PortalInstanceImport portalInstanceImport =
+				new PortalInstanceImport();
+
+			portalInstanceImport.setSchemaName(schemaName);
+
+			Release release = _releaseLocalService.fetchRelease(
+				ReleaseConstants.DEFAULT_SERVLET_CONTEXT_NAME);
+
+			_assertPostPortalInstanceImportProblemTitle(
+				portalInstanceImport,
+				StringBundler.concat(
+					"Unable to insert the database partition ", schemaName,
+					" because module portal has schema version 0.0.1 instead ",
+					"of ", release.getSchemaVersion()));
+		}
+		finally {
+			_dropExportedSchema(companyId);
 		}
 	}
 
@@ -575,8 +749,14 @@ public class PortalInstanceImportResourceTest
 			"com.liferay.headless.portal.instances.internal.resource.v1_0." +
 				"PortalInstanceImportResourceImpl";
 
+	private static final String _SERVLET_CONTEXT_NAME_BLOGS_SERVICE =
+		"com.liferay.blogs.service";
+
 	@Inject
 	private CompanyLocalService _companyLocalService;
+
+	@Inject
+	private ReleaseLocalService _releaseLocalService;
 
 	@Inject
 	private VirtualHostLocalService _virtualHostLocalService;

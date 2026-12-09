@@ -19,7 +19,7 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCPortlet;
 import com.liferay.portal.kernel.resource.bundle.ResourceBundleLoaderUtil;
-import com.liferay.portal.kernel.scripting.ScriptingUtil;
+import com.liferay.portal.kernel.scripting.Scripting;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
@@ -171,7 +171,7 @@ public class KaleoDesignerPortlet extends MVCPortlet {
 					JSONUtil.toJSONArray(
 						ListUtil.sort(
 							new ArrayList<>(
-								ScriptingUtil.getSupportedLanguages())),
+								_scripting.getSupportedLanguages())),
 						language -> JSONUtil.put(
 							"scriptLanguage", StringUtil.toLowerCase(language)),
 						_log));
@@ -406,9 +406,11 @@ public class KaleoDesignerPortlet extends MVCPortlet {
 			User user = _userLocalService.fetchUserByEmailAddress(
 				themeDisplay.getCompanyId(), emailAddress);
 
-			if (user != null) {
-				users.add(user);
+			if (user == null) {
+				continue;
 			}
+
+			users.add(user);
 		}
 
 		String keywords = ParamUtil.getString(resourceRequest, "keywords");
@@ -429,9 +431,11 @@ public class KaleoDesignerPortlet extends MVCPortlet {
 			User user = _userLocalService.fetchUserByScreenName(
 				themeDisplay.getCompanyId(), screenName);
 
-			if (user != null) {
-				users.add(user);
+			if (user == null) {
+				continue;
 			}
+
+			users.add(user);
 		}
 
 		for (long userId :
@@ -439,9 +443,11 @@ public class KaleoDesignerPortlet extends MVCPortlet {
 
 			User user = _userLocalService.fetchUser(userId);
 
-			if (user != null) {
-				users.add(user);
+			if (user == null) {
+				continue;
 			}
+
+			users.add(user);
 		}
 
 		JSONArray jsonArray = _jsonFactory.createJSONArray();
@@ -559,6 +565,9 @@ public class KaleoDesignerPortlet extends MVCPortlet {
 	@Reference
 	private ScriptManagementConfigurationHelper
 		_scriptManagementConfigurationHelper;
+
+	@Reference
+	private Scripting _scripting;
 
 	@Reference
 	private UserLocalService _userLocalService;

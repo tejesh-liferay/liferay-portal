@@ -8,14 +8,18 @@ package com.liferay.portal.search.web.internal.search.results.portlet;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.asset.util.AssetRendererFactoryLookup;
 import com.liferay.object.service.ObjectDefinitionLocalService;
+import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
+import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerListFactory;
 import com.liferay.portal.kernel.dao.search.DisplayTerms;
 import com.liferay.portal.kernel.dao.search.SearchContainer;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.module.configuration.ConfigurationException;
 import com.liferay.portal.kernel.portlet.LiferayPortletRequest;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCPortlet;
 import com.liferay.portal.kernel.search.Document;
 import com.liferay.portal.kernel.search.IndexerRegistry;
+import com.liferay.portal.kernel.search.result.SearchResultContributor;
 import com.liferay.portal.kernel.security.permission.ResourceActions;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
@@ -26,6 +30,7 @@ import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HttpComponentsUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.search.searcher.SearchRequest;
 import com.liferay.portal.search.searcher.SearchResponse;
@@ -55,7 +60,10 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.osgi.framework.BundleContext;
+import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
 
 /**
@@ -111,6 +119,17 @@ public class SearchResultsPortlet extends MVCPortlet {
 		super.render(renderRequest, renderResponse);
 	}
 
+	@Activate
+	protected void activate(BundleContext bundleContext) {
+		_searchResultContributors = ServiceTrackerListFactory.open(
+			bundleContext, SearchResultContributor.class);
+	}
+
+	@Deactivate
+	protected void deactivate() {
+		_searchResultContributors.close();
+	}
+
 	protected HttpServletRequest getHttpServletRequest(
 		RenderRequest renderRequest) {
 
@@ -137,9 +156,9 @@ public class SearchResultsPortlet extends MVCPortlet {
 	}
 
 	protected PortletURLFactory getPortletURLFactory(
-		RenderRequest renderRequest, RenderResponse renderResponse) {
+		RenderRequest renderRequest) {
 
-		return new PortletURLFactoryImpl(renderRequest, renderResponse);
+		return new PortletURLFactoryImpl(renderRequest);
 	}
 
 	protected boolean isRenderNothing(
@@ -224,22 +243,43 @@ public class SearchResultsPortlet extends MVCPortlet {
 		searchResultsPortletDisplayContext.setRenderNothing(
 			isRenderNothing(renderRequest, searchRequest));
 
-		searchResultsPortletDisplayContext.setSearchContainer(
-			_buildSearchContainer(
-				documents, searchResponse.getTotalHits(),
-				GetterUtil.getInteger(
-					portletSharedSearchResponse.getParameter(
-						searchResultsPortletPreferences.
-							getPaginationStartParameterName(),
-						renderRequest)),
+		int paginationDelta = Math.min(
+			GetterUtil.getInteger(
+				portletSharedSearchResponse.getParameter(
+					searchResultsPortletPreferences.
+						getPaginationDeltaParameterName(),
+					renderRequest),
+				searchResultsPortletPreferences.getPaginationDelta()),
+			PropsValues.SEARCH_CONTAINER_PAGE_MAX_DELTA);
+		int paginationStart = GetterUtil.getInteger(
+			portletSharedSearchResponse.getParameter(
 				searchResultsPortletPreferences.
 					getPaginationStartParameterName(),
-				GetterUtil.getInteger(
-					portletSharedSearchResponse.getParameter(
-						searchResultsPortletPreferences.
-							getPaginationDeltaParameterName(),
-						renderRequest),
-					searchResultsPortletPreferences.getPaginationDelta()),
+				renderRequest));
+		ThemeDisplay themeDisplay = portletSharedSearchResponse.getThemeDisplay(
+			renderRequest);
+
+		if (FeatureFlagManagerUtil.isEnabled(
+				themeDisplay.getCompanyId(), "LPD-64988") &&
+			(paginationDelta > 0)) {
+
+			int from = GetterUtil.getInteger(searchRequest.getFrom());
+
+			int requestedPaginationStart = paginationStart;
+
+			paginationStart = (from / paginationDelta) + 1;
+
+			searchResultsPortletDisplayContext.setPaginationStartAdjusted(
+				(requestedPaginationStart > 0) &&
+				(requestedPaginationStart != paginationStart));
+		}
+
+		searchResultsPortletDisplayContext.setSearchContainer(
+			_buildSearchContainer(
+				documents, searchResponse.getTotalHits(), paginationStart,
+				searchResultsPortletPreferences.
+					getPaginationStartParameterName(),
+				paginationDelta,
 				searchResultsPortletPreferences.
 					getPaginationDeltaParameterName(),
 				renderRequest));
@@ -255,6 +295,8 @@ public class SearchResultsPortlet extends MVCPortlet {
 			searchResultsPortletPreferences.isShowPagination());
 		searchResultsPortletDisplayContext.setTotalHits(
 			searchResponse.getTotalHits());
+		searchResultsPortletDisplayContext.setTotalHitsRelation(
+			searchResponse.getTotalHitsRelation());
 
 		return searchResultsPortletDisplayContext;
 	}
@@ -353,6 +395,8 @@ public class SearchResultsPortlet extends MVCPortlet {
 			getHttpServletRequest(renderRequest)
 		).setResourceActions(
 			resourceActions
+		).setSearchResultContributors(
+			_searchResultContributors
 		).setSearchResultPreferences(
 			searchResultPreferences
 		).setSummaryBuilderFactory(
@@ -400,7 +444,7 @@ public class SearchResultsPortlet extends MVCPortlet {
 			new SearchResultsSummariesHolder(documents.size());
 
 		PortletURLFactory portletURLFactory = getPortletURLFactory(
-			renderRequest, renderResponse);
+			renderRequest);
 
 		SearchResultPreferences searchResultPreferences =
 			new SearchResultPreferencesImpl(
@@ -414,12 +458,14 @@ public class SearchResultsPortlet extends MVCPortlet {
 					portletURLFactory, searchResultsPortletPreferences,
 					searchResultPreferences);
 
-			if ((searchResultSummaryDisplayContext != null) &&
-				!searchResultSummaryDisplayContext.isTemporarilyUnavailable()) {
+			if ((searchResultSummaryDisplayContext == null) ||
+				searchResultSummaryDisplayContext.isTemporarilyUnavailable()) {
 
-				searchResultsSummariesHolder.put(
-					document, searchResultSummaryDisplayContext);
+				continue;
 			}
+
+			searchResultsSummariesHolder.put(
+				document, searchResultSummaryDisplayContext);
 		}
 
 		return searchResultsSummariesHolder;
@@ -445,5 +491,8 @@ public class SearchResultsPortlet extends MVCPortlet {
 
 	@Reference
 	private Portal _portal;
+
+	private ServiceTrackerList<SearchResultContributor>
+		_searchResultContributors;
 
 }

@@ -20,6 +20,7 @@ import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -208,20 +209,23 @@ public class WriterOutputStreamTest {
 
 		String unalignedOutput = "非对齐测试中文输出";
 
-		byte[] unalignedInput = unalignedOutput.getBytes(StringPool.UTF8);
+		byte[] unalignedInput = unalignedOutput.getBytes(
+			StandardCharsets.UTF_8);
 
 		for (byte b : unalignedInput) {
 			writerOutputStream.write(b);
 
 			int currentCharNumber = charArrayWriter.size();
 
-			if (currentCharNumber > charNumber) {
-				charNumber = currentCharNumber;
-
-				Assert.assertEquals(
-					unalignedOutput.charAt(charNumber - 1),
-					charArrayWriter.toCharArray()[charNumber - 1]);
+			if (currentCharNumber <= charNumber) {
+				continue;
 			}
+
+			charNumber = currentCharNumber;
+
+			Assert.assertEquals(
+				unalignedOutput.charAt(charNumber - 1),
+				charArrayWriter.toCharArray()[charNumber - 1]);
 		}
 
 		Assert.assertEquals(unalignedOutput, charArrayWriter.toString());
@@ -242,7 +246,8 @@ public class WriterOutputStreamTest {
 		try (WriterOutputStream writerOutputStream = new WriterOutputStream(
 				charArrayWriter, StringPool.UTF8, true)) {
 
-			byte[] unalignedInput = unalignedOutput.getBytes(StringPool.UTF8);
+			byte[] unalignedInput = unalignedOutput.getBytes(
+				StandardCharsets.UTF_8);
 
 			writerOutputStream.write(unalignedInput[0]);
 			writerOutputStream.write(

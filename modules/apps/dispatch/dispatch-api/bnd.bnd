@@ -1,6 +1,6 @@
 Bundle-Name: Liferay Dispatch API
 Bundle-SymbolicName: com.liferay.dispatch.api
-Bundle-Version: 22.0.0
+Bundle-Version: 24.0.0
 Export-Package:\
 	com.liferay.dispatch.configuration,\
 	com.liferay.dispatch.constants,\
@@ -10,6 +10,5 @@ Export-Package:\
 	com.liferay.dispatch.model,\
 	com.liferay.dispatch.repository,\
 	com.liferay.dispatch.repository.exception,\
-	com.liferay.dispatch.scheduler,\
 	com.liferay.dispatch.service,\
 	com.liferay.dispatch.service.persistence

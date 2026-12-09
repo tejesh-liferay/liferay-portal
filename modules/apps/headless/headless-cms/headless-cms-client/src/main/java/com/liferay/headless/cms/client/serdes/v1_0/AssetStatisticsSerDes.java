@@ -67,6 +67,16 @@ public class AssetStatisticsSerDes {
 			sb.append(assetStatistics.getBrokenLinksCount());
 		}
 
+		if (assetStatistics.getCompletedWorkflowTasksCount() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"completedWorkflowTasksCount\": ");
+
+			sb.append(assetStatistics.getCompletedWorkflowTasksCount());
+		}
+
 		if (assetStatistics.getExpiredCount() != null) {
 			if (sb.length() > 1) {
 				sb.append(", ");
@@ -105,6 +115,16 @@ public class AssetStatisticsSerDes {
 			sb.append("\"longStandingDraftsCount\": ");
 
 			sb.append(assetStatistics.getLongStandingDraftsCount());
+		}
+
+		if (assetStatistics.getMissingRequiredFieldsCount() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"missingRequiredFieldsCount\": ");
+
+			sb.append(assetStatistics.getMissingRequiredFieldsCount());
 		}
 
 		if (assetStatistics.getOverdueWorkflowTasksCount() != null) {
@@ -147,6 +167,16 @@ public class AssetStatisticsSerDes {
 			sb.append(assetStatistics.getScheduledCount());
 		}
 
+		if (assetStatistics.getSlaBreachedWorkflowTasksCount() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"slaBreachedWorkflowTasksCount\": ");
+
+			sb.append(assetStatistics.getSlaBreachedWorkflowTasksCount());
+		}
+
 		if (assetStatistics.getTotalCount() != null) {
 			if (sb.length() > 1) {
 				sb.append(", ");
@@ -155,6 +185,16 @@ public class AssetStatisticsSerDes {
 			sb.append("\"totalCount\": ");
 
 			sb.append(assetStatistics.getTotalCount());
+		}
+
+		if (assetStatistics.getUnlinkedCount() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"unlinkedCount\": ");
+
+			sb.append(assetStatistics.getUnlinkedCount());
 		}
 
 		if (assetStatistics.getUpcomingReviewCount() != null) {
@@ -214,6 +254,16 @@ public class AssetStatisticsSerDes {
 				String.valueOf(assetStatistics.getBrokenLinksCount()));
 		}
 
+		if (assetStatistics.getCompletedWorkflowTasksCount() == null) {
+			map.put("completedWorkflowTasksCount", null);
+		}
+		else {
+			map.put(
+				"completedWorkflowTasksCount",
+				String.valueOf(
+					assetStatistics.getCompletedWorkflowTasksCount()));
+		}
+
 		if (assetStatistics.getExpiredCount() == null) {
 			map.put("expiredCount", null);
 		}
@@ -248,6 +298,16 @@ public class AssetStatisticsSerDes {
 			map.put(
 				"longStandingDraftsCount",
 				String.valueOf(assetStatistics.getLongStandingDraftsCount()));
+		}
+
+		if (assetStatistics.getMissingRequiredFieldsCount() == null) {
+			map.put("missingRequiredFieldsCount", null);
+		}
+		else {
+			map.put(
+				"missingRequiredFieldsCount",
+				String.valueOf(
+					assetStatistics.getMissingRequiredFieldsCount()));
 		}
 
 		if (assetStatistics.getOverdueWorkflowTasksCount() == null) {
@@ -286,12 +346,31 @@ public class AssetStatisticsSerDes {
 				String.valueOf(assetStatistics.getScheduledCount()));
 		}
 
+		if (assetStatistics.getSlaBreachedWorkflowTasksCount() == null) {
+			map.put("slaBreachedWorkflowTasksCount", null);
+		}
+		else {
+			map.put(
+				"slaBreachedWorkflowTasksCount",
+				String.valueOf(
+					assetStatistics.getSlaBreachedWorkflowTasksCount()));
+		}
+
 		if (assetStatistics.getTotalCount() == null) {
 			map.put("totalCount", null);
 		}
 		else {
 			map.put(
 				"totalCount", String.valueOf(assetStatistics.getTotalCount()));
+		}
+
+		if (assetStatistics.getUnlinkedCount() == null) {
+			map.put("unlinkedCount", null);
+		}
+		else {
+			map.put(
+				"unlinkedCount",
+				String.valueOf(assetStatistics.getUnlinkedCount()));
 		}
 
 		if (assetStatistics.getUpcomingReviewCount() == null) {
@@ -336,6 +415,11 @@ public class AssetStatisticsSerDes {
 			else if (Objects.equals(jsonParserFieldName, "brokenLinksCount")) {
 				return false;
 			}
+			else if (Objects.equals(
+						jsonParserFieldName, "completedWorkflowTasksCount")) {
+
+				return false;
+			}
 			else if (Objects.equals(jsonParserFieldName, "expiredCount")) {
 				return false;
 			}
@@ -347,6 +431,11 @@ public class AssetStatisticsSerDes {
 			}
 			else if (Objects.equals(
 						jsonParserFieldName, "longStandingDraftsCount")) {
+
+				return false;
+			}
+			else if (Objects.equals(
+						jsonParserFieldName, "missingRequiredFieldsCount")) {
 
 				return false;
 			}
@@ -366,7 +455,15 @@ public class AssetStatisticsSerDes {
 			else if (Objects.equals(jsonParserFieldName, "scheduledCount")) {
 				return false;
 			}
+			else if (Objects.equals(
+						jsonParserFieldName, "slaBreachedWorkflowTasksCount")) {
+
+				return false;
+			}
 			else if (Objects.equals(jsonParserFieldName, "totalCount")) {
+				return false;
+			}
+			else if (Objects.equals(jsonParserFieldName, "unlinkedCount")) {
 				return false;
 			}
 			else if (Objects.equals(
@@ -400,6 +497,14 @@ public class AssetStatisticsSerDes {
 						Long.valueOf((String)jsonParserFieldValue));
 				}
 			}
+			else if (Objects.equals(
+						jsonParserFieldName, "completedWorkflowTasksCount")) {
+
+				if (jsonParserFieldValue != null) {
+					assetStatistics.setCompletedWorkflowTasksCount(
+						Long.valueOf((String)jsonParserFieldValue));
+				}
+			}
 			else if (Objects.equals(jsonParserFieldName, "expiredCount")) {
 				if (jsonParserFieldValue != null) {
 					assetStatistics.setExpiredCount(
@@ -423,6 +528,14 @@ public class AssetStatisticsSerDes {
 
 				if (jsonParserFieldValue != null) {
 					assetStatistics.setLongStandingDraftsCount(
+						Long.valueOf((String)jsonParserFieldValue));
+				}
+			}
+			else if (Objects.equals(
+						jsonParserFieldName, "missingRequiredFieldsCount")) {
+
+				if (jsonParserFieldValue != null) {
+					assetStatistics.setMissingRequiredFieldsCount(
 						Long.valueOf((String)jsonParserFieldValue));
 				}
 			}
@@ -454,9 +567,23 @@ public class AssetStatisticsSerDes {
 						Long.valueOf((String)jsonParserFieldValue));
 				}
 			}
+			else if (Objects.equals(
+						jsonParserFieldName, "slaBreachedWorkflowTasksCount")) {
+
+				if (jsonParserFieldValue != null) {
+					assetStatistics.setSlaBreachedWorkflowTasksCount(
+						Long.valueOf((String)jsonParserFieldValue));
+				}
+			}
 			else if (Objects.equals(jsonParserFieldName, "totalCount")) {
 				if (jsonParserFieldValue != null) {
 					assetStatistics.setTotalCount(
+						Long.valueOf((String)jsonParserFieldValue));
+				}
+			}
+			else if (Objects.equals(jsonParserFieldName, "unlinkedCount")) {
+				if (jsonParserFieldValue != null) {
+					assetStatistics.setUnlinkedCount(
 						Long.valueOf((String)jsonParserFieldValue));
 				}
 			}
@@ -563,4 +690,4 @@ public class AssetStatisticsSerDes {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-1791730640
+// LIFERAY-REST-BUILDER-HASH:-627228664

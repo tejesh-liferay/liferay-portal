@@ -1,0 +1,1185 @@
+/**
+ * SPDX-FileCopyrightText: (c) 2026 Liferay, Inc. https://liferay.com
+ * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
+ */
+
+package com.liferay.object.rest.internal.resource.v1_0.test;
+
+import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.object.constants.ObjectRelationshipConstants;
+import com.liferay.object.model.ObjectDefinition;
+import com.liferay.object.model.ObjectEntry;
+import com.liferay.object.model.ObjectRelationship;
+import com.liferay.object.rest.test.util.ObjectEntryTestUtil;
+import com.liferay.object.rest.test.util.ObjectRelationshipTestUtil;
+import com.liferay.petra.function.UnsafeFunction;
+import com.liferay.petra.string.StringBundler;
+import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.json.JSONArray;
+import com.liferay.portal.kernel.json.JSONFactoryUtil;
+import com.liferay.portal.kernel.json.JSONObject;
+import com.liferay.portal.kernel.json.JSONUtil;
+import com.liferay.portal.kernel.test.TestInfo;
+import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.util.HTTPTestUtil;
+import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.util.Http;
+import com.liferay.portal.kernel.util.MapUtil;
+import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LoggerTestUtil;
+import com.liferay.portal.test.rule.FeatureFlag;
+import com.liferay.portal.test.rule.FeatureFlags;
+import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
+import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
+
+import org.junit.Assert;
+import org.junit.ClassRule;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import org.skyscreamer.jsonassert.JSONAssert;
+import org.skyscreamer.jsonassert.JSONCompareMode;
+
+/**
+ * @author Luis Miguel Barcos
+ * @author Magdalena Jedraszak
+ * @author Daniel Raposo
+ */
+@FeatureFlags(featureFlags = @FeatureFlag(value = "LPS-164801"))
+@RunWith(Arquillian.class)
+public class ObjectEntryResourceNestedObjectEntriesTest
+	extends BaseObjectEntryResourceTestCase {
+
+	@ClassRule
+	@Rule
+	public static final AggregateTestRule aggregateTestRule =
+		new AggregateTestRule(
+			new LiferayIntegrationTestRule(),
+			PermissionCheckerMethodTestRule.INSTANCE);
+
+	@Test
+	@TestInfo("LPD-53919")
+	public void testPatchPutCustomObjectEntryUnlinkNestedCustomObjectEntries()
+		throws Exception {
+
+		ObjectDefinition objectDefinition1 = getObjectDefinition1();
+
+		_testPatchPutCustomObjectEntryUnlinkNestedCustomObjectEntries(
+			jsonObject ->
+				getEndpoint(objectDefinition1, testGroupId) +
+					"/by-external-reference-code/" +
+						jsonObject.getString("externalReferenceCode"),
+			Http.Method.PATCH, objectDefinition1, getObjectDefinition2());
+		_testPatchPutCustomObjectEntryUnlinkNestedCustomObjectEntries(
+			jsonObject ->
+				getEndpoint(objectDefinition1, testGroupId) +
+					"/by-external-reference-code/" +
+						jsonObject.getString("externalReferenceCode"),
+			Http.Method.PUT, objectDefinition1, getObjectDefinition2());
+
+		ObjectDefinition siteScopedObjectDefinition1 =
+			getSiteScopedObjectDefinition1();
+
+		_testPatchPutCustomObjectEntryUnlinkNestedCustomObjectEntries(
+			jsonObject ->
+				getEndpoint(siteScopedObjectDefinition1, testGroupId) +
+					"/by-external-reference-code/" +
+						jsonObject.getString("externalReferenceCode"),
+			Http.Method.PATCH, siteScopedObjectDefinition1,
+			getSiteScopedObjectDefinition2());
+		_testPatchPutCustomObjectEntryUnlinkNestedCustomObjectEntries(
+			jsonObject ->
+				getEndpoint(siteScopedObjectDefinition1, testGroupId) +
+					"/by-external-reference-code/" +
+						jsonObject.getString("externalReferenceCode"),
+			Http.Method.PUT, siteScopedObjectDefinition1,
+			getSiteScopedObjectDefinition2());
+
+		_testPatchPutCustomObjectEntryUnlinkNestedCustomObjectEntries(
+			jsonObject ->
+				objectDefinition1.getRESTContextPath() + "/" +
+					jsonObject.getLong("id"),
+			Http.Method.PATCH, objectDefinition1, getObjectDefinition2());
+		_testPatchPutCustomObjectEntryUnlinkNestedCustomObjectEntries(
+			jsonObject ->
+				objectDefinition1.getRESTContextPath() + "/" +
+					jsonObject.getLong("id"),
+			Http.Method.PUT, objectDefinition1, getObjectDefinition2());
+		_testPatchPutCustomObjectEntryUnlinkNestedCustomObjectEntries(
+			jsonObject ->
+				siteScopedObjectDefinition1.getRESTContextPath() + "/" +
+					jsonObject.getLong("id"),
+			Http.Method.PATCH, siteScopedObjectDefinition1,
+			getSiteScopedObjectDefinition2());
+		_testPatchPutCustomObjectEntryUnlinkNestedCustomObjectEntries(
+			jsonObject ->
+				siteScopedObjectDefinition1.getRESTContextPath() + "/" +
+					jsonObject.getLong("id"),
+			Http.Method.PUT, siteScopedObjectDefinition1,
+			getSiteScopedObjectDefinition2());
+	}
+
+	@Test
+	public void testPostCustomObjectEntryWithEmptyNestedCustomObjectEntriesInOneToManyRelationship()
+		throws Exception {
+
+		ObjectDefinition objectDefinition1 = getObjectDefinition1();
+
+		ObjectRelationship objectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				objectDefinition1, getObjectDefinition2(),
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(), JSONFactoryUtil.createJSONArray()
+			).toString(),
+			objectDefinition1.getRESTContextPath(), Http.Method.POST);
+
+		Assert.assertEquals(
+			0,
+			jsonObject.getJSONObject(
+				"status"
+			).get(
+				"code"
+			));
+
+		JSONArray jsonArray = jsonObject.getJSONArray(
+			objectRelationship.getName());
+
+		Assert.assertEquals(0, jsonArray.length());
+	}
+
+	@Test
+	public void testPostCustomObjectEntryWithInvalidNestedCustomObjectEntries()
+		throws Exception {
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.vulcan.internal.jaxrs.exception.mapper." +
+					"WebApplicationExceptionMapper",
+				LoggerTestUtil.WARN)) {
+
+			ObjectRelationship objectRelationship =
+				ObjectRelationshipTestUtil.addObjectRelationship(
+					getObjectDefinition1(), getObjectDefinition2(),
+					TestPropsValues.getUserId(),
+					ObjectRelationshipConstants.TYPE_MANY_TO_MANY);
+
+			_testPostCustomObjectEntryWithInvalidNestedCustomObjectEntriesInXToManyRelationship(
+				objectRelationship);
+
+			objectRelationship =
+				ObjectRelationshipTestUtil.addObjectRelationship(
+					getObjectDefinition1(), getObjectDefinition2(),
+					TestPropsValues.getUserId(),
+					ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+			_testPostCustomObjectEntryWithInvalidNestedCustomObjectEntriesInManyToOneRelationship(
+				objectRelationship);
+			_testPostCustomObjectEntryWithInvalidNestedCustomObjectEntriesInXToManyRelationship(
+				objectRelationship);
+		}
+	}
+
+	@Test
+	@TestInfo("LPD-55622")
+	public void testPostCustomObjectEntryWithNestedCustomObjectEntriesInManyToManyRelationship()
+		throws Exception {
+
+		// Company scope
+
+		ObjectDefinition objectDefinition1 = getObjectDefinition1();
+
+		ObjectRelationship objectRelationship1 =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				objectDefinition1, getObjectDefinition2(),
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_MANY_TO_MANY);
+
+		_testPostCustomObjectEntryWithNestedCustomObjectEntriesInXToManyRelationship(
+			objectDefinition1,
+			createObjectEntriesJSONArray(
+				new String[] {ERC_VALUE_1, ERC_VALUE_2}, OBJECT_FIELD_NAME_2,
+				new String[] {
+					NEW_OBJECT_FIELD_VALUE_1, NEW_OBJECT_FIELD_VALUE_2
+				}),
+			objectRelationship1);
+
+		// Company to site scope: with 'scopeKey'
+
+		ObjectDefinition siteScopedObjectDefinition2 =
+			getSiteScopedObjectDefinition2();
+
+		ObjectRelationship objectRelationship2 =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				objectDefinition1, siteScopedObjectDefinition2,
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_MANY_TO_MANY);
+
+		_testPostCustomObjectEntryWithNestedCustomObjectEntriesInXToManyRelationship(
+			objectDefinition1,
+			_putScopeKey(
+				createObjectEntriesJSONArray(
+					new String[] {ERC_VALUE_1, ERC_VALUE_2},
+					OBJECT_FIELD_NAME_2,
+					new String[] {
+						NEW_OBJECT_FIELD_VALUE_1, NEW_OBJECT_FIELD_VALUE_2
+					}),
+				"Guest"),
+			objectRelationship2);
+
+		// Company to site scope: with empty 'scopeKey'
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship2.getName(),
+				_putScopeKey(
+					createObjectEntriesJSONArray(
+						new String[] {ERC_VALUE_1, ERC_VALUE_2},
+						OBJECT_FIELD_NAME_2,
+						new String[] {
+							NEW_OBJECT_FIELD_VALUE_1, NEW_OBJECT_FIELD_VALUE_2
+						}),
+					StringPool.BLANK)
+			).toString(),
+			objectDefinition1.getRESTContextPath(), Http.Method.POST);
+
+		JSONAssert.assertEquals(
+			JSONUtil.put(
+				"status", "BAD_REQUEST"
+			).put(
+				"title", "Group ID 0 is not valid for scope \"site\""
+			).toString(),
+			jsonObject.toString(), JSONCompareMode.LENIENT);
+
+		// Company to site scope: with nonexistent 'scopeKey'
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship2.getName(),
+				_putScopeKey(
+					createObjectEntriesJSONArray(
+						new String[] {ERC_VALUE_1, ERC_VALUE_2},
+						OBJECT_FIELD_NAME_2,
+						new String[] {
+							NEW_OBJECT_FIELD_VALUE_1, NEW_OBJECT_FIELD_VALUE_2
+						}),
+					RandomTestUtil.randomString())
+			).toString(),
+			objectDefinition1.getRESTContextPath(), Http.Method.POST);
+
+		JSONAssert.assertEquals(
+			JSONUtil.put(
+				"status", "BAD_REQUEST"
+			).put(
+				"title", "Group ID 0 is not valid for scope \"site\""
+			).toString(),
+			jsonObject.toString(), JSONCompareMode.LENIENT);
+
+		// Company to site scope: without 'scopeKey'
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship2.getName(),
+				createObjectEntriesJSONArray(
+					new String[] {ERC_VALUE_1, ERC_VALUE_2},
+					OBJECT_FIELD_NAME_2,
+					new String[] {
+						NEW_OBJECT_FIELD_VALUE_1, NEW_OBJECT_FIELD_VALUE_2
+					})
+			).toString(),
+			objectDefinition1.getRESTContextPath(), Http.Method.POST);
+
+		JSONAssert.assertEquals(
+			JSONUtil.put(
+				"status", "BAD_REQUEST"
+			).put(
+				"title",
+				StringBundler.concat(
+					"No scope key was provided for the \"",
+					siteScopedObjectDefinition2.getName(), "\" entry.")
+			).toString(),
+			jsonObject.toString(), JSONCompareMode.LENIENT);
+
+		// Site scope
+
+		ObjectRelationship objectRelationship3 =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				getSiteScopedObjectDefinition1(), siteScopedObjectDefinition2,
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_MANY_TO_MANY);
+
+		_testPostCustomObjectEntryWithNestedCustomObjectEntriesInXToManyRelationship(
+			getSiteScopedObjectDefinition1(),
+			createObjectEntriesJSONArray(
+				new String[] {ERC_VALUE_1, ERC_VALUE_2}, OBJECT_FIELD_NAME_2,
+				new String[] {
+					NEW_OBJECT_FIELD_VALUE_1, NEW_OBJECT_FIELD_VALUE_2
+				}),
+			objectRelationship3);
+	}
+
+	@Test
+	public void testPostCustomObjectEntryWithNestedCustomObjectEntriesInOneToManyRelationship()
+		throws Exception {
+
+		// Company scope
+
+		ObjectRelationship objectRelationship1 =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				getObjectDefinition1(), getObjectDefinition2(),
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		_testPostCustomObjectEntryWithNestedCustomObjectEntriesInXToManyRelationship(
+			getObjectDefinition1(),
+			createObjectEntriesJSONArray(
+				new String[] {ERC_VALUE_1, ERC_VALUE_2}, OBJECT_FIELD_NAME_2,
+				new String[] {
+					NEW_OBJECT_FIELD_VALUE_1, NEW_OBJECT_FIELD_VALUE_2
+				}),
+			objectRelationship1);
+		_testPostCustomObjectEntryWithNestedCustomObjectEntriesInManyToOneRelationship(
+			getObjectDefinition2(), objectRelationship1,
+			getObjectDefinition1());
+
+		// Site scope
+
+		ObjectRelationship objectRelationship2 =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				getSiteScopedObjectDefinition1(),
+				getSiteScopedObjectDefinition2(), TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		_testPostCustomObjectEntryWithNestedCustomObjectEntriesInXToManyRelationship(
+			getSiteScopedObjectDefinition1(),
+			createObjectEntriesJSONArray(
+				new String[] {ERC_VALUE_1, ERC_VALUE_2}, OBJECT_FIELD_NAME_2,
+				new String[] {
+					NEW_OBJECT_FIELD_VALUE_1, NEW_OBJECT_FIELD_VALUE_2
+				}),
+			objectRelationship2);
+		_testPostCustomObjectEntryWithNestedCustomObjectEntriesInManyToOneRelationship(
+			getSiteScopedObjectDefinition2(), objectRelationship2,
+			getSiteScopedObjectDefinition1());
+	}
+
+	@Test
+	public void testPutCustomObjectEntryWithNestedCustomObjectEntries()
+		throws Exception {
+
+		ObjectRelationship objectRelationship1 =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				getObjectDefinition1(), getObjectDefinition2(),
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_MANY_TO_MANY);
+
+		_testPutCustomObjectEntryWithNestedCustomObjectEntriesInXToManyRelationship(
+			objectRelationship1);
+
+		ObjectRelationship objectRelationship2 =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				getObjectDefinition1(), getObjectDefinition2(),
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		_testPutCustomObjectEntryWithNestedCustomObjectEntriesInManyToOneRelationship(
+			objectRelationship2);
+		_testPutCustomObjectEntryWithNestedCustomObjectEntriesInXToManyRelationship(
+			objectRelationship2);
+	}
+
+	@Test
+	public void testPutCustomObjectEntryWithNestedCustomObjectEntriesByExternalReferenceCode()
+		throws Exception {
+
+		// Many to many
+
+		ObjectRelationship objectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				getObjectDefinition1(), getObjectDefinition2(),
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_MANY_TO_MANY);
+
+		_testPutCustomObjectEntryWithNestedCustomObjectEntriesByExternalReferenceCode(
+			false, objectRelationship);
+
+		objectRelationshipLocalService.deleteObjectRelationship(
+			objectRelationship);
+
+		// Many to one
+
+		objectRelationship = ObjectRelationshipTestUtil.addObjectRelationship(
+			getObjectDefinition2(), getObjectDefinition1(),
+			TestPropsValues.getUserId(),
+			ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		_testPutCustomObjectEntryWithNestedCustomObjectEntriesByExternalReferenceCode(
+			true, objectRelationship);
+
+		objectRelationshipLocalService.deleteObjectRelationship(
+			objectRelationship);
+
+		// One to many
+
+		objectRelationship = ObjectRelationshipTestUtil.addObjectRelationship(
+			getObjectDefinition1(), getObjectDefinition2(),
+			TestPropsValues.getUserId(),
+			ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		_testPutCustomObjectEntryWithNestedCustomObjectEntriesByExternalReferenceCode(
+			false, objectRelationship);
+	}
+
+	@Test
+	public void testPutSiteScopedCustomObjectEntryWithNestedCustomObjectEntries()
+		throws Exception {
+
+		ObjectDefinition siteScopedObjectDefinition1 =
+			getSiteScopedObjectDefinition1();
+
+		ObjectRelationship objectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				siteScopedObjectDefinition1, getSiteScopedObjectDefinition2(),
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		JSONObject postJSONObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				createObjectEntriesJSONArray(
+					new String[] {ERC_VALUE_1, ERC_VALUE_2},
+					OBJECT_FIELD_NAME_1,
+					new String[] {
+						RandomTestUtil.randomString(),
+						RandomTestUtil.randomString()
+					})
+			).toString(),
+			getEndpoint(siteScopedObjectDefinition1, testGroupId),
+			Http.Method.POST);
+
+		JSONObject putJSONObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				OBJECT_FIELD_NAME_1, RandomTestUtil.randomString()
+			).put(
+				objectRelationship.getName(),
+				createObjectEntriesJSONArray(
+					new String[] {ERC_VALUE_3}, OBJECT_FIELD_NAME_2,
+					new String[] {RandomTestUtil.randomString()})
+			).toString(),
+			siteScopedObjectDefinition1.getRESTContextPath() + "/" +
+				postJSONObject.getLong("id"),
+			Http.Method.PUT);
+
+		Assert.assertEquals(
+			ERC_VALUE_3,
+			putJSONObject.getJSONArray(
+				objectRelationship.getName()
+			).getJSONObject(
+				0
+			).getString(
+				"externalReferenceCode"
+			));
+	}
+
+	private void _assertNestedObjectEntries(
+			JSONArray nestedObjectEntriesJSONArray)
+		throws Exception {
+
+		JSONAssert.assertEquals(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					OBJECT_FIELD_NAME_2, NEW_OBJECT_FIELD_VALUE_1
+				).put(
+					"externalReferenceCode", ERC_VALUE_1
+				),
+				JSONUtil.put(
+					OBJECT_FIELD_NAME_2, NEW_OBJECT_FIELD_VALUE_2
+				).put(
+					"externalReferenceCode", ERC_VALUE_2
+				)
+			).toString(),
+			nestedObjectEntriesJSONArray.toString(), JSONCompareMode.LENIENT);
+	}
+
+	private void _assertObjectEntryField(
+		JSONObject objectEntryJSONObject, String objectFieldName,
+		String objectFieldValue) {
+
+		ObjectEntry objectEntry = objectEntryLocalService.fetchObjectEntry(
+			objectEntryJSONObject.getLong("id"));
+
+		Assert.assertEquals(
+			objectFieldValue,
+			MapUtil.getString(objectEntry.getValues(), objectFieldName));
+	}
+
+	private JSONArray _putScopeKey(JSONArray jsonArray, String scopeKey) {
+		for (int i = 0; i < jsonArray.length(); i++) {
+			JSONObject jsonObject = jsonArray.getJSONObject(i);
+
+			jsonObject.put("scopeKey", scopeKey);
+		}
+
+		return jsonArray;
+	}
+
+	private void
+			_testPatchPutCustomObjectEntryUnlinkManyToOneNestedCustomObjectEntries(
+				UnsafeFunction<JSONObject, String, Exception>
+					endpointUnsafeFunction,
+				Http.Method method, ObjectDefinition objectDefinition,
+				ObjectDefinition relatedObjectDefinition)
+		throws Exception {
+
+		ObjectRelationship blankERCObjectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				relatedObjectDefinition, objectDefinition,
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+		ObjectRelationship emptyObjectEntryObjectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				relatedObjectDefinition, objectDefinition,
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+		ObjectRelationship nullERCObjectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				relatedObjectDefinition, objectDefinition,
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+		ObjectRelationship nullIdObjectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				relatedObjectDefinition, objectDefinition,
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+		ObjectRelationship nullObjectEntryObjectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				relatedObjectDefinition, objectDefinition,
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+		ObjectRelationship zeroIdObjectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				relatedObjectDefinition, objectDefinition,
+				TestPropsValues.getUserId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+
+		try {
+			JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+				JSONUtil.put(
+					blankERCObjectRelationship.getName(),
+					JSONUtil.put(
+						OBJECT_FIELD_NAME_2, RandomTestUtil.randomString())
+				).put(
+					emptyObjectEntryObjectRelationship.getName(),
+					JSONUtil.put(
+						OBJECT_FIELD_NAME_2, RandomTestUtil.randomString())
+				).put(
+					nullERCObjectRelationship.getName(),
+					JSONUtil.put(
+						OBJECT_FIELD_NAME_2, RandomTestUtil.randomString())
+				).put(
+					nullIdObjectRelationship.getName(),
+					JSONUtil.put(
+						OBJECT_FIELD_NAME_2, RandomTestUtil.randomString())
+				).put(
+					nullObjectEntryObjectRelationship.getName(),
+					JSONUtil.put(
+						OBJECT_FIELD_NAME_2, RandomTestUtil.randomString())
+				).put(
+					zeroIdObjectRelationship.getName(),
+					JSONUtil.put(
+						OBJECT_FIELD_NAME_2, RandomTestUtil.randomString())
+				).toString(),
+				getEndpoint(objectDefinition, testGroupId), Http.Method.POST);
+
+			String pkObjectFieldName =
+				relatedObjectDefinition.getPKObjectFieldName();
+
+			String ercObjectFieldName = StringUtil.replaceLast(
+				pkObjectFieldName, "Id", "ERC");
+
+			jsonObject = HTTPTestUtil.invokeToJSONObject(
+				JSONUtil.put(
+					StringBundler.concat(
+						"r_", blankERCObjectRelationship.getName(), "_",
+						ercObjectFieldName),
+					""
+				).put(
+					emptyObjectEntryObjectRelationship.getName(),
+					JSONFactoryUtil.createJSONObject()
+				).put(
+					StringBundler.concat(
+						"r_", nullERCObjectRelationship.getName(), "_",
+						ercObjectFieldName),
+					org.json.JSONObject.NULL
+				).put(
+					StringBundler.concat(
+						"r_", nullIdObjectRelationship.getName(), "_",
+						pkObjectFieldName),
+					org.json.JSONObject.NULL
+				).put(
+					nullObjectEntryObjectRelationship.getName(),
+					org.json.JSONObject.NULL
+				).put(
+					StringBundler.concat(
+						"r_", zeroIdObjectRelationship.getName(), "_",
+						pkObjectFieldName),
+					0
+				).toString(),
+				endpointUnsafeFunction.apply(jsonObject), method);
+
+			Assert.assertEquals(
+				0,
+				jsonObject.getJSONObject(
+					"status"
+				).get(
+					"code"
+				));
+			Assert.assertNull(
+				jsonObject.getJSONObject(blankERCObjectRelationship.getName()));
+			Assert.assertNull(
+				jsonObject.getJSONObject(
+					emptyObjectEntryObjectRelationship.getName()));
+			Assert.assertNull(
+				jsonObject.getJSONObject(nullERCObjectRelationship.getName()));
+			Assert.assertNull(
+				jsonObject.getJSONObject(nullIdObjectRelationship.getName()));
+			Assert.assertNull(
+				jsonObject.getJSONObject(
+					nullObjectEntryObjectRelationship.getName()));
+			Assert.assertNull(
+				jsonObject.getJSONObject(zeroIdObjectRelationship.getName()));
+
+			JSONAssert.assertEquals(
+				JSONUtil.put(
+					StringBundler.concat(
+						"r_", blankERCObjectRelationship.getName(), "_",
+						pkObjectFieldName),
+					0
+				).put(
+					StringBundler.concat(
+						"r_", blankERCObjectRelationship.getName(), "_",
+						ercObjectFieldName),
+					""
+				).put(
+					StringBundler.concat(
+						"r_", emptyObjectEntryObjectRelationship.getName(), "_",
+						pkObjectFieldName),
+					0
+				).put(
+					StringBundler.concat(
+						"r_", emptyObjectEntryObjectRelationship.getName(), "_",
+						ercObjectFieldName),
+					""
+				).put(
+					StringBundler.concat(
+						"r_", nullERCObjectRelationship.getName(), "_",
+						pkObjectFieldName),
+					0
+				).put(
+					StringBundler.concat(
+						"r_", nullERCObjectRelationship.getName(), "_",
+						ercObjectFieldName),
+					""
+				).put(
+					StringBundler.concat(
+						"r_", nullIdObjectRelationship.getName(), "_",
+						pkObjectFieldName),
+					0
+				).put(
+					StringBundler.concat(
+						"r_", nullIdObjectRelationship.getName(), "_",
+						ercObjectFieldName),
+					""
+				).put(
+					StringBundler.concat(
+						"r_", nullObjectEntryObjectRelationship.getName(), "_",
+						pkObjectFieldName),
+					0
+				).put(
+					StringBundler.concat(
+						"r_", nullObjectEntryObjectRelationship.getName(), "_",
+						ercObjectFieldName),
+					""
+				).put(
+					StringBundler.concat(
+						"r_", zeroIdObjectRelationship.getName(), "_",
+						pkObjectFieldName),
+					0
+				).put(
+					StringBundler.concat(
+						"r_", zeroIdObjectRelationship.getName(), "_",
+						ercObjectFieldName),
+					""
+				).toString(),
+				jsonObject.toString(), JSONCompareMode.LENIENT);
+		}
+		finally {
+			objectRelationshipLocalService.deleteObjectRelationship(
+				blankERCObjectRelationship);
+			objectRelationshipLocalService.deleteObjectRelationship(
+				emptyObjectEntryObjectRelationship);
+			objectRelationshipLocalService.deleteObjectRelationship(
+				nullERCObjectRelationship);
+			objectRelationshipLocalService.deleteObjectRelationship(
+				nullIdObjectRelationship);
+			objectRelationshipLocalService.deleteObjectRelationship(
+				nullObjectEntryObjectRelationship);
+			objectRelationshipLocalService.deleteObjectRelationship(
+				zeroIdObjectRelationship);
+		}
+	}
+
+	private void _testPatchPutCustomObjectEntryUnlinkNestedCustomObjectEntries(
+			UnsafeFunction<JSONObject, String, Exception>
+				endpointUnsafeFunction,
+			Http.Method method, ObjectDefinition objectDefinition,
+			ObjectDefinition relatedObjectDefinition)
+		throws Exception {
+
+		// Many to many
+
+		_testPatchPutCustomObjectEntryUnlinkXToManyNestedCustomObjectEntries(
+			endpointUnsafeFunction, method, objectDefinition,
+			relatedObjectDefinition,
+			ObjectRelationshipConstants.TYPE_MANY_TO_MANY);
+
+		// Many to one
+
+		_testPatchPutCustomObjectEntryUnlinkManyToOneNestedCustomObjectEntries(
+			endpointUnsafeFunction, method, objectDefinition,
+			relatedObjectDefinition);
+
+		// One to many
+
+		_testPatchPutCustomObjectEntryUnlinkXToManyNestedCustomObjectEntries(
+			endpointUnsafeFunction, method, objectDefinition,
+			relatedObjectDefinition,
+			ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+	}
+
+	private void
+			_testPatchPutCustomObjectEntryUnlinkXToManyNestedCustomObjectEntries(
+				UnsafeFunction<JSONObject, String, Exception>
+					endpointUnsafeFunction,
+				Http.Method method, ObjectDefinition objectDefinition,
+				ObjectDefinition relatedObjectDefinition, String type)
+		throws Exception {
+
+		ObjectRelationship emptyObjectEntriesObjectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				objectDefinition, relatedObjectDefinition,
+				TestPropsValues.getUserId(), type);
+		ObjectRelationship nullObjectEntriesObjectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				objectDefinition, relatedObjectDefinition,
+				TestPropsValues.getUserId(), type);
+
+		try {
+			JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+				JSONUtil.put(
+					emptyObjectEntriesObjectRelationship.getName(),
+					createObjectEntriesJSONArray(
+						new String[] {ERC_VALUE_1, ERC_VALUE_2},
+						OBJECT_FIELD_NAME_2,
+						new String[] {
+							RandomTestUtil.randomString(),
+							RandomTestUtil.randomString()
+						})
+				).put(
+					nullObjectEntriesObjectRelationship.getName(),
+					createObjectEntriesJSONArray(
+						new String[] {ERC_VALUE_1, ERC_VALUE_2},
+						OBJECT_FIELD_NAME_2,
+						new String[] {
+							RandomTestUtil.randomString(),
+							RandomTestUtil.randomString()
+						})
+				).toString(),
+				getEndpoint(objectDefinition, testGroupId), Http.Method.POST);
+
+			jsonObject = HTTPTestUtil.invokeToJSONObject(
+				JSONUtil.put(
+					emptyObjectEntriesObjectRelationship.getName(),
+					JSONFactoryUtil.createJSONArray()
+				).put(
+					nullObjectEntriesObjectRelationship.getName(),
+					org.json.JSONObject.NULL
+				).toString(),
+				endpointUnsafeFunction.apply(jsonObject), method);
+
+			Assert.assertEquals(
+				0,
+				jsonObject.getJSONObject(
+					"status"
+				).get(
+					"code"
+				));
+
+			JSONArray nestedObjectEntriesJSONArray1 = jsonObject.getJSONArray(
+				emptyObjectEntriesObjectRelationship.getName());
+
+			Assert.assertEquals(0, nestedObjectEntriesJSONArray1.length());
+
+			JSONArray nestedObjectEntriesJSONArray2 = jsonObject.getJSONArray(
+				nullObjectEntriesObjectRelationship.getName());
+
+			Assert.assertEquals(0, nestedObjectEntriesJSONArray2.length());
+		}
+		finally {
+			objectRelationshipLocalService.deleteObjectRelationship(
+				emptyObjectEntriesObjectRelationship);
+			objectRelationshipLocalService.deleteObjectRelationship(
+				nullObjectEntriesObjectRelationship);
+		}
+	}
+
+	private void
+			_testPostCustomObjectEntryWithInvalidNestedCustomObjectEntriesInManyToOneRelationship(
+				ObjectRelationship objectRelationship)
+		throws Exception {
+
+		ObjectDefinition objectDefinition = getObjectDefinition2();
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				createObjectEntriesJSONArray(
+					new String[] {ERC_VALUE_1, ERC_VALUE_2},
+					OBJECT_FIELD_NAME_1,
+					new String[] {
+						RandomTestUtil.randomString(),
+						RandomTestUtil.randomString()
+					})
+			).toString(),
+			objectDefinition.getRESTContextPath(), Http.Method.POST);
+
+		Assert.assertEquals("BAD_REQUEST", jsonObject.get("status"));
+	}
+
+	private void
+			_testPostCustomObjectEntryWithInvalidNestedCustomObjectEntriesInXToManyRelationship(
+				ObjectRelationship objectRelationship)
+		throws Exception {
+
+		ObjectDefinition objectDefinition = getObjectDefinition1();
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				JSONUtil.put(
+					OBJECT_FIELD_NAME_2, RandomTestUtil.randomString()
+				).put(
+					"externalReferenceCode", ERC_VALUE_2
+				)
+			).toString(),
+			objectDefinition.getRESTContextPath(), Http.Method.POST);
+
+		Assert.assertEquals("BAD_REQUEST", jsonObject.get("status"));
+	}
+
+	private void
+			_testPostCustomObjectEntryWithNestedCustomObjectEntriesInManyToOneRelationship(
+				ObjectDefinition objectDefinition,
+				ObjectRelationship objectRelationship,
+				ObjectDefinition relatedObjectDefinition)
+		throws Exception {
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				JSONUtil.put(
+					OBJECT_FIELD_NAME_1, NEW_OBJECT_FIELD_VALUE_1
+				).put(
+					"externalReferenceCode", ERC_VALUE_1
+				)
+			).toString(),
+			getEndpoint(objectDefinition, testGroupId), Http.Method.POST);
+
+		Assert.assertEquals(
+			0,
+			jsonObject.getJSONObject(
+				"status"
+			).get(
+				"code"
+			));
+
+		String nestedFieldName = StringBundler.concat(
+			"r_", objectRelationship.getName(), "_",
+			StringUtil.removeLast(
+				relatedObjectDefinition.getPKObjectFieldName(), "Id"));
+
+		_assertObjectEntryField(
+			jsonObject.getJSONObject(nestedFieldName), OBJECT_FIELD_NAME_1,
+			NEW_OBJECT_FIELD_VALUE_1);
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			null,
+			StringBundler.concat(
+				objectDefinition.getRESTContextPath(), StringPool.SLASH,
+				jsonObject.getString("id"), "?nestedFields=", nestedFieldName),
+			Http.Method.GET);
+
+		_assertObjectEntryField(
+			jsonObject.getJSONObject(nestedFieldName), OBJECT_FIELD_NAME_1,
+			NEW_OBJECT_FIELD_VALUE_1);
+	}
+
+	private void
+			_testPostCustomObjectEntryWithNestedCustomObjectEntriesInXToManyRelationship(
+				ObjectDefinition objectDefinition,
+				JSONArray objectEntriesJSONArray,
+				ObjectRelationship objectRelationship)
+		throws Exception {
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(), objectEntriesJSONArray
+			).toString(),
+			getEndpoint(objectDefinition, testGroupId), Http.Method.POST);
+
+		Assert.assertEquals(
+			0,
+			jsonObject.getJSONObject(
+				"status"
+			).get(
+				"code"
+			));
+
+		_assertNestedObjectEntries(
+			jsonObject.getJSONArray(objectRelationship.getName()));
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			null,
+			getNestedFieldsEndpoint(
+				objectDefinition, jsonObject.getLong("id"), objectRelationship),
+			Http.Method.GET);
+
+		_assertNestedObjectEntries(
+			jsonObject.getJSONArray(objectRelationship.getName()));
+	}
+
+	private void
+			_testPutCustomObjectEntryWithNestedCustomObjectEntriesByExternalReferenceCode(
+				boolean manyToOne, ObjectRelationship objectRelationship)
+		throws Exception {
+
+		ObjectDefinition objectDefinition1 = getObjectDefinition1();
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				() -> {
+					if (manyToOne) {
+						return JSONUtil.put(
+							OBJECT_FIELD_NAME_2, RandomTestUtil.randomString()
+						).put(
+							"externalReferenceCode", ERC_VALUE_1
+						);
+					}
+
+					return createObjectEntriesJSONArray(
+						new String[] {ERC_VALUE_1, ERC_VALUE_2},
+						OBJECT_FIELD_NAME_2,
+						new String[] {
+							RandomTestUtil.randomString(),
+							RandomTestUtil.randomString()
+						});
+				}
+			).toString(),
+			objectDefinition1.getRESTContextPath(), Http.Method.POST);
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				() -> {
+					if (manyToOne) {
+						return JSONUtil.put(
+							OBJECT_FIELD_NAME_2, NEW_OBJECT_FIELD_VALUE_1
+						).put(
+							"externalReferenceCode", ERC_VALUE_1
+						);
+					}
+
+					return createObjectEntriesJSONArray(
+						new String[] {ERC_VALUE_1}, OBJECT_FIELD_NAME_2,
+						new String[] {NEW_OBJECT_FIELD_VALUE_1});
+				}
+			).toString(),
+			StringBundler.concat(
+				objectDefinition1.getRESTContextPath(),
+				"/by-external-reference-code/",
+				jsonObject.getString("externalReferenceCode")),
+			Http.Method.PUT);
+
+		Assert.assertEquals(
+			0,
+			jsonObject.getJSONObject(
+				"status"
+			).get(
+				"code"
+			));
+
+		if (manyToOne) {
+			ObjectDefinition objectDefinition2 = getObjectDefinition2();
+
+			_assertObjectEntryField(
+				jsonObject.getJSONObject(
+					StringBundler.concat(
+						"r_", objectRelationship.getName(), "_",
+						StringUtil.removeLast(
+							objectDefinition2.getPKObjectFieldName(), "Id"))),
+				OBJECT_FIELD_NAME_2, NEW_OBJECT_FIELD_VALUE_1);
+		}
+		else {
+			JSONArray nestedObjectEntriesJSONArray = jsonObject.getJSONArray(
+				objectRelationship.getName());
+
+			_assertObjectEntryField(
+				nestedObjectEntriesJSONArray.getJSONObject(0),
+				OBJECT_FIELD_NAME_2, NEW_OBJECT_FIELD_VALUE_1);
+
+			Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
+		}
+	}
+
+	private void
+			_testPutCustomObjectEntryWithNestedCustomObjectEntriesInManyToOneRelationship(
+				ObjectRelationship objectRelationship)
+		throws Exception {
+
+		ObjectDefinition objectDefinition2 = getObjectDefinition2();
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				JSONUtil.put(
+					OBJECT_FIELD_NAME_1, RandomTestUtil.randomString()
+				).put(
+					"externalReferenceCode", ERC_VALUE_1
+				)
+			).toString(),
+			objectDefinition2.getRESTContextPath(), Http.Method.POST);
+
+		String objectEntryId = jsonObject.getString("id");
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				JSONUtil.put(
+					OBJECT_FIELD_NAME_1, NEW_OBJECT_FIELD_VALUE_1
+				).put(
+					"externalReferenceCode", ERC_VALUE_1
+				)
+			).toString(),
+			StringBundler.concat(
+				objectDefinition2.getRESTContextPath(), StringPool.SLASH,
+				objectEntryId),
+			Http.Method.PUT);
+
+		Assert.assertEquals(
+			0,
+			jsonObject.getJSONObject(
+				"status"
+			).get(
+				"code"
+			));
+
+		ObjectDefinition objectDefinition1 = getObjectDefinition1();
+
+		String nestedFieldName = StringBundler.concat(
+			"r_", objectRelationship.getName(), "_",
+			StringUtil.removeLast(
+				objectDefinition1.getPKObjectFieldName(), "Id"));
+
+		_assertObjectEntryField(
+			jsonObject.getJSONObject(nestedFieldName), OBJECT_FIELD_NAME_1,
+			NEW_OBJECT_FIELD_VALUE_1);
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			null,
+			StringBundler.concat(
+				objectDefinition2.getRESTContextPath(), StringPool.SLASH,
+				objectEntryId, "?nestedFields=", nestedFieldName),
+			Http.Method.GET);
+
+		_assertObjectEntryField(
+			jsonObject.getJSONObject(nestedFieldName), OBJECT_FIELD_NAME_1,
+			NEW_OBJECT_FIELD_VALUE_1);
+	}
+
+	private void
+			_testPutCustomObjectEntryWithNestedCustomObjectEntriesInXToManyRelationship(
+				ObjectRelationship objectRelationship)
+		throws Exception {
+
+		ObjectDefinition objectDefinition = getObjectDefinition1();
+
+		HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				createObjectEntriesJSONArray(
+					new String[] {ERC_VALUE_1, ERC_VALUE_2},
+					OBJECT_FIELD_NAME_2,
+					new String[] {
+						RandomTestUtil.randomString(),
+						RandomTestUtil.randomString()
+					})
+			).toString(),
+			objectDefinition.getRESTContextPath(), Http.Method.POST);
+
+		ObjectEntry objectEntry = ObjectEntryTestUtil.addObjectEntry(
+			objectDefinition, OBJECT_FIELD_NAME_1,
+			RandomTestUtil.randomString());
+
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				objectRelationship.getName(),
+				createObjectEntriesJSONArray(
+					new String[] {ERC_VALUE_1}, OBJECT_FIELD_NAME_2,
+					new String[] {NEW_OBJECT_FIELD_VALUE_1})
+			).toString(),
+			StringBundler.concat(
+				objectDefinition.getRESTContextPath(), StringPool.SLASH,
+				objectEntry.getPrimaryKey()),
+			Http.Method.PUT);
+
+		Assert.assertEquals(
+			0,
+			jsonObject.getJSONObject(
+				"status"
+			).get(
+				"code"
+			));
+
+		JSONArray nestedObjectEntriesJSONArray = jsonObject.getJSONArray(
+			objectRelationship.getName());
+
+		_assertObjectEntryField(
+			nestedObjectEntriesJSONArray.getJSONObject(0), OBJECT_FIELD_NAME_2,
+			NEW_OBJECT_FIELD_VALUE_1);
+
+		Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
+
+		jsonObject = HTTPTestUtil.invokeToJSONObject(
+			null,
+			getNestedFieldsEndpoint(
+				objectDefinition, objectEntry.getPrimaryKey(),
+				objectRelationship),
+			Http.Method.GET);
+
+		nestedObjectEntriesJSONArray = jsonObject.getJSONArray(
+			objectRelationship.getName());
+
+		_assertObjectEntryField(
+			nestedObjectEntriesJSONArray.getJSONObject(0), OBJECT_FIELD_NAME_2,
+			NEW_OBJECT_FIELD_VALUE_1);
+
+		Assert.assertEquals(1, nestedObjectEntriesJSONArray.length());
+	}
+
+}

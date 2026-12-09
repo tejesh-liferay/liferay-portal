@@ -17,13 +17,23 @@
 			left: 0;
 			position: absolute;
 			top: 0;
-			width: 3px;
+			width: 4px;
 
 			@include generatePropertyGroupLoop(
 				$propertyGroupsColors,
 				'background-color',
 				'color--'
 			);
+		}
+	}
+
+	.group-operator {
+		border-bottom: 1px solid $cadmin-secondary-l2;
+		padding: 16px;
+
+		.entity-name {
+			color: $secondary;
+			font-weight: $fontWeightSemiBold;
 		}
 	}
 
@@ -66,18 +76,81 @@
 		width: calc(100% - 8px);
 
 		.criteria-group-drag-icon {
-			align-items: center;
-			display: flex;
-			height: 100%;
 			left: 1px;
-			position: absolute;
 			top: 0;
 		}
 	}
 
-	&.criteria-group-item-root {
-		.read-only-container .criterion-string {
-			margin-left: 8px;
+	&.criteria-group-with-operator {
+		.group-operator {
+			background-color: $cadmin-light-l1;
+			border-top-left-radius: 4px;
+			border-top-right-radius: 4px;
+		}
+
+		> .criteria-group-items > .criterion {
+			margin: 0 16px;
+			padding: 0;
+
+			&:last-child {
+				margin-bottom: 16px;
+			}
+
+			.color-stripe {
+				border-bottom-left-radius: 4px;
+				border-top-left-radius: 4px;
+				bottom: -1px;
+				left: -1px;
+				top: -1px;
+			}
+
+			.criterion-row-root {
+				background-color: $white;
+				border-color: $cadmin-secondary-l2;
+				border-width: 1px;
+				padding: 16px;
+				position: relative;
+
+				&:focus-visible {
+					border-color: $primary;
+				}
+
+				.drag-icon {
+					margin-right: 0;
+				}
+
+				.edit-container {
+					flex-wrap: wrap;
+					gap: 8px;
+
+					.actions {
+						margin-left: auto;
+					}
+				}
+			}
+		}
+
+		.group-operator + .criteria-group-items > .criterion:first-child {
+			margin-top: 16px;
+		}
+
+		.conjunction-container {
+			margin: 8px 0;
+
+			.conjunction-button {
+				background-color: transparent;
+				border: 0 none;
+				color: $secondary;
+				font-size: 16px;
+				font-weight: $fontWeightSemiBold;
+				height: auto;
+				line-height: 1.5;
+				padding: 0;
+			}
+
+			.separator {
+				display: none;
+			}
 		}
 	}
 

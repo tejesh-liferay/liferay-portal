@@ -7,8 +7,6 @@ package com.liferay.commerce.inventory.internal.method;
 
 import com.liferay.commerce.inventory.constants.CommerceInventoryAvailabilityConstants;
 import com.liferay.commerce.inventory.constants.CommerceInventoryConstants;
-import com.liferay.commerce.inventory.engine.contributor.CommerceInventoryEngineContributor;
-import com.liferay.commerce.inventory.engine.contributor.CommerceInventoryEngineContributorRegistry;
 import com.liferay.commerce.inventory.exception.MVCCException;
 import com.liferay.commerce.inventory.method.CommerceInventoryMethod;
 import com.liferay.commerce.inventory.model.CommerceInventoryWarehouseItem;
@@ -39,13 +37,7 @@ import org.osgi.service.component.annotations.Reference;
 /**
  * @author Alessio Antonio Rendina
  */
-@Component(
-	property = {
-		"commerce.inventory.method.key=" + CommerceInventoryConstants.DEFAULT_METHOD_KEY,
-		"commerce.inventory.method.order:Integer=100"
-	},
-	service = CommerceInventoryMethod.class
-)
+@Component(service = CommerceInventoryMethod.class)
 public class DefaultCommerceInventoryMethodImpl
 	implements CommerceInventoryMethod {
 
@@ -77,17 +69,6 @@ public class DefaultCommerceInventoryMethodImpl
 			userId, commerceInventoryAuditType.getType(),
 			commerceInventoryAuditType.getLog(context), quantity, sku,
 			unitOfMeasureKey);
-
-		for (CommerceInventoryEngineContributor
-				commerceInventoryEngineContributor :
-					_commerceInventoryEngineContributorRegistry.
-						getCommerceInventoryEngineContributors()) {
-
-			commerceInventoryEngineContributor.consumeQuantityContribute(
-				userId, commerceInventoryBookedQuantityId,
-				commerceInventoryWarehouseId, quantity, sku, unitOfMeasureKey,
-				context);
-		}
 	}
 
 	@Override
@@ -116,16 +97,6 @@ public class DefaultCommerceInventoryMethodImpl
 				commerceInventoryWarehouseItem.getReservedQuantity(),
 				commerceInventoryWarehouseItem.getUnitOfMeasureKey(),
 				commerceInventoryWarehouseItem.getMvccVersion());
-
-		for (CommerceInventoryEngineContributor
-				commerceInventoryEngineContributor :
-					_commerceInventoryEngineContributorRegistry.
-						getCommerceInventoryEngineContributors()) {
-
-			commerceInventoryEngineContributor.decreaseStockQuantityContribute(
-				userId, commerceInventoryWarehouseId, quantity, sku,
-				unitOfMeasureKey);
-		}
 	}
 
 	@Override
@@ -184,15 +155,6 @@ public class DefaultCommerceInventoryMethodImpl
 	}
 
 	@Override
-	public boolean hasStockQuantity(
-		long companyId, BigDecimal quantity, String sku,
-		String unitOfMeasureKey) {
-
-		return BigDecimalUtil.lte(
-			quantity, getStockQuantity(companyId, sku, unitOfMeasureKey));
-	}
-
-	@Override
 	@Transactional(
 		propagation = Propagation.REQUIRED, rollbackFor = Exception.class
 	)
@@ -238,16 +200,6 @@ public class DefaultCommerceInventoryMethodImpl
 			userId, commerceInventoryAuditType.getType(),
 			commerceInventoryAuditType.getLog(null), quantity, sku,
 			unitOfMeasureKey);
-
-		for (CommerceInventoryEngineContributor
-				commerceInventoryEngineContributor :
-					_commerceInventoryEngineContributorRegistry.
-						getCommerceInventoryEngineContributors()) {
-
-			commerceInventoryEngineContributor.increaseStockQuantityContribute(
-				userId, commerceInventoryWarehouseId, quantity, sku,
-				unitOfMeasureKey);
-		}
 	}
 
 	private String _getAvailabilityStatus(
@@ -284,10 +236,6 @@ public class DefaultCommerceInventoryMethodImpl
 	@Reference
 	private CommerceInventoryBookedQuantityLocalService
 		_commerceInventoryBookedQuantityLocalService;
-
-	@Reference
-	private CommerceInventoryEngineContributorRegistry
-		_commerceInventoryEngineContributorRegistry;
 
 	@Reference
 	private CommerceInventoryWarehouseItemLocalService

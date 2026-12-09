@@ -11,7 +11,6 @@ import com.liferay.exportimport.kernel.lar.PortletDataContext;
 import com.liferay.exportimport.vulcan.batch.engine.ExportImportVulcanBatchEngineTaskItemDelegate;
 import com.liferay.list.type.service.ListTypeDefinitionLocalService;
 import com.liferay.list.type.service.ListTypeEntryLocalService;
-import com.liferay.notification.service.NotificationTemplateLocalService;
 import com.liferay.object.admin.rest.dto.v1_0.ObjectAction;
 import com.liferay.object.admin.rest.dto.v1_0.ObjectDefinition;
 import com.liferay.object.admin.rest.dto.v1_0.ObjectField;
@@ -50,7 +49,6 @@ import com.liferay.object.model.ObjectFolder;
 import com.liferay.object.model.ObjectRelationshipModel;
 import com.liferay.object.model.ObjectValidationRuleModel;
 import com.liferay.object.service.ObjectActionLocalService;
-import com.liferay.object.service.ObjectActionService;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectDefinitionService;
 import com.liferay.object.service.ObjectDefinitionSettingLocalService;
@@ -62,8 +60,6 @@ import com.liferay.object.service.ObjectLayoutLocalService;
 import com.liferay.object.service.ObjectRelationshipLocalService;
 import com.liferay.object.service.ObjectValidationRuleLocalService;
 import com.liferay.object.service.ObjectViewLocalService;
-import com.liferay.object.service.ObjectViewService;
-import com.liferay.object.system.SystemObjectDefinitionManagerRegistry;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
@@ -94,7 +90,6 @@ import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
-import com.liferay.portal.kernel.util.Localization;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.kernel.util.StringUtil;
@@ -109,6 +104,7 @@ import com.liferay.portal.vulcan.pagination.Pagination;
 import com.liferay.portal.vulcan.permission.ModelPermissionsUtil;
 import com.liferay.portal.vulcan.util.LocalizedMapUtil;
 import com.liferay.portal.vulcan.util.SearchUtil;
+import com.liferay.portal.workflow.kaleo.service.KaleoDefinitionLocalService;
 
 import jakarta.ws.rs.core.MultivaluedMap;
 
@@ -175,6 +171,21 @@ public class ObjectDefinitionResourceImpl
 					"Deleted object definition ", objectDefinitionId, " in ",
 					System.currentTimeMillis() - startTime, "ms"));
 		}
+	}
+
+	@Override
+	public void deleteObjectDefinitionByExternalReferenceCode(
+			String externalReferenceCode)
+		throws Exception {
+
+		com.liferay.object.model.ObjectDefinition
+			serviceBuilderObjectDefinition =
+				_objectDefinitionService.
+					getObjectDefinitionByExternalReferenceCode(
+						externalReferenceCode, contextCompany.getCompanyId());
+
+		deleteObjectDefinition(
+			serviceBuilderObjectDefinition.getObjectDefinitionId());
 	}
 
 	@Override
@@ -422,6 +433,7 @@ public class ObjectDefinitionResourceImpl
 						objectFields,
 						WorkflowDefinitionLinkUtil.toWorkflowDefinitionLinks(
 							contextUser.getCompanyId(), _groupLocalService,
+							_kaleoDefinitionLocalService,
 							contextUser.getUserId(),
 							_workflowDefinitionLinkLocalService,
 							objectDefinition.getWorkflowDefinitionLinks()));
@@ -477,6 +489,7 @@ public class ObjectDefinitionResourceImpl
 						objectFields,
 						WorkflowDefinitionLinkUtil.toWorkflowDefinitionLinks(
 							contextUser.getCompanyId(), _groupLocalService,
+							_kaleoDefinitionLocalService,
 							contextUser.getUserId(),
 							_workflowDefinitionLinkLocalService,
 							objectDefinition.getWorkflowDefinitionLinks()),
@@ -498,26 +511,30 @@ public class ObjectDefinitionResourceImpl
 
 		if (objectDefinition.getObjectFields() != null) {
 			for (ObjectField objectField : objectDefinition.getObjectFields()) {
-				if (StringUtil.equals(
+				if (!StringUtil.equals(
 						objectField.getBusinessTypeAsString(),
 						ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP)) {
 
-					com.liferay.object.model.ObjectRelationship
-						objectRelationship = _addObjectRelationship(
-							objectDefinition.getDefaultLanguageId(),
-							objectField, serviceBuilderObjectDefinition);
-
-					if (GetterUtil.getBoolean(
-							objectDefinition.getAccountEntryRestricted()) &&
-						StringUtil.equals(
-							objectDefinition.
-								getAccountEntryRestrictedObjectFieldName(),
-							objectField.getName())) {
-
-						_objectDefinitionLocalService.
-							enableAccountEntryRestricted(objectRelationship);
-					}
+					continue;
 				}
+
+				com.liferay.object.model.ObjectRelationship objectRelationship =
+					_addObjectRelationship(
+						objectDefinition.getDefaultLanguageId(), objectField,
+						serviceBuilderObjectDefinition);
+
+				if (!GetterUtil.getBoolean(
+						objectDefinition.getAccountEntryRestricted()) ||
+					!StringUtil.equals(
+						objectDefinition.
+							getAccountEntryRestrictedObjectFieldName(),
+						objectField.getName())) {
+
+					continue;
+				}
+
+				_objectDefinitionLocalService.enableAccountEntryRestricted(
+					objectRelationship);
 			}
 		}
 
@@ -661,6 +678,7 @@ public class ObjectDefinitionResourceImpl
 							_objectFilterLocalService),
 						WorkflowDefinitionLinkUtil.toWorkflowDefinitionLinks(
 							contextUser.getCompanyId(), _groupLocalService,
+							_kaleoDefinitionLocalService,
 							contextUser.getUserId(),
 							_workflowDefinitionLinkLocalService,
 							objectDefinition.getWorkflowDefinitionLinks()));
@@ -750,6 +768,7 @@ public class ObjectDefinitionResourceImpl
 							_objectFilterLocalService),
 						WorkflowDefinitionLinkUtil.toWorkflowDefinitionLinks(
 							contextUser.getCompanyId(), _groupLocalService,
+							_kaleoDefinitionLocalService,
 							contextUser.getUserId(),
 							_workflowDefinitionLinkLocalService,
 							objectDefinition.getWorkflowDefinitionLinks()),
@@ -1238,13 +1257,15 @@ public class ObjectDefinitionResourceImpl
 						objectRelationship.getName());
 				}
 
-				if (accountEntryRestrictedObjectRelationshipsNames.contains(
+				if (!accountEntryRestrictedObjectRelationshipsNames.contains(
 						objectRelationship.getName())) {
 
-					_objectDefinitionLocalService.enableAccountEntryRestricted(
-						_objectRelationshipLocalService.getObjectRelationship(
-							objectRelationship.getId()));
+					continue;
 				}
+
+				_objectDefinitionLocalService.enableAccountEntryRestricted(
+					_objectRelationshipLocalService.getObjectRelationship(
+						objectRelationship.getId()));
 			}
 		}
 
@@ -1468,17 +1489,16 @@ public class ObjectDefinitionResourceImpl
 							objectDefinition1.getObjectDefinitionId(),
 							objectRelationship.getName());
 
-			if (serviceBuilderObjectRelationship == null) {
+			if ((serviceBuilderObjectRelationship == null) ||
+				(serviceBuilderObjectRelationship.getObjectFieldId2() !=
+					objectDefinition2.
+						getAccountEntryRestrictedObjectFieldId())) {
+
 				continue;
 			}
 
-			if (serviceBuilderObjectRelationship.getObjectFieldId2() ==
-					objectDefinition2.
-						getAccountEntryRestrictedObjectFieldId()) {
-
-				accountEntryRestrictedObjectRelationshipsNames.add(
-					objectRelationship.getName());
-			}
+			accountEntryRestrictedObjectRelationshipsNames.add(
+				objectRelationship.getName());
 		}
 
 		return accountEntryRestrictedObjectRelationshipsNames;
@@ -1683,25 +1703,19 @@ public class ObjectDefinitionResourceImpl
 	private JSONFactory _jsonFactory;
 
 	@Reference
+	private KaleoDefinitionLocalService _kaleoDefinitionLocalService;
+
+	@Reference
 	private ListTypeDefinitionLocalService _listTypeDefinitionLocalService;
 
 	@Reference
 	private ListTypeEntryLocalService _listTypeEntryLocalService;
 
 	@Reference
-	private Localization _localization;
-
-	@Reference
-	private NotificationTemplateLocalService _notificationTemplateLocalService;
-
-	@Reference
 	private ObjectActionLocalService _objectActionLocalService;
 
 	@Reference
 	private ObjectActionResource.Factory _objectActionResourceFactory;
-
-	@Reference
-	private ObjectActionService _objectActionService;
 
 	@Reference(target = DTOConverterConstants.OBJECT_DEFINITION_DTO_CONVERTER)
 	private DTOConverter
@@ -1717,10 +1731,6 @@ public class ObjectDefinitionResourceImpl
 	@Reference
 	private ObjectDefinitionSettingLocalService
 		_objectDefinitionSettingLocalService;
-
-	@Reference(target = DTOConverterConstants.OBJECT_FIELD_DTO_CONVERTER)
-	private DTOConverter<com.liferay.object.model.ObjectField, ObjectField>
-		_objectFieldDTOConverter;
 
 	@Reference
 	private ObjectFieldLocalService _objectFieldLocalService;
@@ -1740,24 +1750,12 @@ public class ObjectDefinitionResourceImpl
 	@Reference
 	private ObjectLayoutResource.Factory _objectLayoutResourceFactory;
 
-	@Reference(target = DTOConverterConstants.OBJECT_RELATIONSHIP_DTO_CONVERTER)
-	private DTOConverter
-		<com.liferay.object.model.ObjectRelationship, ObjectRelationship>
-			_objectRelationshipDTOConverter;
-
 	@Reference
 	private ObjectRelationshipLocalService _objectRelationshipLocalService;
 
 	@Reference
 	private ObjectRelationshipResource.Factory
 		_objectRelationshipResourceFactory;
-
-	@Reference(
-		target = DTOConverterConstants.OBJECT_VALIDATION_RULE_DTO_CONVERTER
-	)
-	private DTOConverter
-		<com.liferay.object.model.ObjectValidationRule, ObjectValidationRule>
-			_objectValidationRuleDTOConverter;
 
 	@Reference
 	private ObjectValidationRuleLocalService _objectValidationRuleLocalService;
@@ -1766,18 +1764,11 @@ public class ObjectDefinitionResourceImpl
 	private ObjectValidationRuleResource.Factory
 		_objectValidationRuleResourceFactory;
 
-	@Reference(target = DTOConverterConstants.OBJECT_VIEW_DTO_CONVERTER)
-	private DTOConverter<com.liferay.object.model.ObjectView, ObjectView>
-		_objectViewDTOConverter;
-
 	@Reference
 	private ObjectViewLocalService _objectViewLocalService;
 
 	@Reference
 	private ObjectViewResource.Factory _objectViewResourceFactory;
-
-	@Reference
-	private ObjectViewService _objectViewService;
 
 	@Reference
 	private ResourceActionLocalService _resourceActionLocalService;
@@ -1787,10 +1778,6 @@ public class ObjectDefinitionResourceImpl
 
 	@Reference
 	private RoleLocalService _roleLocalService;
-
-	@Reference
-	private SystemObjectDefinitionManagerRegistry
-		_systemObjectDefinitionManagerRegistry;
 
 	@Reference
 	private WorkflowDefinitionLinkLocalService

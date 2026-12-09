@@ -8,7 +8,6 @@ package com.liferay.portal.tools.benchmarks.http;
 import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.lang.CentralizedThreadLocal;
 import com.liferay.petra.string.CharPool;
-import com.liferay.petra.string.StringPool;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -63,7 +62,7 @@ public class HttpUtil {
 							printWriter.print(CharPool.EQUAL);
 							printWriter.print(
 								URLEncoder.encode(
-									parameter[1], StringPool.UTF8));
+									parameter[1], StandardCharsets.UTF_8));
 						}
 					}
 
@@ -145,19 +144,21 @@ public class HttpUtil {
 			left -= length;
 			offset += length;
 
-			if (left == 0) {
-				int newLength = bytes.length * 6 / 5;
-
-				byte[] newBytes = new byte[newLength];
-
-				System.arraycopy(bytes, 0, newBytes, 0, bytes.length);
-
-				left = newLength - bytes.length;
-
-				bytes = newBytes;
-
-				_bytes.set(bytes);
+			if (left != 0) {
+				continue;
 			}
+
+			int newLength = bytes.length * 6 / 5;
+
+			byte[] newBytes = new byte[newLength];
+
+			System.arraycopy(bytes, 0, newBytes, 0, bytes.length);
+
+			left = newLength - bytes.length;
+
+			bytes = newBytes;
+
+			_bytes.set(bytes);
 		}
 
 		inputStream.close();

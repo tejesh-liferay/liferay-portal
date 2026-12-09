@@ -5,7 +5,6 @@
 
 package com.liferay.site.cms.site.initializer.internal.comparison;
 
-import com.liferay.diff.DiffHtml;
 import com.liferay.document.library.helper.DLURLHelper;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.service.DLAppLocalService;
@@ -30,6 +29,8 @@ import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.repository.model.FileVersion;
+import com.liferay.portal.kernel.security.xml.SecureXMLFactoryProvider;
+import com.liferay.portal.kernel.security.xml.SecureXMLFactoryProviderUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.util.FastDateFormatFactoryUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -39,14 +40,15 @@ import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 import com.liferay.portal.util.FastDateFormatFactoryImpl;
 
-import java.io.BufferedReader;
-import java.io.Reader;
-
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.stream.XMLInputFactory;
+import javax.xml.transform.TransformerFactory;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -55,6 +57,8 @@ import org.junit.Rule;
 import org.junit.Test;
 
 import org.mockito.Mockito;
+
+import org.xml.sax.XMLReader;
 
 /**
  * @author Jürgen Kappler
@@ -84,12 +88,39 @@ public class ObjectEntryVersionFieldValueResolverTest {
 
 		languageUtil.setLanguage(_language);
 
+		SecureXMLFactoryProviderUtil secureXMLFactoryProviderUtil =
+			new SecureXMLFactoryProviderUtil();
+
+		secureXMLFactoryProviderUtil.setSecureXMLFactoryProvider(
+			new SecureXMLFactoryProvider() {
+
+				@Override
+				public DocumentBuilderFactory newDocumentBuilderFactory() {
+					return DocumentBuilderFactory.newInstance();
+				}
+
+				@Override
+				public TransformerFactory newTransformerFactory() {
+					return TransformerFactory.newInstance();
+				}
+
+				@Override
+				public XMLInputFactory newXMLInputFactory() {
+					return XMLInputFactory.newInstance();
+				}
+
+				@Override
+				public XMLReader newXMLReader() {
+					return null;
+				}
+
+			});
+
 		_objectEntryVersionFieldValueResolver =
 			new ObjectEntryVersionFieldValueResolver(
-				_diffHtml, _dlAppLocalService, _dlFileEntryLocalService,
-				_dlURLHelper, _language, _listTypeEntryLocalService,
-				_objectEntryLocalService, _objectEntryVersionService,
-				_objectRelationshipLocalService);
+				_dlAppLocalService, _dlFileEntryLocalService, _dlURLHelper,
+				_language, _listTypeEntryLocalService, _objectEntryLocalService,
+				_objectEntryVersionService, _objectRelationshipLocalService);
 	}
 
 	@Test
@@ -117,6 +148,7 @@ public class ObjectEntryVersionFieldValueResolverTest {
 		_testToDisplayValueWithHTMLListTypeEntryName();
 		_testToDisplayValueWithHTMLObjectEntryTitle();
 		_testToDisplayValueWithHTMLTextValue();
+		_testToDisplayValueWithLocationObjectField();
 		_testToDisplayValueWithMultiselectPicklistObjectField();
 		_testToDisplayValueWithNonexistentFileEntry();
 		_testToDisplayValueWithNonexistentObjectEntry();
@@ -207,12 +239,6 @@ public class ObjectEntryVersionFieldValueResolverTest {
 		);
 
 		return objectField;
-	}
-
-	private String _read(Reader reader) throws Exception {
-		BufferedReader bufferedReader = new BufferedReader(reader);
-
-		return bufferedReader.readLine();
 	}
 
 	private void _setUpAttachment(
@@ -341,10 +367,11 @@ public class ObjectEntryVersionFieldValueResolverTest {
 			_objectEntryVersionFieldValueResolver.getFieldValues(
 				"en_US", "es_ES", objectEntryId, version);
 
-		Assert.assertEquals(fieldValues.toString(), 2, fieldValues.size());
 		Assert.assertEquals(
 			"hello-world", fieldValues.get("objectEntryFriendlyURL"));
 		Assert.assertEquals("Hello", fieldValues.get("title"));
+
+		Assert.assertEquals(fieldValues.toString(), 2, fieldValues.size());
 	}
 
 	private void _testGetFieldValuesWithTranslation() throws Exception {
@@ -385,11 +412,12 @@ public class ObjectEntryVersionFieldValueResolverTest {
 			_objectEntryVersionFieldValueResolver.getFieldValues(
 				"en_US", "es_ES", objectEntryId, version);
 
-		Assert.assertEquals(fieldValues.toString(), 3, fieldValues.size());
 		Assert.assertEquals("<p>Hello</p>", fieldValues.get("content"));
 		Assert.assertEquals(
 			"hola-mundo", fieldValues.get("objectEntryFriendlyURL"));
 		Assert.assertEquals("Hola", fieldValues.get("title"));
+
+		Assert.assertEquals(fieldValues.toString(), 3, fieldValues.size());
 	}
 
 	private void _testGetFieldValuesWithoutTranslation() throws Exception {
@@ -421,10 +449,11 @@ public class ObjectEntryVersionFieldValueResolverTest {
 			_objectEntryVersionFieldValueResolver.getFieldValues(
 				"en_US", "es_ES", objectEntryId, version);
 
-		Assert.assertEquals(fieldValues.toString(), 2, fieldValues.size());
 		Assert.assertEquals(
 			"hello-world", fieldValues.get("objectEntryFriendlyURL"));
 		Assert.assertEquals("Hello", fieldValues.get("title"));
+
+		Assert.assertEquals(fieldValues.toString(), 2, fieldValues.size());
 	}
 
 	private void _testToDiffHtmlWithAttachmentObjectField() throws Exception {
@@ -447,16 +476,14 @@ public class ObjectEntryVersionFieldValueResolverTest {
 	}
 
 	private void _testToDiffHtmlWithTextObjectField() throws Exception {
-		Mockito.when(
-			_diffHtml.diff(Mockito.any(Reader.class), Mockito.any(Reader.class))
-		).thenAnswer(
-			invocation -> StringBundler.concat(
-				_read(invocation.getArgument(0)), "|",
-				_read(invocation.getArgument(1)))
-		);
-
 		Assert.assertEquals(
-			"old|new",
+			StringBundler.concat(
+				"<span class=\"diff-html-removed\" id=\"removed-diff-0\" ",
+				"previous=\"first-diff\" changeId=\"removed-diff-0\" ",
+				"next=\"added-diff-0\">old</span>",
+				"<span class=\"diff-html-added\" id=\"added-diff-0\" ",
+				"previous=\"removed-diff-0\" changeId=\"added-diff-0\" ",
+				"next=\"last-diff\">new</span>"),
 			_objectEntryVersionFieldValueResolver.toDiffHtml(
 				"new",
 				_mockObjectField(ObjectFieldConstants.BUSINESS_TYPE_TEXT),
@@ -470,6 +497,8 @@ public class ObjectEntryVersionFieldValueResolverTest {
 			ObjectFieldConstants.BUSINESS_TYPE_EMAIL_ADDRESS);
 		_testToDiffHtmlWithoutDiffHtml(
 			ObjectFieldConstants.BUSINESS_TYPE_INTEGER);
+		_testToDiffHtmlWithoutDiffHtml(
+			ObjectFieldConstants.BUSINESS_TYPE_LOCATION);
 		_testToDiffHtmlWithoutDiffHtml(
 			ObjectFieldConstants.BUSINESS_TYPE_LONG_INTEGER);
 		_testToDiffHtmlWithoutDiffHtml(
@@ -666,6 +695,43 @@ public class ObjectEntryVersionFieldValueResolverTest {
 				"<img src=x onerror=alert(1)>"));
 	}
 
+	private void _testToDisplayValueWithLocationObjectField() {
+		ObjectField objectField = _mockObjectField(
+			ObjectFieldConstants.BUSINESS_TYPE_LOCATION);
+
+		Assert.assertEquals(
+			"Passeig de Gracia &amp; Diagonal",
+			_objectEntryVersionFieldValueResolver.toDisplayValue(
+				_LANGUAGE_ID, objectField, null,
+				HashMapBuilder.<String, Object>put(
+					"address", "Passeig de Gracia & Diagonal"
+				).put(
+					"coordinates",
+					HashMapBuilder.<String, Object>put(
+						"latitude", RandomTestUtil.randomDouble()
+					).put(
+						"longitude", RandomTestUtil.randomDouble()
+					).build()
+				).build()));
+		Assert.assertEquals(
+			StringPool.BLANK,
+			_objectEntryVersionFieldValueResolver.toDisplayValue(
+				_LANGUAGE_ID, objectField, null,
+				HashMapBuilder.<String, Object>put(
+					"coordinates",
+					HashMapBuilder.<String, Object>put(
+						"latitude", RandomTestUtil.randomDouble()
+					).put(
+						"longitude", RandomTestUtil.randomDouble()
+					).build()
+				).build()));
+		Assert.assertEquals(
+			"&lt;img src=x onerror=alert(1)&gt;",
+			_objectEntryVersionFieldValueResolver.toDisplayValue(
+				_LANGUAGE_ID, objectField, null,
+				"<img src=x onerror=alert(1)>"));
+	}
+
 	private void _testToDisplayValueWithMultiselectPicklistObjectField() {
 		long listTypeDefinitionId = RandomTestUtil.randomLong();
 
@@ -765,12 +831,12 @@ public class ObjectEntryVersionFieldValueResolverTest {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertSame(
 				noSuchObjectEntryException, logEntry.getThrowable());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 	}
 
@@ -780,6 +846,7 @@ public class ObjectEntryVersionFieldValueResolverTest {
 		_assertNullDisplayValue(ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT);
 		_assertNullDisplayValue(ObjectFieldConstants.BUSINESS_TYPE_DATE);
 		_assertNullDisplayValue(ObjectFieldConstants.BUSINESS_TYPE_DATE_TIME);
+		_assertNullDisplayValue(ObjectFieldConstants.BUSINESS_TYPE_LOCATION);
 		_assertNullDisplayValue(
 			ObjectFieldConstants.BUSINESS_TYPE_MULTISELECT_PICKLIST);
 		_assertNullDisplayValue(ObjectFieldConstants.BUSINESS_TYPE_PICKLIST);
@@ -864,7 +931,6 @@ public class ObjectEntryVersionFieldValueResolverTest {
 
 	private static final String _LANGUAGE_ID = "en_US";
 
-	private final DiffHtml _diffHtml = Mockito.mock(DiffHtml.class);
 	private final DLAppLocalService _dlAppLocalService = Mockito.mock(
 		DLAppLocalService.class);
 	private final DLFileEntryLocalService _dlFileEntryLocalService =

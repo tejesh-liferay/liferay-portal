@@ -6,13 +6,18 @@
 package com.liferay.portal.kernel.audit;
 
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONException;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.CompanyConstants;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
+import com.liferay.portal.kernel.service.UserLocalServiceUtil;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.DateFormatFactoryUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.PortalRunMode;
@@ -49,12 +54,26 @@ public class AuditMessage implements Serializable {
 		JSONObject additionalInfoJSONObject, String className, String classPK,
 		String contextName, String eventType, String message) {
 
+		this(
+			groupId, companyId, userId, userName, timestampDate, accountEntryId,
+			null, additionalInfoJSONObject, className, classPK, contextName,
+			eventType, message, null);
+	}
+
+	public AuditMessage(
+		long groupId, long companyId, long userId, String userName,
+		Date timestampDate, long accountEntryId, String action,
+		JSONObject additionalInfoJSONObject, String className, String classPK,
+		String contextName, String eventType, String message,
+		String resourceType) {
+
 		_groupId = groupId;
 		_companyId = companyId;
 		_userId = userId;
 		_userName = userName;
 		_timestampDate = (timestampDate != null) ? timestampDate : new Date();
 		_accountEntryId = accountEntryId;
+		_action = action;
 		_additionalInfoJSONObject =
 			(additionalInfoJSONObject != null) ? additionalInfoJSONObject :
 				JSONFactoryUtil.createJSONObject();
@@ -63,6 +82,7 @@ public class AuditMessage implements Serializable {
 		_contextName = contextName;
 		_eventType = eventType;
 		_message = message;
+		_resourceType = resourceType;
 
 		AuditRequestContext auditRequestContext =
 			AuditRequestContextThreadLocal.getAuditRequestContext();
@@ -70,6 +90,14 @@ public class AuditMessage implements Serializable {
 		_clientHost = auditRequestContext.getClientHost();
 		_clientIP = auditRequestContext.getClientIP();
 		_correlationId = auditRequestContext.getCorrelationId();
+
+		if ((companyId > CompanyConstants.SYSTEM) &&
+			FeatureFlagManagerUtil.isEnabled(companyId, "LPD-96921")) {
+
+			_httpMethod = auditRequestContext.getHttpMethod();
+			_userAgent = auditRequestContext.getUserAgent();
+		}
+
 		_requestId = auditRequestContext.getRequestId();
 		_requestIdGenerated = auditRequestContext.isRequestIdGenerated();
 		_serverName = auditRequestContext.getServerName();
@@ -79,24 +107,39 @@ public class AuditMessage implements Serializable {
 
 		long realUserId = auditRequestContext.getRealUserId();
 
-		long doAsUserId = 0;
+		long impersonatedUserId = 0;
 
 		if (PrincipalThreadLocal.getName() != null) {
-			doAsUserId = GetterUtil.getLong(PrincipalThreadLocal.getName());
+			impersonatedUserId = GetterUtil.getLong(
+				PrincipalThreadLocal.getName());
 		}
 
-		if ((realUserId > 0) && (doAsUserId != realUserId) &&
-			!_additionalInfoJSONObject.has("doAsUserId")) {
+		if ((realUserId > 0) && (impersonatedUserId != realUserId)) {
+			if (FeatureFlagManagerUtil.isEnabled(companyId, "LPD-96921")) {
+				User impersonatedUser = UserLocalServiceUtil.fetchUser(
+					impersonatedUserId);
 
-			_additionalInfoJSONObject.put(
-				"doAsUserEmailAddress",
-				PortalUtil.getUserEmailAddress(doAsUserId)
-			).put(
-				"doAsUserId", String.valueOf(doAsUserId)
-			).put(
-				"doAsUserName",
-				PortalUtil.getUserName(doAsUserId, StringPool.BLANK)
-			);
+				if ((impersonatedUser != null) &&
+					!impersonatedUser.isGuestUser()) {
+
+					_impersonated = true;
+					_impersonatedUserEmailAddress =
+						impersonatedUser.getEmailAddress();
+					_impersonatedUserId = impersonatedUserId;
+					_impersonatedUserName = impersonatedUser.getFullName();
+				}
+			}
+			else if (!_additionalInfoJSONObject.has("doAsUserId")) {
+				_additionalInfoJSONObject.put(
+					"doAsUserEmailAddress",
+					PortalUtil.getUserEmailAddress(impersonatedUserId)
+				).put(
+					"doAsUserId", String.valueOf(impersonatedUserId)
+				).put(
+					"doAsUserName",
+					PortalUtil.getUserName(impersonatedUserId, StringPool.BLANK)
+				);
+			}
 		}
 
 		if (userId == realUserId) {
@@ -141,6 +184,17 @@ public class AuditMessage implements Serializable {
 	}
 
 	public AuditMessage(
+		long companyId, long userId, String userName, String action,
+		JSONObject additionalInfoJSONObject, String className, String classPK,
+		String eventType, String message, String resourceType) {
+
+		this(
+			0, companyId, userId, userName, null, 0, action,
+			additionalInfoJSONObject, className, classPK, null, eventType,
+			message, resourceType);
+	}
+
+	public AuditMessage(
 		long companyId, long userId, String userName, String className,
 		String classPK, String eventType) {
 
@@ -162,6 +216,11 @@ public class AuditMessage implements Serializable {
 		JSONObject jsonObject = JSONFactoryUtil.createJSONObject(message);
 
 		_accountEntryId = jsonObject.getLong(_ACCOUNT_ENTRY_ID);
+
+		if (jsonObject.has(_ACTION)) {
+			_action = jsonObject.getString(_ACTION);
+		}
+
 		_additionalInfoJSONObject = jsonObject.getJSONObject(_ADDITIONAL_INFO);
 		_className = jsonObject.getString(_CLASS_NAME);
 		_classPK = jsonObject.getString(_CLASS_PK);
@@ -249,6 +308,8 @@ public class AuditMessage implements Serializable {
 
 		_timestampDate = GetterUtil.getDate(
 			jsonObject.getString(_TIMESTAMP), _getDateFormat());
+		_userAccountEntryIds = JSONUtil.toLongArray(
+			jsonObject.getJSONArray(_USER_ACCOUNT_ENTRY_IDS));
 
 		if (jsonObject.has(_USER_AGENT)) {
 			_userAgent = jsonObject.getString(_USER_AGENT);
@@ -262,6 +323,10 @@ public class AuditMessage implements Serializable {
 
 	public long getAccountEntryId() {
 		return _accountEntryId;
+	}
+
+	public String getAction() {
+		return _action;
 	}
 
 	public JSONObject getAdditionalInfo() {
@@ -360,6 +425,10 @@ public class AuditMessage implements Serializable {
 		return _timestampDate;
 	}
 
+	public long[] getUserAccountEntryIds() {
+		return _userAccountEntryIds;
+	}
+
 	public String getUserAgent() {
 		return _userAgent;
 	}
@@ -390,6 +459,10 @@ public class AuditMessage implements Serializable {
 
 	public void setAccountEntryId(long accountEntryId) {
 		_accountEntryId = accountEntryId;
+	}
+
+	public void setAction(String action) {
+		_action = action;
 	}
 
 	public void setAdditionalInfo(JSONObject additionalInfoJSONObject) {
@@ -502,6 +575,10 @@ public class AuditMessage implements Serializable {
 		_timestampDate = timestampDate;
 	}
 
+	public void setUserAccountEntryIds(long[] userAccountEntryIds) {
+		_userAccountEntryIds = userAccountEntryIds;
+	}
+
 	public void setUserAgent(String userAgent) {
 		_userAgent = userAgent;
 	}
@@ -527,6 +604,8 @@ public class AuditMessage implements Serializable {
 
 		return JSONUtil.put(
 			_ACCOUNT_ENTRY_ID, _accountEntryId
+		).put(
+			_ACTION, _action
 		).put(
 			_ADDITIONAL_INFO, _additionalInfoJSONObject
 		).put(
@@ -582,6 +661,15 @@ public class AuditMessage implements Serializable {
 			dateFormat.format(
 				(_timestampDate != null) ? _timestampDate : new Date())
 		).put(
+			_USER_ACCOUNT_ENTRY_IDS,
+			() -> {
+				if (ArrayUtil.isEmpty(_userAccountEntryIds)) {
+					return null;
+				}
+
+				return JSONUtil.putAll(ArrayUtil.toArray(_userAccountEntryIds));
+			}
+		).put(
 			_USER_AGENT, _userAgent
 		).put(
 			_USER_EMAIL_ADDRESS, _userEmailAddress
@@ -599,6 +687,8 @@ public class AuditMessage implements Serializable {
 	}
 
 	private static final String _ACCOUNT_ENTRY_ID = "accountEntryId";
+
+	private static final String _ACTION = "action";
 
 	private static final String _ADDITIONAL_INFO = "additionalInfo";
 
@@ -656,6 +746,8 @@ public class AuditMessage implements Serializable {
 
 	private static final String _TIMESTAMP = "timestamp";
 
+	private static final String _USER_ACCOUNT_ENTRY_IDS = "userAccountEntryIds";
+
 	private static final String _USER_AGENT = "userAgent";
 
 	private static final String _USER_EMAIL_ADDRESS = "userEmailAddress";
@@ -669,6 +761,7 @@ public class AuditMessage implements Serializable {
 	private static final Log _log = LogFactoryUtil.getLog(AuditMessage.class);
 
 	private long _accountEntryId;
+	private String _action;
 	private JSONObject _additionalInfoJSONObject;
 	private String _className;
 	private String _classPK;
@@ -695,6 +788,7 @@ public class AuditMessage implements Serializable {
 	private int _serverPort;
 	private String _sessionID;
 	private Date _timestampDate;
+	private long[] _userAccountEntryIds = new long[0];
 	private String _userAgent;
 	private String _userEmailAddress;
 	private long _userId = -1;

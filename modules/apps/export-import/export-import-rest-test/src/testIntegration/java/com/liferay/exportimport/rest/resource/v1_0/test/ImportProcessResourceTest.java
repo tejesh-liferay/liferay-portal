@@ -6,6 +6,8 @@
 package com.liferay.exportimport.rest.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.blogs.constants.BlogsPortletKeys;
+import com.liferay.exportimport.constants.ExportImportBackgroundTaskExecutorNames;
 import com.liferay.exportimport.kernel.background.task.BackgroundTaskExecutorNames;
 import com.liferay.exportimport.kernel.configuration.ExportImportConfigurationSettingsMapFactoryUtil;
 import com.liferay.exportimport.kernel.configuration.constants.ExportImportConfigurationConstants;
@@ -14,17 +16,26 @@ import com.liferay.exportimport.kernel.lar.UserIdStrategy;
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.exportimport.kernel.service.ExportImportConfigurationLocalServiceUtil;
 import com.liferay.exportimport.kernel.service.ExportImportLocalServiceUtil;
+import com.liferay.exportimport.rest.client.dto.v1_0.AssetLibrary;
 import com.liferay.exportimport.rest.client.dto.v1_0.ImportPreview;
 import com.liferay.exportimport.rest.client.dto.v1_0.ImportProcess;
 import com.liferay.exportimport.rest.client.dto.v1_0.ImportProcessRequest;
+import com.liferay.exportimport.rest.client.dto.v1_0.ImportUpload;
+import com.liferay.exportimport.rest.client.dto.v1_0.ImportUploadRequest;
+import com.liferay.exportimport.rest.client.dto.v1_0.InstanceImportProcessRequest;
+import com.liferay.exportimport.rest.client.dto.v1_0.PortletDataHandler;
+import com.liferay.exportimport.rest.client.dto.v1_0.PortletDataHandlerControl;
+import com.liferay.exportimport.rest.client.dto.v1_0.PortletDataHandlerTreeSelection;
 import com.liferay.exportimport.rest.client.dto.v1_0.ProcessProgress;
-import com.liferay.exportimport.rest.client.dto.v1_0.RequestPortletDataHandler;
+import com.liferay.exportimport.rest.client.dto.v1_0.Site;
 import com.liferay.exportimport.rest.client.http.HttpInvoker;
 import com.liferay.exportimport.rest.client.pagination.Page;
 import com.liferay.exportimport.rest.client.pagination.Pagination;
 import com.liferay.exportimport.rest.client.resource.v1_0.ImportPreviewResource;
 import com.liferay.exportimport.rest.client.resource.v1_0.ImportProcessResource;
+import com.liferay.exportimport.rest.client.resource.v1_0.ImportUploadResource;
 import com.liferay.exportimport.test.util.ExportImportTestUtil;
+import com.liferay.layout.admin.constants.LayoutAdminPortletKeys;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectDefinitionSettingConstants;
@@ -37,8 +48,12 @@ import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectDefinitionSettingLocalService;
 import com.liferay.object.service.ObjectEntryLocalService;
 import com.liferay.object.test.util.ObjectDefinitionTestUtil;
+import com.liferay.petra.function.UnsafeBiFunction;
 import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.function.UnsafeSupplier;
+import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.background.task.model.BackgroundTask;
 import com.liferay.portal.background.task.service.BackgroundTaskLocalService;
@@ -48,31 +63,41 @@ import com.liferay.portal.kernel.backgroundtask.constants.BackgroundTaskConstant
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.model.LayoutSetPrototype;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.TestInfo;
+import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
+import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.DigesterUtil;
+import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.PropsValues;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.TempFileEntryUtil;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LoggerTestUtil;
+import com.liferay.portal.test.rule.FeatureFlag;
+import com.liferay.portal.test.rule.FeatureFlags;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.staging.StagingGroupHelper;
 
 import java.io.File;
 import java.io.Serializable;
 
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -118,6 +143,16 @@ public class ImportProcessResourceTest
 		_importProcessResource = ImportProcessResource.builder(
 		).authentication(
 			_user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+
+		_importUploadResource = ImportUploadResource.builder(
+		).authentication(
+			_adminUser.getEmailAddress(), PropsValues.DEFAULT_ADMIN_PASSWORD
 		).endpoint(
 			testCompany.getVirtualHostname(),
 			PortalUtil.getPortalServerPort(false), "http"
@@ -191,6 +226,8 @@ public class ImportProcessResourceTest
 		importProcessResource.deleteImportProcess(importProcess1.getId());
 		importProcessResource.deleteImportProcess(importProcess2.getId());
 		importProcessResource.deleteImportProcess(portletImportProcess.getId());
+
+		_testGetImportProcessesPageWithPortletNames();
 	}
 
 	@Override
@@ -202,7 +239,7 @@ public class ImportProcessResourceTest
 		assertHttpResponseStatusCode(
 			403,
 			_importProcessResource.postAssetLibraryImportProcessHttpResponse(
-				externalReferenceCode, 0L, null, new ImportProcessRequest()));
+				externalReferenceCode, null, new ImportProcessRequest()));
 
 		ObjectDefinition objectDefinition = _publishObjectDefinition(
 			ObjectDefinitionConstants.SCOPE_DEPOT);
@@ -211,48 +248,44 @@ public class ImportProcessResourceTest
 			() -> _exportLayoutAsFile(testDepotEntryGroup.getGroupId()),
 			objectDefinition, testDepotEntryGroup.getGroupId(),
 			file -> _importPreviewResource.postAssetLibraryImportPreview(
-				externalReferenceCode, 0L, null, null,
+				externalReferenceCode, null, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()),
 			importProcessRequest ->
 				importProcessResource.postAssetLibraryImportProcess(
-					externalReferenceCode, 0L, null, importProcessRequest));
+					externalReferenceCode, null, importProcessRequest));
 
 		String portletId = objectDefinition.getPortletId();
 
-		long plid = _addLayoutWithPortlet(testDepotEntryGroup, portletId);
+		Layout layout = _addLayoutWithPortlet(testDepotEntryGroup, portletId);
 
 		_testPostImportProcessWithObjectDefinition(
 			() -> _exportPortletAsFile(
-				testDepotEntryGroup.getGroupId(), plid, portletId),
+				testDepotEntryGroup.getGroupId(), layout.getPlid(), portletId),
 			objectDefinition, testDepotEntryGroup.getGroupId(),
 			file -> _importPreviewResource.postAssetLibraryImportPreview(
-				externalReferenceCode, plid, portletId, null,
+				externalReferenceCode, portletId, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()),
 			importProcessRequest ->
 				importProcessResource.postAssetLibraryImportProcess(
-					externalReferenceCode, plid, portletId,
-					importProcessRequest));
-
-		_testPostImportProcessWithoutPlid(
-			importProcessRequest ->
-				importProcessResource.postAssetLibraryImportProcessHttpResponse(
-					externalReferenceCode, 0L, portletId,
-					importProcessRequest));
+					externalReferenceCode, portletId, importProcessRequest));
 
 		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
 	}
 
+	@FeatureFlags(
+		featureFlags = {@FeatureFlag("LPD-57655"), @FeatureFlag("LPD-85946")}
+	)
 	@Override
 	@Test
 	public void testPostImportProcess() throws Exception {
 		assertHttpResponseStatusCode(
 			403,
 			_importProcessResource.postImportProcessHttpResponse(
-				0L, null, new ImportProcessRequest()));
+				null, new InstanceImportProcessRequest()));
 
 		Group companyGroup = _stagingGroupHelper.fetchCompanyGroup(
 			testCompany.getCompanyId());
@@ -265,33 +298,30 @@ public class ImportProcessResourceTest
 				() -> _exportLayoutAsFile(companyGroup.getGroupId()),
 				objectDefinition, GroupConstants.DEFAULT_PARENT_GROUP_ID,
 				file -> _importPreviewResource.postImportPreview(
-					0L, null, null,
+					null, null,
 					HashMapBuilder.put(
 						"file", file
 					).build()),
 				importProcessRequest -> importProcessResource.postImportProcess(
-					0L, null, importProcessRequest));
+					null,
+					_toInstanceImportProcessRequest(importProcessRequest)));
 
 			String portletId = objectDefinition.getPortletId();
 
-			long plid = _addLayoutWithPortlet(testGroup, portletId);
+			Layout layout = _addLayoutWithPortlet(testGroup, portletId);
 
 			_testPostImportProcessWithObjectDefinition(
 				() -> _exportPortletAsFile(
-					companyGroup.getGroupId(), plid, portletId),
+					companyGroup.getGroupId(), layout.getPlid(), portletId),
 				objectDefinition, GroupConstants.DEFAULT_PARENT_GROUP_ID,
 				file -> _importPreviewResource.postImportPreview(
-					plid, portletId, null,
+					portletId, null,
 					HashMapBuilder.put(
 						"file", file
 					).build()),
 				importProcessRequest -> importProcessResource.postImportProcess(
-					plid, portletId, importProcessRequest));
-
-			_testPostImportProcessWithoutPlid(
-				importProcessRequest ->
-					importProcessResource.postImportProcessHttpResponse(
-						0L, portletId, importProcessRequest));
+					portletId,
+					_toInstanceImportProcessRequest(importProcessRequest)));
 		}
 		finally {
 			_objectDefinitionLocalService.deleteObjectDefinition(
@@ -303,36 +333,76 @@ public class ImportProcessResourceTest
 			_publishObjectDefinition(ObjectDefinitionConstants.SCOPE_COMPANY),
 			GroupConstants.DEFAULT_PARENT_GROUP_ID,
 			file -> _importPreviewResource.postImportPreview(
-				0L, null, null,
+				null, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()),
 			importProcessRequest -> importProcessResource.postImportProcess(
-				0L, null, importProcessRequest));
+				null, _toInstanceImportProcessRequest(importProcessRequest)));
 
+		_testPostImportProcessWithAssetLibrariesAndSites(
+			companyGroup.getGroupId());
+		_testPostImportProcessWithImportPreviewId(
+			companyGroup.getGroupId(),
+			file -> _importPreviewResource.postImportPreview(
+				null, null,
+				HashMapBuilder.put(
+					"file", file
+				).build()),
+			importProcessRequest ->
+				importProcessResource.postImportProcessHttpResponse(
+					null,
+					_toInstanceImportProcessRequest(importProcessRequest)));
 		_testPostImportProcessWithPreviewForOtherGroup(
 			testGroup.getGroupId(),
 			file -> _importPreviewResource.postSiteImportPreview(
-				testGroup.getExternalReferenceCode(), 0L, null, null,
+				testGroup.getExternalReferenceCode(), null, null, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()),
 			importProcessRequest ->
 				importProcessResource.postImportProcessHttpResponse(
-					0L, null, importProcessRequest));
+					null,
+					_toInstanceImportProcessRequest(importProcessRequest)));
 		_testPostImportProcessWithSettings(
 			companyGroup.getGroupId(),
 			file -> _importPreviewResource.postImportPreview(
-				0L, null, null,
+				null, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()),
 			importProcessRequest -> importProcessResource.postImportProcess(
-				0L, null, importProcessRequest));
+				null, _toInstanceImportProcessRequest(importProcessRequest)));
 		_testPostImportProcessWithoutPreview(
 			importProcessRequest ->
 				importProcessResource.postImportProcessHttpResponse(
-					0L, null, importProcessRequest));
+					null,
+					_toInstanceImportProcessRequest(importProcessRequest)));
+		_testPostImportProcessWithImportUpload(
+			contentLayout -> _exportLayoutAsFile(
+				companyGroup.getGroupId(), false, null,
+				testGroup.getExternalReferenceCode()),
+			_importUploadResource::getImportUploadHttpResponse, testGroup,
+			"/o/export-import/v1.0/import-uploads",
+			(targetPortletId, importProcessRequest) -> {
+				InstanceImportProcessRequest instanceImportProcessRequest =
+					_toInstanceImportProcessRequest(importProcessRequest);
+
+				instanceImportProcessRequest.setSites(
+					new Site[] {
+						new Site() {
+							{
+								externalReferenceCode =
+									testGroup.getExternalReferenceCode();
+							}
+						}
+					});
+
+				return importProcessResource.postImportProcessHttpResponse(
+					targetPortletId, instanceImportProcessRequest);
+			},
+			importUploadRequest -> _importUploadResource.postImportUpload(
+				null, importUploadRequest));
 	}
 
 	@Override
@@ -343,7 +413,7 @@ public class ImportProcessResourceTest
 		assertHttpResponseStatusCode(
 			403,
 			_importProcessResource.postSiteImportProcessHttpResponse(
-				externalReferenceCode, 0L, null, new ImportProcessRequest()));
+				externalReferenceCode, null, null, new ImportProcessRequest()));
 
 		ObjectDefinition objectDefinition = _publishObjectDefinition(
 			ObjectDefinitionConstants.SCOPE_SITE);
@@ -352,67 +422,98 @@ public class ImportProcessResourceTest
 			() -> _exportLayoutAsFile(testGroup.getGroupId()), objectDefinition,
 			testGroup.getGroupId(),
 			file -> _importPreviewResource.postSiteImportPreview(
-				externalReferenceCode, 0L, null, null,
+				externalReferenceCode, null, null, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()),
 			importProcessRequest -> importProcessResource.postSiteImportProcess(
-				externalReferenceCode, 0L, null, importProcessRequest));
+				externalReferenceCode, null, null, importProcessRequest));
 
 		String portletId = objectDefinition.getPortletId();
 
-		long plid = _addLayoutWithPortlet(testGroup, portletId);
+		Layout layout = _addLayoutWithPortlet(testGroup, portletId);
 
 		_testPostImportProcessWithObjectDefinition(
-			() -> _exportPortletAsFile(testGroup.getGroupId(), plid, portletId),
+			() -> _exportPortletAsFile(
+				testGroup.getGroupId(), layout.getPlid(), portletId),
 			objectDefinition, testGroup.getGroupId(),
 			file -> _importPreviewResource.postSiteImportPreview(
-				externalReferenceCode, plid, portletId, null,
+				externalReferenceCode, portletId,
+				layout.getExternalReferenceCode(), null,
 				HashMapBuilder.put(
 					"file", file
 				).build()),
 			importProcessRequest -> importProcessResource.postSiteImportProcess(
-				externalReferenceCode, plid, portletId, importProcessRequest));
+				externalReferenceCode, portletId,
+				layout.getExternalReferenceCode(), importProcessRequest));
+		_testPostImportProcessWithObjectDefinition(
+			() -> _exportPortletAsFile(
+				testGroup.getGroupId(), layout.getPlid(), portletId),
+			objectDefinition, testGroup.getGroupId(),
+			file -> _importPreviewResource.postSiteImportPreview(
+				externalReferenceCode, portletId, null, null,
+				HashMapBuilder.put(
+					"file", file
+				).build()),
+			importProcessRequest -> importProcessResource.postSiteImportProcess(
+				externalReferenceCode, portletId, null, importProcessRequest));
 
-		_testPostImportProcessWithoutPlid(
-			importProcessRequest ->
-				importProcessResource.postSiteImportProcessHttpResponse(
-					externalReferenceCode, 0L, portletId,
-					importProcessRequest));
+		_testPostSiteImportProcessWithScope(
+			externalReferenceCode, BlogsPortletKeys.BLOGS);
+
+		_testPostSiteImportProcessWithSitePage(
+			externalReferenceCode, portletId);
 
 		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
 
 		_testPostImportProcessWithPreviewForOtherGroup(
 			testDepotEntryGroup.getGroupId(),
 			file -> _importPreviewResource.postAssetLibraryImportPreview(
-				testDepotEntryGroup.getExternalReferenceCode(), 0L, null, null,
+				testDepotEntryGroup.getExternalReferenceCode(), null, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()),
 			importProcessRequest ->
 				importProcessResource.postSiteImportProcessHttpResponse(
-					externalReferenceCode, 0L, null, importProcessRequest));
+					externalReferenceCode, null, null, importProcessRequest));
 		_testPostImportProcessWithSettings(
 			testGroup.getGroupId(),
 			file -> _importPreviewResource.postSiteImportPreview(
-				externalReferenceCode, 0L, null, null,
+				externalReferenceCode, null, null, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()),
 			importProcessRequest -> importProcessResource.postSiteImportProcess(
-				externalReferenceCode, 0L, null, importProcessRequest));
+				externalReferenceCode, null, null, importProcessRequest));
 		_testPostImportProcessWithoutPreview(
 			importProcessRequest ->
 				importProcessResource.postSiteImportProcessHttpResponse(
-					externalReferenceCode, 0L, null, importProcessRequest));
+					externalReferenceCode, null, null, importProcessRequest));
 		_testPostImportProcessWithLayoutSet(
 			file -> _importPreviewResource.postSiteImportPreview(
-				externalReferenceCode, 0L, null, null,
+				externalReferenceCode, null, null, null,
 				HashMapBuilder.put(
 					"file", file
 				).build()),
 			importProcessRequest -> importProcessResource.postSiteImportProcess(
-				externalReferenceCode, 0L, null, importProcessRequest));
+				externalReferenceCode, null, null, importProcessRequest));
+		_testPostImportProcessWithImportUpload(
+			contentLayout -> _exportLayoutAsFile(
+				testGroup.getGroupId(), false,
+				new long[] {contentLayout.getLayoutId()}),
+			importUploadId ->
+				_importUploadResource.getSiteImportUploadHttpResponse(
+					externalReferenceCode, importUploadId),
+			testGroup,
+			"/o/export-import/v1.0/sites/" + externalReferenceCode +
+				"/import-uploads",
+			(targetPortletId, importProcessRequest) ->
+				importProcessResource.postSiteImportProcessHttpResponse(
+					externalReferenceCode, targetPortletId, null,
+					importProcessRequest),
+			importUploadRequest -> _importUploadResource.postSiteImportUpload(
+				externalReferenceCode, null, null, importUploadRequest));
+		_testPostSiteImportProcessWithLayoutSetPrototypeGroup();
 	}
 
 	@Override
@@ -477,10 +578,12 @@ public class ImportProcessResourceTest
 			"allModelAdditionCountersTotal", 100L);
 		backgroundTaskStatus.setAttribute(
 			"currentModelAdditionCountersTotal", 50L);
+		backgroundTaskStatus.setAttribute("phaseIndex", 1);
+		backgroundTaskStatus.setAttribute("phasesTotal", 2);
 
 		return new ProcessProgress() {
 			{
-				percentage = 50;
+				percentage = 75;
 			}
 		};
 	}
@@ -521,7 +624,8 @@ public class ImportProcessResourceTest
 	}
 
 	private ImportProcess _addImportProcess(
-			long groupId, String name, String taskExecutorClassName)
+			long exportImportConfigurationId, long groupId, String name,
+			String taskExecutorClassName)
 		throws Exception {
 
 		try (LogCapture logCapture1 = LoggerTestUtil.configureLog4JLogger(
@@ -538,7 +642,7 @@ public class ImportProcessResourceTest
 					taskExecutorClassName,
 					HashMapBuilder.<String, Serializable>put(
 						"exportImportConfigurationId",
-						RandomTestUtil.randomLong()
+						exportImportConfigurationId
 					).build(),
 					null);
 
@@ -553,14 +657,61 @@ public class ImportProcessResourceTest
 		}
 	}
 
-	private long _addLayoutWithPortlet(Group group, String portletId)
+	private ImportProcess _addImportProcess(
+			long groupId, String name, String taskExecutorClassName)
+		throws Exception {
+
+		return _addImportProcess(
+			RandomTestUtil.randomLong(), groupId, name, taskExecutorClassName);
+	}
+
+	private Layout _addLayoutWithPortlet(Group group, String portletId)
 		throws Exception {
 
 		Layout layout = LayoutTestUtil.addTypePortletLayout(group);
 
 		LayoutTestUtil.addPortletToLayout(layout, portletId);
 
-		return layout.getPlid();
+		return layout;
+	}
+
+	private ImportProcess _addPortletImportProcess(
+			String name, String portletId)
+		throws Exception {
+
+		ExportImportConfiguration exportImportConfiguration =
+			ExportImportConfigurationLocalServiceUtil.
+				addDraftExportImportConfiguration(
+					TestPropsValues.getUserId(),
+					ExportImportConfigurationConstants.TYPE_IMPORT_PORTLET,
+					HashMapBuilder.<String, Serializable>put(
+						"name", name
+					).build());
+
+		return _addImportProcess(
+			exportImportConfiguration.getExportImportConfigurationId(),
+			_getCompanyGroupId(), portletId,
+			BackgroundTaskExecutorNames.
+				PORTLET_IMPORT_BACKGROUND_TASK_EXECUTOR);
+	}
+
+	private void _assertTempFileEntryId(
+			long expectedTempFileEntryId, HttpInvoker.HttpResponse httpResponse)
+		throws Exception {
+
+		assertHttpResponseStatusCode(200, httpResponse);
+
+		ImportProcess importProcess = ImportProcess.toDTO(
+			httpResponse.getContent());
+
+		BackgroundTask backgroundTask =
+			_backgroundTaskLocalService.getBackgroundTask(
+				importProcess.getId());
+
+		Assert.assertEquals(
+			expectedTempFileEntryId,
+			MapUtil.getLong(
+				backgroundTask.getTaskContextMap(), "tempFileEntryId"));
 	}
 
 	private void _deleteTempFileEntries(long groupId) throws Exception {
@@ -585,7 +736,8 @@ public class ImportProcessResourceTest
 	}
 
 	private File _exportLayoutAsFile(
-			long groupId, boolean privateLayout, long[] layoutIds)
+			long groupId, boolean privateLayout, long[] layoutIds,
+			String... groupExternalReferenceCodes)
 		throws Exception {
 
 		Map<String, Serializable> parameterMap =
@@ -594,6 +746,17 @@ public class ImportProcessResourceTest
 					TestPropsValues.getUser(), groupId, privateLayout,
 					layoutIds,
 					HashMapBuilder.put(
+						PortletDataHandlerKeys.GROUP_EXTERNAL_REFERENCE_CODES,
+						() -> {
+							if (ArrayUtil.isNotEmpty(
+									groupExternalReferenceCodes)) {
+
+								return groupExternalReferenceCodes;
+							}
+
+							return null;
+						}
+					).put(
 						PortletDataHandlerKeys.PORTLET_DATA,
 						new String[] {Boolean.TRUE.toString()}
 					).put(
@@ -678,7 +841,32 @@ public class ImportProcessResourceTest
 		postImportPreviewUnsafeFunction.apply(file);
 
 		ImportProcess importProcess = postImportProcessUnsafeFunction.apply(
-			new ImportProcessRequest());
+			new ImportProcessRequest() {
+				{
+					portletDataHandlers = new PortletDataHandler[] {
+						new PortletDataHandler() {
+							{
+								name =
+									"PORTLET_DATA_" +
+										LayoutAdminPortletKeys.
+											LAYOUT_SET_LAYOUTS;
+								portletDataHandlerControls =
+									new PortletDataHandlerControl[] {
+										new PortletDataHandlerTreeSelection() {
+											{
+												name = "_layout_set_pages";
+												selected = true;
+												type =
+													PortletDataHandlerControl.
+														Type.TREE_SELECTION;
+											}
+										}
+									};
+							}
+						}
+					};
+				}
+			});
 
 		assertValid(importProcess);
 
@@ -764,6 +952,316 @@ public class ImportProcessResourceTest
 		Assert.assertFalse(errorMessage, errorMessage.contains("java.lang."));
 	}
 
+	@TestInfo("LPD-117648")
+	private void _testGetImportProcessesPageWithPortletNames()
+		throws Exception {
+
+		String name = "A" + RandomTestUtil.randomString();
+		String portletId = RandomTestUtil.randomString();
+
+		ImportProcess importProcess1 = _addPortletImportProcess(
+			name, portletId);
+		ImportProcess importProcess2 = _addPortletImportProcess(
+			"b" + RandomTestUtil.randomString(), portletId);
+
+		Page<ImportProcess> page = importProcessResource.getImportProcessesPage(
+			null, portletId, null, null, Pagination.of(1, 10), "name:asc");
+
+		Assert.assertEquals(2, page.getTotalCount());
+		Assert.assertEquals(
+			Arrays.asList(importProcess1.getId(), importProcess2.getId()),
+			TransformUtil.transform(page.getItems(), ImportProcess::getId));
+
+		page = importProcessResource.getImportProcessesPage(
+			null, portletId, null, null, Pagination.of(1, 10), "name:desc");
+
+		Assert.assertEquals(
+			Arrays.asList(importProcess2.getId(), importProcess1.getId()),
+			TransformUtil.transform(page.getItems(), ImportProcess::getId));
+
+		page = importProcessResource.getImportProcessesPage(
+			null, portletId, StringUtil.toLowerCase(name), null,
+			Pagination.of(1, 10), null);
+
+		Assert.assertEquals(
+			Collections.singletonList(importProcess1.getId()),
+			TransformUtil.transform(page.getItems(), ImportProcess::getId));
+
+		page = importProcessResource.getImportProcessesPage(
+			null, portletId, portletId, null, Pagination.of(1, 10), null);
+
+		Assert.assertEquals(0, page.getTotalCount());
+
+		assertHttpResponseStatusCode(
+			404,
+			_importProcessResource.getImportProcessesPageHttpResponse(
+				null, portletId, null, null, Pagination.of(1, 10), null));
+
+		importProcessResource.deleteImportProcess(importProcess1.getId());
+		importProcessResource.deleteImportProcess(importProcess2.getId());
+	}
+
+	private void _testPostImportProcessWhenFeatureFlagIsDisabled(
+			String featureFlagKey,
+			InstanceImportProcessRequest instanceImportProcessRequest)
+		throws Exception {
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.vulcan.internal.jaxrs.exception.mapper." +
+					"WebApplicationExceptionMapper",
+				LoggerTestUtil.WARN);
+			SafeCloseable safeCloseable =
+				FeatureFlagTestUtil.setFeatureFlagsWithSafeCloseable(
+					false, featureFlagKey)) {
+
+			assertHttpResponseStatusCode(
+				400,
+				importProcessResource.postImportProcessHttpResponse(
+					null, instanceImportProcessRequest));
+		}
+	}
+
+	private void _testPostImportProcessWithAssetLibrariesAndSites(
+			long exportImportGroupId)
+		throws Exception {
+
+		_importPreviewResource.postImportPreview(
+			null, null,
+			HashMapBuilder.put(
+				"file", _exportLayoutAsFile(exportImportGroupId)
+			).build());
+
+		InstanceImportProcessRequest instanceImportProcessRequest =
+			new InstanceImportProcessRequest() {
+				{
+					assetLibraries = new AssetLibrary[] {
+						new AssetLibrary() {
+							{
+								externalReferenceCode =
+									testDepotEntryGroup.
+										getExternalReferenceCode();
+							}
+						}
+					};
+					sites = new Site[] {
+						new Site() {
+							{
+								externalReferenceCode =
+									testGroup.getExternalReferenceCode();
+							}
+						}
+					};
+				}
+			};
+
+		ImportProcess importProcess = importProcessResource.postImportProcess(
+			null, instanceImportProcessRequest);
+
+		BackgroundTask backgroundTask =
+			_backgroundTaskLocalService.getBackgroundTask(
+				importProcess.getId());
+
+		ExportImportConfiguration exportImportConfiguration =
+			ExportImportConfigurationLocalServiceUtil.
+				getExportImportConfiguration(
+					MapUtil.getLong(
+						backgroundTask.getTaskContextMap(),
+						"exportImportConfigurationId"));
+
+		Map<String, Serializable> settingsMap =
+			exportImportConfiguration.getSettingsMap();
+
+		Map<String, String[]> parameterMap =
+			(Map<String, String[]>)settingsMap.get("parameterMap");
+
+		Assert.assertArrayEquals(
+			new String[] {
+				testDepotEntryGroup.getExternalReferenceCode(),
+				testGroup.getExternalReferenceCode()
+			},
+			parameterMap.get(
+				PortletDataHandlerKeys.GROUP_EXTERNAL_REFERENCE_CODES));
+
+		_testPostImportProcessWhenFeatureFlagIsDisabled(
+			"LPD-57655", instanceImportProcessRequest);
+		_testPostImportProcessWhenFeatureFlagIsDisabled(
+			"LPD-85946", instanceImportProcessRequest);
+	}
+
+	@TestInfo("LPD-117620")
+	private void _testPostImportProcessWithImportPreviewId(
+			long exportImportGroupId,
+			UnsafeFunction<File, ImportPreview, Exception>
+				postImportPreviewUnsafeFunction,
+			UnsafeFunction
+				<ImportProcessRequest, HttpInvoker.HttpResponse, Exception>
+					postImportProcessUnsafeFunction)
+		throws Exception {
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.vulcan.internal.jaxrs.exception.mapper." +
+					"WebApplicationExceptionMapper",
+				LoggerTestUtil.WARN)) {
+
+			try {
+				ImportPreview importPreview1 =
+					postImportPreviewUnsafeFunction.apply(
+						_exportLayoutAsFile(exportImportGroupId));
+				ImportPreview importPreview2 =
+					postImportPreviewUnsafeFunction.apply(
+						_exportLayoutAsFile(exportImportGroupId));
+
+				Assert.assertNotEquals(
+					importPreview1.getId(), importPreview2.getId());
+
+				_assertTempFileEntryId(
+					importPreview2.getId(),
+					postImportProcessUnsafeFunction.apply(
+						new ImportProcessRequest()));
+
+				_assertTempFileEntryId(
+					importPreview1.getId(),
+					postImportProcessUnsafeFunction.apply(
+						new ImportProcessRequest() {
+							{
+								importPreviewId = importPreview1.getId();
+							}
+						}));
+
+				assertHttpResponseStatusCode(
+					404,
+					postImportProcessUnsafeFunction.apply(
+						new ImportProcessRequest() {
+							{
+								importPreviewId = importPreview2.getId();
+							}
+						}));
+			}
+			finally {
+				_deleteTempFileEntries(exportImportGroupId);
+			}
+		}
+	}
+
+	private void _testPostImportProcessWithImportUpload(
+			UnsafeFunction<Layout, File, Exception> exportLayoutUnsafeFunction,
+			UnsafeFunction<String, HttpInvoker.HttpResponse, Exception>
+				getImportUploadUnsafeFunction,
+			Group group, String importUploadsPath,
+			UnsafeBiFunction
+				<String, ImportProcessRequest, HttpInvoker.HttpResponse,
+				 Exception> postImportProcessUnsafeBiFunction,
+			UnsafeFunction<ImportUploadRequest, ImportUpload, Exception>
+				postImportUploadUnsafeFunction)
+		throws Exception {
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(group);
+
+		File file = exportLayoutUnsafeFunction.apply(layout);
+
+		_layoutLocalService.deleteLayout(
+			layout, ServiceContextTestUtil.getServiceContext());
+
+		byte[] bytes = FileUtil.getBytes(file);
+
+		FileUtil.delete(file);
+
+		ImportUpload importUpload = postImportUploadUnsafeFunction.apply(
+			new ImportUploadRequest() {
+				{
+					setFileName(RandomTestUtil.randomString());
+					setSize((long)bytes.length);
+				}
+			});
+
+		ImportProcessRequest importProcessRequest = new ImportProcessRequest() {
+			{
+				setImportUploadId(importUpload.getId());
+			}
+		};
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.vulcan.internal.jaxrs.exception.mapper." +
+					"WebApplicationExceptionMapper",
+				LoggerTestUtil.WARN)) {
+
+			assertHttpResponseStatusCode(
+				400,
+				postImportProcessUnsafeBiFunction.apply(
+					null, importProcessRequest));
+		}
+
+		Assert.assertEquals(
+			200,
+			ExportImportTestUtil.putImportUploadChunk(
+				bytes, _adminUser.getEmailAddress(),
+				PropsValues.DEFAULT_ADMIN_PASSWORD,
+				StringBundler.concat(
+					"http://", testCompany.getVirtualHostname(), ":",
+					PortalUtil.getPortalServerPort(false), importUploadsPath,
+					"/", importUpload.getId(), "/chunks/0")));
+
+		ExportImportTestUtil.retryAssert(
+			1, TimeUnit.SECONDS, 30, TimeUnit.SECONDS,
+			() -> {
+				HttpInvoker.HttpResponse httpResponse =
+					getImportUploadUnsafeFunction.apply(importUpload.getId());
+
+				ImportUpload validatingImportUpload = ImportUpload.toDTO(
+					httpResponse.getContent());
+
+				Assert.assertEquals(
+					ImportUpload.Status.READY,
+					validatingImportUpload.getStatus());
+			});
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.vulcan.internal.jaxrs.exception.mapper." +
+					"WebApplicationExceptionMapper",
+				LoggerTestUtil.WARN)) {
+
+			assertHttpResponseStatusCode(
+				400,
+				postImportProcessUnsafeBiFunction.apply(
+					BlogsPortletKeys.BLOGS, importProcessRequest));
+		}
+
+		HttpInvoker.HttpResponse httpResponse =
+			postImportProcessUnsafeBiFunction.apply(null, importProcessRequest);
+
+		assertHttpResponseStatusCode(200, httpResponse);
+
+		ImportProcess importProcess = ImportProcess.toDTO(
+			httpResponse.getContent());
+
+		Assert.assertEquals(
+			importUpload.getFileName(), importProcess.getName());
+
+		ExportImportTestUtil.retryAssert(
+			1, TimeUnit.SECONDS, 30, TimeUnit.SECONDS,
+			() -> {
+				BackgroundTask backgroundTask =
+					_backgroundTaskLocalService.getBackgroundTask(
+						importProcess.getId());
+
+				Assert.assertEquals(
+					BackgroundTaskConstants.STATUS_SUCCESSFUL,
+					backgroundTask.getStatus());
+			});
+
+		Assert.assertEquals(
+			0,
+			_backgroundTaskLocalService.getBackgroundTasksCount(
+				group.getGroupId(), importUpload.getId(),
+				ExportImportBackgroundTaskExecutorNames.
+					IMPORT_PREVIEW_BACKGROUND_TASK_EXECUTOR));
+		Assert.assertNotNull(
+			_layoutLocalService.fetchLayoutByUuidAndGroupId(
+				layout.getUuid(), group.getGroupId(), false));
+		assertHttpResponseStatusCode(
+			404, getImportUploadUnsafeFunction.apply(importUpload.getId()));
+	}
+
 	private void _testPostImportProcessWithLayoutSet(
 			UnsafeFunction<File, ImportPreview, Exception>
 				postImportPreviewUnsafeFunction,
@@ -804,9 +1302,9 @@ public class ImportProcessResourceTest
 
 		ImportProcessRequest importProcessRequest = new ImportProcessRequest();
 
-		importProcessRequest.setRequestPortletDataHandlers(
-			new RequestPortletDataHandler[] {
-				new RequestPortletDataHandler() {
+		importProcessRequest.setPortletDataHandlers(
+			new PortletDataHandler[] {
+				new PortletDataHandler() {
 					{
 						name =
 							"PORTLET_DATA_" + objectDefinition.getPortletId();
@@ -852,13 +1350,22 @@ public class ImportProcessResourceTest
 				LoggerTestUtil.WARN)) {
 
 			try {
-				postImportPreviewUnsafeFunction.apply(
-					_exportLayoutAsFile(exportImportGroupId));
+				ImportPreview importPreview =
+					postImportPreviewUnsafeFunction.apply(
+						_exportLayoutAsFile(exportImportGroupId));
 
 				assertHttpResponseStatusCode(
 					404,
 					postImportProcessUnsafeFunction.apply(
 						new ImportProcessRequest()));
+				assertHttpResponseStatusCode(
+					404,
+					postImportProcessUnsafeFunction.apply(
+						new ImportProcessRequest() {
+							{
+								importPreviewId = importPreview.getId();
+							}
+						}));
 			}
 			finally {
 				_deleteTempFileEntries(exportImportGroupId);
@@ -952,9 +1459,9 @@ public class ImportProcessResourceTest
 
 		ImportProcessRequest importProcessRequest = new ImportProcessRequest();
 
-		importProcessRequest.setRequestPortletDataHandlers(
-			new RequestPortletDataHandler[] {
-				new RequestPortletDataHandler() {
+		importProcessRequest.setPortletDataHandlers(
+			new PortletDataHandler[] {
+				new PortletDataHandler() {
 					{
 						name = "PORTLET_DATA_" + portletId;
 					}
@@ -979,22 +1486,6 @@ public class ImportProcessResourceTest
 			});
 	}
 
-	private void _testPostImportProcessWithoutPlid(
-			UnsafeFunction
-				<ImportProcessRequest, HttpInvoker.HttpResponse, Exception>
-					unsafeFunction)
-		throws Exception {
-
-		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
-				"com.liferay.portal.vulcan.internal.jaxrs.exception.mapper." +
-					"WebApplicationExceptionMapper",
-				LoggerTestUtil.WARN)) {
-
-			assertHttpResponseStatusCode(
-				400, unsafeFunction.apply(new ImportProcessRequest()));
-		}
-	}
-
 	private void _testPostImportProcessWithoutPreview(
 			UnsafeFunction
 				<ImportProcessRequest, HttpInvoker.HttpResponse, Exception>
@@ -1009,6 +1500,166 @@ public class ImportProcessResourceTest
 			assertHttpResponseStatusCode(
 				404, unsafeFunction.apply(new ImportProcessRequest()));
 		}
+	}
+
+	private void _testPostSiteImportProcessWithLayoutSetPrototypeGroup()
+		throws Exception {
+
+		_layoutSetPrototype = LayoutTestUtil.addLayoutSetPrototype(
+			RandomTestUtil.randomString());
+
+		Group group = _layoutSetPrototype.getGroup();
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(
+			group, false, false);
+
+		File file = _exportLayoutAsFile(
+			group.getGroupId(), false, new long[] {layout.getLayoutId()});
+
+		_layoutLocalService.deleteLayout(
+			layout, ServiceContextTestUtil.getServiceContext());
+
+		String externalReferenceCode = group.getExternalReferenceCode();
+
+		_importPreviewResource.postSiteImportPreview(
+			externalReferenceCode, null, null, null,
+			HashMapBuilder.put(
+				"file", file
+			).build());
+
+		ImportProcess importProcess =
+			importProcessResource.postSiteImportProcess(
+				externalReferenceCode, null, null, new ImportProcessRequest());
+
+		ExportImportTestUtil.retryAssert(
+			1, TimeUnit.SECONDS, 30, TimeUnit.SECONDS,
+			() -> {
+				BackgroundTask backgroundTask =
+					_backgroundTaskLocalService.getBackgroundTask(
+						importProcess.getId());
+
+				Assert.assertEquals(
+					BackgroundTaskConstants.STATUS_SUCCESSFUL,
+					backgroundTask.getStatus());
+			});
+
+		Assert.assertNotNull(
+			_layoutLocalService.fetchLayoutByUuidAndGroupId(
+				layout.getUuid(), group.getGroupId(), true));
+		Assert.assertNull(
+			_layoutLocalService.fetchLayoutByUuidAndGroupId(
+				layout.getUuid(), group.getGroupId(), false));
+	}
+
+	private void _testPostSiteImportProcessWithScope(
+			String externalReferenceCode, String portletId)
+		throws Exception {
+
+		Layout layout = _addLayoutWithPortlet(testGroup, portletId);
+
+		File file = _exportPortletAsFile(
+			testGroup.getGroupId(), layout.getPlid(), portletId);
+
+		layout = LayoutTestUtil.addTypePortletLayout(testGroup);
+
+		Group scopeGroup = GroupTestUtil.addGroup(
+			TestPropsValues.getUserId(), testGroup.getGroupId(), layout);
+
+		LayoutTestUtil.addPortletToLayout(
+			layout, portletId,
+			HashMapBuilder.put(
+				"lfrScopeLayoutUuid", new String[] {layout.getUuid()}
+			).put(
+				"lfrScopeType", new String[] {"layout"}
+			).build());
+
+		_importPreviewResource.postSiteImportPreview(
+			externalReferenceCode, portletId, layout.getExternalReferenceCode(),
+			null,
+			HashMapBuilder.put(
+				"file", file
+			).build());
+
+		ImportProcess importProcess =
+			importProcessResource.postSiteImportProcess(
+				externalReferenceCode, portletId,
+				layout.getExternalReferenceCode(), new ImportProcessRequest());
+
+		ExportImportTestUtil.assertBackgroundTaskSuccessful(
+			importProcess.getId());
+
+		BackgroundTask backgroundTask =
+			_backgroundTaskLocalService.getBackgroundTask(
+				importProcess.getId());
+
+		Assert.assertEquals(
+			scopeGroup.getGroupId(), backgroundTask.getGroupId());
+
+		Page<ImportProcess> page =
+			importProcessResource.getSiteImportProcessesPage(
+				externalReferenceCode, null, portletId, null,
+				layout.getExternalReferenceCode(), null, Pagination.of(1, 10),
+				null);
+
+		assertContains(importProcess, (List<ImportProcess>)page.getItems());
+
+		Layout globalLayout = LayoutTestUtil.addTypePortletLayout(testGroup);
+
+		LayoutTestUtil.addPortletToLayout(
+			globalLayout, portletId,
+			HashMapBuilder.put(
+				"lfrScopeType", new String[] {"company"}
+			).build());
+
+		_importPreviewResource.postSiteImportPreview(
+			externalReferenceCode, portletId,
+			globalLayout.getExternalReferenceCode(), null,
+			HashMapBuilder.put(
+				"file", file
+			).build());
+
+		importProcess = importProcessResource.postSiteImportProcess(
+			externalReferenceCode, portletId,
+			globalLayout.getExternalReferenceCode(),
+			new ImportProcessRequest());
+
+		backgroundTask = _backgroundTaskLocalService.getBackgroundTask(
+			importProcess.getId());
+
+		Group companyGroup = _groupLocalService.getCompanyGroup(
+			testCompany.getCompanyId());
+
+		Assert.assertEquals(
+			companyGroup.getGroupId(), backgroundTask.getGroupId());
+	}
+
+	private void _testPostSiteImportProcessWithSitePage(
+			String externalReferenceCode, String portletId)
+		throws Exception {
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.vulcan.internal.jaxrs.exception.mapper." +
+					"WebApplicationExceptionMapper",
+				LoggerTestUtil.WARN)) {
+
+			assertHttpResponseStatusCode(
+				400,
+				importProcessResource.postSiteImportProcessHttpResponse(
+					externalReferenceCode, null, RandomTestUtil.randomString(),
+					new ImportProcessRequest()));
+			assertHttpResponseStatusCode(
+				400,
+				importProcessResource.postSiteImportProcessHttpResponse(
+					externalReferenceCode, portletId,
+					RandomTestUtil.randomString(), new ImportProcessRequest()));
+		}
+	}
+
+	private InstanceImportProcessRequest _toInstanceImportProcessRequest(
+		ImportProcessRequest importProcessRequest) {
+
+		return InstanceImportProcessRequest.toDTO(
+			importProcessRequest.toString());
 	}
 
 	private static final String _STATUS_MESSAGE =
@@ -1026,9 +1677,13 @@ public class ImportProcessResourceTest
 
 	private ImportPreviewResource _importPreviewResource;
 	private ImportProcessResource _importProcessResource;
+	private ImportUploadResource _importUploadResource;
 
 	@Inject
 	private LayoutLocalService _layoutLocalService;
+
+	@DeleteAfterTestRun
+	private LayoutSetPrototype _layoutSetPrototype;
 
 	@Inject
 	private ObjectDefinitionLocalService _objectDefinitionLocalService;

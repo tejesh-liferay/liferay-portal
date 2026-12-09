@@ -5,9 +5,8 @@
 
 package com.liferay.object.rest.internal.odata.filter.expression.field.predicate.provider;
 
-import com.liferay.object.constants.ObjectFieldConstants;
+import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectField;
-import com.liferay.object.odata.filter.expression.field.predicate.provider.FieldPredicateProvider;
 import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.sql.dsl.Column;
@@ -19,7 +18,6 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.RoleModel;
 import com.liferay.portal.kernel.model.User;
-import com.liferay.portal.kernel.service.UserGroupRoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.Portal;
@@ -29,22 +27,24 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Reference;
-
 /**
  * @author Carolina Barbosa
  */
-@Component(
-	property = "field.predicate.provider.key=" + ObjectFieldConstants.BUSINESS_TYPE_ASSIGNEE,
-	service = FieldPredicateProvider.class
-)
 public class AssigneeFieldPredicateProvider implements FieldPredicateProvider {
+
+	public AssigneeFieldPredicateProvider(
+		ObjectFieldLocalService objectFieldLocalService, Portal portal,
+		UserLocalService userLocalService) {
+
+		_objectFieldLocalService = objectFieldLocalService;
+		_portal = portal;
+		_userLocalService = userLocalService;
+	}
 
 	@Override
 	public Predicate getBinaryExpressionPredicate(
+		Object left, ObjectDefinition objectDefinition,
 		Function<String, Column<?, ?>> objectDefinitionColumnSupplier,
-		Object left, long objectDefinitionId,
 		BinaryExpression.Operation operation, Object right) {
 
 		if (!Objects.equals(operation, BinaryExpression.Operation.EQ)) {
@@ -54,10 +54,11 @@ public class AssigneeFieldPredicateProvider implements FieldPredicateProvider {
 
 		try {
 			ObjectField objectField = _objectFieldLocalService.getObjectField(
-				objectDefinitionId, String.valueOf(left));
+				objectDefinition.getObjectDefinitionId(), String.valueOf(left));
 
 			Table<?> table = _objectFieldLocalService.getTable(
-				objectDefinitionId, objectField.getName());
+				objectDefinition.getObjectDefinitionId(),
+				objectField.getName());
 
 			Column<?, Long> classNameIdColumn =
 				(Column<?, Long>)table.getColumn(
@@ -89,8 +90,8 @@ public class AssigneeFieldPredicateProvider implements FieldPredicateProvider {
 
 	@Override
 	public Predicate getContainsPredicate(
-		Function<String, Column<?, ?>> objectDefinitionColumnSupplier,
-		String fieldName, Object fieldValue) {
+		String fieldName, Object fieldValue, ObjectDefinition objectDefinition,
+		Function<String, Column<?, ?>> objectDefinitionColumnSupplier) {
 
 		throw new UnsupportedOperationException(
 			"Unsupported method getContainsPredicate for assignee fields");
@@ -98,8 +99,9 @@ public class AssigneeFieldPredicateProvider implements FieldPredicateProvider {
 
 	@Override
 	public Predicate getInPredicate(
+		Object left, ObjectDefinition objectDefinition,
 		Function<String, Column<?, ?>> objectDefinitionColumnSupplier,
-		Object left, List<Object> rights) {
+		List<Object> rights) {
 
 		throw new UnsupportedOperationException(
 			"Unsupported method getInPredicate for assignee fields");
@@ -107,7 +109,7 @@ public class AssigneeFieldPredicateProvider implements FieldPredicateProvider {
 
 	@Override
 	public Predicate getIsNotEmptyPredicate(
-		String fieldName,
+		String fieldName, ObjectDefinition objectDefinition,
 		Function<String, Column<?, ?>> objectDefinitionColumnSupplier) {
 
 		throw new UnsupportedOperationException(
@@ -115,8 +117,8 @@ public class AssigneeFieldPredicateProvider implements FieldPredicateProvider {
 	}
 
 	public Predicate getStartsWithPredicate(
-		Function<String, Column<?, ?>> objectDefinitionColumnSupplier,
-		String fieldName, Object fieldValue) {
+		String fieldName, Object fieldValue, ObjectDefinition objectDefinition,
+		Function<String, Column<?, ?>> objectDefinitionColumnSupplier) {
 
 		throw new UnsupportedOperationException(
 			"Unsupported method getStartsWithPredicate for assignee fields");
@@ -136,16 +138,8 @@ public class AssigneeFieldPredicateProvider implements FieldPredicateProvider {
 	private static final Log _log = LogFactoryUtil.getLog(
 		AssigneeFieldPredicateProvider.class);
 
-	@Reference
-	private ObjectFieldLocalService _objectFieldLocalService;
-
-	@Reference
-	private Portal _portal;
-
-	@Reference
-	private UserGroupRoleLocalService _userGroupRoleLocalService;
-
-	@Reference
-	private UserLocalService _userLocalService;
+	private final ObjectFieldLocalService _objectFieldLocalService;
+	private final Portal _portal;
+	private final UserLocalService _userLocalService;
 
 }

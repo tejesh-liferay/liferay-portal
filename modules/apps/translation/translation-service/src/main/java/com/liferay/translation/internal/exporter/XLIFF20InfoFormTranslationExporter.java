@@ -20,10 +20,10 @@ import com.liferay.portal.kernel.xml.Document;
 import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.SAXReaderUtil;
 import com.liferay.translation.exporter.TranslationInfoItemFieldValuesExporter;
-import com.liferay.translation.info.field.TranslationInfoFieldChecker;
 import com.liferay.translation.internal.configuration.TranslationCompanyConfigurationUtil;
 import com.liferay.translation.internal.util.XLIFFExporterUtil;
 import com.liferay.translation.internal.util.XLIFFInlineCodeUtil;
+import com.liferay.translation.util.TranslationInfoFieldCheckerUtil;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -46,16 +46,9 @@ import net.sf.okapi.lib.xliff2.core.StartFileData;
 import net.sf.okapi.lib.xliff2.core.Unit;
 import net.sf.okapi.lib.xliff2.writer.XLIFFWriter;
 
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Reference;
-
 /**
  * @author Alejandro Tardín
  */
-@Component(
-	property = "content.type=application/xliff+xml",
-	service = TranslationInfoItemFieldValuesExporter.class
-)
 public class XLIFF20InfoFormTranslationExporter
 	implements TranslationInfoItemFieldValuesExporter {
 
@@ -210,13 +203,15 @@ public class XLIFF20InfoFormTranslationExporter
 
 			InfoField infoField = infoFieldValue.getInfoField();
 
-			if (_translationInfoFieldChecker.isTranslatable(infoField)) {
-				List<InfoFieldValue<Object>> infoFieldValues =
-					infoFieldValuesMap.computeIfAbsent(
-						infoField.getUniqueId(), uniqueId -> new ArrayList<>());
-
-				infoFieldValues.add(infoFieldValue);
+			if (!TranslationInfoFieldCheckerUtil.isTranslatable(infoField)) {
+				continue;
 			}
+
+			List<InfoFieldValue<Object>> infoFieldValues =
+				infoFieldValuesMap.computeIfAbsent(
+					infoField.getUniqueId(), uniqueId -> new ArrayList<>());
+
+			infoFieldValues.add(infoFieldValue);
 		}
 
 		return infoFieldValuesMap;
@@ -305,8 +300,5 @@ public class XLIFF20InfoFormTranslationExporter
 
 		return false;
 	}
-
-	@Reference
-	private TranslationInfoFieldChecker _translationInfoFieldChecker;
 
 }

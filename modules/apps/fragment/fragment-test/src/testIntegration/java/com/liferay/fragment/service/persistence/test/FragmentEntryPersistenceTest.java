@@ -373,7 +373,8 @@ public class FragmentEntryPersistenceTest {
 		Assert.assertEquals(
 			Time.getShortTimestamp(fragmentEntry.getLastPublishDate()),
 			Time.getShortTimestamp(draftFragmentEntry.getLastPublishDate()));
-		Assert.assertEquals(2, draftFragmentEntry.getStatus());
+		Assert.assertEquals(
+			fragmentEntry.getStatus(), draftFragmentEntry.getStatus());
 		Assert.assertEquals(
 			fragmentEntry.getStatusByUserId(),
 			draftFragmentEntry.getStatusByUserId());
@@ -539,21 +540,6 @@ public class FragmentEntryPersistenceTest {
 	}
 
 	@Test
-	public void testCountByGroupId() throws Exception {
-		_persistence.countByGroupId(RandomTestUtil.nextLong());
-
-		_persistence.countByGroupId(0L);
-	}
-
-	@Test
-	public void testCountByGroupId_Head() throws Exception {
-		_persistence.countByGroupId_Head(
-			RandomTestUtil.nextLong(), RandomTestUtil.randomBoolean());
-
-		_persistence.countByGroupId_Head(0L, RandomTestUtil.randomBoolean());
-	}
-
-	@Test
 	public void testCountByFragmentCollectionId() throws Exception {
 		_persistence.countByFragmentCollectionId(RandomTestUtil.nextLong());
 
@@ -567,21 +553,6 @@ public class FragmentEntryPersistenceTest {
 
 		_persistence.countByFragmentCollectionId_Head(
 			0L, RandomTestUtil.randomBoolean());
-	}
-
-	@Test
-	public void testCountByType() throws Exception {
-		_persistence.countByType(RandomTestUtil.nextInt());
-
-		_persistence.countByType(0);
-	}
-
-	@Test
-	public void testCountByType_Head() throws Exception {
-		_persistence.countByType_Head(
-			RandomTestUtil.nextInt(), RandomTestUtil.randomBoolean());
-
-		_persistence.countByType_Head(0, RandomTestUtil.randomBoolean());
 	}
 
 	@Test
@@ -1170,4 +1141,4 @@ public class FragmentEntryPersistenceTest {
 	private ClassLoader _dynamicQueryClassLoader;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1163124556
+// LIFERAY-SERVICE-BUILDER-HASH:1691531155

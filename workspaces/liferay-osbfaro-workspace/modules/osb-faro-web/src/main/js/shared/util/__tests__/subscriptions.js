@@ -1,11 +1,12 @@
 import {
+	formatLimit,
 	formatPlanData,
 	getPlanAddOns,
 	getPlanLabel,
 	getPropIcon,
 	getPropLabel,
 	INDIVIDUALS,
-	isLDPPlan,
+	isUnlimitedLimit,
 	PAGEVIEWS,
 	SubscriptionNames,
 } from '../subscriptions';
@@ -173,28 +174,27 @@ describe('subscriptions', () => {
 		});
 	});
 
-	describe('isLDPPlan', () => {
-		it.each([
-			SubscriptionNames.LiferayDataPlatform,
-			SubscriptionNames.LiferayDataPlatformEnterprise,
-			SubscriptionNames.LiferayDataPlatformPrivateBeta,
-		])('returns true for %s', (name) => {
-			expect(isLDPPlan(name)).toBe(true);
+	describe('formatLimit', () => {
+		it('should format a limit with grouping', () => {
+			expect(formatLimit(5000)).toBe('5,000');
 		});
 
-		it.each([
-			SubscriptionNames.LiferayAnalyticsCloudBasic,
-			SubscriptionNames.LiferayAnalyticsCloudBusiness,
-			SubscriptionNames.LiferayAnalyticsCloudEnterprise,
-			SubscriptionNames.LiferaySaasEnterprisePlan,
-			SubscriptionNames.LxcBusinessPlan,
-		])('returns false for non-LDP plan %s', (name) => {
-			expect(isLDPPlan(name)).toBe(false);
+		it('should format a zero limit as zero', () => {
+			expect(formatLimit(0)).toBe('0');
 		});
 
-		it('returns false when the subscription is missing (null/undefined)', () => {
-			expect(isLDPPlan(null)).toBe(false);
-			expect(isLDPPlan(undefined)).toBe(false);
+		it('should format a negative limit as unlimited', () => {
+			expect(formatLimit(-1)).toBe('Unlimited');
+		});
+	});
+
+	describe('isUnlimitedLimit', () => {
+		it.each([-1, -10])('returns true for %s', (limit) => {
+			expect(isUnlimitedLimit(limit)).toBe(true);
+		});
+
+		it.each([0, 1000])('returns false for %s', (limit) => {
+			expect(isUnlimitedLimit(limit)).toBe(false);
 		});
 	});
 });

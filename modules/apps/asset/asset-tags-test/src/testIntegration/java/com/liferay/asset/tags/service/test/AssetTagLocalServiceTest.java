@@ -16,19 +16,22 @@ import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.asset.kernel.service.AssetTagLocalService;
 import com.liferay.asset.test.util.AssetTestUtil;
 import com.liferay.asset.util.AssetHelper;
-import com.liferay.blogs.model.BlogsEntry;
-import com.liferay.blogs.test.util.BlogsTestUtil;
+import com.liferay.change.tracking.model.CTCollection;
+import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.journal.constants.JournalFolderConstants;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.ListTypeConstants;
 import com.liferay.portal.kernel.model.Organization;
 import com.liferay.portal.kernel.model.OrganizationConstants;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.search.BaseModelSearchResult;
 import com.liferay.portal.kernel.search.Indexer;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
@@ -36,20 +39,27 @@ import com.liferay.portal.kernel.service.ListTypeLocalService;
 import com.liferay.portal.kernel.service.OrganizationLocalServiceUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
+import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.test.TestInfo;
+import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.MapUtil;
+import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -193,9 +203,6 @@ public class AssetTagLocalServiceTest {
 		List<AssetTag> assetTags = _assetTagLocalService.checkTags(
 			TestPropsValues.getUserId(), _group, tagNames);
 
-		Assert.assertEquals(
-			assetTags.toString(), tagNames.length, assetTags.size());
-
 		for (int i = 0; i < assetTags.size(); i++) {
 			AssetTag assetTag = assetTags.get(i);
 
@@ -204,6 +211,9 @@ public class AssetTagLocalServiceTest {
 			Assert.assertEquals(
 				TestPropsValues.getUserId(), assetTag.getUserId());
 		}
+
+		Assert.assertEquals(
+			assetTags.toString(), tagNames.length, assetTags.size());
 	}
 
 	@Test
@@ -265,6 +275,112 @@ public class AssetTagLocalServiceTest {
 
 		Assert.assertNull(
 			_assetTagLocalService.fetchTag(_group.getGroupId(), "Tag"));
+	}
+
+	@Test
+	public void testGetEntryTagsMap() throws Exception {
+		AssetEntry assetEntry1 = AssetTestUtil.addAssetEntry(
+			_group.getGroupId());
+		AssetEntry assetEntry2 = AssetTestUtil.addAssetEntry(
+			_group.getGroupId());
+		AssetEntry assetEntry3 = AssetTestUtil.addAssetEntry(
+			_group.getGroupId());
+
+		List<AssetTag> assetTags = _addAssetTags(
+			new String[] {
+				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString()
+			});
+
+		AssetTag assetTag1 = assetTags.get(0);
+		AssetTag assetTag2 = assetTags.get(1);
+		AssetTag assetTag3 = assetTags.get(2);
+
+		_assetTagLocalService.addAssetEntryAssetTags(
+			assetEntry1.getEntryId(),
+			new long[] {
+				assetTag3.getTagId(), assetTag1.getTagId(), assetTag2.getTagId()
+			});
+
+		_assetTagLocalService.addAssetEntryAssetTag(
+			assetEntry2.getEntryId(), assetTag2);
+
+		long[] assetEntryIds = {
+			assetEntry1.getEntryId(), assetEntry2.getEntryId(),
+			assetEntry3.getEntryId(), RandomTestUtil.randomLong()
+		};
+
+		Map<Long, List<AssetTag>> assetEntryTagsMap =
+			_assetTagLocalService.getEntryTagsMap(assetEntryIds);
+
+		Assert.assertEquals(
+			SetUtil.fromArray(
+				new long[] {
+					assetEntry1.getEntryId(), assetEntry2.getEntryId()
+				}),
+			assetEntryTagsMap.keySet());
+		Assert.assertEquals(
+			Arrays.asList(assetTag1, assetTag2, assetTag3),
+			assetEntryTagsMap.get(assetEntry1.getEntryId()));
+		Assert.assertEquals(
+			Collections.singletonList(assetTag2),
+			assetEntryTagsMap.get(assetEntry2.getEntryId()));
+
+		_assertAssetEntryTagsMap(assetEntryIds, assetEntryTagsMap);
+
+		_assetTagLocalService.addAssetEntryAssetTag(
+			assetEntry3.getEntryId(), assetTag1);
+
+		assetEntryTagsMap = _assetTagLocalService.getEntryTagsMap(
+			assetEntryIds);
+
+		Assert.assertEquals(
+			Collections.singletonList(assetTag1),
+			assetEntryTagsMap.get(assetEntry3.getEntryId()));
+
+		_assertAssetEntryTagsMap(assetEntryIds, assetEntryTagsMap);
+
+		_ctCollection = _ctCollectionLocalService.addCTCollection(
+			null, TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
+			0, RandomTestUtil.randomString(), null);
+
+		try (SafeCloseable safeCloseable =
+				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
+					_ctCollection.getCtCollectionId())) {
+
+			_assetTagLocalService.deleteAssetEntryAssetTag(
+				assetEntry1.getEntryId(), assetTag2);
+			_assetTagLocalService.addAssetEntryAssetTag(
+				assetEntry2.getEntryId(), assetTag3);
+
+			assetEntryTagsMap = _assetTagLocalService.getEntryTagsMap(
+				assetEntryIds);
+
+			Assert.assertEquals(
+				Arrays.asList(assetTag1, assetTag3),
+				assetEntryTagsMap.get(assetEntry1.getEntryId()));
+			Assert.assertEquals(
+				Arrays.asList(assetTag2, assetTag3),
+				assetEntryTagsMap.get(assetEntry2.getEntryId()));
+
+			_assertAssetEntryTagsMap(assetEntryIds, assetEntryTagsMap);
+		}
+
+		assetEntryTagsMap = _assetTagLocalService.getEntryTagsMap(
+			assetEntryIds);
+
+		Assert.assertEquals(
+			Arrays.asList(assetTag1, assetTag2, assetTag3),
+			assetEntryTagsMap.get(assetEntry1.getEntryId()));
+		Assert.assertEquals(
+			Collections.singletonList(assetTag2),
+			assetEntryTagsMap.get(assetEntry2.getEntryId()));
+
+		_assertAssetEntryTagsMap(assetEntryIds, assetEntryTagsMap);
+
+		Assert.assertEquals(
+			Collections.emptyMap(),
+			_assetTagLocalService.getEntryTagsMap(new long[0]));
 	}
 
 	@Test
@@ -375,66 +491,6 @@ public class AssetTagLocalServiceTest {
 	}
 
 	@Test
-	public void testGetTagsWithCaseInsensitive() throws Exception {
-		String[] expectedTagNames = {"tag1", "Tag1"};
-
-		_addAssetTags(expectedTagNames);
-
-		Arrays.sort(expectedTagNames);
-
-		_addBlogsEntry(expectedTagNames);
-		_addJournalArticle(expectedTagNames);
-
-		_assertGetTags(
-			BlogsEntry.class.getName(), expectedTagNames.length,
-			expectedTagNames, "tag1");
-		_assertGetTags(
-			BlogsEntry.class.getName(), expectedTagNames.length,
-			expectedTagNames, "TAG1");
-		_assertGetTags(
-			BlogsEntry.class.getName(), 1, expectedTagNames, "TAG1", 0, 1);
-		_assertGetTags(
-			BlogsEntry.class.getName(), 1, expectedTagNames, "Tag1", 0, 1);
-		_assertGetTags(
-			JournalArticle.class.getName(), expectedTagNames.length,
-			expectedTagNames, "tag1");
-		_assertGetTags(
-			JournalArticle.class.getName(), expectedTagNames.length,
-			expectedTagNames, "TAG1");
-		_assertGetTags(
-			JournalArticle.class.getName(), 1, expectedTagNames, "TAG1", 0, 1);
-		_assertGetTags(
-			JournalArticle.class.getName(), 1, expectedTagNames, "Tag1", 0, 1);
-	}
-
-	@Test
-	public void testGetTagsWithDifferentGroups() throws Exception {
-		Group group1 = GroupTestUtil.addGroup();
-		Group group2 = GroupTestUtil.addGroup();
-
-		long classNameId = _classNameLocalService.getClassNameId(
-			JournalArticle.class.getName());
-
-		try {
-			_assetTagLocalService.addTag(
-				null, TestPropsValues.getUserId(), group1.getGroupId(), "tag1",
-				_serviceContext);
-			_assetTagLocalService.addTag(
-				null, TestPropsValues.getUserId(), group2.getGroupId(), "tag2",
-				_serviceContext);
-
-			List<AssetTag> assetTags = _assetTagLocalService.getTags(
-				group1.getGroupId(), classNameId, null);
-
-			Assert.assertEquals(assetTags.toString(), 1, assetTags.size());
-		}
-		finally {
-			GroupTestUtil.deleteGroup(group1);
-			GroupTestUtil.deleteGroup(group2);
-		}
-	}
-
-	@Test
 	public void testIncrementAssetCountWhenUpdatingAssetEntry()
 		throws PortalException {
 
@@ -459,28 +515,10 @@ public class AssetTagLocalServiceTest {
 	}
 
 	@Test
-	public void testSearchTagsWithCaseInsensitive() throws PortalException {
-		String[] tagNames = {"tag1", "Tag1", "TAG1"};
-
-		_addAssetTags(tagNames);
-
-		for (String tagName : tagNames) {
-			BaseModelSearchResult<AssetTag> baseModelSearchResult =
-				_assetTagLocalService.searchTags(
-					new long[] {_group.getGroupId()}, tagName,
-					QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
-
-			Assert.assertNotNull(baseModelSearchResult);
-
-			Assert.assertEquals(3, baseModelSearchResult.getLength());
-
-			Assert.assertTrue(
-				ArrayUtil.containsAll(
-					TransformUtil.transformToArray(
-						baseModelSearchResult.getBaseModels(),
-						AssetTag::getName, String.class),
-					tagNames));
-		}
+	@TestInfo("LPD-114691")
+	public void testSearchTags() throws Exception {
+		_testSearchTagsWithCaseInsensitive();
+		_testSearchTagsWithGroupAdminUser();
 	}
 
 	@Test
@@ -522,27 +560,19 @@ public class AssetTagLocalServiceTest {
 	@Rule
 	public ExpectedException expectedException = ExpectedException.none();
 
-	private List<AssetTag> _addAssetTags(String[] tagNames)
+	private List<AssetTag> _addAssetTags(String[] assetTagNames)
 		throws PortalException {
 
 		List<AssetTag> assetTags = new ArrayList<>();
 
-		for (String tagName : tagNames) {
+		for (String assetTagName : assetTagNames) {
 			assetTags.add(
 				_assetTagLocalService.addTag(
 					null, TestPropsValues.getUserId(), _group.getGroupId(),
-					tagName, _serviceContext));
+					assetTagName, _serviceContext));
 		}
 
 		return assetTags;
-	}
-
-	private void _addBlogsEntry(String[] tagNames) throws Exception {
-		_serviceContext.setAssetTagNames(tagNames);
-
-		BlogsTestUtil.addEntryWithWorkflow(
-			TestPropsValues.getUserId(), RandomTestUtil.randomString(), true,
-			_serviceContext);
 	}
 
 	private void _addJournalArticle(String[] tagNames) throws Exception {
@@ -553,30 +583,15 @@ public class AssetTagLocalServiceTest {
 			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID, _serviceContext);
 	}
 
-	private void _assertGetTags(
-		String className, long expectedLength, String[] expectedTagNames,
-		String name) {
+	private void _assertAssetEntryTagsMap(
+		long[] assetEntryIds, Map<Long, List<AssetTag>> assetEntryTagsMap) {
 
-		_assertGetTags(
-			className, expectedLength, expectedTagNames, name,
-			QueryUtil.ALL_POS, QueryUtil.ALL_POS);
-	}
-
-	private void _assertGetTags(
-		String className, long expectedLength, String[] expectedTagNames,
-		String name, int start, int end) {
-
-		List<AssetTag> actualAssetTags = _assetTagLocalService.getTags(
-			_group.getGroupId(),
-			_classNameLocalService.getClassNameId(className), name, start, end);
-
-		Assert.assertEquals(
-			actualAssetTags.toString(), expectedLength, actualAssetTags.size());
-		Assert.assertTrue(
-			ArrayUtil.containsAll(
-				expectedTagNames,
-				TransformUtil.transformToArray(
-					actualAssetTags, AssetTag::getName, String.class)));
+		for (long assetEntryId : assetEntryIds) {
+			Assert.assertEquals(
+				_assetTagLocalService.getEntryTags(assetEntryId),
+				assetEntryTagsMap.getOrDefault(
+					assetEntryId, Collections.emptyList()));
+		}
 	}
 
 	private void _testAddMultipleTags(List<String> tagNames)
@@ -622,6 +637,51 @@ public class AssetTagLocalServiceTest {
 		}
 	}
 
+	private void _testSearchTagsWithCaseInsensitive() throws Exception {
+		String[] assetTagNames = {"tag1", "Tag1", "TAG1"};
+
+		_addAssetTags(assetTagNames);
+
+		for (String assetTagName : assetTagNames) {
+			BaseModelSearchResult<AssetTag> baseModelSearchResult =
+				_assetTagLocalService.searchTags(
+					new long[] {_group.getGroupId()}, assetTagName,
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
+
+			Assert.assertEquals(3, baseModelSearchResult.getLength());
+
+			Assert.assertTrue(
+				ArrayUtil.containsAll(
+					TransformUtil.transformToArray(
+						baseModelSearchResult.getBaseModels(),
+						AssetTag::getName, String.class),
+					assetTagNames));
+		}
+	}
+
+	private void _testSearchTagsWithGroupAdminUser() throws Exception {
+		User user = UserTestUtil.addGroupAdminUser(_group);
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			List<AssetTag> assetTags = _addAssetTags(
+				new String[] {RandomTestUtil.randomString()});
+
+			AssetTag assetTag = assetTags.get(0);
+
+			BaseModelSearchResult<AssetTag> baseModelSearchResult =
+				_assetTagLocalService.searchTags(
+					new long[] {_group.getGroupId()}, assetTag.getName(),
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
+
+			Assert.assertEquals(
+				assetTags, baseModelSearchResult.getBaseModels());
+		}
+
+		_userLocalService.deleteUser(user);
+	}
+
 	@Inject
 	private AssetEntryLocalService _assetEntryLocalService;
 
@@ -630,6 +690,12 @@ public class AssetTagLocalServiceTest {
 
 	@Inject
 	private ClassNameLocalService _classNameLocalService;
+
+	@DeleteAfterTestRun
+	private CTCollection _ctCollection;
+
+	@Inject
+	private CTCollectionLocalService _ctCollectionLocalService;
 
 	@DeleteAfterTestRun
 	private Group _group;
@@ -641,5 +707,8 @@ public class AssetTagLocalServiceTest {
 	private Organization _organization;
 
 	private ServiceContext _serviceContext;
+
+	@Inject
+	private UserLocalService _userLocalService;
 
 }

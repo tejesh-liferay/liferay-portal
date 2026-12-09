@@ -27,14 +27,10 @@ liferay-default:
                 value: "true"
             -   name: LIFERAY_DL_PERIOD_STORE_PERIOD_IMPL
                 value: com.liferay.portal.store.s3.S3Store
-            -   name: LIFERAY_JDBC_PERIOD_DEFAULT_PERIOD_DRIVER_UPPERCASEC_LASS_UPPERCASEN_AME
-                value: org.postgresql.Driver
             -   name: LIFERAY_JDBC_PERIOD_DEFAULT_PERIOD_PASSWORD
                 value: ${env.DATABASE_PASSWORD}
-            -   name: LIFERAY_JDBC_PERIOD_DEFAULT_PERIOD_URL
-                value: jdbc:postgresql://${env.DATABASE_ENDPOINT}:${env.DATABASE_PORT}/lportal?useUnicode=true&characterEncoding=UTF-8&useFastDateParsing=false
             -   name: LIFERAY_JDBC_PERIOD_DEFAULT_PERIOD_USERNAME
-                value: ${env.DATABASE_USERNAME}
+                value: liferay
             -   name: LIFERAY_NETWORK_HOST_ADDRESSES
                 value: $(SEARCH_URL)
             -   name: LIFERAY_OPENSEARCH_PASSWORD
@@ -45,11 +41,13 @@ liferay-default:
                 value: "true"
     customEnvFrom:
         x-liferay-aws-database:
+            -   configMapRef:
+                    name: database-server-details
             -   secretRef:
-                    name: database-connection-details
+                    name: database-app-password
         x-liferay-aws-doclib:
             -   secretRef:
-                    name: doclib-connection-details
+                    name: document-library-connection-details
         x-liferay-aws-search-config:
             -   configMapRef:
                     name: liferay-search-env-aws
@@ -151,7 +149,7 @@ liferay-default:
                     {{- if eq .search.engine "elasticsearch" }}
                     -   command:
                         -   sh
-                        -   /liferay-init-scripts/wait-for-elasticsearch.sh
+                        -   /liferay-init-scripts/wait_for_elasticsearch.sh
                         envFrom:
                         -   secretRef:
                                 name: search-connection-details
@@ -167,9 +165,9 @@ liferay-default:
                             seccompProfile:
                                 type: RuntimeDefault
                         volumeMounts:
-                            -   mountPath: /liferay-init-scripts/wait-for-elasticsearch.sh
+                            -   mountPath: /liferay-init-scripts/wait_for_elasticsearch.sh
                                 name: liferay-init-scripts-aws
-                                subPath: wait-for-elasticsearch.sh
+                                subPath: wait_for_elasticsearch.sh
                     {{- end }}
     customLabels:
         origin: liferay-aws
@@ -179,9 +177,6 @@ liferay-default:
                 name: liferay-configmap
                 subPath: com.liferay.portal.store.s3.configuration.S3StoreConfiguration.config
         x-liferay-aws-search-config:
-            -   mountPath: /opt/liferay/osgi/configs/com.liferay.portal.bundle.blacklist.internal.configuration.BundleBlacklistConfiguration.config
-                name: liferay-search-config-aws
-                subPath: com.liferay.portal.bundle.blacklist.internal.configuration.BundleBlacklistConfiguration.config
             -   mountPath: /opt/liferay/osgi/configs/com.liferay.portal.search.elasticsearch7.configuration.ElasticsearchConfiguration.config
                 name: liferay-search-config-aws
                 subPath: com.liferay.portal.search.elasticsearch7.configuration.ElasticsearchConfiguration.config
@@ -204,6 +199,9 @@ liferay-default:
             -   configMap:
                     name: liferay-search-config-aws
                 name: liferay-search-config-aws
+    database:
+        host: ${env.DATABASE_ENDPOINT}
+        tlsRequired: true
     marketplace:
         csi:
             driver: efs.csi.aws.com
@@ -217,6 +215,8 @@ liferay-default:
         enabled: true
         extraEgress:
             -   ports:
+                    -   port: 3306
+                        protocol: TCP
                     -   port: 5432
                         protocol: TCP
                 to:

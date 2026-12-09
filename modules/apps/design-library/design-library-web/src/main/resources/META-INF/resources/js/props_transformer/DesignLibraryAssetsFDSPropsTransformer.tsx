@@ -10,7 +10,8 @@ import {
 import React from 'react';
 
 import {TableCellContentType} from '../constants';
-import getCreationMenuItems from '../getCreationMenuItems';
+import getGroupedCreationMenuItems from '../getGroupedCreationMenuItems';
+import openModuleModal from '../openModuleModal';
 import {ActionItem, DesignAsset, DesignLibraryResourceType} from '../types';
 import confirmAndDeleteEntriesAction from './actions/confirmAndDeleteEntriesAction';
 import getDesignAssetsConfirmationMessage from './actions/getDesignAssetsConfirmationMessage';
@@ -33,7 +34,7 @@ export default function DesignLibraryAssetsFDSPropsTransformer({
 	const resourceTypes: DesignLibraryResourceType[] =
 		additionalProps?.resourceTypes || [];
 
-	const primaryItems = getCreationMenuItems(resourceTypes);
+	const primaryItems = getGroupedCreationMenuItems(resourceTypes);
 
 	return {
 		...props,
@@ -63,6 +64,14 @@ export default function DesignLibraryAssetsFDSPropsTransformer({
 						return (
 							<LinkRenderer
 								{...rendererProps}
+								draft={
+									rendererProps?.itemData?.embedded
+										?.status === 'Draft'
+								}
+								markedAsDefault={
+									rendererProps?.itemData?.embedded
+										?.markedAsDefault
+								}
 								options={{
 									actionId: resourceType
 										? resourceType.defaultActionId
@@ -116,6 +125,28 @@ export default function DesignLibraryAssetsFDSPropsTransformer({
 			],
 		},
 		hideManagementBarInEmptyState: true,
+		onActionDropdownItemClick: ({
+			action,
+			event,
+			itemData,
+			loadData,
+		}: {
+			action: ActionItem;
+			event: Event;
+			itemData: DesignAsset;
+			loadData: () => void;
+		}) => {
+			const {module, moduleProps} = action.data;
+
+			if (module) {
+				event?.preventDefault();
+
+				openModuleModal({
+					module,
+					moduleProps: {...moduleProps, itemData, loadData},
+				});
+			}
+		},
 		onBulkActionItemClick: ({
 			action,
 			loadData,

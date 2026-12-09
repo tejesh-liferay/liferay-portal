@@ -1,6 +1,7 @@
 import {AccountUserSession} from 'shared/queries/AccountUserSessionQuery';
 import {EventDashboardContext} from 'shared/util/getEventDashboardUrl';
 import {
+	getDisplayableFields,
 	groupBy,
 	groupEventsByPage,
 	groupSessionsByDay,
@@ -9,8 +10,9 @@ import {
 	VerticalTimelineIndividual,
 	VerticalTimelineSession,
 } from 'shared/util/activities';
-import {Routes, toRoute} from 'shared/util/router';
 import {UserSessionEvent} from 'shared/queries/UserSessionQuery';
+import {Config} from 'shared/util/config';
+import {setUriQueryValues} from 'shared/util/url';
 
 const ANONYMOUS_KEY = '__anonymous__';
 
@@ -27,7 +29,8 @@ const ANONYMOUS_KEY = '__anonymous__';
  */
 const getIndividual = (
 	{individualId, jobTitle, userId, userName}: AccountUserSession,
-	{channelId, groupId}: EventDashboardContext
+	{channelId, groupId}: EventDashboardContext,
+	config: Config
 ): VerticalTimelineIndividual => {
 	const isAnonymous = !individualId;
 
@@ -42,11 +45,10 @@ const getIndividual = (
 		...(linkId &&
 			channelId &&
 			groupId && {
-				individualUrl: toRoute(Routes.CONTACTS_INDIVIDUAL, {
-					channelId,
-					groupId,
-					id: linkId,
-				}),
+				individualUrl: setUriQueryValues(
+					{id: linkId},
+					config.individualURL
+				),
 			}),
 		isAnonymous,
 		...(jobTitle && {jobTitle}),
@@ -55,7 +57,8 @@ const getIndividual = (
 
 const toSessionItem = (
 	session: AccountUserSession,
-	context: EventDashboardContext
+	context: EventDashboardContext,
+	config: Config
 ): VerticalTimelineSession => {
 
 	// Assigned rather than cast, so a field the account query stops selecting
@@ -63,22 +66,23 @@ const toSessionItem = (
 
 	const events: UserSessionEvent[] = session.events ?? [];
 
+	// An anonymous session's row shows "Anonymous User" rather than the tracked
+	// name (see getIndividual), so its attributes leave the name out as well.
+
 	return {
 		applicationId: events[0]?.applicationId ?? '',
-		attributes: {
-			contentLanguageId: session.contentLanguageId,
-			devicePixelRatio: session.devicePixelRatio,
-			header: Liferay.Language.get('session-attributes'),
-			languageId: session.languageId,
-			screenHeight: session.screenHeight,
-			screenWidth: session.screenWidth,
-			timezoneOffset: session.timezoneOffset,
-			userAgent: session.userAgent,
-		},
+		attributes: getDisplayableFields(
+			session.individualId ? session : {...session, userName: null}
+		),
 		browserName: session.browserName,
 		device: session.deviceType,
 		endTime: session.completeDate,
-		nestedItems: groupEventsByPage(events, session.userAgent, context),
+		nestedItems: groupEventsByPage(
+			config,
+			events,
+			session.userAgent,
+			context
+		),
 		noTimestamps: isWebhookUserAgent(session.userAgent),
 		session: true,
 		time: session.createDate,
@@ -94,11 +98,9 @@ const toSessionItem = (
  * each session the events are grouped by the page they happened on (see
  * `groupEventsByPage`), so the stream reads as a list of visited pages rather
  * than a list of raw events.
- *
- * Unlike the individual timeline's shared `formatSessions`, this reads the
- * correct session field names, so account session attributes populate.
  */
 export const formatAccountSessions = (
+	config: Config,
 	sessions: AccountUserSession[] = [],
 	context: EventDashboardContext = {}
 ): TimelineDay[] =>
@@ -119,10 +121,12 @@ export const formatAccountSessions = (
 			);
 
 			sessionsByIndividual.forEach((individualSessions) => {
-				items.push(getIndividual(individualSessions[0], context));
+				items.push(
+					getIndividual(individualSessions[0], context, config)
+				);
 
 				individualSessions.forEach((session) =>
-					items.push(toSessionItem(session, context))
+					items.push(toSessionItem(session, context, config))
 				);
 			});
 

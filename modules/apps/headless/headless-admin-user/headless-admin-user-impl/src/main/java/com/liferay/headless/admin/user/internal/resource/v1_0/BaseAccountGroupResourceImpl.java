@@ -1016,6 +1016,8 @@ public abstract class BaseAccountGroupResourceImpl
 
 							return accountGroup;
 						}
+
+						throw exception;
 					}
 				}
 				else if (accountGroup.getExternalReferenceCode() != null) {
@@ -1076,9 +1078,11 @@ public abstract class BaseAccountGroupResourceImpl
 			Map<String, Serializable> parameters, String search)
 		throws Exception {
 
-		if (parameters.containsKey("accountId")) {
+		Serializable accountId = parameters.get("accountId");
+
+		if (accountId != null) {
 			return getAccountAccountGroupsPage(
-				_parseLong((String)parameters.get("accountId")), pagination);
+				_parseLong((String)accountId), pagination);
 		}
 		else {
 			return getAccountGroupsPage(search, filter, pagination, sorts);
@@ -1737,4 +1741,4 @@ public abstract class BaseAccountGroupResourceImpl
 		LogFactoryUtil.getLog(BaseAccountGroupResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:-2016533738
+// LIFERAY-REST-BUILDER-HASH:702118939

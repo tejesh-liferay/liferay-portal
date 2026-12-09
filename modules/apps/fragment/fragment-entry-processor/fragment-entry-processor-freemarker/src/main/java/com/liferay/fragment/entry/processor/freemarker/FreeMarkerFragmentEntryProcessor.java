@@ -15,11 +15,6 @@ import com.liferay.fragment.model.FragmentEntryLink;
 import com.liferay.fragment.processor.FragmentEntryProcessor;
 import com.liferay.fragment.processor.FragmentEntryProcessorContext;
 import com.liferay.fragment.util.configuration.FragmentEntryConfigurationParser;
-import com.liferay.info.exception.NoSuchInfoItemException;
-import com.liferay.info.item.InfoItemIdentifier;
-import com.liferay.info.item.InfoItemReference;
-import com.liferay.info.item.InfoItemServiceRegistry;
-import com.liferay.info.item.provider.InfoItemObjectProvider;
 import com.liferay.petra.io.unsync.UnsyncStringWriter;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -88,17 +83,18 @@ public class FreeMarkerFragmentEntryProcessor
 			return html;
 		}
 
-		FreeMarkerFragmentEntryProcessorConfiguration
-			freeMarkerFragmentEntryProcessorConfiguration =
-				_configurationProvider.getCompanyConfiguration(
-					FreeMarkerFragmentEntryProcessorConfiguration.class,
-					fragmentEntryLink.getCompanyId());
+		if (Validator.isNull(fragmentEntryLink.getRendererKey())) {
+			FreeMarkerFragmentEntryProcessorConfiguration
+				freeMarkerFragmentEntryProcessorConfiguration =
+					_configurationProvider.getCompanyConfiguration(
+						FreeMarkerFragmentEntryProcessorConfiguration.class,
+						fragmentEntryLink.getCompanyId());
 
-		if (!freeMarkerFragmentEntryProcessorConfiguration.enable() &&
-			Validator.isNull(fragmentEntryLink.getRendererKey()) &&
-			!fragmentEntryLink.isSystem()) {
+			if (!freeMarkerFragmentEntryProcessorConfiguration.enable() &&
+				!fragmentEntryLink.isSystem()) {
 
-			return html;
+				return html;
+			}
 		}
 
 		if (fragmentEntryProcessorContext.getHttpServletRequest() == null) {
@@ -134,10 +130,12 @@ public class FreeMarkerFragmentEntryProcessor
 
 		template.put(TemplateConstants.WRITER, unsyncStringWriter);
 
+		JSONObject configurationJSONObject =
+			fragmentEntryLink.getConfigurationJSONObject();
+
 		JSONObject configurationValuesJSONObject =
 			_fragmentEntryConfigurationParser.getConfigurationJSONObject(
-				fragmentEntryLink.getConfigurationJSONObject(),
-				editableValuesJSONObject,
+				configurationJSONObject, editableValuesJSONObject,
 				fragmentEntryProcessorContext.getLocale());
 
 		template.putAll(
@@ -160,9 +158,10 @@ public class FreeMarkerFragmentEntryProcessor
 					fragmentEntryProcessorContext.getHttpServletRequest())
 			).putAll(
 				_fragmentEntryConfigurationParser.getContextObjects(
-					configurationValuesJSONObject,
-					fragmentEntryLink.getConfigurationJSONObject(),
-					_getInfoItem(fragmentEntryProcessorContext),
+					configurationValuesJSONObject, configurationJSONObject,
+					editableValuesJSONObject,
+					fragmentEntryProcessorContext.getContextInfoItem(),
+					fragmentEntryProcessorContext.getContextInfoItemReference(),
 					fragmentEntryProcessorContext.getSegmentsEntryIds())
 			).build());
 
@@ -194,7 +193,7 @@ public class FreeMarkerFragmentEntryProcessor
 
 		template.prepare(fragmentEntryProcessorContext.getHttpServletRequest());
 
-		if (fragmentEntryProcessorContext.isDisablePortletRender()) {
+		if (fragmentEntryProcessorContext.isDisableRESTClient()) {
 			template.put("restClient", new DummyRESTClient());
 		}
 
@@ -210,44 +209,6 @@ public class FreeMarkerFragmentEntryProcessor
 		}
 
 		return unsyncStringWriter.toString();
-	}
-
-	private Object _getInfoItem(
-		FragmentEntryProcessorContext fragmentEntryProcessorContext) {
-
-		Object infoItem = fragmentEntryProcessorContext.getContextInfoItem();
-
-		if (infoItem != null) {
-			return infoItem;
-		}
-
-		InfoItemReference infoItemReference =
-			fragmentEntryProcessorContext.getContextInfoItemReference();
-
-		if (infoItemReference == null) {
-			return null;
-		}
-
-		InfoItemIdentifier infoItemIdentifier =
-			infoItemReference.getInfoItemIdentifier();
-
-		InfoItemObjectProvider<Object> infoItemObjectProvider =
-			_infoItemServiceRegistry.getFirstInfoItemService(
-				InfoItemObjectProvider.class, infoItemReference.getClassName(),
-				infoItemIdentifier.getInfoItemServiceFilter());
-
-		try {
-			return infoItemObjectProvider.getInfoItem(
-				fragmentEntryProcessorContext.getScopeGroupId(),
-				infoItemIdentifier);
-		}
-		catch (NoSuchInfoItemException noSuchInfoItemException) {
-			if (_log.isDebugEnabled()) {
-				_log.debug(noSuchInfoItemException);
-			}
-		}
-
-		return null;
 	}
 
 	private String _getLayoutMode(HttpServletRequest httpServletRequest) {
@@ -298,9 +259,6 @@ public class FreeMarkerFragmentEntryProcessor
 
 	@Reference
 	private FragmentEntryLinkHelper _fragmentEntryLinkHelper;
-
-	@Reference
-	private InfoItemServiceRegistry _infoItemServiceRegistry;
 
 	@Reference
 	private Language _language;

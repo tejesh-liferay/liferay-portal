@@ -8,18 +8,18 @@ import {ClayDropDownWithItems} from '@clayui/drop-down';
 import ClayIcon from '@clayui/icon';
 import {IItemsActions, getItemActionURL} from '@liferay/frontend-data-set-web';
 import {AssigneeAvatar} from '@liferay/object-dynamic-data-mapping-form-field-type';
+import {StateLabel, isOverdue} from '@liferay/site-cms-site-initializer';
 import classNames from 'classnames';
 import {navigate} from 'frontend-js-web';
 import React from 'react';
 
 import getTaskItemsActions from '../../../../../utils/getTaskItemsActions';
 import isActionsMenuEvent from '../../../../../utils/isActionsMenuEvent';
-import isOverdue from '../../../../../utils/isOverdue';
 import {
 	ITaskItemsActionsTask,
 	ITaskObjectEntry,
 } from '../../../../../utils/types';
-import StateLabel from '../../../../StateLabel';
+import TaskTypeIcon from '../../../../TaskTypeIcon';
 
 import './CalendarTaskCard.scss';
 
@@ -28,6 +28,7 @@ interface CalendarTaskCardProps {
 	itemsActions?: IItemsActions[];
 	loadData: Function;
 	onTaskChanged?: (task: ITaskItemsActionsTask) => void;
+	showContext?: boolean;
 	task: ITaskObjectEntry;
 }
 
@@ -36,6 +37,7 @@ export default function CalendarTaskCard({
 	itemsActions = [],
 	loadData,
 	onTaskChanged,
+	showContext = false,
 	task,
 }: CalendarTaskCardProps) {
 	const {assignTo, dueDate, state, title} = task;
@@ -78,6 +80,22 @@ export default function CalendarTaskCard({
 					size="sm"
 					symbol="ellipsis-v"
 				/>
+			}
+		/>
+	);
+
+	const typeIcon = (
+		<TaskTypeIcon
+			task={task}
+			tooltip={
+				showContext
+					? [
+							task.cmpProjectToCMPTasks?.title,
+							task.r_cmpTaskToCMPTasks_c_cmpTask?.title,
+						]
+							.filter(Boolean)
+							.join(' · ')
+					: undefined
 			}
 		/>
 	);
@@ -147,6 +165,8 @@ export default function CalendarTaskCard({
 			{expanded ? (
 				<>
 					<div className="lfr__cmp-calendar-task-card-header">
+						{typeIcon}
+
 						<span className="lfr__cmp-calendar-task-card-title">
 							{title}
 						</span>
@@ -166,6 +186,8 @@ export default function CalendarTaskCard({
 				</>
 			) : (
 				<>
+					{typeIcon}
+
 					<span className="lfr__cmp-calendar-task-card-title">
 						{title}
 					</span>

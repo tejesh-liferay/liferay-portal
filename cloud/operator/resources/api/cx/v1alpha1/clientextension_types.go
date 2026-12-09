@@ -10,15 +10,18 @@ import (
 	client "sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-const AnnotationAllowedClientExtensionNamespaces = "cx.liferay.com/allowed-client-extension-namespaces"
+const (
+	ConditionDelivered         = "Delivered"
+	ConditionMirrored          = "Mirrored"
+	ConditionProvisioned       = "Provisioned"
+	ConditionReady             = "Ready"
+	ConditionWorkloadAccepted  = "WorkloadAccepted"
+	ConditionWorkloadAvailable = "WorkloadAvailable"
+)
 
 const (
-	ConditionConfigurationAccepted = "ConfigurationAccepted"
-	ConditionDelivered             = "Delivered"
-	ConditionMirrored              = "Mirrored"
-	ConditionProvisioned           = "Provisioned"
-	ConditionReady                 = "Ready"
-	ConditionWorkloadAccepted      = "WorkloadAccepted"
+	ConfigMapKeyAllowedNamespaces      = "allowedNamespaces"
+	ConfigMapNameClientExtensionPolicy = "client-extension-policy"
 )
 
 const (
@@ -55,11 +58,16 @@ func init() {
 // +kubebuilder:printcolumn:JSONPath=`.spec.virtualInstanceId`,name="Virtual-Instance",type=string
 // +kubebuilder:printcolumn:JSONPath=`.spec.workloadRef.kind`,name="Workload",type=string
 // +kubebuilder:printcolumn:JSONPath=`.status.conditions[?(@.type=="Delivered")].status`,name="Delivered",type=string
-// +kubebuilder:printcolumn:JSONPath=`.status.conditions[?(@.type=="ConfigurationAccepted")].status`,name="Config-Accepted",type=string
 // +kubebuilder:printcolumn:JSONPath=`.status.conditions[?(@.type=="Provisioned")].status`,name="Provisioned",type=string
+// +kubebuilder:printcolumn:JSONPath=`.status.conditions[?(@.type=="WorkloadAvailable")].status`,name="Available",type=string
 // +kubebuilder:printcolumn:JSONPath=`.status.phase`,name="Phase",type=string
+// +kubebuilder:printcolumn:JSONPath=`.spec.version`,name="Version",type=string
+// +kubebuilder:printcolumn:JSONPath=`.status.workloadSummary`,name="Workload-Status",type=string
 // +kubebuilder:printcolumn:JSONPath=`.metadata.creationTimestamp`,name="Age",type=date
 // +kubebuilder:printcolumn:JSONPath=`.spec.serviceId`,name="Service-ID",priority=1,type=string
+// +kubebuilder:printcolumn:JSONPath=`.spec.domain`,name="Domain",priority=1,type=string
+// +kubebuilder:printcolumn:JSONPath=`.status.image`,name="Image",priority=1,type=string
+// +kubebuilder:printcolumn:JSONPath=`.status.url`,name="URL",priority=1,type=string
 // +kubebuilder:resource:shortName=cx
 // +kubebuilder:subresource:status
 type ClientExtension struct {
@@ -84,7 +92,7 @@ type ClientExtensionSpec struct {
 	Configs map[string]Configuration `json:"configs"`
 
 	// +kubebuilder:validation:MaxLength=253
-	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*(:[0-9]{1,5})?$`
+	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$`
 	// +optional
 	Domain string `json:"domain,omitempty"`
 
@@ -98,6 +106,10 @@ type ClientExtensionSpec struct {
 	// +kubebuilder:validation:Pattern=`^[a-z0-9]([-a-z0-9]*[a-z0-9])?$`
 	// +kubebuilder:validation:Required
 	ServiceID string `json:"serviceId"`
+
+	// +kubebuilder:validation:MaxLength=128
+	// +optional
+	Version string `json:"version,omitempty"`
 
 	// +kubebuilder:validation:MaxLength=63
 	// +kubebuilder:validation:MinLength=1
@@ -131,6 +143,9 @@ type ClientExtensionStatus struct {
 	ExtProvisionResourceVersion string `json:"extProvisionResourceVersion,omitempty"`
 
 	// +optional
+	Image string `json:"image,omitempty"`
+
+	// +optional
 	ObservedGeneration int64 `json:"observedGeneration,omitempty"`
 
 	// +kubebuilder:validation:Enum=Degraded;Pending;Ready
@@ -138,10 +153,16 @@ type ClientExtensionStatus struct {
 	Phase string `json:"phase,omitempty"`
 
 	// +optional
+	URL string `json:"url,omitempty"`
+
+	// +optional
 	WorkloadIssues []string `json:"workloadIssues,omitempty"`
 
 	// +optional
 	WorkloadName string `json:"workloadName,omitempty"`
+
+	// +optional
+	WorkloadSummary string `json:"workloadSummary,omitempty"`
 }
 
 // +kubebuilder:pruning:PreserveUnknownFields

@@ -6,12 +6,12 @@
 package com.liferay.dynamic.data.mapping.internal.upgrade.v5_3_1;
 
 import com.liferay.dynamic.data.mapping.form.field.type.constants.DDMFormFieldTypeConstants;
+import com.liferay.dynamic.data.mapping.internal.util.DDMFormDeserializeUtil;
 import com.liferay.dynamic.data.mapping.io.DDMFormDeserializer;
 import com.liferay.dynamic.data.mapping.io.DDMFormSerializer;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
 import com.liferay.dynamic.data.mapping.model.LocalizedValue;
-import com.liferay.dynamic.data.mapping.util.DDMFormDeserializeUtil;
 import com.liferay.dynamic.data.mapping.util.DDMFormSerializeUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
@@ -74,10 +74,12 @@ public class DDMStructureUpgradeProcess extends UpgradeProcess {
 				ddmFormField.setShowLabel(true);
 			}
 
-			if (ListUtil.isNotEmpty(ddmFormField.getNestedDDMFormFields())) {
-				_addLabelToFieldsGroup(
-					availableLocales, ddmFormField.getNestedDDMFormFields());
+			if (ListUtil.isEmpty(ddmFormField.getNestedDDMFormFields())) {
+				continue;
 			}
+
+			_addLabelToFieldsGroup(
+				availableLocales, ddmFormField.getNestedDDMFormFields());
 		}
 	}
 

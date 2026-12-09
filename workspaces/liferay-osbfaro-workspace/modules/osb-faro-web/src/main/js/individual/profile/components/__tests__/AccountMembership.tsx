@@ -4,11 +4,14 @@ import React from 'react';
 import {fromJS} from 'immutable';
 import {Provider} from 'react-redux';
 import {render} from '@testing-library/react';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 const renderWithStore = (children: React.ReactNode) =>
-	render(<Provider store={mockStore()}>{children}</Provider>);
+	render(
+		<WorkspacePage>
+			<Provider store={mockStore()}>{children}</Provider>
+		</WorkspacePage>
+	);
 
 describe('Account Membership', () => {
 	const mockData = {
@@ -40,7 +43,7 @@ describe('Account Membership', () => {
 			</AccountMembership>
 		);
 
-		expect(getByText('empty state rendered')).toBeTruthy();
+		expect(getByText('empty state rendered')).toBeInTheDocument();
 		expect(queryByText('industry')).toBeNull();
 	});
 
@@ -49,18 +52,46 @@ describe('Account Membership', () => {
 			<AccountMembership accountData={fromJS(mockData)} />
 		);
 
-		expect(getByText('2015')).toBeTruthy();
-		expect(getByText('Dec 1, 2021')).toBeTruthy();
-		expect(getByText('Jan 1, 2020')).toBeTruthy();
+		expect(getByText('2015')).toBeInTheDocument();
+		expect(getByText('Dec 1, 2021')).toBeInTheDocument();
+		expect(getByText('Jan 1, 2020')).toBeInTheDocument();
 	});
 
-	it('should display the fallback dash for missing account values', () => {
+	it('should display no data for missing account values', () => {
 		const {getAllByText} = renderWithStore(
 			<AccountMembership accountData={fromJS({})} />
 		);
 
-		const dashes = getAllByText('-');
-		expect(dashes.length).toBeGreaterThan(0);
+		const noDataValues = getAllByText('–');
+
+		expect(noDataValues.length).toBeGreaterThan(0);
+	});
+
+	it('should display a missing annual revenue as no data', () => {
+		const {getByText} = renderWithStore(
+			<AccountMembership
+				accountData={fromJS({...mockData, annualRevenue: null})}
+			/>
+		);
+
+		expect(
+			getByText(/^annual revenue$/i).nextElementSibling
+		).toHaveTextContent('–');
+	});
+
+	it('should display a zero annual revenue', () => {
+		const {getByText} = renderWithStore(
+			<AccountMembership
+				accountData={fromJS({...mockData, annualRevenue: 0})}
+			/>
+		);
+
+		expect(
+			getByText(/^annual revenue$/i).nextElementSibling
+		).not.toHaveTextContent('–');
+		expect(
+			getByText(/^annual revenue$/i).nextElementSibling
+		).toHaveTextContent('0');
 	});
 
 	it('should render annualRevenue without throwing when currencyCode is null', () => {
@@ -78,23 +109,23 @@ describe('Account Membership', () => {
 
 	it('links the account name to the account page', () => {
 		const {getByRole} = renderWithStore(
-			<AccountMembership
-				accountData={fromJS(mockData)}
-				channelId="420253908131944590"
-				groupId="liferay.com"
-			/>
+			<AccountMembership accountData={fromJS(mockData)} />
 		);
 
 		expect(getByRole('link', {name: 'Acme Corporation'})).toHaveAttribute(
 			'href',
-			'/workspace/liferay.com/420253908131944590/contacts/accounts/001xx000003DGbYAAW'
+			'/account?id=001xx000003DGbYAAW'
 		);
 	});
 
-	it('does not link the account name without a channel and group', () => {
-		const {queryByRole} = renderWithStore(
-			<AccountMembership accountData={fromJS(mockData)} />
+	it('does not link the account name without an account id', () => {
+		const {getByText, queryByRole} = renderWithStore(
+			<AccountMembership
+				accountData={fromJS({...mockData, id: undefined})}
+			/>
 		);
+
+		expect(getByText('Acme Corporation')).toBeInTheDocument();
 
 		expect(queryByRole('link', {name: 'Acme Corporation'})).toBeNull();
 	});

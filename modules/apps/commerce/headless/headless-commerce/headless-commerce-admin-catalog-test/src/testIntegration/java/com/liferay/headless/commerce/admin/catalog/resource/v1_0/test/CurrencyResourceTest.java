@@ -15,6 +15,7 @@ import com.liferay.headless.commerce.admin.catalog.client.pagination.Pagination;
 import com.liferay.headless.commerce.admin.catalog.client.resource.v1_0.CurrencyResource;
 import com.liferay.headless.commerce.admin.catalog.client.serdes.v1_0.CurrencySerDes;
 import com.liferay.headless.commerce.core.util.LanguageUtils;
+import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.User;
@@ -65,6 +66,19 @@ public class CurrencyResourceTest extends BaseCurrencyResourceTestCase {
 		assertContains(currency2, (List<Currency>)page.getItems());
 		assertValid(page, testGetCurrenciesPage_getExpectedActions());
 
+		page = currencyResource.getCurrenciesPage(
+			null, "id eq " + currency1.getId(), Pagination.of(1, -1), null);
+
+		Assert.assertEquals(1, page.getTotalCount());
+		assertContains(currency1, (List<Currency>)page.getItems());
+
+		page = currencyResource.getCurrenciesPage(
+			null, "not (id in (" + currency1.getId() + "))",
+			Pagination.of(1, -1), null);
+
+		Assert.assertEquals(totalCount + 1, page.getTotalCount());
+		assertContains(currency2, (List<Currency>)page.getItems());
+
 		currencyResource.deleteCurrency(currency1.getId());
 		currencyResource.deleteCurrency(currency2.getId());
 	}
@@ -82,12 +96,12 @@ public class CurrencyResourceTest extends BaseCurrencyResourceTestCase {
 			).put(
 				"pageSize",
 				() -> {
-					int commerceCurrenciesCount =
-						_commerceCurrencyLocalService.
-							getCommerceCurrenciesCount(
-								TestPropsValues.getCompanyId());
+					List<CommerceCurrency> commerceCurrencies =
+						_commerceCurrencyLocalService.getCommerceCurrencies(
+							TestPropsValues.getCompanyId(), QueryUtil.ALL_POS,
+							QueryUtil.ALL_POS, null);
 
-					return commerceCurrenciesCount + 10;
+					return commerceCurrencies.size() + 10;
 				}
 			).build(),
 			new GraphQLField("items", getGraphQLFields()),

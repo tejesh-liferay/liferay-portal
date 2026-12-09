@@ -20,13 +20,16 @@ import React, {useCallback, useEffect, useState} from 'react';
 
 import {
 	DEFAULT_FETCH_HEADERS,
-	DEFAULT_VISUALIZATION_MODES,
 	OBJECT_RELATIONSHIP,
 } from '../../utils/constants';
 import getDataSetResourceURL from '../../utils/getDataSetResourceURL';
+import getVisualizationModes, {
+	getMappedVisualizationModeNames,
+	isVisualizationModeDisplayed,
+} from '../../utils/getVisualizationModes';
 import openDefaultFailureToast from '../../utils/openDefaultFailureToast';
 import openDefaultSuccessToast from '../../utils/openDefaultSuccessToast';
-import {TVisualizationMode} from '../../utils/types';
+import {IDataSetVisualizationMode} from '../../utils/types';
 import {IDataSetSectionProps} from '../DataSet';
 
 const NOT_CONFIGURED_VISUALIZATION_MODE = {
@@ -43,6 +46,7 @@ const Settings = ({
 	onActiveSectionChange,
 	onDataSetUpdate,
 	spritemap,
+	visualizationModeClientExtensions,
 }: IDataSetSectionProps) => {
 	const [snapshotsEnabled, setSnapshotsEnabled] = useState<boolean>(
 		dataSet.snapshotsEnabled
@@ -59,9 +63,12 @@ const Settings = ({
 	const [searchSuggestionsEnabled, setSearchSuggestionsEnabled] = useState(
 		dataSet.searchSuggestionsEnabled ?? false
 	);
+	const [showColumnsVisibility, setShowColumnsVisibility] = useState(
+		dataSet.showColumnsVisibility ?? true
+	);
 	const [showSearch, setShowSearch] = useState(dataSet.showSearch ?? true);
 	const [visualizationModes, setVisualizationModes] = useState<
-		Array<TVisualizationMode>
+		Array<IDataSetVisualizationMode>
 	>([]);
 
 	const handleToggleChange = useCallback(
@@ -105,6 +112,7 @@ const Settings = ({
 			hideManagementBarInEmptyState,
 			searchAsYouType,
 			searchSuggestionsEnabled,
+			showColumnsVisibility,
 			showSearch,
 			snapshotsEnabled,
 		};
@@ -175,41 +183,36 @@ const Settings = ({
 				const {
 					hideManagementBarInEmptyState:
 						persistedHideManagementBarInEmptyState,
-					[OBJECT_RELATIONSHIP.DATA_SET_CARDS_SECTIONS]: cards,
-					[OBJECT_RELATIONSHIP.DATA_SET_LIST_SECTIONS]: list,
-					[OBJECT_RELATIONSHIP.DATA_SET_TABLE_SECTIONS]: table,
 				} = responseJSON;
 
-				const activeViews: Array<TVisualizationMode> = [];
+				const mappedVisualizationModeNames =
+					getMappedVisualizationModeNames(responseJSON);
 
-				(
-					DEFAULT_VISUALIZATION_MODES as Array<TVisualizationMode>
-				).forEach((view) => {
-					if (view.mode === 'cards' && cards && cards.length) {
-						activeViews.push(view);
-					}
-					if (view.mode === 'list' && list && list.length) {
-						activeViews.push(view);
-					}
-					if (view.mode === 'table' && table && table.length) {
-						activeViews.push(view);
-					}
-				});
+				const displayedVisualizationModes = getVisualizationModes({
+					dataSet,
+					visualizationModeClientExtensions,
+				}).filter((visualizationMode) =>
+					isVisualizationModeDisplayed({
+						mappedVisualizationModeNames,
+						visualizationMode,
+					})
+				);
 
-				setVisualizationModes(activeViews);
+				setVisualizationModes(displayedVisualizationModes);
 
 				setDefaultVisualizationMode(() => {
 					if (
-						activeViews.find(
-							(view: TVisualizationMode) =>
-								view.mode === dataSet.defaultVisualizationMode
+						displayedVisualizationModes.find(
+							(visualizationMode) =>
+								visualizationMode.name ===
+								dataSet.defaultVisualizationMode
 						)
 					) {
 						return dataSet.defaultVisualizationMode;
 					}
 					else {
-						return activeViews.length
-							? activeViews[0].mode
+						return displayedVisualizationModes.length
+							? displayedVisualizationModes[0].name
 							: NOT_CONFIGURED_VISUALIZATION_MODE.type;
 					}
 				});
@@ -329,9 +332,9 @@ const Settings = ({
 									selectedKey={defaultVisualizationMode}
 								>
 									{visualizationModes.length ? (
-										({label, mode, thumbnail}) => (
+										({label, name, thumbnail}) => (
 											<Option
-												key={mode}
+												key={name}
 												textValue={label}
 											>
 												<ClayIcon
@@ -391,6 +394,32 @@ const Settings = ({
 									)}
 								</ClayLink>
 							)}
+						</ClayLayout.Col>
+					</ClayLayout.Row>
+
+					<ClayLayout.Row className="align-items-center justify-content-between mt-4">
+						<ClayLayout.Col size={9}>
+							<div>
+								<label htmlFor="show-columns-visibility-toggle">
+									{Liferay.Language.get(
+										'show-columns-visibility'
+									)}
+								</label>
+							</div>
+
+							<div>
+								{Liferay.Language.get(
+									'show-columns-visibility-help'
+								)}
+							</div>
+						</ClayLayout.Col>
+
+						<ClayLayout.Col className="align-self-start" size={1}>
+							<ClayToggle
+								id="show-columns-visibility-toggle"
+								onToggle={setShowColumnsVisibility}
+								toggled={showColumnsVisibility}
+							/>
 						</ClayLayout.Col>
 					</ClayLayout.Row>
 				</ClayLayout.SheetSection>

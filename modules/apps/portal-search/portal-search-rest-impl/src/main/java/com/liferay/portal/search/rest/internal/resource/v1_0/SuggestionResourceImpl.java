@@ -7,7 +7,7 @@ package com.liferay.portal.search.rest.internal.resource.v1_0;
 
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
+import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.Portlet;
@@ -15,8 +15,13 @@ import com.liferay.portal.kernel.portlet.LiferayRenderRequest;
 import com.liferay.portal.kernel.portlet.PortletConfigFactoryUtil;
 import com.liferay.portal.kernel.portlet.PortletInstanceFactoryUtil;
 import com.liferay.portal.kernel.search.SearchContext;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
+import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.service.LayoutLocalService;
+import com.liferay.portal.kernel.service.LayoutService;
 import com.liferay.portal.kernel.service.PortletLocalService;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.HttpComponentsUtil;
@@ -44,9 +49,7 @@ import jakarta.portlet.WindowState;
 import jakarta.servlet.ServletContext;
 
 import java.util.Collections;
-import java.util.Map;
 
-import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 import org.osgi.service.component.annotations.ServiceScope;
@@ -55,7 +58,6 @@ import org.osgi.service.component.annotations.ServiceScope;
  * @author Petteri Karttunen
  */
 @Component(
-	configurationPid = "com.liferay.portal.search.rest.configuration.SearchSuggestionsCompanyConfiguration",
 	properties = "OSGI-INF/liferay/rest/v1_0/suggestion.properties",
 	scope = ServiceScope.PROTOTYPE, service = SuggestionResource.class
 )
@@ -70,14 +72,45 @@ public class SuggestionResourceImpl extends BaseSuggestionResourceImpl {
 				suggestionsContributorConfigurations)
 		throws Exception {
 
-		if (!_searchSuggestionsCompanyConfiguration.
+		SearchSuggestionsCompanyConfiguration
+			searchSuggestionsCompanyConfiguration =
+				_configurationProvider.getCompanyConfiguration(
+					SearchSuggestionsCompanyConfiguration.class,
+					contextCompany.getCompanyId());
+
+		if (!searchSuggestionsCompanyConfiguration.
 				enableSuggestionsEndpoint() ||
 			(suggestionsContributorConfigurations == null)) {
 
 			return Page.of(Collections.emptyList());
 		}
 
-		Layout layout = _layoutLocalService.getLayout(plid);
+		int suggestionsSizeLimit =
+			searchSuggestionsCompanyConfiguration.suggestionsSizeLimit();
+
+		if (suggestionsSizeLimit > 0) {
+			for (SuggestionsContributorConfiguration
+					suggestionsContributorConfiguration :
+						suggestionsContributorConfigurations) {
+
+				Integer size = suggestionsContributorConfiguration.getSize();
+
+				if ((size == null) || (size <= suggestionsSizeLimit)) {
+					continue;
+				}
+
+				suggestionsContributorConfiguration.setSize(
+					() -> suggestionsSizeLimit);
+			}
+		}
+
+		if (_layoutLocalService.fetchLayout(plid) == null) {
+			throw new PrincipalException.MustHavePermission(
+				PermissionThreadLocal.getPermissionChecker(),
+				Layout.class.getName(), plid, ActionKeys.VIEW);
+		}
+
+		Layout layout = _layoutService.getLayout(plid);
 
 		if (Validator.isNotNull(destinationFriendlyURL)) {
 			if (!StringUtil.startsWith(
@@ -137,13 +170,6 @@ public class SuggestionResourceImpl extends BaseSuggestionResourceImpl {
 									Suggestion.class));
 						}
 					}));
-	}
-
-	@Activate
-	protected void activate(Map<String, Object> properties) {
-		_searchSuggestionsCompanyConfiguration =
-			ConfigurableUtil.createConfigurable(
-				SearchSuggestionsCompanyConfiguration.class, properties);
 	}
 
 	private LiferayRenderRequest _createLiferayRenderRequest(
@@ -231,9 +257,7 @@ public class SuggestionResourceImpl extends BaseSuggestionResourceImpl {
 		return searchContext;
 	}
 
-	private ThemeDisplay _createThemeDisplay(String currentURL, Layout layout)
-		throws Exception {
-
+	private ThemeDisplay _createThemeDisplay(String currentURL, Layout layout) {
 		ThemeDisplay themeDisplay = new ThemeDisplay();
 
 		themeDisplay.setCompany(contextCompany);
@@ -258,17 +282,37 @@ public class SuggestionResourceImpl extends BaseSuggestionResourceImpl {
 		return themeDisplay;
 	}
 
-	private Layout _fetchLayoutByFriendlyURL(long groupId, String friendlyURL) {
+	private Layout _fetchLayoutByFriendlyURL(long groupId, String friendlyURL)
+		throws Exception {
+
 		Layout layout = _layoutLocalService.fetchLayoutByFriendlyURL(
 			groupId, false, friendlyURL);
 
-		if (layout != null) {
+		PermissionChecker permissionChecker =
+			PermissionThreadLocal.getPermissionChecker();
+
+		if ((layout != null) &&
+			_layoutModelResourcePermission.contains(
+				permissionChecker, layout, ActionKeys.VIEW)) {
+
 			return layout;
 		}
 
-		return _layoutLocalService.fetchLayoutByFriendlyURL(
+		layout = _layoutLocalService.fetchLayoutByFriendlyURL(
 			groupId, true, friendlyURL);
+
+		if ((layout != null) &&
+			_layoutModelResourcePermission.contains(
+				permissionChecker, layout, ActionKeys.VIEW)) {
+
+			return layout;
+		}
+
+		return null;
 	}
+
+	@Reference
+	private ConfigurationProvider _configurationProvider;
 
 	@Reference
 	private Language _language;
@@ -276,14 +320,19 @@ public class SuggestionResourceImpl extends BaseSuggestionResourceImpl {
 	@Reference
 	private LayoutLocalService _layoutLocalService;
 
+	@Reference(
+		target = "(model.class.name=com.liferay.portal.kernel.model.Layout)"
+	)
+	private ModelResourcePermission<Layout> _layoutModelResourcePermission;
+
+	@Reference
+	private LayoutService _layoutService;
+
 	@Reference
 	private Portal _portal;
 
 	@Reference
 	private PortletLocalService _portletLocalService;
-
-	private volatile SearchSuggestionsCompanyConfiguration
-		_searchSuggestionsCompanyConfiguration;
 
 	@Reference
 	private SuggestionsRetriever _suggestionsRetriever;

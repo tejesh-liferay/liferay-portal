@@ -180,6 +180,8 @@ public class EditElementVariationsDisplayContext {
 			ContentPageEditorPortletKeys.CONTENT_PAGE_EDITOR_PORTLET
 		).setActionName(
 			actionName
+		).setParameter(
+			"plid", _getPlid()
 		).buildString();
 	}
 
@@ -370,10 +372,12 @@ public class EditElementVariationsDisplayContext {
 					}
 				}
 
-				if (Validator.isNotNull(name)) {
-					layoutStructureItemNamesMap.put(
-						fragmentStyledLayoutStructureItem.getItemId(), name);
+				if (Validator.isNull(name)) {
+					continue;
 				}
+
+				layoutStructureItemNamesMap.put(
+					fragmentStyledLayoutStructureItem.getItemId(), name);
 			}
 
 			return layoutStructureItemNamesMap;

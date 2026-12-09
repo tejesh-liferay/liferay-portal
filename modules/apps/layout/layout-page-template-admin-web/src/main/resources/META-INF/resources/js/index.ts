@@ -11,7 +11,13 @@ export {default as AddDisplayPageTemplateDesignLibraryModalContent} from './AddD
 
 export {default as AddLayoutPageTemplateEntryDesignLibraryModalContent} from './AddLayoutPageTemplateEntryDesignLibraryModalContent';
 
+export {default as AddMasterPageDesignLibraryModalContent} from './AddMasterPageDesignLibraryModalContent';
+
 export {default as ImportPageTemplates} from './ImportPageTemplates';
+
+export {default as RenameLayoutPageTemplateEntryDesignLibraryModalContent} from './RenameLayoutPageTemplateEntryDesignLibraryModalContent';
+
+export {default as LayoutPageTemplateAIAssistantTriggerButton} from './ai_assistant/LayoutPageTemplateAIAssistantTriggerButton';
 
 // @ts-ignore
 

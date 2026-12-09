@@ -12,6 +12,7 @@ import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.security.permission.resource.PortletResourcePermission;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -81,8 +82,8 @@ public class CommerceInventoryWarehouseServiceImpl
 		throws PortalException {
 
 		CommerceInventoryWarehouse commerceInventoryWarehouse =
-			commerceInventoryWarehouseLocalService.
-				fetchCommerceInventoryWarehouse(commerceInventoryWarehouseId);
+			commerceInventoryWarehousePersistence.fetchByPrimaryKey(
+				commerceInventoryWarehouseId);
 
 		if (commerceInventoryWarehouse != null) {
 			_commerceInventoryWarehouseModelResourcePermission.check(
@@ -100,9 +101,8 @@ public class CommerceInventoryWarehouseServiceImpl
 		throws PortalException {
 
 		CommerceInventoryWarehouse commerceInventoryWarehouse =
-			commerceInventoryWarehouseLocalService.
-				fetchCommerceInventoryWarehouseByExternalReferenceCode(
-					externalReferenceCode, companyId);
+			commerceInventoryWarehousePersistence.fetchByERC_C(
+				externalReferenceCode, companyId);
 
 		if (commerceInventoryWarehouse != null) {
 			_commerceInventoryWarehouseModelResourcePermission.check(
@@ -137,8 +137,8 @@ public class CommerceInventoryWarehouseServiceImpl
 			getPermissionChecker(), commerceInventoryWarehouseId,
 			ActionKeys.VIEW);
 
-		return commerceInventoryWarehouseLocalService.
-			getCommerceInventoryWarehouse(commerceInventoryWarehouseId);
+		return commerceInventoryWarehousePersistence.findByPrimaryKey(
+			commerceInventoryWarehouseId);
 	}
 
 	@Override
@@ -155,9 +155,8 @@ public class CommerceInventoryWarehouseServiceImpl
 			getPermissionChecker(), null,
 			CommerceInventoryActionKeys.VIEW_INVENTORIES);
 
-		return commerceInventoryWarehouseLocalService.
-			getCommerceInventoryWarehouses(
-				companyId, active, start, end, orderByComparator);
+		return commerceInventoryWarehousePersistence.filterFindByC_A(
+			companyId, active, start, end, orderByComparator);
 	}
 
 	@Override
@@ -175,10 +174,9 @@ public class CommerceInventoryWarehouseServiceImpl
 			getPermissionChecker(), null,
 			CommerceInventoryActionKeys.VIEW_INVENTORIES);
 
-		return commerceInventoryWarehouseLocalService.
-			getCommerceInventoryWarehouses(
-				companyId, active, commerceCountryCode, start, end,
-				orderByComparator);
+		return commerceInventoryWarehousePersistence.findByC_A_C(
+			companyId, active, commerceCountryCode, start, end,
+			orderByComparator);
 	}
 
 	@Override
@@ -230,8 +228,8 @@ public class CommerceInventoryWarehouseServiceImpl
 			getPermissionChecker(), null,
 			CommerceInventoryActionKeys.VIEW_INVENTORIES);
 
-		return commerceInventoryWarehouseLocalService.
-			getCommerceInventoryWarehousesCount(companyId);
+		return commerceInventoryWarehousePersistence.countByCompanyId(
+			companyId);
 	}
 
 	@Override
@@ -250,6 +248,35 @@ public class CommerceInventoryWarehouseServiceImpl
 		return commerceInventoryWarehouseLocalService.
 			getCommerceInventoryWarehousesCount(
 				companyId, active, commerceCountryCode);
+	}
+
+	@Override
+	public CommerceInventoryWarehouse getOrAddEmptyCommerceInventoryWarehouse(
+			String externalReferenceCode)
+		throws PortalException {
+
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		CommerceInventoryWarehouse commerceInventoryWarehouse =
+			commerceInventoryWarehouseService.
+				fetchCommerceInventoryWarehouseByExternalReferenceCode(
+					externalReferenceCode, permissionChecker.getCompanyId());
+
+		if (commerceInventoryWarehouse != null) {
+			return commerceInventoryWarehouse;
+		}
+
+		PortletResourcePermission portletResourcePermission =
+			_commerceInventoryWarehouseModelResourcePermission.
+				getPortletResourcePermission();
+
+		portletResourcePermission.check(
+			permissionChecker, null, CommerceInventoryActionKeys.ADD_WAREHOUSE);
+
+		return commerceInventoryWarehouseLocalService.
+			getOrAddEmptyCommerceInventoryWarehouse(
+				externalReferenceCode, permissionChecker.getCompanyId(),
+				permissionChecker.getUserId());
 	}
 
 	@Override

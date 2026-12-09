@@ -12,22 +12,23 @@ import com.liferay.commerce.context.CommerceContextFactory;
 import com.liferay.commerce.helper.CommerceAccountHelper;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceOrderItem;
+import com.liferay.commerce.product.constants.CPConstants;
 import com.liferay.commerce.product.model.CommerceChannel;
 import com.liferay.commerce.product.service.CommerceChannelLocalService;
 import com.liferay.commerce.punchout.configuration.PunchOutConfiguration;
+import com.liferay.commerce.punchout.constants.PunchOutActionKeys;
 import com.liferay.commerce.punchout.constants.PunchOutConstants;
 import com.liferay.commerce.punchout.oauth2.provider.PunchOutAccessTokenProvider;
 import com.liferay.commerce.punchout.oauth2.provider.model.PunchOutAccessToken;
 import com.liferay.commerce.service.CommerceOrderItemLocalService;
 import com.liferay.commerce.service.CommerceOrderLocalService;
+import com.liferay.commerce.util.CommerceURLValidatorUtil;
 import com.liferay.headless.commerce.core.helper.ServiceContextHelper;
 import com.liferay.headless.commerce.punchout.dto.v1_0.Cart;
 import com.liferay.headless.commerce.punchout.dto.v1_0.CartItem;
 import com.liferay.headless.commerce.punchout.dto.v1_0.Group;
 import com.liferay.headless.commerce.punchout.dto.v1_0.PunchOutSession;
 import com.liferay.headless.commerce.punchout.dto.v1_0.User;
-import com.liferay.headless.commerce.punchout.helper.PunchOutContext;
-import com.liferay.headless.commerce.punchout.helper.PunchOutSessionContributor;
 import com.liferay.headless.commerce.punchout.resource.v1_0.PunchOutSessionResource;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
@@ -39,6 +40,8 @@ import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.UserConstants;
 import com.liferay.portal.kernel.module.configuration.ConfigurationException;
+import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
+import com.liferay.portal.kernel.security.permission.resource.PortletResourcePermission;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
@@ -46,6 +49,7 @@ import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.Base64;
+import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
@@ -57,6 +61,8 @@ import jakarta.ws.rs.InternalServerErrorException;
 import java.math.BigDecimal;
 
 import java.net.URLEncoder;
+
+import java.nio.charset.StandardCharsets;
 
 import java.util.Calendar;
 import java.util.List;
@@ -91,12 +97,30 @@ public class PunchOutSessionResourceImpl
 		CommerceChannel commerceChannel = _fetchChannel(
 			buyerGroup.getGroupId());
 
+		_portletResourcePermission.check(
+			PermissionThreadLocal.getPermissionChecker(),
+			commerceChannel.getGroupId(),
+			PunchOutActionKeys.START_PUNCH_OUT_SESSION);
+
 		if (!_punchOutEnabled(commerceChannel.getGroupId())) {
 			_log.error(
-				"Punch out request not allowed. Punch out is disabled for " +
+				"Punch out request is not allowed. Punch out is disabled for " +
 					"channel " + commerceChannel.getName());
 
-			throw new ForbiddenException("Punch out not allowed for channel");
+			throw new ForbiddenException(
+				"Punch out is not allowed for channel");
+		}
+
+		if (!CommerceURLValidatorUtil.isValidURL(
+				contextCompany.getCompanyId(),
+				punchOutSession.getPunchOutReturnURL())) {
+
+			_log.error(
+				"Punch out return URL " +
+					punchOutSession.getPunchOutReturnURL() + " is not allowed");
+
+			throw new BadRequestException(
+				"Punch out return URL is not allowed");
 		}
 
 		User buyerUser = punchOutSession.getBuyerUser();
@@ -144,8 +168,6 @@ public class PunchOutSessionResourceImpl
 
 		String commerceOrderUuid = null;
 
-		CommerceOrder editCartCommerceOrder = null;
-
 		if (StringUtil.equalsIgnoreCase(
 				punchOutSessionType, _EDIT_REQUEST_TYPE) ||
 			StringUtil.equalsIgnoreCase(
@@ -164,15 +186,11 @@ public class PunchOutSessionResourceImpl
 
 			_mergeCartItems(punchOutSession.getCart(), buyerGroup.getGroupId());
 
-			editCartCommerceOrder =
+			CommerceOrder editCartCommerceOrder =
 				_commerceOrderLocalService.fetchCommerceOrder(cart.getId());
 
 			commerceOrderUuid = editCartCommerceOrder.getUuid();
 		}
-
-		PunchOutContext punchOutContext = new PunchOutContext(
-			businessAccountEntry, buyerGroup, buyerLiferayUser, commerceChannel,
-			editCartCommerceOrder, punchOutSession);
 
 		PunchOutAccessToken punchOutAccessToken =
 			_punchOutAccessTokenProvider.generatePunchOutAccessToken(
@@ -180,8 +198,10 @@ public class PunchOutSessionResourceImpl
 				businessAccountEntry.getAccountEntryId(),
 				cart.getCurrencyCode(), buyerLiferayUser.getEmailAddress(),
 				commerceOrderUuid,
-				_punchOutSessionContributor.getPunchOutSessionAttributes(
-					punchOutContext));
+				HashMapBuilder.<String, Object>put(
+					PunchOutConstants.PUNCH_OUT_RETURN_URL_ATTRIBUTE_NAME,
+					punchOutSession::getPunchOutReturnURL
+				).build());
 
 		cart.setChannelId(commerceChannel::getCommerceChannelId);
 
@@ -194,7 +214,7 @@ public class PunchOutSessionResourceImpl
 
 				String url = URLEncoder.encode(
 					Base64.encodeToURL(punchOutAccessToken.getToken()),
-					"UTF-8");
+					StandardCharsets.UTF_8);
 
 				punchOutStartURL +=
 					StringPool.QUESTION + _PUNCH_OUT_ACCESS_TOKEN_PARAMETER +
@@ -508,11 +528,13 @@ public class PunchOutSessionResourceImpl
 	@Reference
 	private GroupLocalService _groupLocalService;
 
-	@Reference
-	private PunchOutAccessTokenProvider _punchOutAccessTokenProvider;
+	@Reference(
+		target = "(resource.name=" + CPConstants.RESOURCE_NAME_CHANNEL + ")"
+	)
+	private PortletResourcePermission _portletResourcePermission;
 
 	@Reference
-	private PunchOutSessionContributor _punchOutSessionContributor;
+	private PunchOutAccessTokenProvider _punchOutAccessTokenProvider;
 
 	@Reference
 	private RoleLocalService _roleLocalService;

@@ -40,7 +40,6 @@ import com.liferay.portal.search.searcher.SearchRequestBuilder;
 import com.liferay.portal.search.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.searcher.SearchResponse;
 import com.liferay.portal.search.searcher.Searcher;
-import com.liferay.portal.util.PortalInstances;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -150,23 +149,6 @@ public class AccountRoleLocalServiceImpl
 		throws PortalException {
 
 		return deleteAccountRole(getAccountRole(accountRoleId));
-	}
-
-	@Override
-	public void deleteAccountRolesByCompanyId(long companyId)
-		throws PortalException {
-
-		if (!PortalInstances.isCurrentCompanyInDeletionProcess()) {
-			throw new UnsupportedOperationException(
-				"Deleting account roles by company must be called when " +
-					"deleting a company");
-		}
-
-		for (AccountRole accountRole :
-				accountRolePersistence.findByCompanyId(companyId)) {
-
-			accountRoleLocalService.deleteAccountRole(accountRole);
-		}
 	}
 
 	@Override
@@ -338,6 +320,21 @@ public class AccountRoleLocalServiceImpl
 		_userGroupRoleLocalService.deleteUserGroupRoles(
 			userId, accountEntry.getAccountEntryGroupId(),
 			new long[] {accountRole.getRoleId()});
+	}
+
+	@Override
+	public AccountRole updateAccountRole(
+			long accountRoleId, String name, Map<Locale, String> titleMap,
+			Map<Locale, String> descriptionMap)
+		throws PortalException {
+
+		AccountRole accountRole = getAccountRole(accountRoleId);
+
+		_roleLocalService.updateRole(
+			accountRole.getExternalReferenceCode(), accountRole.getRoleId(),
+			name, titleMap, descriptionMap, null, null);
+
+		return accountRole;
 	}
 
 	private SearchRequest _getSearchRequest(

@@ -59,11 +59,11 @@ import com.liferay.portal.kernel.transaction.TransactionCallbackUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.LinkedHashMapBuilder;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.SetUtil;
-import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.service.base.UserGroupLocalServiceBaseImpl;
@@ -222,20 +222,45 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 			serviceContext);
 	}
 
+	/**
+	 * Adds the user group to the team.
+	 *
+	 * @param  teamId the primary key of the team
+	 * @param  userGroupId the primary key of the user group
+	 * @return <code>true</code> if the association between the ${teamId} and
+	 *         ${userGroupId} is added; <code>false</code> if it was already
+	 *         added
+	 */
 	@Override
-	public boolean addTeamUserGroup(long teamId, UserGroup userGroup) {
-		if (!super.addTeamUserGroup(teamId, userGroup)) {
+	public boolean addTeamUserGroup(long teamId, long userGroupId) {
+		if (!super.addTeamUserGroup(teamId, userGroupId)) {
 			return false;
 		}
 
-		try {
-			reindexUsers(userGroup);
-		}
-		catch (PortalException portalException) {
-			throw new SystemException(portalException);
-		}
+		reindexUsers(new long[] {userGroupId});
 
 		return true;
+	}
+
+	@Override
+	public boolean addTeamUserGroup(long teamId, UserGroup userGroup) {
+		return addTeamUserGroup(teamId, userGroup.getUserGroupId());
+	}
+
+	/**
+	 * Adds the user groups to the team.
+	 *
+	 * @param  teamId the primary key of the team
+	 * @param  userGroups the user groups
+	 * @return <code>true</code> if at least an association between the
+	 *         ${teamId} and the ${userGroups} is added; <code>false</code> if
+	 *         all were already added
+	 */
+	@Override
+	public boolean addTeamUserGroups(long teamId, List<UserGroup> userGroups) {
+		return addTeamUserGroups(
+			teamId,
+			ListUtil.toLongArray(userGroups, UserGroup.USER_GROUP_ID_ACCESSOR));
 	}
 
 	@Override
@@ -244,12 +269,7 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 			return false;
 		}
 
-		try {
-			reindexUsers(userGroupIds);
-		}
-		catch (PortalException portalException) {
-			throw new SystemException(portalException);
-		}
+		reindexUsers(userGroupIds);
 
 		return true;
 	}
@@ -394,6 +414,34 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 	}
 
 	/**
+	 * Clears the user groups from the group.
+	 *
+	 * @param groupId the primary key of the group
+	 */
+	@Override
+	public void clearGroupUserGroups(long groupId) {
+		long[] userGroupIds = groupPersistence.getUserGroupPrimaryKeys(groupId);
+
+		super.clearGroupUserGroups(groupId);
+
+		_reindex(userGroupIds);
+	}
+
+	/**
+	 * Clears the user groups from the team.
+	 *
+	 * @param teamId the primary key of the team
+	 */
+	@Override
+	public void clearTeamUserGroups(long teamId) {
+		long[] userGroupIds = teamPersistence.getUserGroupPrimaryKeys(teamId);
+
+		super.clearTeamUserGroups(teamId);
+
+		reindexUsers(userGroupIds);
+	}
+
+	/**
 	 * Removes the user from all user groups.
 	 *
 	 * @param userId the primary key of the user
@@ -414,6 +462,108 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 		catch (PortalException portalException) {
 			throw new SystemException(portalException);
 		}
+	}
+
+	/**
+	 * Deletes the user group from the group.
+	 *
+	 * @param groupId the primary key of the group
+	 * @param userGroupId the primary key of the user group
+	 */
+	@Override
+	public void deleteGroupUserGroup(long groupId, long userGroupId) {
+		super.deleteGroupUserGroup(groupId, userGroupId);
+
+		_reindex(new long[] {userGroupId});
+	}
+
+	/**
+	 * Deletes the user group from the group.
+	 *
+	 * @param groupId the primary key of the group
+	 * @param userGroup the user group
+	 */
+	@Override
+	public void deleteGroupUserGroup(long groupId, UserGroup userGroup) {
+		deleteGroupUserGroup(groupId, userGroup.getUserGroupId());
+	}
+
+	/**
+	 * Deletes the user groups from the group.
+	 *
+	 * @param groupId the primary key of the group
+	 * @param userGroups the user groups
+	 */
+	@Override
+	public void deleteGroupUserGroups(
+		long groupId, List<UserGroup> userGroups) {
+
+		deleteGroupUserGroups(
+			groupId,
+			ListUtil.toLongArray(userGroups, UserGroup.USER_GROUP_ID_ACCESSOR));
+	}
+
+	/**
+	 * Deletes the user groups from the group.
+	 *
+	 * @param groupId the primary key of the group
+	 * @param userGroupIds the primary keys of the user groups
+	 */
+	@Override
+	public void deleteGroupUserGroups(long groupId, long[] userGroupIds) {
+		super.deleteGroupUserGroups(groupId, userGroupIds);
+
+		_reindex(userGroupIds);
+	}
+
+	/**
+	 * Deletes the user group from the team.
+	 *
+	 * @param teamId the primary key of the team
+	 * @param userGroupId the primary key of the user group
+	 */
+	@Override
+	public void deleteTeamUserGroup(long teamId, long userGroupId) {
+		super.deleteTeamUserGroup(teamId, userGroupId);
+
+		reindexUsers(new long[] {userGroupId});
+	}
+
+	/**
+	 * Deletes the user group from the team.
+	 *
+	 * @param teamId the primary key of the team
+	 * @param userGroup the user group
+	 */
+	@Override
+	public void deleteTeamUserGroup(long teamId, UserGroup userGroup) {
+		deleteTeamUserGroup(teamId, userGroup.getUserGroupId());
+	}
+
+	/**
+	 * Deletes the user groups from the team.
+	 *
+	 * @param teamId the primary key of the team
+	 * @param userGroups the user groups
+	 */
+	@Override
+	public void deleteTeamUserGroups(long teamId, List<UserGroup> userGroups) {
+		deleteTeamUserGroups(
+			teamId,
+			ListUtil.toLongArray(userGroups, UserGroup.USER_GROUP_ID_ACCESSOR));
+	}
+
+	/**
+	 * Deletes the user groups from the team.
+	 *
+	 * @param teamId the primary key of the team
+	 * @param userGroupIds the primary keys of the user groups
+	 */
+	@Override
+	public void deleteTeamUserGroups(long teamId, long[] userGroupIds) {
+		super.deleteTeamUserGroups(teamId, userGroupIds);
+
+		reindexUsers(userGroupIds);
 	}
 
 	/**
@@ -478,7 +628,17 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 
 		// User group
 
+		List<User> users = userGroupPersistence.getUsers(
+			userGroup.getUserGroupId());
+
 		userGroupPersistence.remove(userGroup);
+
+		// Indexer
+
+		Indexer<User> indexer = IndexerRegistryUtil.nullSafeGetIndexer(
+			User.class);
+
+		indexer.reindex(users);
 
 		return userGroup;
 	}
@@ -658,32 +818,6 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 		return userGroupPersistence.findByCompanyId(companyId);
 	}
 
-	@Override
-	public List<UserGroup> getUserGroups(
-		long companyId, String name, int start, int end) {
-
-		if (Validator.isNull(name)) {
-			return userGroupPersistence.findByCompanyId(companyId, start, end);
-		}
-
-		return userGroupPersistence.findByC_LikeN(companyId, name, start, end);
-	}
-
-	@Override
-	public List<UserGroup> getUserGroups(
-		long companyId, String name, int start, int end,
-		OrderByComparator<UserGroup> orderByComparator) {
-
-		if (Validator.isNull(name)) {
-			return userGroupPersistence.findByCompanyId(
-				companyId, start, end, orderByComparator);
-		}
-
-		return userGroupPersistence.findByC_LikeN(
-			companyId, StringUtil.quote(name, StringPool.PERCENT), start, end,
-			orderByComparator);
-	}
-
 	/**
 	 * Returns all the user groups with the primary keys.
 	 *
@@ -701,16 +835,6 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 		}
 
 		return userGroups;
-	}
-
-	@Override
-	public int getUserGroupsCount(long companyId, String name) {
-		if (Validator.isNull(name)) {
-			return userGroupPersistence.countByCompanyId(companyId);
-		}
-
-		return userGroupPersistence.countByC_LikeN(
-			companyId, StringUtil.quote(name, StringPool.PERCENT));
 	}
 
 	/**
@@ -1088,6 +1212,44 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 	}
 
 	/**
+	 * Sets the user groups in the group, removing and adding user groups to the
+	 * group as necessary.
+	 *
+	 * @param groupId the primary key of the group
+	 * @param userGroupIds the primary keys of the user groups
+	 */
+	@Override
+	public void setGroupUserGroups(long groupId, long[] userGroupIds) {
+		long[] oldUserGroupIds = groupPersistence.getUserGroupPrimaryKeys(
+			groupId);
+
+		super.setGroupUserGroups(groupId, userGroupIds);
+
+		_reindex(
+			ArrayUtil.toLongArray(
+				SetUtil.symmetricDifference(userGroupIds, oldUserGroupIds)));
+	}
+
+	/**
+	 * Sets the user groups in the team, removing and adding user groups to the
+	 * team as necessary.
+	 *
+	 * @param teamId the primary key of the team
+	 * @param userGroupIds the primary keys of the user groups
+	 */
+	@Override
+	public void setTeamUserGroups(long teamId, long[] userGroupIds) {
+		long[] oldUserGroupIds = teamPersistence.getUserGroupPrimaryKeys(
+			teamId);
+
+		super.setTeamUserGroups(teamId, userGroupIds);
+
+		reindexUsers(
+			ArrayUtil.toLongArray(
+				SetUtil.symmetricDifference(userGroupIds, oldUserGroupIds)));
+	}
+
+	/**
 	 * Sets the user groups associated with the user copying the user group
 	 * layouts and removing and adding user group associations for the user as
 	 * necessary.
@@ -1099,9 +1261,16 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 	public void setUserUserGroups(long userId, long[] userGroupIds)
 		throws PortalException {
 
+		long[] oldUserGroupIds = userPersistence.getUserGroupPrimaryKeys(
+			userId);
+
 		userPersistence.setUserGroups(userId, userGroupIds);
 
-		for (long userGroupId : userGroupIds) {
+		for (long userGroupId :
+				ArrayUtil.toLongArray(
+					SetUtil.symmetricDifference(
+						userGroupIds, oldUserGroupIds))) {
+
 			reindexUserGroup(getUserGroup(userGroupId));
 		}
 
@@ -1152,12 +1321,7 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 	public void unsetTeamUserGroups(long teamId, long[] userGroupIds) {
 		teamPersistence.removeUserGroups(teamId, userGroupIds);
 
-		try {
-			reindexUsers(userGroupIds);
-		}
-		catch (PortalException portalException) {
-			throw new SystemException(portalException);
-		}
+		reindexUsers(userGroupIds);
 	}
 
 	@Indexable(type = IndexableType.REINDEX)
@@ -1460,9 +1624,7 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 		reindex(user.getCompanyId(), new long[] {userId});
 	}
 
-	protected void reindex(long companyId, long[] userIds)
-		throws PortalException {
-
+	protected void reindex(long companyId, long[] userIds) {
 		ReindexerBridge reindexerBridge = _reindexerBridgeSnapshot.get();
 
 		reindexerBridge.reindex(companyId, User.class.getName(), userIds);
@@ -1477,9 +1639,7 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 		indexer.reindex(userGroup);
 	}
 
-	protected void reindexUsers(List<UserGroup> userGroups)
-		throws PortalException {
-
+	protected void reindexUsers(List<UserGroup> userGroups) {
 		Map<Long, List<UserGroup>> map = new HashMap<>();
 
 		for (UserGroup userGroup : userGroups) {
@@ -1518,12 +1678,12 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 		reindexUsers(getUserGroup(userGroupId));
 	}
 
-	protected void reindexUsers(long[] userGroupIds) throws PortalException {
+	protected void reindexUsers(long[] userGroupIds) {
 		reindexUsers(
 			TransformUtil.transformToList(userGroupIds, this::getUserGroup));
 	}
 
-	protected void reindexUsers(UserGroup userGroup) throws PortalException {
+	protected void reindexUsers(UserGroup userGroup) {
 		long companyId = userGroup.getCompanyId();
 		long userGroupId = userGroup.getUserGroupId();
 
@@ -1560,6 +1720,19 @@ public class UserGroupLocalServiceImpl extends UserGroupLocalServiceBaseImpl {
 			(userGroup.getUserGroupId() != userGroupId)) {
 
 			throw new DuplicateUserGroupException("{name=" + name + "}");
+		}
+	}
+
+	private void _reindex(long[] userGroupIds) {
+		try {
+			for (long userGroupId : userGroupIds) {
+				reindexUserGroup(getUserGroup(userGroupId));
+			}
+
+			reindexUsers(userGroupIds);
+		}
+		catch (PortalException portalException) {
+			throw new SystemException(portalException);
 		}
 	}
 

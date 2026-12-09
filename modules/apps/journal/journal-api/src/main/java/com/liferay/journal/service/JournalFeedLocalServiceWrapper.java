@@ -131,13 +131,6 @@ public class JournalFeedLocalServiceWrapper
 		_journalFeedLocalService.deleteFeed(feedId);
 	}
 
-	@Override
-	public void deleteFeed(long groupId, String feedId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_journalFeedLocalService.deleteFeed(groupId, feedId);
-	}
-
 	/**
 	 * Deletes the journal feed from the database. Also notifies the appropriate model listeners.
 	 *
@@ -338,28 +331,6 @@ public class JournalFeedLocalServiceWrapper
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		return _journalFeedLocalService.getFeed(groupId, feedId);
-	}
-
-	@Override
-	public java.util.List<JournalFeed> getFeeds() {
-		return _journalFeedLocalService.getFeeds();
-	}
-
-	@Override
-	public java.util.List<JournalFeed> getFeeds(long groupId) {
-		return _journalFeedLocalService.getFeeds(groupId);
-	}
-
-	@Override
-	public java.util.List<JournalFeed> getFeeds(
-		long groupId, int start, int end) {
-
-		return _journalFeedLocalService.getFeeds(groupId, start, end);
-	}
-
-	@Override
-	public int getFeedsCount(long groupId) {
-		return _journalFeedLocalService.getFeedsCount(groupId);
 	}
 
 	@Override
@@ -570,4 +541,4 @@ public class JournalFeedLocalServiceWrapper
 	private JournalFeedLocalService _journalFeedLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:473182990
+// LIFERAY-SERVICE-BUILDER-HASH:1416066979

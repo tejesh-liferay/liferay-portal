@@ -5,6 +5,7 @@
 
 package com.liferay.asset.internal.util;
 
+import com.liferay.asset.internal.search.AssetSearcher;
 import com.liferay.asset.kernel.AssetRendererFactoryRegistryUtil;
 import com.liferay.asset.kernel.model.AssetCategory;
 import com.liferay.asset.kernel.model.AssetEntry;
@@ -13,10 +14,8 @@ import com.liferay.asset.kernel.model.AssetTag;
 import com.liferay.asset.kernel.model.ClassType;
 import com.liferay.asset.kernel.model.ClassTypeReader;
 import com.liferay.asset.kernel.model.NullClassTypeReader;
-import com.liferay.asset.kernel.search.AssetSearcherFactory;
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
-import com.liferay.asset.kernel.service.AssetTagLocalService;
 import com.liferay.asset.kernel.service.persistence.AssetEntryQuery;
 import com.liferay.asset.util.AssetHelper;
 import com.liferay.asset.util.AssetPublisherAddItemHolder;
@@ -119,6 +118,11 @@ public class AssetHelperImpl implements AssetHelper {
 		}
 
 		return tagNames;
+	}
+
+	@Override
+	public BaseSearcher createBaseSearcher(AssetEntryQuery assetEntryQuery) {
+		return new AssetSearcher(assetEntryQuery);
 	}
 
 	@Override
@@ -265,9 +269,11 @@ public class AssetHelperImpl implements AssetHelper {
 			AssetEntry assetEntry = _assetEntryLocalService.fetchEntry(
 				className, classPK);
 
-			if (assetEntry != null) {
-				assetEntries.add(assetEntry);
+			if (assetEntry == null) {
+				continue;
 			}
+
+			assetEntries.add(assetEntry);
 		}
 
 		return assetEntries;
@@ -293,9 +299,11 @@ public class AssetHelperImpl implements AssetHelper {
 			AssetEntry assetEntry = _assetEntryLocalService.fetchEntry(
 				className, classPK);
 
-			if (assetEntry != null) {
-				assetEntries.add(assetEntry);
+			if (assetEntry == null) {
+				continue;
 			}
+
+			assetEntries.add(assetEntry);
 		}
 
 		return assetEntries;
@@ -303,16 +311,20 @@ public class AssetHelperImpl implements AssetHelper {
 
 	@Override
 	public String getAssetKeywords(String className, long classPK) {
+		AssetEntry assetEntry = _assetEntryLocalService.fetchEntry(
+			className, classPK);
+
+		if (assetEntry == null) {
+			return StringPool.BLANK;
+		}
+
 		List<String> keywords = new ArrayList<>();
 
 		keywords.addAll(
-			ListUtil.toList(
-				_assetTagLocalService.getTags(className, classPK),
-				AssetTag.NAME_ACCESSOR));
+			ListUtil.toList(assetEntry.getTags(), AssetTag.NAME_ACCESSOR));
 		keywords.addAll(
 			ListUtil.toList(
-				_assetCategoryLocalService.getCategories(className, classPK),
-				AssetCategory.NAME_ACCESSOR));
+				assetEntry.getCategories(), AssetCategory.NAME_ACCESSOR));
 
 		return StringUtil.merge(keywords);
 	}
@@ -321,15 +333,20 @@ public class AssetHelperImpl implements AssetHelper {
 	public String getAssetKeywords(
 		String className, long classPK, Locale locale) {
 
+		AssetEntry assetEntry = _assetEntryLocalService.fetchEntry(
+			className, classPK);
+
+		if (assetEntry == null) {
+			return StringPool.BLANK;
+		}
+
 		List<String> keywords = new ArrayList<>();
 
 		keywords.addAll(
-			ListUtil.toList(
-				_assetTagLocalService.getTags(className, classPK),
-				AssetTag.NAME_ACCESSOR));
+			ListUtil.toList(assetEntry.getTags(), AssetTag.NAME_ACCESSOR));
 		keywords.addAll(
 			ListUtil.toList(
-				_assetCategoryLocalService.getCategories(className, classPK),
+				assetEntry.getCategories(),
 				assetCategory -> assetCategory.getTitle(locale)));
 
 		return StringUtil.merge(keywords);
@@ -416,21 +433,25 @@ public class AssetHelperImpl implements AssetHelper {
 			for (ClassType classType : classTypes) {
 				long classTypeId = classType.getClassTypeId();
 
-				if (ArrayUtil.contains(classTypeIds, classTypeId) ||
-					(classTypeIds.length == 0)) {
+				if (!ArrayUtil.contains(classTypeIds, classTypeId) &&
+					(classTypeIds.length != 0)) {
 
-					PortletURL addPortletURL = getAddPortletURL(
-						liferayPortletRequest, liferayPortletResponse, groupId,
-						className, classTypeId, allAssetCategoryIds,
-						allAssetTagNames, redirect);
-
-					if (addPortletURL != null) {
-						assetPublisherAddItemHolders.add(
-							new AssetPublisherAddItemHolder(
-								portlet.getPortletId(), classType.getName(),
-								resourceBundle, locale, addPortletURL));
-					}
+					continue;
 				}
+
+				PortletURL addPortletURL = getAddPortletURL(
+					liferayPortletRequest, liferayPortletResponse, groupId,
+					className, classTypeId, allAssetCategoryIds,
+					allAssetTagNames, redirect);
+
+				if (addPortletURL == null) {
+					continue;
+				}
+
+				assetPublisherAddItemHolders.add(
+					new AssetPublisherAddItemHolder(
+						portlet.getPortletId(), classType.getName(),
+						resourceBundle, locale, addPortletURL));
 			}
 		}
 
@@ -441,6 +462,20 @@ public class AssetHelperImpl implements AssetHelper {
 		assetPublisherAddItemHolders.sort(null);
 
 		return assetPublisherAddItemHolders;
+	}
+
+	@Override
+	public BooleanQuery getBooleanQuery(
+			SearchContext searchContext, AssetEntryQuery assetEntryQuery)
+		throws Exception {
+
+		_prepareSearchContext(
+			searchContext, assetEntryQuery, QueryUtil.ALL_POS,
+			QueryUtil.ALL_POS);
+
+		BaseSearcher baseSearcher = createBaseSearcher(assetEntryQuery);
+
+		return baseSearcher.getFullQuery(searchContext);
 	}
 
 	@Override
@@ -489,8 +524,7 @@ public class AssetHelperImpl implements AssetHelper {
 
 		_prepareSearchContext(searchContext, assetEntryQuery, start, end);
 
-		BaseSearcher baseSearcher = _assetSearcherFactory.createBaseSearcher(
-			assetEntryQuery);
+		BaseSearcher baseSearcher = createBaseSearcher(assetEntryQuery);
 
 		return baseSearcher.search(searchContext);
 	}
@@ -556,8 +590,7 @@ public class AssetHelperImpl implements AssetHelper {
 
 		_prepareSearchContext(searchContext, assetEntryQuery, start, end);
 
-		BaseSearcher baseSearcher = _assetSearcherFactory.createBaseSearcher(
-			assetEntryQuery);
+		BaseSearcher baseSearcher = createBaseSearcher(assetEntryQuery);
 
 		Hits hits = baseSearcher.search(searchContext);
 
@@ -574,8 +607,7 @@ public class AssetHelperImpl implements AssetHelper {
 			searchContext, assetEntryQuery, QueryUtil.ALL_POS,
 			QueryUtil.ALL_POS);
 
-		BaseSearcher baseSearcher = _assetSearcherFactory.createBaseSearcher(
-			assetEntryQuery);
+		BaseSearcher baseSearcher = createBaseSearcher(assetEntryQuery);
 
 		return baseSearcher.searchCount(searchContext);
 	}
@@ -730,8 +762,7 @@ public class AssetHelperImpl implements AssetHelper {
 				ArrayUtil.append(
 					groupIds, assetEntryQuerySearchContext.getGroupIds()));
 
-			BaseSearcher baseSearcher =
-				_assetSearcherFactory.createBaseSearcher(assetEntryQuery);
+			BaseSearcher baseSearcher = createBaseSearcher(assetEntryQuery);
 
 			BooleanQuery innerBooleanQuery = baseSearcher.getFullQuery(
 				assetEntryQuerySearchContext);
@@ -838,12 +869,6 @@ public class AssetHelperImpl implements AssetHelper {
 
 	@Reference
 	private AssetEntryLocalService _assetEntryLocalService;
-
-	@Reference
-	private AssetSearcherFactory _assetSearcherFactory;
-
-	@Reference
-	private AssetTagLocalService _assetTagLocalService;
 
 	@Reference
 	private DDMIndexer _ddmIndexer;

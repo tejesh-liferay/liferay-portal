@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import {expect, mergeTests} from '@playwright/test';
+import {Page, expect, mergeTests} from '@playwright/test';
 
 import {dataApiHelpersTest} from '../../../fixtures/dataApiHelpersTest';
 import {featureFlagsTest} from '../../../fixtures/featureFlagsTest';
@@ -107,285 +107,287 @@ test.afterAll(async ({browser}) => {
 	await page.close();
 });
 
-test(
-	'My Workflow Tasks full view preserves the back button when switching tabs',
-	{tag: ['@LPD-78912', '@LPD-92859']},
-	async ({context, homePage, page}) => {
-		await homePage.goto();
+const BASIC_WEB_CONTENT_APPLICATION_NAME = 'cms/basic-web-contents';
 
-		const [fullViewPage] = await Promise.all([
-			context.waitForEvent('page'),
-			page
-				.getByRole('button', {
-					name: /Open My Workflow Tasks: Assigned to Me/i,
-				})
-				.click(),
-		]);
+async function addBasicWebContent(
+	apiHelpers: DataApiHelpers,
+	spaceName: string,
+	title: string
+) {
+	return apiHelpers.objectEntry.postObjectEntry(
+		{
+			objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+			title,
+		},
+		BASIC_WEB_CONTENT_APPLICATION_NAME,
+		spaceName
+	);
+}
 
-		await fullViewPage.waitForLoadState();
-
-		const toolbar = fullViewPage.locator(
-			'.cms-control-menu.portlet-header'
+async function addSpaceWithWorkflow(apiHelpers: DataApiHelpers) {
+	const objectDefinition =
+		await apiHelpers.objectAdmin.getObjectDefinitionByName(
+			'CMSBasicWebContent'
 		);
 
+	const workflowDefinition =
+		await apiHelpers.headlessAdminWorkflow.getWorkflowDefinitionByName(
+			'Single Approver'
+		);
+
+	const space = await apiHelpers.headlessAssetLibrary.createSpace();
+
+	await apiHelpers.headlessAdminWorkflow.postWorkflowDefinitionLink(
+		objectDefinition.className,
+		space.siteId,
+		workflowDefinition.id,
+		workflowDefinition.name,
+		Number(workflowDefinition.version)
+	);
+
+	return space;
+}
+
+async function assignWorkflowTaskToMe(
+	apiHelpers: DataApiHelpers,
+	assetClassName: string,
+	assetPrimaryKey: number
+) {
+	const userAccount = await apiHelpers.headlessAdminUser.getMyUserAccount();
+
+	let workflowTask;
+
+	await expect(async () => {
+		workflowTask =
+			await apiHelpers.headlessAdminWorkflow.getWorkflowTaskByAsset(
+				assetClassName,
+				String(assetPrimaryKey)
+			);
+
+		expect(workflowTask).toBeTruthy();
+	}).toPass();
+
+	await apiHelpers.headlessAdminWorkflow.postAssignTaskToUser(
+		workflowTask.id,
+		userAccount.id
+	);
+}
+
+async function addBasicWebContentAssignedToMe(
+	apiHelpers: DataApiHelpers,
+	spaceName: string,
+	title: string
+) {
+	const objectDefinition =
+		await apiHelpers.objectAdmin.getObjectDefinitionByName(
+			'CMSBasicWebContent'
+		);
+
+	const objectEntry = await addBasicWebContent(apiHelpers, spaceName, title);
+
+	await assignWorkflowTaskToMe(
+		apiHelpers,
+		objectDefinition.className,
+		objectEntry.id
+	);
+
+	return objectEntry;
+}
+
+function getMyTasksSection(page: Page) {
+	return page.locator('div.container-fluid-max').filter({
+		has: page.getByRole('heading', {exact: true, name: 'My Tasks'}),
+	});
+}
+
+function getMyTasksRows(page: Page) {
+	return getMyTasksSection(page)
+		.getByRole('row')
+		.filter({hasText: /sent you/i});
+}
+
+test(
+	'My Tasks "View All" opens the pending tasks assigned to the user',
+	{tag: ['@LPD-78912', '@LPD-116311', '@LPD-92859', '@LPD-112143']},
+	async ({apiHelpers, homePage, page}) => {
+		const space = await addSpaceWithWorkflow(apiHelpers);
+
+		const myTaskTitle = `My task ${getRandomString()}`;
+		const roleTaskTitle = `Role task ${getRandomString()}`;
+
+		await addBasicWebContent(apiHelpers, space.name, roleTaskTitle);
+		await addBasicWebContentAssignedToMe(
+			apiHelpers,
+			space.name,
+			myTaskTitle
+		);
+
+		await homePage.goto();
+
+		await page.getByRole('link', {name: 'View All My Tasks'}).click();
+
+		await expect(page).toHaveURL(/\/tasks\?/);
+
+		const assigneeFilter = page
+			.getByRole('group')
+			.filter({hasText: 'Assignee:'});
+
+		await expect(assigneeFilter).toBeVisible();
 		await expect(
-			toolbar.getByRole('heading', {name: 'My Workflow Tasks'})
+			page.getByRole('group').filter({hasText: 'Status: Pending'})
 		).toBeVisible();
 
-		const backButton = toolbar.getByRole('link', {
-			name: 'Back',
-		});
+		const myTaskRow = page.getByRole('row').filter({hasText: myTaskTitle});
+		const roleTaskRow = page
+			.getByRole('row')
+			.filter({hasText: roleTaskTitle});
 
-		await expect(backButton).toBeVisible();
+		await expect(myTaskRow).toBeVisible();
+		await expect(roleTaskRow).toBeHidden();
 
-		await fullViewPage
-			.getByRole('link', {
-				name: 'Assigned to Me',
-			})
+		await assigneeFilter
+			.getByRole('button', {name: 'Remove Filter'})
 			.click();
 
-		await expect(fullViewPage).toHaveURL(/tabs1=assigned-to-me/);
-
-		await expect(backButton).toBeVisible();
-
-		await fullViewPage
-			.getByRole('link', {
-				name: 'Assigned to My Roles',
-			})
-			.click();
-
-		await expect(fullViewPage).toHaveURL(/tabs1=assigned-to-my-roles/);
-
-		await expect(backButton).toBeVisible();
+		await expect(roleTaskRow).toBeVisible();
 	}
 );
 
 test(
-	'My Workflow Tasks filter stays inside its card at narrow widths',
-	{tag: '@LPD-102090'},
-	async ({homePage, page}) => {
+	'My Tasks lists the 8 tasks most recently assigned to the user',
+	{tag: '@LPD-116311'},
+	async ({apiHelpers, homePage, page}) => {
+		const space = await addSpaceWithWorkflow(apiHelpers);
+
+		const roleTaskTitle = `Role task ${getRandomString()}`;
+
+		await addBasicWebContent(apiHelpers, space.name, roleTaskTitle);
+
+		const titles = Array.from(
+			{length: 9},
+			(_, index) => `My task ${index} ${getRandomString()}`
+		);
+
+		for (const title of titles) {
+			await addBasicWebContentAssignedToMe(apiHelpers, space.name, title);
+		}
+
 		await homePage.goto();
 
-		const card = page.locator('.container-fluid-max', {
-			has: homePage.workflowTaskFilterButton,
-		});
+		const rows = getMyTasksRows(page);
 
-		for (const width of [880, 800]) {
-			await page.setViewportSize({height: 900, width});
+		await expect(rows).toHaveCount(8);
 
-			await expect(homePage.workflowTaskFilterButton).toBeVisible();
+		await expect(rows.first()).toContainText(titles[8]);
 
-			await expect(async () => {
-				const buttonBox =
-					await homePage.workflowTaskFilterButton.boundingBox();
-				const cardBox = await card.boundingBox();
+		await expect(rows.filter({hasText: titles[0]})).toBeHidden();
+		await expect(rows.filter({hasText: roleTaskTitle})).toBeHidden();
+	}
+);
 
-				expect(buttonBox.x).toBeGreaterThanOrEqual(cardBox.x);
-				expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(
-					cardBox.x + cardBox.width
-				);
-			}).toPass({timeout: 5000});
+test(
+	'My Tasks shows an empty state when the user has no assigned tasks',
+	{tag: '@LPD-116311'},
+	async ({homePage, page}) => {
+		try {
+			await performUserSwitch(page, spaceUser.alternateName);
 
-			expect(
-				await page.evaluate(
-					() =>
-						document.documentElement.scrollWidth >
-						document.documentElement.clientWidth
-				)
-			).toBe(false);
+			await homePage.goto();
+
+			const myTasksSection = getMyTasksSection(page);
+
+			await expect(
+				myTasksSection.getByText('No Tasks Yet')
+			).toBeVisible();
+			await expect(
+				myTasksSection.getByText('There are no tasks assigned to you.')
+			).toBeVisible();
+		}
+		finally {
+			await performUserSwitch(page, 'test');
 		}
 	}
 );
 
 test(
 	'Can manage my workflow tasks',
-	{tag: '@LPD-58790'},
-	async ({
-		apiHelpers,
-		configurationTabPage,
-		homePage,
-		page,
-		processBuilderPage,
-	}) => {
-		await processBuilderPage.goto('/test');
-		await configurationTabPage.configurationTabLink.waitFor({
-			state: 'visible',
+	{tag: ['@LPD-58790', '@LPD-116311']},
+	async ({apiHelpers, homePage, page}) => {
+		const space = await addSpaceWithWorkflow(apiHelpers);
+
+		await apiHelpers.headlessAssetLibrary.putAssetLibraryUserAccount(
+			space.externalReferenceCode,
+			spaceAdminUser.externalReferenceCode
+		);
+
+		await apiHelpers.headlessAssetLibrary.putAssetLibraryUserAccountRoles(
+			space.externalReferenceCode,
+			spaceAdminUser.externalReferenceCode,
+			['Asset Library Administrator']
+		);
+
+		const objectEntry1 = await addBasicWebContentAssignedToMe(
+			apiHelpers,
+			space.name,
+			getRandomString()
+		);
+		const objectEntry2 = await addBasicWebContentAssignedToMe(
+			apiHelpers,
+			space.name,
+			getRandomString()
+		);
+		const objectEntry3 = await addBasicWebContentAssignedToMe(
+			apiHelpers,
+			space.name,
+			getRandomString()
+		);
+
+		await homePage.goto();
+
+		await test.step('Verify workflow task transition action', async () => {
+			const workflowTaskRow = getMyTasksRows(page).filter({
+				hasText: objectEntry3.title,
+			});
+
+			await workflowTaskRow.getByRole('button').click();
+
+			await page.getByRole('menuitem', {name: 'Approve'}).click();
+
+			await page.getByRole('button', {name: 'Save'}).click();
+
+			await expect(workflowTaskRow).toBeHidden();
 		});
-		await configurationTabPage.configurationTabLink.click({force: true});
-		await configurationTabPage.page.waitForURL((url) =>
-			url.href.includes('=configuration')
-		);
 
-		await configurationTabPage.assignWorkflowToAssetType(
-			'Single Approver',
-			'Basic Web Content'
-		);
-
-		let objectEntry1;
-		let objectEntry2;
-		let objectEntry3;
-
-		const applicationName = 'cms/basic-web-contents';
-
-		try {
-			const contentName1 = getRandomString();
-			const contentName2 = getRandomString();
-			const contentName3 = getRandomString();
-
-			objectEntry1 = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: contentName1,
-				},
-				applicationName,
-				'Default'
-			);
-
-			objectEntry2 = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: contentName2,
-				},
-				applicationName,
-				'Default'
-			);
-
-			objectEntry3 = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: contentName3,
-				},
-				applicationName,
-				'Default'
-			);
-
-			await homePage.goto();
-
-			await test.step('Verify workflow task assign to me action', async () => {
-				await homePage.workflowTaskFilterButton.click();
-				await homePage.assignedToMyRolesMenuItem.click();
-				await page.waitForLoadState('networkidle');
-
-				const workflowTaskRow1 = page
-					.getByRole('row')
-					.filter({hasText: /sent you/i})
-					.filter({hasText: objectEntry1.title});
-
-				await expect(workflowTaskRow1).toBeVisible();
-				await homePage.assignToMe(objectEntry1.title);
-				await expect(workflowTaskRow1).toBeHidden();
-
-				await homePage.workflowTaskFilterButton.click();
-				await homePage.assignedToMeMenuItem.click();
-				await page.waitForLoadState('networkidle');
-
-				await expect(workflowTaskRow1).toBeVisible();
+		await test.step('Verify workflow task assign to... action', async () => {
+			const workflowTaskRow = getMyTasksRows(page).filter({
+				hasText: objectEntry1.title,
 			});
 
-			await test.step('Verify workflow task assign to... action', async () => {
-				await homePage.workflowTaskFilterButton.click();
-				await homePage.assignedToMyRolesMenuItem.click();
-				await page.waitForLoadState('networkidle');
+			await expect(workflowTaskRow).toBeVisible();
 
-				const workflowTaskRow2 = page
-					.getByRole('row')
-					.filter({hasText: /sent you/i})
-					.filter({hasText: objectEntry2.title});
+			await homePage.assignTo(objectEntry1.title);
 
-				await expect(workflowTaskRow2).toBeVisible();
-				await homePage.assignTo(objectEntry2.title);
-				await expect(workflowTaskRow2).toBeHidden();
+			await expect(workflowTaskRow).toBeHidden();
+		});
 
-				await homePage.workflowTaskFilterButton.click();
-				await homePage.assignedToMeMenuItem.click();
-				await page.waitForLoadState('networkidle');
+		await test.step('Verify workflow task update due date action', async () => {
+			const dueDate = `${new Date().getFullYear() + 1}-01-01`;
 
-				await expect(workflowTaskRow2).toBeHidden();
-			});
+			await homePage.updateDueDate(dueDate, objectEntry2.title);
 
-			await test.step('Verify workflow task update due date action', async () => {
-				await homePage.workflowTaskFilterButton.click();
-				await homePage.assignedToMyRolesMenuItem.click();
-				await page.waitForLoadState('networkidle');
+			await getMyTasksRows(page)
+				.filter({hasText: objectEntry2.title})
+				.getByRole('button')
+				.click();
 
-				const workflowTaskRow3 = page
-					.getByRole('row')
-					.filter({hasText: /sent you/i})
-					.filter({hasText: objectEntry3.title});
+			await page.getByRole('menuitem', {name: 'Update Due Date'}).click();
 
-				await expect(workflowTaskRow3).toBeVisible();
-				await homePage.assignToMe(objectEntry3.title);
-				await expect(workflowTaskRow3).toBeHidden();
-
-				await homePage.workflowTaskFilterButton.click();
-				await homePage.assignedToMeMenuItem.click();
-				await page.waitForLoadState('networkidle');
-
-				await expect(workflowTaskRow3).toBeVisible();
-
-				const now = new Date();
-
-				const nextYear = now.getFullYear() + 1;
-
-				const dueDate = nextYear + '-01-01';
-
-				await homePage.updateDueDate(dueDate, objectEntry3.title);
-
-				const workflowTaskRow = page
-					.getByRole('row')
-					.filter({hasText: /sent you/i})
-					.filter({hasText: objectEntry3.title});
-				await workflowTaskRow.getByRole('button').click();
-				await page
-					.getByRole('menuitem', {name: 'Update Due Date'})
-					.click();
-
-				await expect(page.locator('input[type="date"]')).toHaveValue(
-					dueDate
-				);
-
-				await page.getByRole('button', {name: 'Cancel'}).click();
-			});
-		}
-		finally {
-			if (objectEntry1) {
-				await apiHelpers.objectEntry.deleteObjectEntry(
-					applicationName,
-					String(objectEntry1.id)
-				);
-			}
-
-			if (objectEntry2) {
-				await apiHelpers.objectEntry.deleteObjectEntry(
-					applicationName,
-					String(objectEntry2.id)
-				);
-			}
-
-			if (objectEntry3) {
-				await apiHelpers.objectEntry.deleteObjectEntry(
-					applicationName,
-					String(objectEntry3.id)
-				);
-			}
-
-			// Teardown for created web content workflow
-
-			await processBuilderPage.goto('/test');
-			await configurationTabPage.configurationTabLink.waitFor({
-				state: 'visible',
-			});
-			await configurationTabPage.configurationTabLink.click({
-				force: true,
-			});
-			await configurationTabPage.page.waitForURL((url) =>
-				url.href.includes('=configuration')
+			await expect(page.locator('input[type="date"]')).toHaveValue(
+				dueDate
 			);
 
-			await configurationTabPage.unassignWorkflowFromAssetType(
-				'Basic Web Content'
-			);
-		}
+			await page.getByRole('button', {name: 'Cancel'}).click();
+		});
 	}
 );
 
@@ -423,58 +425,43 @@ test(
 			type: 'business',
 		});
 
-		let objectEntry;
-
-		const applicationName = 'cms/basic-web-contents';
-
 		try {
-			const contentName = getRandomString();
+			await assignWorkflowTaskToMe(
+				apiHelpers,
+				'com.liferay.account.model.AccountEntry',
+				account.id
+			);
 
-			objectEntry = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: contentName,
-				},
-				applicationName,
-				'Default'
+			const objectEntry = await addBasicWebContentAssignedToMe(
+				apiHelpers,
+				'Default',
+				getRandomString()
 			);
 
 			await homePage.goto();
 
-			await homePage.workflowTaskFilterButton.click();
-			await homePage.assignedToMyRolesMenuItem.click();
-
-			await expect(page.getByText(account.name)).toBeHidden();
-
-			const myWorkflowTasksContainer = page
-				.locator('div.container-fluid-max')
-				.filter({
-					has: page.getByRole('heading', {name: 'My Workflow Tasks'}),
-				});
+			const myTasksSection = getMyTasksSection(page);
 
 			await expect(
-				myWorkflowTasksContainer.getByRole('link', {
-					name: objectEntry.title,
-				})
+				myTasksSection.getByRole('link', {name: objectEntry.title})
 			).toBeVisible();
+
+			await expect(myTasksSection.getByText(account.name)).toBeHidden();
 		}
 		finally {
-			if (objectEntry) {
-				await apiHelpers.objectEntry.deleteObjectEntry(
-					applicationName,
-					String(objectEntry.id)
-				);
-			}
 
 			// Teardown for created web content workflow
 
 			await processBuilderPage.goto('/test');
+
 			await configurationTabPage.configurationTabLink.waitFor({
 				state: 'visible',
 			});
+
 			await configurationTabPage.configurationTabLink.click({
 				force: true,
 			});
+
 			await configurationTabPage.page.waitForURL((url) =>
 				url.href.includes('=configuration')
 			);
@@ -496,49 +483,34 @@ test(
 	async ({apiHelpers, homePage, page}) => {
 		const applicationName = 'cms/basic-web-contents';
 		const spaceName = 'Default';
-		let objectEntry1;
-		let objectEntry2;
 
 		const file1Title = `title ${getRandomString()}`;
 
-		try {
-			objectEntry1 = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: file1Title,
-				},
-				applicationName,
-				spaceName
-			);
+		await apiHelpers.objectEntry.postObjectEntry(
+			{
+				objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+				title: file1Title,
+			},
+			applicationName,
+			spaceName
+		);
 
-			objectEntry2 = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: `some content ${getRandomString()}`,
-				},
-				applicationName,
-				spaceName
-			);
+		await apiHelpers.objectEntry.postObjectEntry(
+			{
+				objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+				title: `some content ${getRandomString()}`,
+			},
+			applicationName,
+			spaceName
+		);
 
-			await homePage.goto();
+		await homePage.goto();
 
-			const dataSetFragmentPage: DataSetPage = new DataSetPage(page);
+		const dataSetFragmentPage: DataSetPage = new DataSetPage(page);
 
-			const row =
-				dataSetFragmentPage.table.bodyRows.getByLabel(file1Title);
+		const row = dataSetFragmentPage.table.bodyRows.getByLabel(file1Title);
 
-			await expect(row.getByText(file1Title)).toBeVisible();
-		}
-		finally {
-			await apiHelpers.objectEntry.deleteObjectEntry(
-				applicationName,
-				String(objectEntry1.id)
-			);
-			await apiHelpers.objectEntry.deleteObjectEntry(
-				applicationName,
-				String(objectEntry2.id)
-			);
-		}
+		await expect(row.getByText(file1Title)).toBeVisible();
 	}
 );
 
@@ -548,48 +520,32 @@ test(
 	async ({apiHelpers, homePage, page}) => {
 		const applicationName = 'cms/basic-web-contents';
 		const spaceName = 'Default';
-		let objectEntry1;
-		let objectEntry2;
 
 		const file1Title = `title ${getRandomString()}`;
 
-		try {
-			objectEntry1 = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: file1Title,
-				},
-				applicationName,
-				spaceName
-			);
+		await apiHelpers.objectEntry.postObjectEntry(
+			{
+				objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+				title: file1Title,
+			},
+			applicationName,
+			spaceName
+		);
 
-			objectEntry2 = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: `some content ${getRandomString()}`,
-				},
-				applicationName,
-				spaceName
-			);
+		await apiHelpers.objectEntry.postObjectEntry(
+			{
+				objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+				title: `some content ${getRandomString()}`,
+			},
+			applicationName,
+			spaceName
+		);
 
-			await homePage.goto();
+		await homePage.goto();
 
-			await homePage.viewAllButton.click();
+		await homePage.viewAllButton.click();
 
-			await expect(
-				page.getByRole('heading', {name: 'All'})
-			).toBeVisible();
-		}
-		finally {
-			await apiHelpers.objectEntry.deleteObjectEntry(
-				applicationName,
-				String(objectEntry1.id)
-			);
-			await apiHelpers.objectEntry.deleteObjectEntry(
-				applicationName,
-				String(objectEntry2.id)
-			);
-		}
+		await expect(page.getByRole('heading', {name: 'All'})).toBeVisible();
 	}
 );
 
@@ -600,49 +556,34 @@ test(
 		const applicationName = 'cms/basic-web-contents';
 		const spaceName = 'Default';
 
-		const objectEntries = [];
-
 		const oldestAssetTitle = `recent asset ${getRandomString()}`;
 
-		try {
-			for (let index = 0; index < 17; index++) {
-				objectEntries.push(
-					await apiHelpers.objectEntry.postObjectEntry(
-						{
-							objectEntryFolderExternalReferenceCode:
-								'L_CONTENTS',
-							title:
-								index === 0
-									? oldestAssetTitle
-									: `recent asset ${getRandomString()}`,
-						},
-						applicationName,
-						spaceName
-					)
-				);
-			}
-
-			await homePage.goto();
-
-			const recentAssets = page.locator('.recent-assets-fds');
-
-			await expect(recentAssets.locator('tbody tr')).toHaveCount(16);
-			await expect(
-				recentAssets.locator('.pagination-bar')
-			).not.toBeAttached();
-
-			await expect(
-				recentAssets.getByText(oldestAssetTitle, {exact: true})
-			).toHaveCount(0);
+		for (let index = 0; index < 17; index++) {
+			await apiHelpers.objectEntry.postObjectEntry(
+				{
+					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+					title:
+						index === 0
+							? oldestAssetTitle
+							: `recent asset ${getRandomString()}`,
+				},
+				applicationName,
+				spaceName
+			);
 		}
-		finally {
-			for (const objectEntry of objectEntries) {
-				await apiHelpers.objectEntry.deleteObjectEntry(
-					applicationName,
-					String(objectEntry.id)
-				);
-			}
-		}
+
+		await homePage.goto();
+
+		const recentAssets = page.locator('.recent-assets-fds');
+
+		await expect(recentAssets.locator('tbody tr')).toHaveCount(16);
+		await expect(
+			recentAssets.locator('.pagination-bar')
+		).not.toBeAttached();
+
+		await expect(
+			recentAssets.getByText(oldestAssetTitle, {exact: true})
+		).toHaveCount(0);
 	}
 );
 
@@ -655,20 +596,15 @@ test(
 		const visibleTitle = `visible ${getRandomString()}`;
 
 		const restrictedSpace =
-			await apiHelpers.headlessAssetLibrary.createAssetLibrary({
-				name: `Space ${getRandomString()}`,
+			await apiHelpers.headlessAssetLibrary.createSpace({
 				settings: {
 					logoColor: 'outline-3',
 					sharingEnabled: true,
 				},
-				type: 'Space',
 			});
 
-		let restrictedEntry;
-		let visibleEntry;
-
 		try {
-			restrictedEntry = await apiHelpers.objectEntry.postObjectEntry(
+			await apiHelpers.objectEntry.postObjectEntry(
 				{
 					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
 					title: restrictedTitle,
@@ -677,7 +613,7 @@ test(
 				restrictedSpace.name
 			);
 
-			visibleEntry = await apiHelpers.objectEntry.postObjectEntry(
+			await apiHelpers.objectEntry.postObjectEntry(
 				{
 					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
 					title: visibleTitle,
@@ -716,20 +652,6 @@ test(
 		}
 		finally {
 			await performUserSwitch(page, 'test');
-
-			if (restrictedEntry) {
-				await apiHelpers.objectEntry.deleteObjectEntry(
-					applicationName,
-					String(restrictedEntry.id)
-				);
-			}
-
-			if (visibleEntry) {
-				await apiHelpers.objectEntry.deleteObjectEntry(
-					applicationName,
-					String(visibleEntry.id)
-				);
-			}
 		}
 	}
 );
@@ -744,137 +666,115 @@ test(
 		const fileName = `file_${getRandomString()}.png`;
 		const fileTitle = `file ${getRandomString()}`;
 
-		let contentEntry;
-		let fileEntry;
+		await apiHelpers.objectEntry.postObjectEntry(
+			{
+				objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+				title: contentTitle,
+			},
+			contentApplicationName,
+			'Default'
+		);
 
-		try {
-			contentEntry = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: contentTitle,
+		const fileEntry = await apiHelpers.objectEntry.postObjectEntry(
+			{
+				file: {
+					fileBase64: 'R0lGODlhAQABAAAAACw=',
+					name: fileName,
 				},
-				contentApplicationName,
-				'Default'
-			);
+				objectEntryFolderExternalReferenceCode: 'L_FILES',
+				title: fileTitle,
+			},
+			fileApplicationName,
+			'Default'
+		);
 
-			fileEntry = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					file: {
-						fileBase64: 'R0lGODlhAQABAAAAACw=',
-						name: fileName,
-					},
-					objectEntryFolderExternalReferenceCode: 'L_FILES',
-					title: fileTitle,
-				},
-				fileApplicationName,
-				'Default'
-			);
+		apiHelpers.data.push({
+			id: fileEntry.file.id,
+			type: 'document',
+		});
 
-			apiHelpers.data.push({
-				id: fileEntry.file.id,
-				type: 'document',
-			});
+		const dataSetFragmentPage: DataSetPage = new DataSetPage(page);
 
-			const dataSetFragmentPage: DataSetPage = new DataSetPage(page);
+		await homePage.goto();
 
-			await homePage.goto();
+		await test.step('Recent Assets shows the content and file rows', async () => {
+			await expect(
+				dataSetFragmentPage.getRow(contentTitle)
+			).toBeVisible();
 
-			await test.step('Recent Assets shows the content and file rows', async () => {
+			await expect(dataSetFragmentPage.getRow(fileTitle)).toBeVisible();
+		});
+
+		await test.step('File row action menu shows Download and inherited actions', async () => {
+			await dataSetFragmentPage
+				.getRow(fileTitle)
+				.getByRole('button', {name: `${fileTitle} Actions`})
+				.click();
+
+			for (const action of [
+				'Delete',
+				'Download',
+				'Edit',
+				'Permissions',
+				'Share',
+				'View History',
+			]) {
 				await expect(
-					dataSetFragmentPage.getRow(contentTitle)
-				).toBeVisible();
-
-				await expect(
-					dataSetFragmentPage.getRow(fileTitle)
-				).toBeVisible();
-			});
-
-			await test.step('File row action menu shows Download and inherited actions', async () => {
-				await dataSetFragmentPage
-					.getRow(fileTitle)
-					.getByRole('button', {name: `${fileTitle} Actions`})
-					.click();
-
-				for (const action of [
-					'Delete',
-					'Download',
-					'Edit',
-					'Permissions',
-					'Share',
-					'View History',
-				]) {
-					await expect(
-						page.getByRole('menuitem', {
-							exact: true,
-							name: action,
-						})
-					).toBeVisible();
-				}
-
-				await page.keyboard.press('Escape');
-			});
-
-			await test.step('Content row action menu shows inherited actions but no Download', async () => {
-				await dataSetFragmentPage
-					.getRow(contentTitle)
-					.getByRole('button', {
-						name: `${contentTitle} Actions`,
-					})
-					.click();
-
-				for (const action of [
-					'Delete',
-					'Edit',
-					'Permissions',
-					'Share',
-					'View History',
-				]) {
-					await expect(
-						page.getByRole('menuitem', {
-							exact: true,
-							name: action,
-						})
-					).toBeVisible();
-				}
-
-				await expect(
-					page.getByRole('menu').getByRole('menuitem', {
+					page.getByRole('menuitem', {
 						exact: true,
-						name: 'Download',
+						name: action,
 					})
-				).toBeHidden();
-
-				await page.keyboard.press('Escape');
-			});
-
-			await test.step('Can download a file asset from Recent Assets', async () => {
-				const downloadPromise = page.waitForEvent('download');
-
-				await dataSetFragmentPage.execItemAction({
-					action: 'Download',
-					filter: fileTitle,
-				});
-
-				const download = await downloadPromise;
-
-				expect(download.suggestedFilename()).toBe(fileName);
-			});
-		}
-		finally {
-			if (contentEntry) {
-				await apiHelpers.objectEntry.deleteObjectEntry(
-					contentApplicationName,
-					String(contentEntry.id)
-				);
+				).toBeVisible();
 			}
 
-			if (fileEntry) {
-				await apiHelpers.objectEntry.deleteObjectEntry(
-					fileApplicationName,
-					String(fileEntry.id)
-				);
+			await page.keyboard.press('Escape');
+		});
+
+		await test.step('Content row action menu shows inherited actions but no Download', async () => {
+			await dataSetFragmentPage
+				.getRow(contentTitle)
+				.getByRole('button', {
+					name: `${contentTitle} Actions`,
+				})
+				.click();
+
+			for (const action of [
+				'Delete',
+				'Edit',
+				'Permissions',
+				'Share',
+				'View History',
+			]) {
+				await expect(
+					page.getByRole('menuitem', {
+						exact: true,
+						name: action,
+					})
+				).toBeVisible();
 			}
-		}
+
+			await expect(
+				page.getByRole('menu').getByRole('menuitem', {
+					exact: true,
+					name: 'Download',
+				})
+			).toBeHidden();
+
+			await page.keyboard.press('Escape');
+		});
+
+		await test.step('Can download a file asset from Recent Assets', async () => {
+			const downloadPromise = page.waitForEvent('download');
+
+			await dataSetFragmentPage.execItemAction({
+				action: 'Download',
+				filter: fileTitle,
+			});
+
+			const download = await downloadPromise;
+
+			expect(download.suggestedFilename()).toBe(fileName);
+		});
 	}
 );
 
@@ -885,51 +785,39 @@ test(
 		const contentApplicationName = 'cms/basic-web-contents';
 		const contentTitle = `content ${getRandomString()}`;
 
-		let contentEntry;
+		await apiHelpers.objectEntry.postObjectEntry(
+			{
+				objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+				title: contentTitle,
+			},
+			contentApplicationName,
+			'Default'
+		);
 
-		try {
-			contentEntry = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: contentTitle,
-				},
-				contentApplicationName,
-				'Default'
+		const dataSetFragmentPage: DataSetPage = new DataSetPage(page);
+
+		await homePage.goto();
+
+		await test.step('Can open the asset navigation modal with the View action', async () => {
+			await dataSetFragmentPage.execItemAction({
+				action: 'View',
+				filter: contentTitle,
+			});
+
+			await expect(page.getByTestId('modal-header-name')).toHaveText(
+				contentTitle
+			);
+		});
+
+		await test.step('Details panel shows the metadata with the location breadcrumb', async () => {
+			await page.getByRole('button', {name: 'Show Details'}).click();
+
+			const spaceBreadcrumb = page.locator(
+				'.asset-metadata .space-breadcrumb'
 			);
 
-			const dataSetFragmentPage: DataSetPage = new DataSetPage(page);
-
-			await homePage.goto();
-
-			await test.step('Can open the asset navigation modal with the View action', async () => {
-				await dataSetFragmentPage.execItemAction({
-					action: 'View',
-					filter: contentTitle,
-				});
-
-				await expect(page.getByTestId('modal-header-name')).toHaveText(
-					contentTitle
-				);
-			});
-
-			await test.step('Details panel shows the metadata with the location breadcrumb', async () => {
-				await page.getByRole('button', {name: 'Show Details'}).click();
-
-				const spaceBreadcrumb = page.locator(
-					'.asset-metadata .space-breadcrumb'
-				);
-
-				await expect(spaceBreadcrumb).toBeVisible();
-			});
-		}
-		finally {
-			if (contentEntry) {
-				await apiHelpers.objectEntry.deleteObjectEntry(
-					contentApplicationName,
-					String(contentEntry.id)
-				);
-			}
-		}
+			await expect(spaceBreadcrumb).toBeVisible();
+		});
 	}
 );
 
@@ -937,13 +825,11 @@ test(
 	'Can use Quick Actions to create new content',
 	{tag: '@LPD-58793'},
 	async ({apiHelpers, homePage, page}) => {
-		await apiHelpers.headlessAssetLibrary.createAssetLibrary({
-			name: `Space ${getRandomString()}`,
+		await apiHelpers.headlessAssetLibrary.createSpace({
 			settings: {
 				logoColor: 'outline-3',
 				sharingEnabled: true,
 			},
-			type: 'Space',
 		});
 
 		await test.step('Check redirection after clicking New Basic Web Content button', async () => {
@@ -1053,64 +939,48 @@ test(
 	async ({apiHelpers, assetsPage, homePage, page}) => {
 		const applicationName = 'cms/basic-web-contents';
 		const spaceName = 'Default';
-		let objectEntry1;
-		let objectEntry2;
 
 		const file1Title = `title ${getRandomString()}`;
 
-		try {
-			objectEntry1 = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: file1Title,
-				},
-				applicationName,
-				spaceName
-			);
+		await apiHelpers.objectEntry.postObjectEntry(
+			{
+				objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+				title: file1Title,
+			},
+			applicationName,
+			spaceName
+		);
 
-			objectEntry2 = await apiHelpers.objectEntry.postObjectEntry(
-				{
-					objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
-					title: `some content ${getRandomString()}`,
-				},
-				applicationName,
-				spaceName
-			);
+		await apiHelpers.objectEntry.postObjectEntry(
+			{
+				objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+				title: `some content ${getRandomString()}`,
+			},
+			applicationName,
+			spaceName
+		);
 
-			await homePage.goto();
+		await homePage.goto();
 
-			const searchInput = await page.getByPlaceholder('Search');
+		const searchInput = await page.getByPlaceholder('Search');
 
-			await searchInput.fill('title');
+		await searchInput.fill('title');
 
-			await searchInput.press('Enter');
+		await searchInput.press('Enter');
 
-			await test.step('Verify URL uses the FDS pretty format', async () => {
-				await expect(page).toHaveURL(/_fdsConfig=\(q:title\)(?:&|$)/);
-			});
+		await test.step('Verify URL uses the FDS pretty format', async () => {
+			await expect(page).toHaveURL(/_fdsConfig=\(q:title\)(?:&|$)/);
+		});
 
-			const row = assetsPage.table.bodyRows.filter({hasText: file1Title});
+		const row = assetsPage.table.bodyRows.filter({hasText: file1Title});
 
-			await expect(
-				row.getByRole('link', {name: file1Title})
-			).toBeVisible();
+		await expect(row.getByRole('link', {name: file1Title})).toBeVisible();
 
-			await test.step('Verify search input contains the search value', async () => {
-				const searchInput = page.getByPlaceholder('Search');
+		await test.step('Verify search input contains the search value', async () => {
+			const searchInput = page.getByRole('searchbox', {name: 'Search'});
 
-				await expect(searchInput).toHaveValue('title');
-			});
-		}
-		finally {
-			await apiHelpers.objectEntry.deleteObjectEntry(
-				applicationName,
-				String(objectEntry1.id)
-			);
-			await apiHelpers.objectEntry.deleteObjectEntry(
-				applicationName,
-				String(objectEntry2.id)
-			);
-		}
+			await expect(searchInput).toHaveValue('title');
+		});
 	}
 );
 
@@ -1133,13 +1003,11 @@ test(
 			[user.id]
 		);
 
-		const space = await apiHelpers.headlessAssetLibrary.createAssetLibrary({
-			name: `Space ${getRandomString()}`,
+		const space = await apiHelpers.headlessAssetLibrary.createSpace({
 			settings: {
 				logoColor: 'outline-3',
 				sharingEnabled: true,
 			},
-			type: 'Space',
 		});
 
 		await apiHelpers.jsonWebServicesUserGroup.assignUserGroupsToGroup(
@@ -1171,10 +1039,8 @@ test(
 		const editorFullName = `${spaceAdminUser.givenName} ${spaceAdminUser.familyName}`;
 
 		const destinationSpace =
-			await apiHelpers.headlessAssetLibrary.createAssetLibrary({
+			await apiHelpers.headlessAssetLibrary.createSpace({
 				name: destinationSpaceName,
-				settings: {},
-				type: 'Space',
 			});
 
 		await apiHelpers.headlessAssetLibrary.putAssetLibraryUserAccount(

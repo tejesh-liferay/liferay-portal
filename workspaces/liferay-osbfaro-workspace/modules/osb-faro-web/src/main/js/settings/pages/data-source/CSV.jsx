@@ -4,23 +4,22 @@ import autobind from 'autobind-decorator';
 import BasePage from 'settings/components/base-page/BasePage';
 import ClayButton from '@clayui/button';
 import ClayLink from '@clayui/link';
+import CSVPreviewModal from 'shared/components/modals/CSVPreviewModal';
 import DataTransformationList from 'settings/components/data-transformation-list';
 import DefinitionItem from 'shared/components/DefinitionItem';
 import getCN from 'classnames';
 import Loading from 'shared/components/Loading';
+import MountedModal from 'shared/components/MountedModal';
 import React from 'react';
 import Sheet from 'shared/components/Sheet';
 import {autoCancel, hasRequest} from 'shared/util/request-decorator';
-import {close, modalTypes, open} from 'shared/actions/modals';
 import {compose} from 'redux';
-import {connect} from 'react-redux';
 import {DataSource, User} from 'shared/util/records';
 import {FieldContexts} from 'shared/util/constants';
 import {hasChanges} from 'shared/util/react';
 import {List, Map} from 'immutable';
 import {noop} from 'lodash';
 import {PropTypes} from 'prop-types';
-import {Routes, toRoute} from 'shared/util/router';
 import {sequence} from 'shared/util/promise';
 import {
 	toPromise,
@@ -29,19 +28,20 @@ import {
 } from 'shared/components/form';
 import {validateUniqueName} from 'shared/util/data-sources';
 import {withCurrentUser} from 'shared/hoc';
+import {setUriQueryValues} from 'shared/util/url';
+import withPageConfig from 'shared/hoc/WithPageConfig';
 
 @hasRequest
 export class CSV extends React.Component {
 	static propTypes = {
-		close: PropTypes.func.isRequired,
 		currentUser: PropTypes.instanceOf(User).isRequired,
 		dataSource: PropTypes.instanceOf(DataSource).isRequired,
 		groupId: PropTypes.string.isRequired,
-		id: PropTypes.string,
-		open: PropTypes.func.isRequired
+		id: PropTypes.string
 	};
 
 	state = {
+		csvPreviewOpen: false,
 		fieldsIList: new List(),
 		fileName: '',
 		loading: true,
@@ -156,17 +156,7 @@ export class CSV extends React.Component {
 
 	@autobind
 	handleCSVPreviewModal() {
-		const {
-			props: {close, groupId, id, open},
-			state: {name}
-		} = this;
-
-		open(modalTypes.CSV_PREVIEW_MODAL, {
-			groupId,
-			id,
-			name,
-			onClose: close
-		});
+		this.setState({csvPreviewOpen: true});
 	}
 
 	@autobind
@@ -190,6 +180,7 @@ export class CSV extends React.Component {
 		const {
 			props: {className, currentUser, groupId, id},
 			state: {
+				csvPreviewOpen,
 				fieldsIList,
 				fileName,
 				loading,
@@ -204,7 +195,7 @@ export class CSV extends React.Component {
 		return (
 			<BasePage
 				breadcrumbItems={[
-					breadcrumbs.getDataSources({groupId}),
+					breadcrumbs.getDataSources(this.props.pageConfig),
 					breadcrumbs.getEntityName({
 						label: name
 					})
@@ -235,13 +226,7 @@ export class CSV extends React.Component {
 										button
 										className='button-root'
 										displayType='primary'
-										href={toRoute(
-											Routes.SETTINGS_DATA_SOURCE_EDIT,
-											{
-												groupId,
-												id
-											}
-										)}
+										href={setUriQueryValues({id}, this.props.pageConfig.editDataSourceURL)}
 									>
 										{Liferay.Language.get('edit-csv')}
 									</ClayLink>
@@ -250,13 +235,7 @@ export class CSV extends React.Component {
 										button
 										className='button-root'
 										displayType='primary'
-										href={toRoute(
-											Routes.SETTINGS_DATA_SOURCE_DELETE,
-											{
-												groupId,
-												id
-											}
-										)}
+										href={setUriQueryValues({id}, this.props.pageConfig.deleteDataSourceURL)}
 									>
 										{Liferay.Language.get(
 											'delete-data-source'
@@ -298,15 +277,36 @@ export class CSV extends React.Component {
 							readOnly
 							sourceFields={sourceFields}
 							sourceTitle={Liferay.Language.get('csv-field')}
-							suggestionsTitle={Liferay.Language.get(
-								'analytics-cloud-field'
-							)}
+							suggestionsTitle={
+								this.props.pageConfig.ldpEnabled
+									? Liferay.Language.get(
+											'liferay-data-platform-field'
+										)
+									: Liferay.Language.get(
+											'analytics-cloud-field'
+										)
+							}
 						/>
 					)}
 				</Sheet>
+
+				{csvPreviewOpen && (
+					<MountedModal
+						onClose={() => this.setState({csvPreviewOpen: false})}
+					>
+						{observer => (
+							<CSVPreviewModal
+								groupId={groupId}
+								id={id}
+								name={name}
+								observer={observer}
+							/>
+						)}
+					</MountedModal>
+				)}
 			</BasePage>
 		);
 	}
 }
 
-export default compose(connect(null, {close, open}), withCurrentUser)(CSV);
+export default compose(withCurrentUser, withPageConfig)(CSV);

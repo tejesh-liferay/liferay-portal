@@ -1,34 +1,28 @@
+import ClayModal from '@clayui/modal';
 import HubspotForm from 'shared/components/HubspotForm';
-import Modal from 'shared/components/modal';
 import React from 'react';
-import {addAlert} from 'shared/actions/alerts';
+import type {Observer} from '@clayui/modal/lib/types';
+import {addAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
-import {connect, ConnectedProps} from 'react-redux';
 
 const FORM_ID = '32cf039a-7a47-4461-82c5-e694d9f29057';
 const PORTAL_ID = '252686';
 
-const connector = connect(null, {addAlert});
-
-type PropsFromRedux = ConnectedProps<typeof connector>;
-
-interface IContactSalesModalProps
-	extends React.HTMLAttributes<HTMLElement>,
-		PropsFromRedux {
+interface IContactSalesModalProps extends React.HTMLAttributes<HTMLElement> {
+	observer: Observer;
 	onClose: () => void;
 }
 
 const ContactSalesModal: React.FC<IContactSalesModalProps> = ({
-	addAlert,
+	observer,
 	onClose,
 }) => (
-	<Modal>
-		<Modal.Header
-			onClose={onClose}
-			title={Liferay.Language.get('contact-sales')}
-		/>
+	<ClayModal observer={observer}>
+		<ClayModal.Header>
+			{Liferay.Language.get('contact-sales')}
+		</ClayModal.Header>
 
-		<Modal.Body>
+		<ClayModal.Body>
 			<HubspotForm
 				css=""
 				cssClass="hs-form-container"
@@ -45,8 +39,8 @@ const ContactSalesModal: React.FC<IContactSalesModalProps> = ({
 				portalId={PORTAL_ID}
 				submitButtonClass="btn btn-block btn-primary"
 			/>
-		</Modal.Body>
-	</Modal>
+		</ClayModal.Body>
+	</ClayModal>
 );
 
-export default connector(ContactSalesModal);
+export default ContactSalesModal;

@@ -1,6 +1,7 @@
 package cx
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -23,6 +24,7 @@ import (
 	builder "sigs.k8s.io/controller-runtime/pkg/builder"
 	client "sigs.k8s.io/controller-runtime/pkg/client"
 	controllerutil "sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
+	event "sigs.k8s.io/controller-runtime/pkg/event"
 	handler "sigs.k8s.io/controller-runtime/pkg/handler"
 	predicate "sigs.k8s.io/controller-runtime/pkg/predicate"
 	reconcile "sigs.k8s.io/controller-runtime/pkg/reconcile"
@@ -30,10 +32,16 @@ import (
 
 const (
 	ReasonConfigurationOnly      = "ConfigurationOnly"
+	ReasonCronJobScheduled       = "CronJobScheduled"
+	ReasonDeleteIncomplete       = "DeleteIncomplete"
+	ReasonDeleting               = "Deleting"
 	ReasonDelivered              = "Delivered"
 	ReasonDeliveryNotPermitted   = "DeliveryNotPermitted"
 	ReasonDxpNamespaceNotFound   = "DxpNamespaceNotFound"
 	ReasonExtInitMissing         = "ExtInitMissing"
+	ReasonJobComplete            = "JobComplete"
+	ReasonJobFailed              = "JobFailed"
+	ReasonJobRunning             = "JobRunning"
 	ReasonMirrorFailed           = "MirrorFailed"
 	ReasonMirrored               = "Mirrored"
 	ReasonNamespaceNotPermitted  = "NamespaceNotPermitted"
@@ -44,8 +52,11 @@ const (
 	ReasonServiceIDConflict      = "ServiceIDConflict"
 	ReasonUnknownVirtualInstance = "UnknownVirtualInstance"
 	ReasonWorkloadAccepted       = "WorkloadAccepted"
+	ReasonWorkloadAvailable      = "WorkloadAvailable"
 	ReasonWorkloadMisconfigured  = "WorkloadMisconfigured"
 	ReasonWorkloadNotFound       = "WorkloadNotFound"
+	ReasonWorkloadProgressing    = "WorkloadProgressing"
+	ReasonWorkloadUnavailable    = "WorkloadUnavailable"
 )
 
 const deliveryClusterRoleName = "client-extension-delivery-cluster-role"
@@ -54,13 +65,16 @@ const extInitGracePeriod = 30 * time.Second
 
 const refusalRequeueInterval = time.Minute
 
+const unknownVirtualInstanceGracePeriod = 30 * time.Minute
+
 // +kubebuilder:rbac:groups="",resources=configmaps,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=events,verbs=create;patch
 // +kubebuilder:rbac:groups="",resources=namespaces,verbs=get;list;watch
+// +kubebuilder:rbac:groups="",resources=pods,verbs=get;list
 // +kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;patch;watch
 // +kubebuilder:rbac:groups=batch,resources=cronjobs,verbs=get;list;watch
 // +kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch
-// +kubebuilder:rbac:groups=cx.liferay.com,resources=clientextensions,verbs=get;list;watch
+// +kubebuilder:rbac:groups=cx.liferay.com,resources=clientextensions,verbs=get;list;patch;watch
 // +kubebuilder:rbac:groups=cx.liferay.com,resources=clientextensions/finalizers,verbs=update
 // +kubebuilder:rbac:groups=cx.liferay.com,resources=clientextensions/status,verbs=get;patch;update
 func (clientExtensionReconciler *ClientExtensionReconciler) Reconcile(
@@ -73,6 +87,16 @@ func (clientExtensionReconciler *ClientExtensionReconciler) Reconcile(
 		context, request.NamespacedName, &clientExtension,
 	); error != nil {
 		return controllerruntime.Result{}, client.IgnoreNotFound(error)
+	}
+
+	if !clientExtension.DeletionTimestamp.IsZero() {
+		return clientExtensionReconciler.deleteClientExtension(&clientExtension, context)
+	}
+
+	if error := clientExtensionReconciler.addFinalizer(
+		&clientExtension, context,
+	); error != nil {
+		return controllerruntime.Result{}, error
 	}
 
 	dxpNamespace, refusedReason, error := clientExtensionReconciler.resolveDxpNamespace(
@@ -89,7 +113,7 @@ func (clientExtensionReconciler *ClientExtensionReconciler) Reconcile(
 			newCondition(
 				metav1.ConditionFalse, refusalMessage(&clientExtension, dxpNamespace, refusedReason), refusedReason,
 			),
-			"", nil, nil, nil, nil,
+			"", nil, nil, "", nil,
 		); error != nil {
 			return controllerruntime.Result{}, error
 		}
@@ -123,14 +147,20 @@ func (clientExtensionReconciler *ClientExtensionReconciler) Reconcile(
 	}
 
 	if apierrors.IsNotFound(error) || (dxpMetadata.Labels[LabelMirror] == "true") {
-		return controllerruntime.Result{}, clientExtensionReconciler.updateStatus(
+		if error := clientExtensionReconciler.updateStatus(
 			&clientExtension, context,
 			newCondition(
 				metav1.ConditionFalse, unknownVirtualInstanceMessage(&clientExtension, dxpNamespace),
 				ReasonUnknownVirtualInstance,
 			),
-			"", nil, nil, nil, nil,
-		)
+			"", nil, nil, "", nil,
+		); error != nil {
+			return controllerruntime.Result{}, error
+		}
+
+		return controllerruntime.Result{
+			RequeueAfter: unknownVirtualInstanceGraceRemaining(&clientExtension.Status),
+		}, nil
 	}
 
 	payload, error := json.MarshalIndent(clientExtension.Spec.Configs, "", "\t")
@@ -155,7 +185,7 @@ func (clientExtensionReconciler *ClientExtensionReconciler) Reconcile(
 					),
 					ReasonDeliveryNotPermitted,
 				),
-				"", nil, nil, nil, nil,
+				"", nil, nil, "", nil,
 			)
 	}
 
@@ -170,13 +200,13 @@ func (clientExtensionReconciler *ClientExtensionReconciler) Reconcile(
 				metav1.ConditionFalse, serviceIDConflictMessage(&clientExtension, conflictingConfigMap),
 				ReasonServiceIDConflict,
 			),
-			"", nil, nil, nil, nil,
+			"", nil, nil, "", nil,
 		)
 	}
 
 	currentConfigMapName := types.NamespacedName{Name: extProvisionName(&clientExtension), Namespace: dxpNamespace}
 
-	ownedExtProvisions, error := clientExtensionReconciler.listOwnedExtProvisions(
+	ownedExtProvisionConfigMaps, error := clientExtensionReconciler.listOwnedExtProvisions(
 		&clientExtension, context,
 	)
 
@@ -185,7 +215,7 @@ func (clientExtensionReconciler *ClientExtensionReconciler) Reconcile(
 	}
 
 	forbiddenConfigMapNames, error := clientExtensionReconciler.cleanUpStaleExtProvisions(
-		context, currentConfigMapName, ownedExtProvisions,
+		context, currentConfigMapName, ownedExtProvisionConfigMaps,
 	)
 
 	if error != nil {
@@ -235,7 +265,7 @@ func (clientExtensionReconciler *ClientExtensionReconciler) Reconcile(
 		}
 	}
 
-	workloadAcceptedCondition, workloadIssues, error := clientExtensionReconciler.workloadCondition(
+	workloadStatus, error := clientExtensionReconciler.workloadStatus(
 		&clientExtension, configMapsWithDigest, context,
 	)
 
@@ -247,12 +277,13 @@ func (clientExtensionReconciler *ClientExtensionReconciler) Reconcile(
 		&clientExtension, context,
 		newCondition(metav1.ConditionTrue, message, ReasonDelivered),
 		extProvisionResourceVersion, &mirroredCondition, &provisionedCondition,
-		&workloadAcceptedCondition, workloadIssues,
+		dxpMetadata.Data[MetadataKeyServerProtocol], workloadStatus,
 	); error != nil {
 		return controllerruntime.Result{}, error
 	}
 
 	for _, graceRemaining := range []time.Duration{
+		availabilityRequeueInterval(&clientExtension.Status),
 		extInitGraceRemaining(&clientExtension.Status),
 		workloadGraceRemaining(&clientExtension.Status),
 	} {
@@ -280,7 +311,6 @@ func (clientExtensionReconciler *ClientExtensionReconciler) SetupWithManager(
 		&appsv1.Deployment{},
 		handler.EnqueueRequestsFromMapFunc(clientExtensionReconciler.requestsForWorkload(cxv1alpha1.WorkloadKindDeployment)),
 		builder.OnlyMetadata,
-		builder.WithPredicates(predicate.GenerationChangedPredicate{}),
 	).Watches(
 		&batchv1.CronJob{},
 		handler.EnqueueRequestsFromMapFunc(clientExtensionReconciler.requestsForWorkload(cxv1alpha1.WorkloadKindCronJob)),
@@ -288,15 +318,15 @@ func (clientExtensionReconciler *ClientExtensionReconciler) SetupWithManager(
 		builder.WithPredicates(predicate.GenerationChangedPredicate{}),
 	).Watches(
 		&batchv1.Job{},
-		handler.EnqueueRequestsFromMapFunc(clientExtensionReconciler.requestsForWorkload(cxv1alpha1.WorkloadKindJob)),
+		handler.EnqueueRequestsFromMapFunc(clientExtensionReconciler.requestsForJob),
 		builder.OnlyMetadata,
-		builder.WithPredicates(predicate.GenerationChangedPredicate{}),
 	).Watches(
 		&corev1.ConfigMap{},
 		handler.EnqueueRequestsFromMapFunc(clientExtensionReconciler.requestsForConfigMap),
 	).Watches(
 		&corev1.Namespace{},
 		handler.EnqueueRequestsFromMapFunc(clientExtensionReconciler.requestsForNamespace),
+		builder.WithPredicates(namespaceExistencePredicate),
 	).Complete(
 		clientExtensionReconciler,
 	)
@@ -594,7 +624,10 @@ func readyCondition(conditions []metav1.Condition) metav1.Condition {
 		}
 	}
 
-	return newCondition(metav1.ConditionTrue, "The client extension is delivered and provisioned.", ReasonReady)
+	return newCondition(
+		metav1.ConditionTrue, "The client extension is delivered and provisioned, and its workload is available.",
+		ReasonReady,
+	)
 }
 
 func refusalMessage(
@@ -608,10 +641,41 @@ func refusalMessage(
 	}
 
 	return fmt.Sprintf(
-		"Namespace %q does not list %q in its %q annotation, so this client extension is not delivered there. Whoever manages DXP grants access by adding %q to that annotation.",
-		dxpNamespace, clientExtension.Namespace,
-		cxv1alpha1.AnnotationAllowedClientExtensionNamespaces, clientExtension.Namespace,
+		"Namespace %q does not list %q in its %q ConfigMap, so this client extension is not delivered there. Whoever manages DXP grants access by adding %q to the ConfigMap's %q key.",
+		dxpNamespace, clientExtension.Namespace, cxv1alpha1.ConfigMapNameClientExtensionPolicy,
+		clientExtension.Namespace, cxv1alpha1.ConfigMapKeyAllowedNamespaces,
 	)
+}
+
+func (clientExtensionReconciler *ClientExtensionReconciler) requestsForClientExtensionsDeliveringTo(
+	context context.Context,
+	namespace string,
+) []reconcile.Request {
+	var clientExtensionList cxv1alpha1.ClientExtensionList
+
+	if error := clientExtensionReconciler.List(context, &clientExtensionList); error != nil {
+		controllerruntime.LoggerFrom(context).Error(
+			error, "Unable to list client extensions", "namespace", namespace,
+		)
+
+		return nil
+	}
+
+	var requests []reconcile.Request
+
+	for index := range clientExtensionList.Items {
+		clientExtension := &clientExtensionList.Items[index]
+
+		if effectiveDxpNamespace(clientExtension) != namespace {
+			continue
+		}
+
+		requests = append(requests, reconcile.Request{
+			NamespacedName: client.ObjectKeyFromObject(clientExtension),
+		})
+	}
+
+	return requests
 }
 
 func (clientExtensionReconciler *ClientExtensionReconciler) requestsForConfigMap(
@@ -622,6 +686,12 @@ func (clientExtensionReconciler *ClientExtensionReconciler) requestsForConfigMap
 
 	if labels[LabelMirror] == "true" {
 		return requestsForMirror(object)
+	}
+
+	if cxv1alpha1.ConfigMapNameClientExtensionPolicy == object.GetName() {
+		return clientExtensionReconciler.requestsForClientExtensionsDeliveringTo(
+			context, object.GetNamespace(),
+		)
 	}
 
 	metadataType := labels[LabelMetadataType]
@@ -671,31 +741,7 @@ func (clientExtensionReconciler *ClientExtensionReconciler) requestsForNamespace
 	context context.Context,
 	object client.Object,
 ) []reconcile.Request {
-	var clientExtensionList cxv1alpha1.ClientExtensionList
-
-	if error := clientExtensionReconciler.List(context, &clientExtensionList); error != nil {
-		controllerruntime.LoggerFrom(context).Error(
-			error, "Unable to list client extensions", "namespace", object.GetName(),
-		)
-
-		return nil
-	}
-
-	var requests []reconcile.Request
-
-	for index := range clientExtensionList.Items {
-		clientExtension := &clientExtensionList.Items[index]
-
-		if effectiveDxpNamespace(clientExtension) != object.GetName() {
-			continue
-		}
-
-		requests = append(requests, reconcile.Request{
-			NamespacedName: client.ObjectKeyFromObject(clientExtension),
-		})
-	}
-
-	return requests
+	return clientExtensionReconciler.requestsForClientExtensionsDeliveringTo(context, object.GetName())
 }
 
 func (clientExtensionReconciler *ClientExtensionReconciler) resolveDxpNamespace(
@@ -722,7 +768,22 @@ func (clientExtensionReconciler *ClientExtensionReconciler) resolveDxpNamespace(
 		return "", "", getError
 	}
 
-	if !slices.Contains(allowedNamespaces(&namespace), clientExtension.Namespace) {
+	var policyConfigMap corev1.ConfigMap
+
+	error := clientExtensionReconciler.Get(
+		context,
+		types.NamespacedName{
+			Name:      cxv1alpha1.ConfigMapNameClientExtensionPolicy,
+			Namespace: dxpNamespace,
+		},
+		&policyConfigMap,
+	)
+
+	if client.IgnoreNotFound(error) != nil {
+		return "", "", error
+	}
+
+	if !slices.Contains(allowedNamespaces(&policyConfigMap), clientExtension.Namespace) {
 		return dxpNamespace, ReasonNamespaceNotPermitted, nil
 	}
 
@@ -759,6 +820,16 @@ func serviceIDConflictMessage(clientExtension *cxv1alpha1.ClientExtension, confi
 	)
 }
 
+func unknownVirtualInstanceGraceRemaining(status *cxv1alpha1.ClientExtensionStatus) time.Duration {
+	delivered := meta.FindStatusCondition(status.Conditions, cxv1alpha1.ConditionDelivered)
+
+	if (delivered == nil) || (delivered.Reason != ReasonUnknownVirtualInstance) {
+		return 0
+	}
+
+	return max(time.Until(delivered.LastTransitionTime.Add(unknownVirtualInstanceGracePeriod)), 0)
+}
+
 func unknownVirtualInstanceMessage(clientExtension *cxv1alpha1.ClientExtension, dxpNamespace string) string {
 	return fmt.Sprintf(
 		"Virtual instance %q is unknown to DXP: ConfigMap %q does not exist in namespace %q.",
@@ -774,10 +845,18 @@ func (clientExtensionReconciler *ClientExtensionReconciler) updateStatus(
 	extProvisionResourceVersion string,
 	mirrored *metav1.Condition,
 	provisioned *metav1.Condition,
-	workloadAccepted *metav1.Condition,
-	workloadIssues []string,
+	serverProtocol string,
+	workloadStatus *workloadStatus,
 ) error {
 	status := clientExtension.Status.DeepCopy()
+
+	var workloadAccepted *metav1.Condition
+	var workloadAvailable *metav1.Condition
+
+	if workloadStatus != nil {
+		workloadAccepted = &workloadStatus.accepted
+		workloadAvailable = workloadStatus.available
+	}
 
 	delivered.Type = cxv1alpha1.ConditionDelivered
 
@@ -786,6 +865,7 @@ func (clientExtensionReconciler *ClientExtensionReconciler) updateStatus(
 	conditions = appendOptionalCondition(conditions, mirrored, cxv1alpha1.ConditionMirrored, status)
 	conditions = appendOptionalCondition(conditions, provisioned, cxv1alpha1.ConditionProvisioned, status)
 	conditions = appendOptionalCondition(conditions, workloadAccepted, cxv1alpha1.ConditionWorkloadAccepted, status)
+	conditions = appendOptionalCondition(conditions, workloadAvailable, cxv1alpha1.ConditionWorkloadAvailable, status)
 
 	if previousWorkloadAccepted := meta.FindStatusCondition(
 		status.Conditions, cxv1alpha1.ConditionWorkloadAccepted,
@@ -816,17 +896,34 @@ func (clientExtensionReconciler *ClientExtensionReconciler) updateStatus(
 		status.ExtProvisionResourceVersion = extProvisionResourceVersion
 	}
 
+	status.Image = ""
 	status.ObservedGeneration = clientExtension.Generation
+	status.URL = ""
 
-	status.WorkloadIssues = workloadIssues
+	if clientExtension.Spec.Domain != "" {
+		status.URL = cmp.Or(serverProtocol, "https") + "://" + clientExtension.Spec.Domain
+	}
+
+	status.WorkloadIssues = nil
 	status.WorkloadName = ""
+	status.WorkloadSummary = ""
 
-	if (clientExtension.Spec.WorkloadRef != nil) && (workloadAccepted != nil) {
-		status.WorkloadName = clientExtension.Spec.WorkloadRef.Name
+	if workloadStatus != nil {
+		status.Image = workloadStatus.image
+		status.WorkloadIssues = workloadStatus.issues
+
+		if clientExtension.Spec.WorkloadRef != nil {
+			status.WorkloadName = clientExtension.Spec.WorkloadRef.Name
+		}
+
+		status.WorkloadSummary = workloadStatus.summary
 	}
 
 	if ((ready.Reason == ReasonExtInitMissing) && (extInitGraceRemaining(status) > 0)) ||
-		((ready.Reason == ReasonWorkloadNotFound) && (workloadGraceRemaining(status) > 0)) {
+		(ready.Reason == ReasonJobRunning) ||
+		((ready.Reason == ReasonUnknownVirtualInstance) && (unknownVirtualInstanceGraceRemaining(status) > 0)) ||
+		((ready.Reason == ReasonWorkloadNotFound) && (workloadGraceRemaining(status) > 0)) ||
+		(ready.Reason == ReasonWorkloadProgressing) {
 
 		status.Phase = cxv1alpha1.PhasePending
 	} else if ready.Status == metav1.ConditionTrue {
@@ -861,3 +958,12 @@ type ClientExtensionReconciler struct {
 }
 
 var errExtProvisionOwnedElsewhere = errors.New("ext-provision: owned by another client extension")
+
+var namespaceExistencePredicate = predicate.Funcs{
+	GenericFunc: func(event.GenericEvent) bool {
+		return false
+	},
+	UpdateFunc: func(event.UpdateEvent) bool {
+		return false
+	},
+}

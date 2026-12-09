@@ -14,15 +14,16 @@ import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.servlet.ServletResponseUtil;
 import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.translation.exception.TranslatorException;
-import com.liferay.translation.translator.JSONTranslatorPacket;
 import com.liferay.translation.translator.Translator;
 import com.liferay.translation.translator.TranslatorPacket;
 import com.liferay.translation.translator.TranslatorRegistry;
+import com.liferay.translation.web.internal.translator.JSONTranslatorPacket;
 
 import jakarta.servlet.Servlet;
 import jakarta.servlet.http.HttpServlet;
@@ -56,6 +57,21 @@ public class AutoTranslateServlet extends HttpServlet {
 		throws IOException {
 
 		try {
+			User user = _portal.getUser(httpServletRequest);
+
+			if ((user == null) || user.isGuestUser()) {
+				httpServletResponse.setStatus(HttpServletResponse.SC_FORBIDDEN);
+
+				_writeErrorJSON(
+					httpServletResponse,
+					_language.get(
+						_portal.getLocale(httpServletRequest),
+						"you-do-not-have-permission-to-access-the-requested-" +
+							"resource"));
+
+				return;
+			}
+
 			String content = StreamUtil.toString(
 				httpServletRequest.getInputStream());
 

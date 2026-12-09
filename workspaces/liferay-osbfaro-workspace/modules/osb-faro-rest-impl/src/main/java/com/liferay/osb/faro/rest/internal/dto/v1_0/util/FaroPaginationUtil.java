@@ -11,6 +11,7 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.vulcan.pagination.Pagination;
 
 import java.util.ArrayList;
@@ -38,6 +39,19 @@ public class FaroPaginationUtil {
 		return pagination.getPageSize();
 	}
 
+	public static int getGraphQLPage(Pagination pagination) {
+		return Math.max(0, getCur(pagination) - 1);
+	}
+
+	public static <T> List<T> paginate(List<T> items, Pagination pagination) {
+		if (pagination == null) {
+			return items;
+		}
+
+		return ListUtil.subList(
+			items, pagination.getStartPosition(), pagination.getEndPosition());
+	}
+
 	public static Map<String, Object> toGraphQLSort(
 		Sort defaultSort, Sort[] sorts) {
 
@@ -55,6 +69,12 @@ public class FaroPaginationUtil {
 	}
 
 	public static List<OrderByField> toOrderByFields(Sort[] sorts) {
+		return toOrderByFields(sorts, false);
+	}
+
+	public static List<OrderByField> toOrderByFields(
+		Sort[] sorts, boolean system) {
+
 		if (ArrayUtil.isEmpty(sorts)) {
 			return null;
 		}
@@ -68,8 +88,13 @@ public class FaroPaginationUtil {
 				continue;
 			}
 
-			orderByFields.add(
-				new OrderByField(fieldName, sort.isReverse() ? "desc" : "asc"));
+			String orderBy = "asc";
+
+			if (sort.isReverse()) {
+				orderBy = "desc";
+			}
+
+			orderByFields.add(new OrderByField(fieldName, orderBy, system));
 		}
 
 		return orderByFields;

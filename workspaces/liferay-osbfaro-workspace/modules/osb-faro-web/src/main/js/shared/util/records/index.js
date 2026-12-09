@@ -24,16 +24,9 @@ export const Changeset = new Record({
 export const Distribution = new Record({
 	data: new List(),
 	error: false,
+	errorStatus: null,
 	fieldMappingFieldName: null,
 	loading: true,
-});
-
-export const EntityLayout = new Record({
-	contactsCardTemplatesList: new List(),
-	headerContactsCardTemplates: new List(),
-	id: null,
-	name: '',
-	type: null,
 });
 
 export const Metric = new Record({

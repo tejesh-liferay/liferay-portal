@@ -53,14 +53,8 @@ public class RememberMeTokenLocalServiceImpl
 	}
 
 	@Override
-	public void deleteExpiredRememberMeTokens(long userId) {
-		for (RememberMeToken rememberMeToken :
-				rememberMeTokenPersistence.findByUserId(userId)) {
-
-			if (rememberMeToken.isExpired()) {
-				deleteRememberMeToken(rememberMeToken);
-			}
-		}
+	public void deleteUserRememberMeTokens(long userId) {
+		rememberMeTokenPersistence.removeByUserId(userId);
 	}
 
 	@Override

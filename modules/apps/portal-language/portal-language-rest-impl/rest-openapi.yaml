@@ -11,7 +11,7 @@ components:
             type: object
 info:
     description:
-        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.portal.language.rest.client', and version '1.0.12'."
+        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.portal.language.rest.client', and version '1.0.13'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -38,7 +38,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Message"]
+            tags:
+                -   Message
         get:
             operationId: getMessage
             parameters:
@@ -61,7 +62,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Message"
-            tags: ["Message"]
+            tags:
+                -   Message
         post:
             operationId: postMessage
             requestBody:
@@ -81,7 +83,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Message"
-            tags: ["Message"]
+            tags:
+                -   Message
         put:
             operationId: putMessage
             requestBody:
@@ -101,7 +104,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Message"
-            tags: ["Message"]
+            tags:
+                -   Message
     "/messages/export":
         post:
             operationId: postMessagesExportPage
@@ -136,7 +140,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Message"
                                 type: array
-            tags: ["Message"]
+            tags:
+                -   Message
     "/messages/import":
         post:
             operationId: postMessageImport
@@ -164,4 +169,5 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Message"]
+            tags:
+                -   Message

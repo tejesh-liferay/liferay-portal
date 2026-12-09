@@ -17,7 +17,6 @@ import com.liferay.object.constants.ObjectActionExecutorConstants;
 import com.liferay.object.constants.ObjectActionTriggerConstants;
 import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectFieldConstants;
-import com.liferay.object.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.definition.util.ObjectDefinitionThreadLocal;
 import com.liferay.object.definition.util.ObjectDefinitionUtil;
 import com.liferay.object.exception.DuplicateObjectActionExternalReferenceCodeException;
@@ -30,6 +29,7 @@ import com.liferay.object.exception.ObjectActionParametersException;
 import com.liferay.object.exception.ObjectActionSystemException;
 import com.liferay.object.exception.ObjectActionTriggerKeyException;
 import com.liferay.object.internal.action.trigger.util.ObjectActionTriggerUtil;
+import com.liferay.object.internal.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.model.ObjectAction;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectField;
@@ -613,17 +613,19 @@ public class ObjectActionLocalServiceImpl
 			return labelMap;
 		}
 
+		Map<Locale, String> populatedLabelMap = new HashMap<>(labelMap);
+
 		if (labelMap.size() == 1) {
-			for (Map.Entry<Locale, String> entry : labelMap.entrySet()) {
-				labelMap.put(locale, entry.getValue());
+			for (String label : labelMap.values()) {
+				populatedLabelMap.put(locale, label);
 			}
 
-			return labelMap;
+			return populatedLabelMap;
 		}
 
-		labelMap.put(locale, name);
+		populatedLabelMap.put(locale, name);
 
-		return labelMap;
+		return populatedLabelMap;
 	}
 
 	private void _validateActive(

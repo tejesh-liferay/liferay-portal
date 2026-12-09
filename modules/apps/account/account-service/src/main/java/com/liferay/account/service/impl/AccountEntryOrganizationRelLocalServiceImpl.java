@@ -12,7 +12,10 @@ import com.liferay.account.service.base.AccountEntryOrganizationRelLocalServiceB
 import com.liferay.account.service.persistence.AccountEntryPersistence;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.model.Organization;
+import com.liferay.portal.kernel.search.Indexable;
+import com.liferay.portal.kernel.search.IndexableType;
 import com.liferay.portal.kernel.search.Indexer;
 import com.liferay.portal.kernel.search.IndexerRegistryUtil;
 import com.liferay.portal.kernel.service.OrganizationLocalService;
@@ -78,16 +81,48 @@ public class AccountEntryOrganizationRelLocalServiceImpl
 		}
 	}
 
+	@Indexable(type = IndexableType.DELETE)
+	@Override
+	public AccountEntryOrganizationRel deleteAccountEntryOrganizationRel(
+		AccountEntryOrganizationRel accountEntryOrganizationRel) {
+
+		accountEntryOrganizationRelPersistence.remove(
+			accountEntryOrganizationRel);
+
+		try {
+			_reindexAccountEntry(
+				accountEntryOrganizationRel.getAccountEntryId());
+			_reindexOrganization(
+				accountEntryOrganizationRel.getOrganizationId());
+		}
+		catch (PortalException portalException) {
+			throw new SystemException(portalException);
+		}
+
+		return accountEntryOrganizationRel;
+	}
+
+	@Indexable(type = IndexableType.DELETE)
+	@Override
+	public AccountEntryOrganizationRel deleteAccountEntryOrganizationRel(
+			long accountEntryOrganizationRelId)
+		throws PortalException {
+
+		return accountEntryOrganizationRelLocalService.
+			deleteAccountEntryOrganizationRel(
+				accountEntryOrganizationRelPersistence.findByPrimaryKey(
+					accountEntryOrganizationRelId));
+	}
+
 	@Override
 	public void deleteAccountEntryOrganizationRel(
 			long accountEntryId, long organizationId)
 		throws PortalException {
 
-		accountEntryOrganizationRelPersistence.removeByA_O(
-			accountEntryId, organizationId);
-
-		_reindexAccountEntry(accountEntryId);
-		_reindexOrganization(organizationId);
+		accountEntryOrganizationRelLocalService.
+			deleteAccountEntryOrganizationRel(
+				accountEntryOrganizationRelPersistence.findByA_O(
+					accountEntryId, organizationId));
 	}
 
 	@Override
@@ -101,22 +136,6 @@ public class AccountEntryOrganizationRelLocalServiceImpl
 	}
 
 	@Override
-	public void deleteAccountEntryOrganizationRelsByAccountEntryId(
-		long accountEntryId) {
-
-		accountEntryOrganizationRelPersistence.removeByAccountEntryId(
-			accountEntryId);
-	}
-
-	@Override
-	public void deleteAccountEntryOrganizationRelsByOrganizationId(
-		long organizationId) {
-
-		accountEntryOrganizationRelPersistence.removeByOrganizationId(
-			organizationId);
-	}
-
-	@Override
 	public AccountEntryOrganizationRel fetchAccountEntryOrganizationRel(
 		long accountEntryId, long organizationId) {
 
@@ -125,15 +144,6 @@ public class AccountEntryOrganizationRelLocalServiceImpl
 	}
 
 	@Override
-	public AccountEntryOrganizationRel getAccountEntryOrganizationRel(
-			long accountEntryId, long organizationId)
-		throws PortalException {
-
-		return accountEntryOrganizationRelPersistence.findByA_O(
-			accountEntryId, organizationId);
-	}
-
-	@Override
 	public List<AccountEntryOrganizationRel> getAccountEntryOrganizationRels(
 		long accountEntryId) {
 
@@ -142,28 +152,11 @@ public class AccountEntryOrganizationRelLocalServiceImpl
 	}
 
 	@Override
-	public List<AccountEntryOrganizationRel> getAccountEntryOrganizationRels(
-		long accountEntryId, int start, int end) {
-
-		return accountEntryOrganizationRelPersistence.findByAccountEntryId(
-			accountEntryId, start, end);
-	}
-
-	@Override
 	public List<AccountEntryOrganizationRel>
 		getAccountEntryOrganizationRelsByOrganizationId(long organizationId) {
 
 		return accountEntryOrganizationRelPersistence.findByOrganizationId(
 			organizationId);
-	}
-
-	@Override
-	public List<AccountEntryOrganizationRel>
-		getAccountEntryOrganizationRelsByOrganizationId(
-			long organizationId, int start, int end) {
-
-		return accountEntryOrganizationRelPersistence.findByOrganizationId(
-			organizationId, start, end);
 	}
 
 	@Override

@@ -121,7 +121,8 @@ public class CommerceNotificationQueueEntryLocalServiceUtil {
 	}
 
 	public static void deleteCommerceNotificationQueueEntries(
-		java.util.Date sentDate) {
+			java.util.Date sentDate)
+		throws PortalException {
 
 		getService().deleteCommerceNotificationQueueEntries(sentDate);
 	}
@@ -279,12 +280,6 @@ public class CommerceNotificationQueueEntryLocalServiceUtil {
 		return getService().getActionableDynamicQuery();
 	}
 
-	public static List<CommerceNotificationQueueEntry>
-		getCommerceNotificationQueueEntries(boolean sent) {
-
-		return getService().getCommerceNotificationQueueEntries(sent);
-	}
-
 	/**
 	 * Returns a range of all the commerce notification queue entries.
 	 *
@@ -300,16 +295,6 @@ public class CommerceNotificationQueueEntryLocalServiceUtil {
 		getCommerceNotificationQueueEntries(int start, int end) {
 
 		return getService().getCommerceNotificationQueueEntries(start, end);
-	}
-
-	public static List<CommerceNotificationQueueEntry>
-		getCommerceNotificationQueueEntries(
-			long groupId, int start, int end,
-			OrderByComparator<CommerceNotificationQueueEntry>
-				orderByComparator) {
-
-		return getService().getCommerceNotificationQueueEntries(
-			groupId, start, end, orderByComparator);
 	}
 
 	public static List<CommerceNotificationQueueEntry>
@@ -330,10 +315,6 @@ public class CommerceNotificationQueueEntryLocalServiceUtil {
 	 */
 	public static int getCommerceNotificationQueueEntriesCount() {
 		return getService().getCommerceNotificationQueueEntriesCount();
-	}
-
-	public static int getCommerceNotificationQueueEntriesCount(long groupId) {
-		return getService().getCommerceNotificationQueueEntriesCount(groupId);
 	}
 
 	public static int getCommerceNotificationQueueEntriesCount(
@@ -439,4 +420,4 @@ public class CommerceNotificationQueueEntryLocalServiceUtil {
 			CommerceNotificationQueueEntryLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1847671219
+// LIFERAY-SERVICE-BUILDER-HASH:2069410474

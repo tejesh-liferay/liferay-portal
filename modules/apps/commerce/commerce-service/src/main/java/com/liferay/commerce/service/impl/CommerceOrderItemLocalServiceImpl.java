@@ -14,12 +14,13 @@ import com.liferay.commerce.currency.model.CommerceCurrency;
 import com.liferay.commerce.currency.model.CommerceMoney;
 import com.liferay.commerce.currency.model.CommerceMoneyFactory;
 import com.liferay.commerce.discount.CommerceDiscountValue;
+import com.liferay.commerce.exception.CommerceOrderStatusException;
 import com.liferay.commerce.exception.CommerceOrderValidatorException;
 import com.liferay.commerce.exception.DuplicateCommerceOrderItemException;
 import com.liferay.commerce.exception.GuestCartItemMaxAllowedException;
 import com.liferay.commerce.exception.NoSuchOrderItemException;
 import com.liferay.commerce.exception.ProductBundleException;
-import com.liferay.commerce.helper.CommerceShippingHelper;
+import com.liferay.commerce.internal.util.CommerceAddressUtil;
 import com.liferay.commerce.internal.util.CommercePriceConverterUtil;
 import com.liferay.commerce.inventory.constants.CommerceInventoryConstants;
 import com.liferay.commerce.inventory.exception.CommerceInventoryWarehouseItemUnitOfMeasureKeyException;
@@ -66,6 +67,7 @@ import com.liferay.commerce.service.base.CommerceOrderItemLocalServiceBaseImpl;
 import com.liferay.commerce.service.persistence.CommerceOrderPersistence;
 import com.liferay.commerce.tax.CommerceTaxCalculation;
 import com.liferay.commerce.util.CommerceOrderItemThreadLocal;
+import com.liferay.commerce.util.CommerceShippingUtil;
 import com.liferay.expando.kernel.service.ExpandoRowLocalService;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.petra.function.transform.TransformUtil;
@@ -321,11 +323,6 @@ public class CommerceOrderItemLocalServiceImpl
 		}
 	}
 
-	@Override
-	public int countSubscriptionCommerceOrderItems(long commerceOrderId) {
-		return commerceOrderItemPersistence.countByC_S(commerceOrderId, true);
-	}
-
 	@Indexable(type = IndexableType.DELETE)
 	@Override
 	public CommerceOrderItem deleteCommerceOrderItem(
@@ -354,7 +351,7 @@ public class CommerceOrderItemLocalServiceImpl
 
 		CommerceOrder commerceOrder = commerceOrderItem.getCommerceOrder();
 
-		if (_commerceShippingHelper.isFreeShipping(commerceOrder)) {
+		if (CommerceShippingUtil.isFreeShipping(commerceOrder)) {
 			commerceOrderLocalService.updateCommerceShippingMethod(
 				commerceOrder.getCommerceOrderId(), 0, null, BigDecimal.ZERO,
 				commerceContext);
@@ -955,77 +952,10 @@ public class CommerceOrderItemLocalServiceImpl
 		CommerceOrderItem commerceOrderItem =
 			commerceOrderItemPersistence.findByPrimaryKey(commerceOrderItemId);
 
-		_validateParentCommerceOrderId(commerceOrderItem);
-
-		json = _getSanitizedJSON(
-			commerceOrderItem.fetchCPInstance(), json,
-			serviceContext.getLocale());
-
-		List<CommerceOrderItem> childCommerceOrderItems =
-			commerceOrderItemPersistence.findByParentCommerceOrderItemId(
-				commerceOrderItemId);
-
-		if (childCommerceOrderItems.isEmpty()) {
-			return _updateCommerceOrderItem(
-				externalReferenceCode, userId, commerceOrderItemId, quantity,
-				json, null, commerceContext, serviceContext);
-		}
-
-		List<CommerceOptionValue> commerceOptionValues =
-			_commerceOptionValueHelper.toCommerceOptionValues(json);
-
-		for (CommerceOrderItem childCommerceOrderItem :
-				childCommerceOrderItems) {
-
-			CommerceOptionValue commerceOptionValue =
-				_commerceOptionValueHelper.toCommerceOptionValue(
-					childCommerceOrderItem.getJson());
-
-			CommerceOptionValue matchedCommerceOptionValue =
-				commerceOptionValue.getFirstMatch(commerceOptionValues);
-
-			if (matchedCommerceOptionValue == null) {
-				throw new NoSuchOrderItemException(
-					"Child commerce order item does not match any JSON item");
-			}
-
-			BigDecimal currentQuantity = quantity.multiply(
-				commerceOptionValue.getQuantity());
-
-			currentQuantity = currentQuantity.divide(
-				commerceOrderItem.getUnitOfMeasureIncrementalOrderQuantity(),
-				RoundingMode.HALF_UP);
-
-			if (!_isStaticPriceType(commerceOptionValue.getPriceType())) {
-				_updateCommerceOrderItem(
-					childCommerceOrderItem.getExternalReferenceCode(), userId,
-					childCommerceOrderItem.getCommerceOrderItemId(),
-					currentQuantity, childCommerceOrderItem.getJson(), null,
-					commerceContext, serviceContext);
-
-				continue;
-			}
-
-			CommerceOrder commerceOrder = commerceOrderItem.getCommerceOrder();
-
-			CommerceProductPrice staticCommerceProductPrice =
-				_getStaticCommerceProductPrice(
-					commerceOptionValue.getCPInstanceId(),
-					commerceOrder.getCommerceCurrency(),
-					childCommerceOrderItem.getCommerceOrder(), currentQuantity,
-					commerceOptionValue.getPrice(), BigDecimal.ONE,
-					childCommerceOrderItem.getUnitOfMeasureKey());
-
-			_updateCommerceOrderItem(
-				childCommerceOrderItem.getExternalReferenceCode(), userId,
-				childCommerceOrderItem.getCommerceOrderItemId(),
-				currentQuantity, childCommerceOrderItem.getJson(),
-				staticCommerceProductPrice, commerceContext, serviceContext);
-		}
-
 		return _updateCommerceOrderItem(
-			externalReferenceCode, userId, commerceOrderItemId, quantity, json,
-			null, commerceContext, serviceContext);
+			externalReferenceCode, userId, commerceOrderItem, json, quantity,
+			commerceOrderItem.getUnitOfMeasureKey(), commerceContext,
+			serviceContext);
 	}
 
 	@Indexable(type = IndexableType.REINDEX)
@@ -1052,6 +982,8 @@ public class CommerceOrderItemLocalServiceImpl
 		CommerceOrderItem commerceOrderItem =
 			commerceOrderItemPersistence.findByPrimaryKey(commerceOrderItemId);
 
+		_validateShippingAddress(commerceOrderItem, shippingAddressId);
+
 		commerceOrderItem.setShippingAddressId(shippingAddressId);
 		commerceOrderItem.setDeliveryGroupName(deliveryGroupName);
 		commerceOrderItem.setPrintedNote(printedNote);
@@ -1074,6 +1006,8 @@ public class CommerceOrderItemLocalServiceImpl
 
 		CommerceOrderItem commerceOrderItem =
 			commerceOrderItemPersistence.findByPrimaryKey(commerceOrderItemId);
+
+		_validateShippingAddress(commerceOrderItem, shippingAddressId);
 
 		commerceOrderItem.setShippingAddressId(shippingAddressId);
 		commerceOrderItem.setDeliveryGroupName(deliveryGroupName);
@@ -1312,6 +1246,23 @@ public class CommerceOrderItemLocalServiceImpl
 		return commerceOrderItemPersistence.update(commerceOrderItem);
 	}
 
+	@Indexable(type = IndexableType.REINDEX)
+	@Override
+	public CommerceOrderItem updateCommerceOrderItemUnitOfMeasure(
+			long userId, long commerceOrderItemId, BigDecimal quantity,
+			String unitOfMeasureKey, CommerceContext commerceContext,
+			ServiceContext serviceContext)
+		throws PortalException {
+
+		CommerceOrderItem commerceOrderItem =
+			commerceOrderItemPersistence.findByPrimaryKey(commerceOrderItemId);
+
+		return _updateCommerceOrderItem(
+			commerceOrderItem.getExternalReferenceCode(), userId,
+			commerceOrderItem, commerceOrderItem.getJson(), quantity,
+			unitOfMeasureKey, commerceContext, serviceContext);
+	}
+
 	/**
 	 * @deprecated As of Athanasius (7.3.x)
 	 */
@@ -1486,6 +1437,7 @@ public class CommerceOrderItemLocalServiceImpl
 		commerceOrderItem.setUnitOfMeasureIncrementalOrderQuantity(
 			unitOfMeasureIncrementalOrderQuantity);
 		commerceOrderItem.setUnitOfMeasureKey(unitOfMeasureKey);
+		commerceOrderItem.setStatus(WorkflowConstants.STATUS_APPROVED);
 		commerceOrderItem.setExpandoBridgeAttributes(serviceContext);
 
 		_setDimensions(commerceOrderItem, cpInstance);
@@ -2829,10 +2781,123 @@ public class CommerceOrderItemLocalServiceImpl
 	}
 
 	private CommerceOrderItem _updateCommerceOrderItem(
+			String externalReferenceCode, long userId,
+			CommerceOrderItem commerceOrderItem, String json,
+			BigDecimal quantity, String unitOfMeasureKey,
+			CommerceContext commerceContext, ServiceContext serviceContext)
+		throws PortalException {
+
+		_validateParentCommerceOrderId(commerceOrderItem);
+
+		json = _getSanitizedJSON(
+			commerceOrderItem.fetchCPInstance(), json,
+			serviceContext.getLocale());
+
+		CommerceOrder commerceOrder = commerceOrderItem.getCommerceOrder();
+		CommerceProductPrice commerceProductPrice = null;
+		BigDecimal unitOfMeasureIncrementalOrderQuantity =
+			commerceOrderItem.getUnitOfMeasureIncrementalOrderQuantity();
+
+		if (!Objects.equals(
+				unitOfMeasureKey, commerceOrderItem.getUnitOfMeasureKey())) {
+
+			if (!commerceOrder.isOpen()) {
+				throw new CommerceOrderStatusException(
+					"Unable to change the unit of measure of a placed order " +
+						"item");
+			}
+
+			commerceProductPrice = _getCommerceProductPrice(
+				commerceOrder, commerceOrderItem.getCPDefinitionId(),
+				commerceOrderItem.getCPInstanceId(), json, quantity,
+				unitOfMeasureKey, commerceContext);
+
+			unitOfMeasureIncrementalOrderQuantity =
+				commerceProductPrice.getUnitOfMeasureIncrementalOrderQuantity();
+		}
+
+		List<CommerceOrderItem> childCommerceOrderItems =
+			commerceOrderItemPersistence.findByParentCommerceOrderItemId(
+				commerceOrderItem.getCommerceOrderItemId());
+
+		if (childCommerceOrderItems.isEmpty()) {
+			return _updateCommerceOrderItem(
+				externalReferenceCode, userId,
+				commerceOrderItem.getCommerceOrderItemId(), quantity, json,
+				commerceProductPrice, unitOfMeasureIncrementalOrderQuantity,
+				unitOfMeasureKey, commerceContext, serviceContext);
+		}
+
+		List<CommerceOptionValue> commerceOptionValues =
+			_commerceOptionValueHelper.toCommerceOptionValues(json);
+
+		for (CommerceOrderItem childCommerceOrderItem :
+				childCommerceOrderItems) {
+
+			CommerceOptionValue commerceOptionValue =
+				_commerceOptionValueHelper.toCommerceOptionValue(
+					childCommerceOrderItem.getJson());
+
+			CommerceOptionValue matchedCommerceOptionValue =
+				commerceOptionValue.getFirstMatch(commerceOptionValues);
+
+			if (matchedCommerceOptionValue == null) {
+				throw new NoSuchOrderItemException(
+					"Child commerce order item does not match any JSON item");
+			}
+
+			BigDecimal currentQuantity = quantity.multiply(
+				commerceOptionValue.getQuantity());
+
+			currentQuantity = currentQuantity.divide(
+				unitOfMeasureIncrementalOrderQuantity, RoundingMode.HALF_UP);
+
+			if (!_isStaticPriceType(commerceOptionValue.getPriceType())) {
+				_updateCommerceOrderItem(
+					childCommerceOrderItem.getExternalReferenceCode(), userId,
+					childCommerceOrderItem.getCommerceOrderItemId(),
+					currentQuantity, childCommerceOrderItem.getJson(), null,
+					childCommerceOrderItem.
+						getUnitOfMeasureIncrementalOrderQuantity(),
+					childCommerceOrderItem.getUnitOfMeasureKey(),
+					commerceContext, serviceContext);
+
+				continue;
+			}
+
+			CommerceProductPrice staticCommerceProductPrice =
+				_getStaticCommerceProductPrice(
+					commerceOptionValue.getCPInstanceId(),
+					commerceOrder.getCommerceCurrency(), commerceOrder,
+					currentQuantity, commerceOptionValue.getPrice(),
+					BigDecimal.ONE,
+					childCommerceOrderItem.getUnitOfMeasureKey());
+
+			_updateCommerceOrderItem(
+				childCommerceOrderItem.getExternalReferenceCode(), userId,
+				childCommerceOrderItem.getCommerceOrderItemId(),
+				currentQuantity, childCommerceOrderItem.getJson(),
+				staticCommerceProductPrice,
+				childCommerceOrderItem.
+					getUnitOfMeasureIncrementalOrderQuantity(),
+				childCommerceOrderItem.getUnitOfMeasureKey(), commerceContext,
+				serviceContext);
+		}
+
+		return _updateCommerceOrderItem(
+			externalReferenceCode, userId,
+			commerceOrderItem.getCommerceOrderItemId(), quantity, json,
+			commerceProductPrice, unitOfMeasureIncrementalOrderQuantity,
+			unitOfMeasureKey, commerceContext, serviceContext);
+	}
+
+	private CommerceOrderItem _updateCommerceOrderItem(
 			String externalReferenceCode, long userId, long commerceOrderItemId,
 			BigDecimal quantity, String json,
 			CommerceProductPrice commerceProductPrice,
-			CommerceContext commerceContext, ServiceContext serviceContext)
+			BigDecimal unitOfMeasureIncrementalOrderQuantity,
+			String unitOfMeasureKey, CommerceContext commerceContext,
+			ServiceContext serviceContext)
 		throws PortalException {
 
 		CommerceOrderItem commerceOrderItem =
@@ -2844,8 +2909,7 @@ public class CommerceOrderItemLocalServiceImpl
 			serviceContext.getLocale(), commerceOrder,
 			commerceOrderItem.getCPDefinition(),
 			commerceOrderItem.fetchCPInstance(), json, quantity,
-			commerceOrderItem.getUnitOfMeasureKey(),
-			commerceOrderItem.hasParentCommerceOrderItem(),
+			unitOfMeasureKey, commerceOrderItem.hasParentCommerceOrderItem(),
 			GetterUtil.getBoolean(
 				serviceContext.getAttribute("validateOrder"), true));
 
@@ -2859,6 +2923,9 @@ public class CommerceOrderItemLocalServiceImpl
 		commerceOrderItem.setExternalReferenceCode(externalReferenceCode);
 		commerceOrderItem.setJson(json);
 		commerceOrderItem.setQuantity(quantity);
+		commerceOrderItem.setUnitOfMeasureIncrementalOrderQuantity(
+			unitOfMeasureIncrementalOrderQuantity);
+		commerceOrderItem.setUnitOfMeasureKey(unitOfMeasureKey);
 
 		if (commerceOrder.isOpen()) {
 			if (commerceProductPrice == null) {
@@ -3014,9 +3081,9 @@ public class CommerceOrderItemLocalServiceImpl
 		}
 
 		CommerceOrderItem commerceOrderItem =
-			commerceOrderItemLocalService.
-				fetchCommerceOrderItemByCommerceInventoryBookedQuantityId(
-					commerceInventoryBookedQuantityId);
+			commerceOrderItemPersistence.
+				fetchByCommerceInventoryBookedQuantityId_First(
+					commerceInventoryBookedQuantityId, null);
 
 		if ((commerceOrderItem != null) &&
 			(commerceOrderItem.getCommerceOrderItemId() !=
@@ -3038,6 +3105,21 @@ public class CommerceOrderItemLocalServiceImpl
 					" because it is a child commerce order item ",
 					commerceOrderItem.getParentCommerceOrderItemId()));
 		}
+	}
+
+	private void _validateShippingAddress(
+			CommerceOrderItem commerceOrderItem, long shippingAddressId)
+		throws PortalException {
+
+		if (shippingAddressId == commerceOrderItem.getShippingAddressId()) {
+			return;
+		}
+
+		CommerceOrder commerceOrder = commerceOrderItem.getCommerceOrder();
+
+		CommerceAddressUtil.validateCommerceAddress(
+			commerceOrder.getCommerceAccountId(), shippingAddressId,
+			commerceOrder.getCommerceOrderId());
 	}
 
 	private static final String[] _SELECTED_FIELD_NAMES = {
@@ -3087,9 +3169,6 @@ public class CommerceOrderItemLocalServiceImpl
 
 	@Reference
 	private CommerceProductPriceCalculation _commerceProductPriceCalculation;
-
-	@Reference
-	private CommerceShippingHelper _commerceShippingHelper;
 
 	@Reference
 	private CommerceTaxCalculation _commerceTaxCalculation;

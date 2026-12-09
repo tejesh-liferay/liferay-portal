@@ -45,7 +45,7 @@ exports[`SegmentOverview should render 1`] = `
         >
           <a
             class="button-root btn btn-outline-borderless btn-sm btn-outline-secondary"
-            href="/workspace/23/contacts/segments/0/membership"
+            href="/segment-membership?id=0"
           >
             View Members
             <svg
@@ -80,7 +80,7 @@ exports[`SegmentOverview should render 1`] = `
             class="no-results-content"
           >
             <div
-              class="h4 no-results-title"
+              class="h4 mb-3 no-results-title"
             >
               An unexpected error occurred.
             </div>
@@ -97,7 +97,7 @@ exports[`SegmentOverview should render 1`] = `
         >
           <a
             class="button-root c-link link-secondary text-decoration-none"
-            href="/workspace/23/contacts/segments/0/interests"
+            href="/segment-interests?id=0"
           >
             View All Interests
             <svg
@@ -158,6 +158,7 @@ exports[`SegmentOverview should render 1`] = `
               </div>
             </div>
             <button
+              aria-expanded="false"
               aria-label="Add"
               class="button-root add-tab btn btn-monospaced btn-outline-borderless btn-sm btn-outline-secondary"
               type="button"
@@ -184,12 +185,12 @@ exports[`SegmentOverview should render 1`] = `
                 class="no-results-content"
               >
                 <div
-                  class="h4 no-results-title"
+                  class="h4 mb-3 no-results-title"
                 >
-                  No results were found.
+                  No Results Were Found
                 </div>
                 <div
-                  class="no-results-description"
+                  class="mb-3 no-results-description"
                 >
                   Try choosing a different breakdown.
                   <a
@@ -215,7 +216,7 @@ exports[`SegmentOverview should render 1`] = `
         >
           <a
             class="button-root btn btn-outline-borderless btn-sm btn-outline-secondary"
-            href="/workspace/23/contacts/segments/0/distribution"
+            href="/segment-distribution?id=0"
           >
             Explore Breakdown
             <svg

@@ -22,11 +22,13 @@ import {
 	postChatByExternalReferenceCodeMessage,
 } from './api';
 import {ContentType} from './components/ContentTypeSelectorMessageBalloon';
+import {APPLY_FRAGMENT_CODE_EVENT} from './events';
 import {subscribeToServerEvents} from './serverEvents';
 import {getSpaces} from './services/getSpaces';
 import {ChatMessageSentData, Message} from './types';
 import buildAssistantMessage from './utils/buildAssistantMessage';
 import buildContentTypeMessage from './utils/buildContentTypeMessage';
+import {getFragmentCode} from './utils/resolveMessage';
 
 export interface AIChatReportContext {
 	agentDefinitionExternalReferenceCodes: string[];
@@ -40,6 +42,7 @@ export interface AIChat {
 	getContextRef: React.MutableRefObject<(() => ChatContext) | undefined>;
 	giveThumbsUp: (index: number, item: Message) => void;
 	isGenerating: boolean;
+	lastMessageRef: React.RefObject<HTMLDivElement>;
 	markFeedbackGiven: (index: number) => void;
 	message: string;
 	messages: Message[];
@@ -111,6 +114,12 @@ export default function useAIChat({
 	const chatbotExternalReferenceCodeRef = useRef<string | undefined>(
 		chatbotExternalReferenceCode
 	);
+	const chatMessageSentRef = useRef<boolean>(false);
+	const connectionIdRef = useRef<number>(0);
+	const subscribedChatbotExternalReferenceCodeRef = useRef<
+		string | undefined
+	>(undefined);
+	const lastMessageRef = useRef<HTMLDivElement | null>(null);
 	const messagesContainerRef = useRef<HTMLDivElement | null>(null);
 	const sourceLanguageIdRef = useRef<string>(
 		Liferay.ThemeDisplay.getLanguageId()
@@ -139,6 +148,7 @@ export default function useAIChat({
 		setMessage('');
 		setReportContext(null);
 		setIsGenerating(false);
+		chatMessageSentRef.current = false;
 		contextRef.current = undefined;
 		initialMessageSentRef.current = false;
 		eventSourceReference.current = null;
@@ -206,9 +216,58 @@ export default function useAIChat({
 		});
 	}, []);
 
+	const scrollToMessage = useCallback((element?: Element | null) => {
+		const container = messagesContainerRef.current;
+
+		if (!container || !element) {
+			return;
+		}
+
+		container.scrollTo?.({
+			behavior: 'smooth',
+			top:
+				element.getBoundingClientRect().top -
+				container.getBoundingClientRect().top +
+				container.scrollTop,
+		});
+	}, []);
+
 	useEffect(() => {
-		scrollToBottom();
-	}, [generatingBalloons, isGenerating, messages, scrollToBottom]);
+		const lastMessage = messages.at(-1);
+
+		if (
+			isGenerating ||
+			generatingBalloons.length ||
+			!lastMessage ||
+			lastMessage.sender === 'user'
+		) {
+			scrollToBottom();
+
+			return;
+		}
+
+		if (lastMessage.images?.length) {
+			const previousMessage = messages.at(-2);
+
+			if (previousMessage?.sender === 'user' || !previousMessage?.text) {
+				scrollToBottom();
+
+				return;
+			}
+
+			scrollToMessage(lastMessageRef.current?.previousElementSibling);
+
+			return;
+		}
+
+		scrollToMessage(lastMessageRef.current);
+	}, [
+		generatingBalloons,
+		isGenerating,
+		messages,
+		scrollToBottom,
+		scrollToMessage,
+	]);
 
 	useEffect(() => {
 		const onLocaleChanged = ({languageId}: {languageId: string}) => {
@@ -263,6 +322,8 @@ export default function useAIChat({
 			}
 
 			setIsGenerating(true);
+
+			chatMessageSentRef.current = true;
 
 			const postToChat = () =>
 				postChatByExternalReferenceCodeMessage({
@@ -358,8 +419,23 @@ export default function useAIChat({
 	}, []);
 
 	const openAIAssistantChatConnection = useCallback(() => {
-		createEventSource().then((eventSource) => {
+		const connectionId = ++connectionIdRef.current;
+
+		subscribedChatbotExternalReferenceCodeRef.current =
+			chatbotExternalReferenceCodeRef.current;
+
+		const eventSourcePromise = createEventSource(
+			subscribedChatbotExternalReferenceCodeRef.current
+		);
+
+		eventSourcePromise.then((eventSource) => {
 			if (!eventSource) {
+				return;
+			}
+
+			if (connectionId !== connectionIdRef.current) {
+				eventSource.close();
+
 				return;
 			}
 
@@ -377,6 +453,15 @@ export default function useAIChat({
 
 						const assistantMessage =
 							buildAssistantMessage(dataJSON);
+
+						const fragmentCode = getFragmentCode(assistantMessage);
+
+						if (fragmentCode) {
+							Liferay.fire(
+								APPLY_FRAGMENT_CODE_EVENT,
+								fragmentCode
+							);
+						}
 
 						setMessages((previousMessages) => {
 							const lastMessage = previousMessages.at(-1);
@@ -458,6 +543,8 @@ export default function useAIChat({
 	}, [sendMessage]);
 
 	const closeAIAssistantChatConnection = useCallback(() => {
+		connectionIdRef.current++;
+
 		eventSourceRef.current?.close();
 
 		eventSourceRef.current = null;
@@ -473,6 +560,27 @@ export default function useAIChat({
 		closeAIAssistantChatConnection,
 		openAIAssistantChatConnection,
 		sessionKey,
+	]);
+
+	useEffect(() => {
+		if (
+			!chatbotExternalReferenceCode ||
+			chatbotExternalReferenceCode ===
+				subscribedChatbotExternalReferenceCodeRef.current ||
+			chatMessageSentRef.current
+		) {
+			return;
+		}
+
+		closeAIAssistantChatConnection();
+
+		eventSourceReference.current = null;
+
+		openAIAssistantChatConnection();
+	}, [
+		chatbotExternalReferenceCode,
+		closeAIAssistantChatConnection,
+		openAIAssistantChatConnection,
 	]);
 
 	useEffect(() => {
@@ -606,6 +714,7 @@ export default function useAIChat({
 		getContextRef,
 		giveThumbsUp,
 		isGenerating: isGenerating || !!generatingBalloons.length,
+		lastMessageRef,
 		markFeedbackGiven,
 		message,
 		messages,

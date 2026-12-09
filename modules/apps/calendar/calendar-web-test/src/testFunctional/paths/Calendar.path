@@ -118,7 +118,7 @@
 </tr>
 <tr>
 	<td>SMALL_CALENDAR_SPECIFIC_BUSY_DAY</td>
-	<td>//td[contains(@class,'yui3-calendar-day') and contains(@class,'lfr-busy-day') and contains(text(),'${key_dateNumber}')]</td>
+	<td>//td[contains(@class,'yui3-calendar-day') and contains(@class,'lfr-busy-day')][normalize-space()='${key_dateNumber}']</td>
 	<td></td>
 </tr>
 <tr>
@@ -357,7 +357,7 @@
 </tr>
 <tr>
 	<td>OTHER_CALENDARS_CALENDAR_MENULIST_COLOR_PICKER</td>
-	<td>//button[contains(@class,'simple-color-picker-item') and contains(@style,'${key_color}')]</td>
+	<td>//button[contains(@class,'simple-color-picker-item') and contains(@aria-label,'${key_color}')]</td>
 	<td></td>
 </tr>
 <tr>

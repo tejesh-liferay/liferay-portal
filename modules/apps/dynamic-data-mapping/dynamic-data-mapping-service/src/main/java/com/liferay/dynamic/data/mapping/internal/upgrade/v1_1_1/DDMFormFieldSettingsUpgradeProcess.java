@@ -5,11 +5,11 @@
 
 package com.liferay.dynamic.data.mapping.internal.upgrade.v1_1_1;
 
+import com.liferay.dynamic.data.mapping.internal.util.DDMFormDeserializeUtil;
 import com.liferay.dynamic.data.mapping.io.DDMFormDeserializer;
 import com.liferay.dynamic.data.mapping.io.DDMFormSerializer;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
-import com.liferay.dynamic.data.mapping.util.DDMFormDeserializeUtil;
 import com.liferay.dynamic.data.mapping.util.DDMFormSerializeUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
@@ -124,14 +124,16 @@ public class DDMFormFieldSettingsUpgradeProcess extends UpgradeProcess {
 			String ddmDataProviderInstanceId = GetterUtil.getString(
 				properties.get("ddmDataProviderInstanceId"), null);
 
-			if (ddmDataProviderInstanceId != null) {
-				ddmFormField.setProperty(
-					"ddmDataProviderInstanceId",
-					"[\"" + ddmDataProviderInstanceId + "\"]");
-
-				ddmFormField.setProperty(
-					"ddmDataProviderInstanceOutput", "[\"Default-Output\"]");
+			if (ddmDataProviderInstanceId == null) {
+				continue;
 			}
+
+			ddmFormField.setProperty(
+				"ddmDataProviderInstanceId",
+				"[\"" + ddmDataProviderInstanceId + "\"]");
+
+			ddmFormField.setProperty(
+				"ddmDataProviderInstanceOutput", "[\"Default-Output\"]");
 		}
 
 		return DDMFormSerializeUtil.serialize(ddmForm, _ddmFormSerializer);

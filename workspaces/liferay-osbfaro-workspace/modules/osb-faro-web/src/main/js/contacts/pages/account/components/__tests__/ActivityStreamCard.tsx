@@ -2,7 +2,6 @@ import ActivityStreamCard from '../ActivityStreamCard';
 import mockStore from 'test/mock-store';
 import React from 'react';
 import {act, fireEvent, render} from '@testing-library/react';
-import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {
 	mockAccountEventMetricsReq,
 	mockAccountEventsTrendReq,
@@ -12,8 +11,7 @@ import {MockedProvider} from '@apollo/client/testing';
 import {Provider} from 'react-redux';
 import {RangeKeyTimeRanges} from 'shared/util/constants';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 jest.mock('shared/hooks/useTimeZone', () => ({
 	useTimeZone: () => ({
@@ -43,28 +41,21 @@ interface WrapperProps {
 
 const Wrapper: React.FC<WrapperProps> = ({accountName, mocks}) => (
 	<Provider store={mockStore()}>
-		<MemoryRouter initialEntries={['/workspace/liferay.com']}>
-			<Routes>
-				<Route
-					element={
-						<MockedProvider mocks={mocks}>
-							<ActivityStreamCard
-								accountId="abc"
-								accountName={accountName}
-								channelId="123123"
-								interval="D"
-								rangeSelectors={{
-									rangeEnd: null,
-									rangeKey: RangeKeyTimeRanges.Last30Days,
-									rangeStart: null,
-								}}
-							/>
-						</MockedProvider>
-					}
-					path="/workspace/:groupId"
+		<WorkspacePage groupId="liferay.com">
+			<MockedProvider mocks={mocks}>
+				<ActivityStreamCard
+					accountId="abc"
+					accountName={accountName}
+					channelId="123123"
+					interval="D"
+					rangeSelectors={{
+						rangeEnd: null,
+						rangeKey: RangeKeyTimeRanges.Last30Days,
+						rangeStart: null,
+					}}
 				/>
-			</Routes>
-		</MemoryRouter>
+			</MockedProvider>
+		</WorkspacePage>
 	</Provider>
 );
 
@@ -82,7 +73,7 @@ describe('ActivityStreamCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(getByPlaceholderText('Search')).toBeInTheDocument();
+		expect(getByPlaceholderText(/^search$/i)).toBeInTheDocument();
 		expect(getByText('Jane Doe')).toBeInTheDocument();
 	});
 
@@ -141,7 +132,7 @@ describe('ActivityStreamCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(getByText('Experience')).toBeInTheDocument();
+		expect(getByText(/^experience$/i)).toBeInTheDocument();
 	});
 
 	it('includes accountId and accountName as query params on a page event link', async () => {
@@ -205,10 +196,10 @@ describe('ActivityStreamCard', () => {
 		await waitForLoadingToBeRemoved(container);
 
 		expect(
-			getByText('There is no data for account activities.')
+			getByText(/^there is no data for account activities\.$/i)
 		).toBeInTheDocument();
 		expect(
-			getByText('Learn more about account activities.')
+			getByText(/^learn more about account activities\.$/i)
 		).toBeInTheDocument();
 		expect(container.querySelector('.recharts-cartesian-grid')).toBeNull();
 	});
@@ -236,7 +227,7 @@ describe('ActivityStreamCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		const searchInput = getByPlaceholderText('Search');
+		const searchInput = getByPlaceholderText(/^search$/i);
 
 		fireEvent.change(searchInput, {target: {value: SEARCH_KEYWORDS}});
 		fireEvent.keyDown(searchInput, {
@@ -249,15 +240,15 @@ describe('ActivityStreamCard', () => {
 			await jest.advanceTimersByTimeAsync(500);
 		});
 
-		expect(getByText('No results were found.')).toBeInTheDocument();
+		expect(getByText(/^no results were found$/i)).toBeInTheDocument();
 
-		fireEvent.click(getByText('Clear Search'));
+		fireEvent.click(getByText(/^clear search$/i));
 
 		await act(async () => {
 			await jest.advanceTimersByTimeAsync(500);
 		});
 
-		expect(getByPlaceholderText('Search')).toHaveValue('');
+		expect(getByPlaceholderText(/^search$/i)).toHaveValue('');
 		expect(getByText('Jane Doe')).toBeInTheDocument();
 	});
 

@@ -1,6 +1,6 @@
 Bundle-Name: Liferay Portal Search API
 Bundle-SymbolicName: com.liferay.portal.search.api
-Bundle-Version: 22.3.1
+Bundle-Version: 23.0.0
 Export-Package:\
 	com.liferay.portal.search.aggregation,\
 	com.liferay.portal.search.aggregation.bucket,\
@@ -15,9 +15,6 @@ Export-Package:\
 	com.liferay.portal.search.collapse,\
 	com.liferay.portal.search.configuration,\
 	com.liferay.portal.search.constants,\
-	com.liferay.portal.search.context,\
-	com.liferay.portal.search.contributor,\
-	com.liferay.portal.search.contributor.constants,\
 	com.liferay.portal.search.contributor.sort,\
 	com.liferay.portal.search.document,\
 	com.liferay.portal.search.engine,\
@@ -59,7 +56,6 @@ Export-Package:\
 	com.liferay.portal.search.query.function,\
 	com.liferay.portal.search.query.function.score,\
 	com.liferay.portal.search.query.geolocation,\
-	com.liferay.portal.search.query.util,\
 	com.liferay.portal.search.reindexer,\
 	com.liferay.portal.search.rescore,\
 	com.liferay.portal.search.script,\
@@ -70,6 +66,4 @@ Export-Package:\
 	com.liferay.portal.search.suggest,\
 	com.liferay.portal.search.suggestions,\
 	com.liferay.portal.search.summary,\
-	com.liferay.portal.search.synonym,\
 	com.liferay.portal.search.util
--dsannotations-options: inherit

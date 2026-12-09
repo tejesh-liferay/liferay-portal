@@ -543,6 +543,7 @@ export default function CalendarView({
 						itemsActions={itemsActions}
 						loadData={loadData}
 						onTaskChanged={handleTaskChanged}
+						showContext={!cmpProjectObjectEntryId}
 						task={arg.event.extendedProps.task}
 					/>
 				)}
@@ -614,7 +615,7 @@ export default function CalendarView({
 				}}
 				moreLinkContent={(arg) => (
 					<>
-						{`${arg.num} ${Liferay.Language.get('more')}`}
+						{`${arg.num} ${Liferay.Language.get('more[count]')}`}
 
 						<span className="inline-item inline-item-after">
 							<ClayIcon symbol="caret-bottom" />

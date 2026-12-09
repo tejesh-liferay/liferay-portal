@@ -4,15 +4,16 @@ import mockStore from 'test/mock-store';
 import React from 'react';
 import Workspaces, {routingFn} from '../Workspaces';
 import {ApolloProvider} from '@apollo/client';
-import {BrowserRouter} from 'react-router-dom';
 import {cleanup, render} from '@testing-library/react';
 import {Map} from 'immutable';
 import {noop} from 'lodash';
 import {Project} from 'shared/util/records';
 import {Provider} from 'react-redux';
-import {Routes, toRoute} from 'shared/util/router';
 import {SubscriptionNames} from 'shared/util/subscriptions';
 import {useFetchProjects} from 'shared/hooks/useProjects';
+import {mockPageConfig, WorkspacePage} from 'test/mock-page-context';
+
+const config = mockPageConfig();
 
 const corpProjectUuid = 'corpProjectUuid24';
 
@@ -22,7 +23,8 @@ const mockBasicProject = id =>
 			data.mockSubscription({
 				name: SubscriptionNames.LiferayAnalyticsCloudBasic
 			})
-		)
+		),
+		url: `/web/workspace-${id}`
 	});
 
 const mockBasicProjectUnconfigured = id =>
@@ -32,15 +34,14 @@ const mockBasicProjectUnconfigured = id =>
 			data.mockSubscription({
 				name: SubscriptionNames.LiferayAnalyticsCloudBasic
 			})
-		)
+		),
+		url: `/web/workspace-${id}`
 	});
 
 const DefaultComponent = props => (
 	<ApolloProvider client={client}>
 		<Provider store={mockStore()}>
-			<BrowserRouter>
-				<Workspaces {...props} clearStore={jest.fn()} />
-			</BrowserRouter>
+			<Workspaces {...props} clearStore={jest.fn()} />
 		</Provider>
 	</ApolloProvider>
 );
@@ -49,8 +50,6 @@ jest.mock('shared/hooks/useProjects', () => ({
 	useFetchJoinableProjects: () => ({data: [], loading: false}),
 	useFetchProjects: jest.fn()
 }));
-
-jest.unmock('react-dom');
 
 jest.mock('shared/hooks/useIncidentAlert', () => ({
 	useIncidentAlert: jest.fn(() => ({
@@ -69,7 +68,7 @@ describe('Workspaces', () => {
 	it('should render empty state', () => {
 		useFetchProjects.mockImplementation(() => ({data: [], loading: false}));
 
-		const {container} = render(<DefaultComponent />);
+		const {container} = render(<WorkspacePage><DefaultComponent /></WorkspacePage>);
 
 		expect(container).toMatchSnapshot();
 	});
@@ -84,7 +83,7 @@ describe('Workspaces', () => {
 			loading: false
 		}));
 
-		const {container, getByText} = render(<DefaultComponent />);
+		const {container, getByText} = render(<WorkspacePage><DefaultComponent /></WorkspacePage>);
 
 		expect(
 			getByText(
@@ -93,7 +92,7 @@ describe('Workspaces', () => {
 		).toBeInTheDocument();
 
 		expect(
-			getByText('Visit our Status Page for more details.')
+			getByText(/^visit our status page for more details\.$/i)
 		).toBeInTheDocument();
 
 		const statusPageAnnouncementsLink = container.querySelector(
@@ -116,7 +115,8 @@ describe('Workspaces', () => {
 					data.mockSubscription({
 						name: SubscriptionNames.LiferayAnalyticsCloudBusiness
 					})
-				)
+				),
+				url: '/web/workspace-123'
 			})
 		];
 
@@ -125,7 +125,7 @@ describe('Workspaces', () => {
 			loading: false
 		}));
 
-		const {container} = render(<DefaultComponent />);
+		const {container} = render(<WorkspacePage><DefaultComponent /></WorkspacePage>);
 
 		expect(container).toMatchSnapshot();
 	});
@@ -137,7 +137,7 @@ describe('Workspaces', () => {
 		}));
 
 		const {container} = render(
-			<DefaultComponent allBasicConfigured client={client} />
+			<WorkspacePage><DefaultComponent allBasicConfigured client={client} /></WorkspacePage>
 		);
 
 		expect(container).toMatchSnapshot();
@@ -149,23 +149,47 @@ describe('Workspaces', () => {
 			loading: false
 		}));
 
-		const {container} = render(<DefaultComponent />);
+		const {container} = render(<WorkspacePage><DefaultComponent /></WorkspacePage>);
 
 		expect(container).toMatchSnapshot();
+	});
+
+	it('should send a single account without a workspace to the workspace creation', () => {
+		const {location} = window;
+
+		const assign = jest.fn();
+
+		Object.defineProperty(window, 'location', {
+			configurable: true,
+			value: {...location, assign}
+		});
+
+		useFetchProjects.mockImplementation(() => ({
+			data: [mockBasicProjectUnconfigured(0)],
+			loading: false
+		}));
+
+		try {
+			const {container} = render(<WorkspacePage><DefaultComponent /></WorkspacePage>);
+
+			expect(assign).toHaveBeenCalledWith(
+				'/add-workspace?corpProjectUuid=corpProjectUuid24'
+			);
+			expect(container).toBeEmptyDOMElement();
+		}
+		finally {
+			Object.defineProperty(window, 'location', {
+				configurable: true,
+				value: location
+			});
+		}
 	});
 });
 
 describe('routingFn', () => {
 	it('should route the user to the create workspace page if there is only one workspace and it is NOT configured', () => {
-		const expectedRoute = toRoute(
-			Routes.WORKSPACE_ADD_WITH_CORP_PROJECT_UUID,
-			{
-				corpProjectUuid
-			}
-		);
-
-		expect(routingFn({projects: [mockBasicProjectUnconfigured(0)]})).toBe(
-			expectedRoute
+		expect(routingFn({projects: [mockBasicProjectUnconfigured(0)]}, config)).toBe(
+			'/add-workspace?corpProjectUuid=corpProjectUuid24'
 		);
 	});
 });

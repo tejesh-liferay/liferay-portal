@@ -1,3 +1,12 @@
+---
+
+paths:
+  - "**/rest-config.yaml"
+  - "**/rest-openapi.yaml"
+  - "modules/util/portal-tools-rest-builder*/**"
+
+---
+
 # REST Builder
 
 Use these procedures whenever a task requires creating or modifying a Liferay REST Builder module bundle.
@@ -45,7 +54,7 @@ Export-Package:\
 
 ```
 dependencies {
-	compileOnly group: "com.fasterxml.jackson.core", name: "jackson-annotations", version: "2.18.11"
+	compileOnly group: "com.fasterxml.jackson.core", name: "jackson-annotations", version: "2.18.12"
 	compileOnly group: "com.liferay", name: "jakarta.ws.rs", version: "3.1.0.LIFERAY-PATCHED-1"
 	compileOnly group: "com.liferay.portal", name: "com.liferay.portal.kernel", version: "default"
 	compileOnly group: "io.swagger.core.v3", name: "swagger-annotations-jakarta", version: "2.2.28"
@@ -153,7 +162,7 @@ Bundle-Version: 1.0.0
 
 ```
 dependencies {
-	testIntegrationImplementation group: "com.fasterxml.jackson.core", name: "jackson-databind", version: "2.18.11"
+	testIntegrationImplementation group: "com.fasterxml.jackson.core", name: "jackson-databind", version: "2.18.12"
 	testIntegrationImplementation group: "com.liferay", name: "jakarta.ws.rs", version: "3.1.0.LIFERAY-PATCHED-1"
 	testIntegrationImplementation group: "jakarta.annotation", name: "jakarta.annotation-api", version: "2.1.1"
 	testIntegrationImplementation project(":apps:<area>:<name>-rest-api")

@@ -350,6 +350,81 @@ public class FragmentEntryProcessorHelperTest {
 	}
 
 	@Test
+	@TestInfo("LPD-110845")
+	public void testGetFieldValueFromObjectDateValueWithTimeZone()
+		throws Exception {
+
+		Date date = DateUtil.parseDate(
+			"yyyy-MM-dd", "2026-10-20", LocaleUtil.US);
+		ObjectDefinition objectDefinition =
+			ObjectDefinitionTestUtil.publishObjectDefinition(
+				Collections.singletonList(
+					ObjectFieldUtil.createObjectField(
+						ObjectFieldConstants.BUSINESS_TYPE_DATE,
+						ObjectFieldConstants.DB_TYPE_DATE,
+						RandomTestUtil.randomString(), "myDate", false)),
+				ObjectDefinitionConstants.SCOPE_SITE);
+
+		ObjectEntry objectEntry = _objectEntryLocalService.addObjectEntry(
+			TestPropsValues.getGroupId(), objectDefinition.getUserId(),
+			objectDefinition.getObjectDefinitionId(),
+			ObjectEntryFolderConstants.PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
+			null,
+			HashMapBuilder.<String, Serializable>put(
+				"externalReferenceCode", RandomTestUtil.randomString()
+			).put(
+				"myDate", date
+			).build(),
+			ServiceContextTestUtil.getServiceContext(
+				TestPropsValues.getGroupId(), TestPropsValues.getUserId()));
+
+		TimeZone originalTimeZone = _themeDisplay.getTimeZone();
+
+		try {
+			_pushServiceContext(_layout, _themeDisplay);
+
+			_themeDisplay.setTimeZone(TimeZone.getTimeZone("America/New_York"));
+
+			Assert.assertEquals(
+				_formatDate(date, LocaleUtil.US),
+				_getFieldValue(
+					JSONUtil.put(
+						"className", objectDefinition.getClassName()
+					).put(
+						"classNameId",
+						_portal.getClassNameId(objectDefinition.getClassName())
+					).put(
+						"classPK", objectEntry.getObjectEntryId()
+					).put(
+						"fieldId", "myDate"
+					),
+					LocaleUtil.US));
+
+			_themeDisplay.setTimeZone(TimeZone.getTimeZone("Asia/Tokyo"));
+
+			Assert.assertEquals(
+				_formatDate(date, LocaleUtil.US),
+				_getFieldValue(
+					JSONUtil.put(
+						"className", objectDefinition.getClassName()
+					).put(
+						"classNameId",
+						_portal.getClassNameId(objectDefinition.getClassName())
+					).put(
+						"classPK", objectEntry.getObjectEntryId()
+					).put(
+						"fieldId", "myDate"
+					),
+					LocaleUtil.US));
+		}
+		finally {
+			_themeDisplay.setTimeZone(originalTimeZone);
+
+			ServiceContextThreadLocal.popServiceContext();
+		}
+	}
+
+	@Test
 	public void testGetFieldValueFromStringValue() throws Exception {
 		DDMFormField ddmFormField = _createDDMFormField(
 			DDMFormFieldTypeConstants.TEXT);
@@ -433,6 +508,42 @@ public class FragmentEntryProcessorHelperTest {
 					_portal.getClassNameId(JournalArticle.class.getName())
 				).put(
 					"classPK", journalArticle.getResourcePrimKey()
+				).put(
+					"fieldId", "DDMStructure_" + ddmFormField.getName()
+				),
+				LocaleUtil.US));
+	}
+
+	@Test
+	@TestInfo("LPS-182417")
+	public void testGetFieldValueFromStringValueDateTimeDDMFormFieldType()
+		throws Exception {
+
+		DDMFormField ddmFormField = _createDDMFormField(
+			DDMFormFieldTypeConstants.DATE_TIME);
+
+		JournalArticle journalArticle = JournalTestUtil.addJournalArticle(
+			_dataDefinitionResourceFactory, ddmFormField,
+			_ddmFormValuesToFieldsConverter, "2021-08-06 10:00",
+			_group.getGroupId(), _journalConverter);
+
+		Assert.assertEquals(
+			"06-08-2021 10:00 AM",
+			_getFieldValue(
+				JSONUtil.put(
+					"className", JournalArticle.class.getName()
+				).put(
+					"classNameId",
+					_portal.getClassNameId(JournalArticle.class.getName())
+				).put(
+					"classPK", journalArticle.getResourcePrimKey()
+				).put(
+					"config",
+					JSONUtil.put(
+						"dateFormat",
+						JSONUtil.put(
+							LocaleUtil.toLanguageId(LocaleUtil.US),
+							"dd-MM-yyyy hh:mm a"))
 				).put(
 					"fieldId", "DDMStructure_" + ddmFormField.getName()
 				),

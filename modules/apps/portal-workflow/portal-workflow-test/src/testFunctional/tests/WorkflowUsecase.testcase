@@ -13,6 +13,10 @@ definition {
 		User.firstLoginPG();
 
 		WikiPortlet.enableWiki();
+
+		task ("Enable widget pages") {
+			PagesAdmin.enableWidgetPages();
+		}
 	}
 
 	tearDown {
@@ -605,22 +609,22 @@ definition {
 		Workflow.viewTaskAssignedToMyRoles(
 			workflowAssetTitle = "WC With Legal Category",
 			workflowAssetType = "Web Content Article",
-			workflowTask = "legal-review");
+			workflowTask = "Legal Review");
 
 		Workflow.viewTaskAssignedToMyRoles(
 			workflowAssetTitle = "WC With Multiple Categories",
 			workflowAssetType = "Web Content Article",
-			workflowTask = "legal-review");
+			workflowTask = "Legal Review");
 
 		Workflow.viewTaskAssignedToMyRoles(
 			workflowAssetTitle = "WC With Other Category",
 			workflowAssetType = "Web Content Article",
-			workflowTask = "content-review");
+			workflowTask = "Content Review");
 
 		Workflow.viewTaskAssignedToMyRoles(
 			workflowAssetTitle = "WC With No Category",
 			workflowAssetType = "Web Content Article",
-			workflowTask = "content-review");
+			workflowTask = "Content Review");
 	}
 
 	@priority = 4
@@ -1005,6 +1009,8 @@ definition {
 
 	@priority = 3
 	test ViewTaskCount {
+		property custom.properties = "search.container.page.delta.values=4,8,20,40,60";
+
 		Workflow.openWorkflowProcessBuilderConfiguration();
 
 		Workflow.configureWorkflow(

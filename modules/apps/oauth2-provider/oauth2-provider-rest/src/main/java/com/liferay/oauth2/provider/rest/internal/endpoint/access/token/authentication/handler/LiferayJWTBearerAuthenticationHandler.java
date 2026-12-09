@@ -15,12 +15,14 @@ import com.liferay.portal.kernel.security.fips.FIPSAuditUtil;
 import com.liferay.portal.kernel.security.fips.FIPSModeValidator;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
+import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 
 import jakarta.servlet.http.HttpServletRequest;
 
 import jakarta.ws.rs.NotAuthorizedException;
+import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.core.UriInfo;
 import jakarta.ws.rs.ext.Provider;
@@ -34,6 +36,8 @@ import org.apache.cxf.jaxrs.utils.HttpUtils;
 import org.apache.cxf.jaxrs.utils.JAXRSUtils;
 import org.apache.cxf.message.Message;
 import org.apache.cxf.rs.security.jose.common.JoseConstants;
+import org.apache.cxf.rs.security.jose.common.JoseUtils;
+import org.apache.cxf.rs.security.jose.jwa.SignatureAlgorithm;
 import org.apache.cxf.rs.security.jose.jwk.JsonWebKey;
 import org.apache.cxf.rs.security.jose.jwk.JsonWebKeys;
 import org.apache.cxf.rs.security.jose.jwk.JwkUtils;
@@ -80,7 +84,21 @@ public class LiferayJWTBearerAuthenticationHandler
 			throw new NotAuthorizedException("Missing JWT assertion");
 		}
 
-		JwtToken jwtToken = super.getJwtToken(assertion);
+		JwtToken jwtToken = null;
+
+		try {
+			jwtToken = super.getJwtToken(assertion);
+		}
+		catch (WebApplicationException webApplicationException) {
+			throw webApplicationException;
+		}
+		catch (RuntimeException runtimeException) {
+			if (_log.isWarnEnabled()) {
+				_log.warn(runtimeException);
+			}
+
+			throw new NotAuthorizedException(OAuthConstants.INVALID_CLIENT);
+		}
 
 		String claimSubject = (String)jwtToken.getClaim(
 			JwtConstants.CLAIM_SUBJECT);
@@ -115,28 +133,19 @@ public class LiferayJWTBearerAuthenticationHandler
 	protected JwsSignatureVerifier getInitializedSignatureVerifier(
 		JwtToken jwtToken) {
 
-		Client client = _clientRegistrationProvider.getClient(
-			(String)jwtToken.getClaim(JwtConstants.CLAIM_SUBJECT));
-
-		String tokenEndpointAuthMethod = client.getTokenEndpointAuthMethod();
-
 		try {
-			String algorithm = GetterUtil.getString(
-				jwtToken.getJwsHeader(JoseConstants.HEADER_ALGORITHM), null);
+			Client client = _clientRegistrationProvider.getClient(
+				(String)jwtToken.getClaim(JwtConstants.CLAIM_SUBJECT));
 
-			try {
-				FIPSModeValidator.validateJWSAlgorithm(algorithm);
+			if (client == null) {
+				throw new IllegalArgumentException(
+					"No client was found for the JWT subject");
 			}
-			catch (SecurityException securityException) {
-				FIPSAuditUtil.write(
-					FIPSAuditEventFactory.createFederationTokenRejected(
-						OAuth2HttpRequestUtil.getRequestURI(), algorithm,
-						GetterUtil.getString(
-							jwtToken.getClaim(JwtConstants.CLAIM_ISSUER), null),
-						"JWT"));
 
-				throw securityException;
-			}
+			byte[] key = null;
+
+			String tokenEndpointAuthMethod =
+				client.getTokenEndpointAuthMethod();
 
 			if (tokenEndpointAuthMethod.equals("client_secret_jwt")) {
 				String clientSecret = client.getClientSecret();
@@ -157,10 +166,45 @@ public class LiferayJWTBearerAuthenticationHandler
 
 					Base64.Encoder encoder = Base64.getEncoder();
 
-					clientSecret = new String(encoder.encode(bytes), "UTF-8");
+					clientSecret = new String(
+						encoder.encode(bytes), StandardCharsets.UTF_8);
 				}
 
-				return new HmacJwsSignatureVerifier(clientSecret);
+				key = JoseUtils.decode(clientSecret);
+			}
+
+			String algorithm = GetterUtil.getString(
+				jwtToken.getJwsHeader(JoseConstants.HEADER_ALGORITHM), null);
+
+			try {
+				if (key == null) {
+					FIPSModeValidator.validateJWSAlgorithm(algorithm);
+				}
+				else {
+					FIPSModeValidator.validateJWSAlgorithm(algorithm, key);
+				}
+			}
+			catch (SecurityException securityException) {
+				FIPSAuditUtil.write(
+					FIPSAuditEventFactory.createFederationTokenRejected(
+						OAuth2HttpRequestUtil.getRequestURI(), algorithm,
+						GetterUtil.getString(
+							jwtToken.getClaim(JwtConstants.CLAIM_ISSUER), null),
+						"JWT"));
+
+				throw securityException;
+			}
+
+			if (key != null) {
+				SignatureAlgorithm signatureAlgorithm =
+					SignatureAlgorithm.HS256;
+
+				if (PropsValues.FIPS_ENABLED) {
+					signatureAlgorithm = SignatureAlgorithm.getAlgorithm(
+						algorithm);
+				}
+
+				return new HmacJwsSignatureVerifier(key, signatureAlgorithm);
 			}
 
 			if (tokenEndpointAuthMethod.equals("private_key_jwt")) {
@@ -195,6 +239,21 @@ public class LiferayJWTBearerAuthenticationHandler
 			}
 
 			throw new NotAuthorizedException(OAuthConstants.INVALID_CLIENT);
+		}
+	}
+
+	@Override
+	protected void validateToken(JwtToken jwtToken) {
+		Message message = JAXRSUtils.getCurrentMessage();
+
+		try {
+			OAuth2HttpRequestUtil.putExpectedJWTAudience(
+				jwtToken.getClaims(), message);
+
+			super.validateToken(jwtToken);
+		}
+		finally {
+			message.remove(JwtConstants.EXPECTED_CLAIM_AUDIENCE);
 		}
 	}
 

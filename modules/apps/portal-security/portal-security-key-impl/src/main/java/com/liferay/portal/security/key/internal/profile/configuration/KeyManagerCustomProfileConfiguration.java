@@ -13,7 +13,9 @@ import com.liferay.portal.configuration.metatype.annotations.ExtendedObjectClass
  * @author Tomas Polesovsky
  * @author Christopher Kian
  */
-@ExtendedObjectClassDefinition(category = "key-manager")
+@ExtendedObjectClassDefinition(
+	category = "key-manager", featureFlagKey = "LPD-88411"
+)
 @Meta.OCD(
 	id = "com.liferay.portal.security.key.internal.profile.configuration.KeyManagerCustomProfileConfiguration",
 	localization = "content/Language",
@@ -33,10 +35,7 @@ public interface KeyManagerCustomProfileConfiguration {
 	)
 	public String companyKEKProviderId();
 
-	@Meta.AD(
-		deflt = "db-company-secret", name = "company-secret-provider-id",
-		required = false
-	)
+	@Meta.AD(deflt = "", name = "company-secret-provider-id", required = false)
 	public String companySecretProviderId();
 
 	@Meta.AD(
@@ -51,10 +50,7 @@ public interface KeyManagerCustomProfileConfiguration {
 	)
 	public String systemKEKProviderId();
 
-	@Meta.AD(
-		deflt = "db-system-secret", name = "system-secret-provider-id",
-		required = false
-	)
+	@Meta.AD(deflt = "", name = "system-secret-provider-id", required = false)
 	public String systemSecretProviderId();
 
 }

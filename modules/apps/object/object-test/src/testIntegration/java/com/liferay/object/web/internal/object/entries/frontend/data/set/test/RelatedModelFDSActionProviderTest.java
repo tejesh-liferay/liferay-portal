@@ -278,23 +278,25 @@ public class RelatedModelFDSActionProviderTest {
 		String[] expectedDropdownItemLabels,
 		List<DropdownItem> actualDropdownItems) {
 
-		Assert.assertEquals(
-			actualDropdownItems.toString(), expectedDropdownItemLabels.length,
-			actualDropdownItems.size());
-
 		for (int i = 0; i < expectedDropdownItemLabels.length; i++) {
 			DropdownItem actualDropdownItem = actualDropdownItems.get(i);
 
 			Assert.assertEquals(
 				expectedDropdownItemLabels[i], actualDropdownItem.get("label"));
 
-			if (StringUtil.equals(expectedDropdownItemLabels[i], "view")) {
-				Map<String, Object> data =
-					(Map<String, Object>)actualDropdownItem.get("data");
-
-				Assert.assertEquals("view", data.get("id"));
+			if (!StringUtil.equals(expectedDropdownItemLabels[i], "view")) {
+				continue;
 			}
+
+			Map<String, Object> data =
+				(Map<String, Object>)actualDropdownItem.get("data");
+
+			Assert.assertEquals("view", data.get("id"));
 		}
+
+		Assert.assertEquals(
+			actualDropdownItems.toString(), expectedDropdownItemLabels.length,
+			actualDropdownItems.size());
 	}
 
 	private MockHttpServletRequest _getMockHttpServletRequest(

@@ -5,7 +5,6 @@
 
 package com.liferay.headless.admin.site.internal.dto.v1_0.converter;
 
-import com.liferay.document.library.kernel.service.DLAppService;
 import com.liferay.headless.admin.site.dto.v1_0.ContentPageSettings;
 import com.liferay.headless.admin.site.dto.v1_0.CustomMetaTag;
 import com.liferay.headless.admin.site.dto.v1_0.EmbeddedPageSettings;
@@ -20,6 +19,7 @@ import com.liferay.headless.admin.site.internal.dto.v1_0.util.AssetUtil;
 import com.liferay.headless.admin.site.internal.dto.v1_0.util.CreatorUtil;
 import com.liferay.headless.admin.site.internal.dto.v1_0.util.ItemScopeUtil;
 import com.liferay.headless.admin.site.internal.dto.v1_0.util.SitePageTypeUtil;
+import com.liferay.headless.admin.site.internal.resource.v1_0.util.LayoutUtil;
 import com.liferay.headless.admin.site.internal.resource.v1_0.util.NavigationSettingsUtil;
 import com.liferay.headless.admin.site.internal.resource.v1_0.util.OpenGraphSettingsUtil;
 import com.liferay.headless.admin.site.internal.resource.v1_0.util.SEOSettingsUtil;
@@ -136,6 +136,14 @@ public class SitePageDTOConverter implements DTOConverter<Layout, SitePage> {
 						return parentLayout.getExternalReferenceCode();
 					});
 				setPermissions(() -> _toPermissions(layout));
+				setStatus(
+					() -> {
+						if (LayoutUtil.isDraft(layout)) {
+							return Status.DRAFT;
+						}
+
+						return Status.APPROVED;
+					});
 				setTaxonomyCategoryBriefs(
 					() -> AssetUtil.getTaxonomyCategoryBriefs(
 						Layout.class.getName(), layout.getPlid(),
@@ -285,8 +293,7 @@ public class SitePageDTOConverter implements DTOConverter<Layout, SitePage> {
 			() -> layout.getTypeSettingsProperty(
 				LayoutTypePortletConstants.DEFAULT_ASSET_PUBLISHER_PORTLET_ID));
 		contentPageSettings.setOpenGraphSettings(
-			() -> OpenGraphSettingsUtil.getOpenGraphSettings(
-				_dlAppService, layoutSEOEntry));
+			() -> OpenGraphSettingsUtil.getOpenGraphSettings(layoutSEOEntry));
 		contentPageSettings.setSeoSettings(
 			() -> SEOSettingsUtil.getSeoSettings(layout, layoutSEOEntry));
 
@@ -381,8 +388,7 @@ public class SitePageDTOConverter implements DTOConverter<Layout, SitePage> {
 			() -> layout.getTypeSettingsProperty(
 				LayoutTypePortletConstants.LAYOUT_TEMPLATE_ID));
 		widgetPageSettings.setOpenGraphSettings(
-			() -> OpenGraphSettingsUtil.getOpenGraphSettings(
-				_dlAppService, layoutSEOEntry));
+			() -> OpenGraphSettingsUtil.getOpenGraphSettings(layoutSEOEntry));
 		widgetPageSettings.setSeoSettings(
 			() -> SEOSettingsUtil.getSeoSettings(layout, layoutSEOEntry));
 		widgetPageSettings.setType(
@@ -411,9 +417,6 @@ public class SitePageDTOConverter implements DTOConverter<Layout, SitePage> {
 
 		return widgetPageSettings;
 	}
-
-	@Reference
-	private DLAppService _dlAppService;
 
 	@Reference
 	private LayoutLocalService _layoutLocalService;

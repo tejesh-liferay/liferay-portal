@@ -20,6 +20,7 @@ import com.liferay.headless.admin.site.client.dto.v1_0.PageExperience;
 import com.liferay.headless.admin.site.client.dto.v1_0.PageSpecification;
 import com.liferay.headless.admin.site.client.dto.v1_0.ThumbnailURLReference;
 import com.liferay.headless.admin.site.client.pagination.Page;
+import com.liferay.headless.admin.site.client.permission.Permission;
 import com.liferay.headless.admin.site.client.problem.Problem;
 import com.liferay.headless.admin.site.client.resource.v1_0.MasterPageResource;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.AssetTestUtil;
@@ -28,45 +29,61 @@ import com.liferay.headless.admin.site.resource.v1_0.test.util.LayoutPageTemplat
 import com.liferay.headless.admin.site.resource.v1_0.test.util.PageElementsTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.PageExperiencesTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.PageSpecificationsTestUtil;
+import com.liferay.headless.admin.site.resource.v1_0.test.util.ProblemExceptionTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.ThumbnailHttpServer;
+import com.liferay.headless.admin.site.resource.v1_0.test.util.ThumbnailURLReferenceTestUtil;
 import com.liferay.headless.admin.site.resource.v1_0.test.util.ThumbnailURLReferenceUtil;
+import com.liferay.headless.admin.site.resource.v1_0.test.util.URLFetchSecurityCompanyConfigurationUtil;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.layout.test.util.ContentLayoutTestUtil;
+import com.liferay.layout.test.util.DesignLibraryTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
-import com.liferay.petra.function.UnsafeRunnable;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.io.StreamUtil;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.feature.flag.constants.FeatureFlagConstants;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutSetPrototype;
+import com.liferay.portal.kernel.model.Role;
+import com.liferay.portal.kernel.model.RoleConstants;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepository;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
 import com.liferay.portal.kernel.repository.model.FileEntry;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
-import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
+import com.liferay.portal.kernel.util.ArrayUtil;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.props.test.util.PropsTemporarySwapper;
 import com.liferay.portal.search.test.util.IdempotentRetryAssert;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LogEntry;
 import com.liferay.portal.test.log.LoggerTestUtil;
+import com.liferay.portal.test.rule.FeatureFlag;
+import com.liferay.portal.test.rule.FeatureFlags;
 import com.liferay.portal.test.rule.Inject;
-import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
+import com.liferay.segments.constants.SegmentsExperienceConstants;
 import com.liferay.segments.service.SegmentsExperienceLocalService;
 import com.liferay.sites.kernel.util.Sites;
 
@@ -85,6 +102,7 @@ import java.util.concurrent.TimeUnit;
 
 import org.junit.AfterClass;
 import org.junit.Assert;
+import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Ignore;
@@ -95,15 +113,17 @@ import org.junit.runner.RunWith;
 /**
  * @author Rubén Pulido
  */
+@FeatureFlags(
+	featureFlags = {@FeatureFlag("LPD-57283"), @FeatureFlag("LPD-81022")}
+)
 @RunWith(Arquillian.class)
 public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 	@ClassRule
 	@Rule
-	public static final AggregateTestRule aggregateTestRule =
-		new AggregateTestRule(
-			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE);
+	public static final PermissionCheckerMethodTestRule
+		permissionCheckerMethodTestRule =
+			PermissionCheckerMethodTestRule.INSTANCE;
 
 	@BeforeClass
 	public static void setUpClass() throws Exception {
@@ -127,11 +147,30 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		}
 	}
 
+	@Before
+	@Override
+	public void setUp() throws Exception {
+		super.setUp();
+
+		FeatureFlagTestUtil.invokeFeatureFlagListeners(
+			TestPropsValues.getCompanyId(), true, "LPD-57283");
+	}
+
 	@Ignore
 	@Override
 	@Test
 	public void testBatchEngineDeleteImportTask() throws Exception {
 		super.testBatchEngineDeleteImportTask();
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-81022")
+	public void testDeleteDesignLibraryMasterPage() throws Exception {
+		super.testDeleteDesignLibraryMasterPage();
+
+		_testDeleteDesignLibraryMasterPageInUseProblemException();
+		_testDeleteDesignLibraryMasterPageWithFeatureFlagDisabledProblemException();
 	}
 
 	@Override
@@ -156,7 +195,7 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 					postMasterPage.getExternalReferenceCode(),
 					testGroup.getGroupId()));
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"NOT_FOUND", null,
 			() -> masterPageResource.deleteSiteMasterPage(
 				testGroup.getExternalReferenceCode(),
@@ -169,11 +208,86 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 		_enableLocalStaging(irrelevantGroup);
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() -> masterPageResource.deleteSiteMasterPage(
 				irrelevantGroup.getExternalReferenceCode(),
 				liveGroupMasterPage.getExternalReferenceCode()));
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-81022")
+	public void testGetDesignLibraryMasterPage() throws Exception {
+		super.testGetDesignLibraryMasterPage();
+
+		_testGetDesignLibraryMasterPageActions();
+		_testGetDesignLibraryMasterPageWithNestedFields();
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-81022")
+	public void testGetDesignLibraryMasterPagePermissionsPage()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode, WorkflowConstants.STATUS_DRAFT);
+
+		Page<Permission> page =
+			masterPageResource.getDesignLibraryMasterPagePermissionsPage(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode(), RoleConstants.GUEST);
+
+		DesignLibraryTestUtil.assertDesignLibraryPermissionActionHrefs(
+			page.getActions());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"The external reference code does not point to a master page",
+			() -> masterPageResource.getDesignLibraryMasterPagePermissionsPage(
+				designLibraryExternalReferenceCode,
+				_getPageTemplateExternalReferenceCode(_designLibraryGroup),
+				RoleConstants.GUEST));
+	}
+
+	@Ignore
+	@Override
+	@Test
+	public void testGetDesignLibraryMasterPagesPageWithSortDateTime()
+		throws Exception {
+
+		super.testGetDesignLibraryMasterPagesPageWithSortDateTime();
+	}
+
+	@Ignore
+	@Override
+	@Test
+	public void testGetDesignLibraryMasterPagesPageWithSortDouble()
+		throws Exception {
+
+		super.testGetDesignLibraryMasterPagesPageWithSortDouble();
+	}
+
+	@Ignore
+	@Override
+	@Test
+	public void testGetDesignLibraryMasterPagesPageWithSortInteger()
+		throws Exception {
+
+		super.testGetDesignLibraryMasterPagesPageWithSortInteger();
+	}
+
+	@Ignore
+	@Override
+	@Test
+	public void testGetDesignLibraryMasterPagesPageWithSortString()
+		throws Exception {
+
+		super.testGetDesignLibraryMasterPagesPageWithSortString();
 	}
 
 	@Override
@@ -188,15 +302,32 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 		_testGetSiteMasterPageWithNestedFieldsAndMissingFragmentEntryLink();
 
-		_assertProblemException(
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		ProblemExceptionTestUtil.assertProblemException(
 			"NOT_FOUND", null,
 			() -> masterPageResource.getSiteMasterPage(
-				testGroup.getExternalReferenceCode(),
-				RandomTestUtil.randomString()));
+				testGroup.getExternalReferenceCode(), externalReferenceCode));
+
+		_testGetSiteMasterPageStatus();
 
 		_enableLocalStaging();
 
 		_testGetSiteMasterPage(masterPage);
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-97472")
+	public void testGetSiteMasterPagePermissionsPage() throws Exception {
+		super.testGetSiteMasterPagePermissionsPage();
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"The external reference code does not point to a master page",
+			() -> masterPageResource.getSiteMasterPagePermissionsPage(
+				testGroup.getExternalReferenceCode(),
+				_getPageTemplateExternalReferenceCode(), RoleConstants.GUEST));
 	}
 
 	@Override
@@ -284,6 +415,56 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 	@Override
 	@Test
+	@TestInfo("LPD-114990")
+	public void testPatchDesignLibraryMasterPage() throws Exception {
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			WorkflowConstants.STATUS_APPROVED);
+
+		String newName = RandomTestUtil.randomString();
+
+		MasterPage patchMasterPage =
+			masterPageResource.patchDesignLibraryMasterPage(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode(),
+				new MasterPage() {
+					{
+						setName(newName);
+					}
+				});
+
+		Assert.assertEquals(newName, patchMasterPage.getName());
+
+		MasterPage getMasterPage =
+			masterPageResource.getDesignLibraryMasterPage(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode());
+
+		Assert.assertEquals(
+			masterPage.getMarkedAsDefault(),
+			getMasterPage.getMarkedAsDefault());
+		Assert.assertEquals(newName, getMasterPage.getName());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "Name must not be empty.",
+			() -> masterPageResource.patchDesignLibraryMasterPage(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode(),
+				new MasterPage() {
+					{
+						setName(StringPool.BLANK);
+					}
+				}));
+
+		_testPatchDesignLibraryMasterPageWithDuplicateName(
+			designLibraryExternalReferenceCode, newName);
+	}
+
+	@Override
+	@Test
 	@TestInfo("LPD-92443")
 	public void testPatchSiteMasterPage() throws Exception {
 		MasterPage masterPage = testPostSiteMasterPage_addMasterPage(
@@ -327,19 +508,21 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		_testPatchSiteMasterPageWithPageSpecifications();
 		_testPatchSiteMasterPageWithThumbnail();
 
-		_assertProblemException(
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		ProblemExceptionTestUtil.assertProblemException(
 			"NOT_FOUND", null,
 			() -> masterPageResource.patchSiteMasterPage(
-				testGroup.getExternalReferenceCode(),
-				RandomTestUtil.randomString(), randomMasterPage()));
+				testGroup.getExternalReferenceCode(), externalReferenceCode,
+				randomMasterPage()));
 
 		MasterPage liveGroupMasterPage = testPostSiteMasterPage_addMasterPage(
 			randomMasterPage());
 
 		_enableLocalStaging();
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() -> masterPageResource.patchSiteMasterPage(
 				testGroup.getExternalReferenceCode(),
 				liveGroupMasterPage.getExternalReferenceCode(),
@@ -350,7 +533,82 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 	@Override
 	@Test
-	@TestInfo("LPD-92443")
+	@TestInfo("LPD-81022")
+	public void testPostDesignLibraryMasterPageCopy() throws Exception {
+		_testPostDesignLibraryMasterPageCopy();
+		_testPostDesignLibraryMasterPageCopyDraftProblemException();
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-81022")
+	public void testPostDesignLibraryMasterPageCopyWithPermission()
+		throws Exception {
+
+		_testPostDesignLibraryMasterPageCopyWithPermission();
+		_testPostDesignLibraryMasterPageCopyWithPermissionDraftProblemException();
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-81022")
+	public void testPostDesignLibraryMasterPageMarkAsDefault()
+		throws Exception {
+
+		_testPostDesignLibraryMasterPageMarkAsDefault();
+		_testPostDesignLibraryMasterPageMarkAsDefaultDraftProblemException();
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-81022")
+	public void testPostDesignLibraryMasterPageUnmarkAsDefault()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			WorkflowConstants.STATUS_APPROVED);
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"CONFLICT", "The master page is not the default",
+			() -> masterPageResource.postDesignLibraryMasterPageUnmarkAsDefault(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode()));
+
+		MasterPage defaultMasterPage =
+			masterPageResource.postDesignLibraryMasterPageMarkAsDefault(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode());
+
+		Map<String, Map<String, String>> actions =
+			defaultMasterPage.getActions();
+
+		Map<String, String> unmarkAsDefaultAction = actions.get(
+			"unmarkAsDefault");
+
+		String unmarkAsDefaultHref = unmarkAsDefaultAction.get("href");
+
+		Assert.assertTrue(unmarkAsDefaultHref.endsWith("/unmark-as-default"));
+
+		MasterPage nondefaultMasterPage =
+			masterPageResource.postDesignLibraryMasterPageUnmarkAsDefault(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode());
+
+		Assert.assertFalse(nondefaultMasterPage.getMarkedAsDefault());
+
+		actions = nondefaultMasterPage.getActions();
+
+		Assert.assertTrue(actions.containsKey("markAsDefault"));
+		Assert.assertFalse(actions.containsKey("unmarkAsDefault"));
+	}
+
+	@Override
+	@Test
+	@TestInfo({"LPD-92443", "LPD-107149", "LPD-108786"})
 	public void testPostSiteMasterPage() throws Exception {
 		super.testPostSiteMasterPage();
 
@@ -366,6 +624,8 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		Assert.assertNull(postMasterPage.getThumbnailURLReference());
 
 		_testPostSiteMasterPageWithDropZonePageElement();
+		_testPostSiteMasterPageWithInvalidPageSpecifications();
+		_testPostSiteMasterPageWithMismatchedPageSpecifications();
 		_testPostSiteMasterPageWithPageSpecifications();
 		_testPostSiteMasterPageWithSiteTemplatePageSpecification();
 		_testPostSiteMasterPageWithThumbnail();
@@ -377,6 +637,7 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		_testPostSiteMasterPageWithThumbnailURLReferenceFileBase64AndURL();
 		_testPostSiteMasterPageWithThumbnailURLReferenceNonexistingProblemException();
 		_testPostSiteMasterPageWithThumbnailURLReferenceURL();
+		_testPostSiteMasterPageWithThumbnailURLReferenceURLFetchSecurity();
 		_testPostSiteMasterPageWithThumbnailURLReferenceURLUnsupportedProtocolProblemException();
 	}
 
@@ -407,20 +668,119 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 					masterPage.getExternalReferenceCode(),
 					contentPageSpecification));
 
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"NOT_FOUND", null,
+			() -> masterPageResource.postSiteMasterPagePageSpecification(
+				testGroup.getExternalReferenceCode(), externalReferenceCode,
+				new ContentPageSpecification() {
+					{
+						setType(() -> Type.CONTENT_PAGE_SPECIFICATION);
+					}
+				}));
+
 		_assertPostSiteMasterPagePageSpecificationProblemException(
 			"The external reference code does not point to a master page",
 			LayoutPageTemplateEntryTestUtil.getBasicLayoutPageTemplateEntry(
 				serviceContext));
-
 		_assertPostSiteMasterPagePageSpecificationProblemException(
 			"The external reference code does not point to a master page",
 			LayoutPageTemplateEntryTestUtil.
 				getDisplayPageLayoutPageTemplateEntry(serviceContext));
+
+		_testPostSiteMasterPagePageSpecificationWithInvalidPageExperiences();
 	}
 
 	@Override
 	@Test
-	@TestInfo({"LPD-86817", "LPD-92443"})
+	@TestInfo("LPD-114990")
+	public void testPutDesignLibraryMasterPage() throws Exception {
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _randomMasterPage(_designLibraryGroup);
+
+		MasterPage putMasterPage =
+			masterPageResource.putDesignLibraryMasterPage(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode(), masterPage);
+
+		assertEquals(masterPage, putMasterPage);
+		assertValid(putMasterPage);
+
+		masterPage.setName(RandomTestUtil.randomString());
+
+		putMasterPage = masterPageResource.putDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			masterPage.getExternalReferenceCode(), masterPage);
+
+		assertEquals(masterPage, putMasterPage);
+		assertValid(putMasterPage);
+
+		Map<String, Map<String, String>> actions = putMasterPage.getActions();
+
+		Assert.assertTrue(actions.containsKey("update"));
+
+		_testPutDesignLibraryMasterPageWithoutUpdatePermission(
+			designLibraryExternalReferenceCode, putMasterPage);
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-81022")
+	public void testPutDesignLibraryMasterPagePermissionsPage()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode, WorkflowConstants.STATUS_DRAFT);
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		Page<Permission> page =
+			masterPageResource.putDesignLibraryMasterPagePermissionsPage(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode(),
+				new Permission[] {
+					new Permission() {
+						{
+							setActionIds(new String[] {ActionKeys.VIEW});
+							setRoleName(role.getName());
+						}
+					}
+				});
+
+		DesignLibraryTestUtil.assertDesignLibraryPermissionActionHrefs(
+			page.getActions());
+
+		Assert.assertTrue(
+			_hasViewPermission(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode(), role.getName()));
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"The external reference code does not point to a master page",
+			() -> masterPageResource.putDesignLibraryMasterPagePermissionsPage(
+				designLibraryExternalReferenceCode,
+				_getPageTemplateExternalReferenceCode(_designLibraryGroup),
+				new Permission[] {
+					new Permission() {
+						{
+							setActionIds(
+								new String[] {RandomTestUtil.randomString()});
+							setRoleName(RandomTestUtil.randomString());
+						}
+					}
+				}));
+	}
+
+	@Override
+	@Test
+	@TestInfo({"LPD-86817", "LPD-92443", "LPD-97472", "LPD-108786"})
 	public void testPutSiteMasterPage() throws Exception {
 		_testPutSiteMasterPage(randomMasterPage());
 
@@ -444,18 +804,48 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		_testPutSiteMasterPageWithThumbnailURLReferenceFileBase64();
 		_testPutSiteMasterPageWithThumbnailURLReferenceURL();
 
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"The external reference code does not point to a master page",
+			() -> masterPageResource.putSiteMasterPage(
+				testGroup.getExternalReferenceCode(),
+				_getPageTemplateExternalReferenceCode(), randomMasterPage()));
+
 		_enableLocalStaging();
 
 		_assertStagingGroupMasterPageThumbnail(fileEntry, masterPage);
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() -> masterPageResource.putSiteMasterPage(
 				testGroup.getExternalReferenceCode(),
 				masterPage.getExternalReferenceCode(),
 				_getMasterPage(
 					null, masterPage.getExternalReferenceCode(), null,
 					thumbnailURL)));
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-97472")
+	public void testPutSiteMasterPagePermissionsPage() throws Exception {
+		super.testPutSiteMasterPagePermissionsPage();
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"The external reference code does not point to a master page",
+			() -> masterPageResource.putSiteMasterPagePermissionsPage(
+				testGroup.getExternalReferenceCode(),
+				_getPageTemplateExternalReferenceCode(),
+				new Permission[] {
+					new Permission() {
+						{
+							setActionIds(
+								new String[] {RandomTestUtil.randomString()});
+							setRoleName(RandomTestUtil.randomString());
+						}
+					}
+				}));
 	}
 
 	@Override
@@ -478,6 +868,71 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 	@Override
 	protected MasterPage randomMasterPage() throws Exception {
 		return _randomMasterPage(testGroup);
+	}
+
+	@Override
+	protected MasterPage testDeleteDesignLibraryMasterPage_addMasterPage()
+		throws Exception {
+
+		return _addDesignLibraryMasterPage(
+			_getDesignLibraryExternalReferenceCode(),
+			WorkflowConstants.STATUS_DRAFT);
+	}
+
+	@Override
+	protected String
+			testDeleteDesignLibraryMasterPage_getDesignLibraryExternalReferenceCode()
+		throws Exception {
+
+		return _getDesignLibraryExternalReferenceCode();
+	}
+
+	@Override
+	protected MasterPage testGetDesignLibraryMasterPage_addMasterPage()
+		throws Exception {
+
+		return _addDesignLibraryMasterPage(
+			_getDesignLibraryExternalReferenceCode(),
+			WorkflowConstants.STATUS_DRAFT);
+	}
+
+	@Override
+	protected String
+			testGetDesignLibraryMasterPage_getDesignLibraryExternalReferenceCode()
+		throws Exception {
+
+		return _getDesignLibraryExternalReferenceCode();
+	}
+
+	@Override
+	protected MasterPage testGetDesignLibraryMasterPagesPage_addMasterPage(
+			String designLibraryExternalReferenceCode, MasterPage masterPage)
+		throws Exception {
+
+		return _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode, WorkflowConstants.STATUS_DRAFT);
+	}
+
+	@Override
+	protected String
+			testGetDesignLibraryMasterPagesPage_getDesignLibraryExternalReferenceCode()
+		throws Exception {
+
+		return _getDesignLibraryExternalReferenceCode();
+	}
+
+	@Override
+	protected String
+			testGetDesignLibraryMasterPagesPage_getIrrelevantDesignLibraryExternalReferenceCode()
+		throws Exception {
+
+		if (_irrelevantDesignLibraryGroup == null) {
+			_irrelevantDesignLibraryGroup =
+				DesignLibraryTestUtil.addDesignLibraryGroup(
+					testGroup.getGroupId(), false);
+		}
+
+		return _irrelevantDesignLibraryGroup.getExternalReferenceCode();
 	}
 
 	@Override
@@ -506,14 +961,51 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 			testGroup.getExternalReferenceCode(), masterPage);
 	}
 
+	private Group _addConnectedDesignLibraryGroup() throws Exception {
+		return DesignLibraryTestUtil.addDesignLibraryGroup(
+			testGroup.getGroupId(), true);
+	}
+
+	private MasterPage _addDesignLibraryMasterPage(
+			String designLibraryExternalReferenceCode, int status)
+		throws Exception {
+
+		Group group = _groupLocalService.getGroupByExternalReferenceCode(
+			designLibraryExternalReferenceCode, TestPropsValues.getCompanyId());
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			LayoutPageTemplateEntryTestUtil.getMasterLayoutPageTemplateEntry(
+				ServiceContextTestUtil.getServiceContext(
+					group.getGroupId(), TestPropsValues.getUserId()),
+				status);
+
+		return masterPageResource.getDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			layoutPageTemplateEntry.getExternalReferenceCode());
+	}
+
+	private void _addViewPermission(
+			String designLibraryExternalReferenceCode,
+			String masterPageExternalReferenceCode, Role role)
+		throws Exception {
+
+		masterPageResource.putDesignLibraryMasterPagePermissionsPage(
+			designLibraryExternalReferenceCode, masterPageExternalReferenceCode,
+			new Permission[] {
+				new Permission() {
+					{
+						setActionIds(new String[] {ActionKeys.VIEW});
+						setRoleName(role.getName());
+					}
+				}
+			});
+	}
+
 	private void _assertContentPageSpecificationPageElements(
 		ContentPageSpecification contentPageSpecification, int count) {
 
 		PageExperience[] pageExperiences =
 			contentPageSpecification.getPageExperiences();
-
-		Assert.assertEquals(
-			Arrays.toString(pageExperiences), 1, pageExperiences.length);
 
 		PageExperience pageExperience = pageExperiences[0];
 
@@ -521,6 +1013,9 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 		Assert.assertEquals(
 			Arrays.toString(pageElements), count, pageElements.length);
+
+		Assert.assertEquals(
+			Arrays.toString(pageExperiences), 1, pageExperiences.length);
 	}
 
 	private void _assertPageElements(
@@ -546,15 +1041,15 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		int expectedPublishedLayoutPageElementsCount,
 		PageSpecification[] pageSpecifications) {
 
-		Assert.assertEquals(
-			Arrays.toString(pageSpecifications), 2, pageSpecifications.length);
-
 		_assertContentPageSpecificationPageElements(
 			(ContentPageSpecification)pageSpecifications[0],
 			expectedPublishedLayoutPageElementsCount);
 		_assertContentPageSpecificationPageElements(
 			(ContentPageSpecification)pageSpecifications[1],
 			expectedDraftLayoutPageElementsCount);
+
+		Assert.assertEquals(
+			Arrays.toString(pageSpecifications), 2, pageSpecifications.length);
 	}
 
 	private void _assertPageSpecifications(
@@ -591,7 +1086,7 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 			LayoutPageTemplateEntry layoutPageTemplateEntry)
 		throws Exception {
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST", expectedTitle,
 			() -> masterPageResource.postSiteMasterPagePageSpecification(
 				testGroup.getExternalReferenceCode(),
@@ -601,24 +1096,6 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 						setType(() -> Type.CONTENT_PAGE_SPECIFICATION);
 					}
 				}));
-	}
-
-	private void _assertProblemException(
-			String expectedStatus, String expectedTitle,
-			UnsafeRunnable<Exception> unsafeRunnable)
-		throws Exception {
-
-		try {
-			unsafeRunnable.run();
-
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Problem problem = problemException.getProblem();
-
-			Assert.assertEquals(expectedStatus, problem.getStatus());
-			Assert.assertEquals(expectedTitle, problem.getTitle());
-		}
 	}
 
 	private void _assertStagingGroupMasterPageThumbnail(
@@ -641,6 +1118,16 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		Assert.assertEquals(
 			stagingGroupFileEntry.getFileEntryId(),
 			layoutPageTemplateEntry.getPreviewFileEntryId());
+	}
+
+	private void _assertStatus(MasterPage masterPage, MasterPage.Status status)
+		throws Exception {
+
+		MasterPage getMasterPage = masterPageResource.getSiteMasterPage(
+			testGroup.getExternalReferenceCode(),
+			masterPage.getExternalReferenceCode());
+
+		Assert.assertEquals(status, getMasterPage.getStatus());
 	}
 
 	private void _assertThumbnailFileEntryId(
@@ -773,6 +1260,15 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		return pageElement;
 	}
 
+	private String _getDesignLibraryExternalReferenceCode() throws Exception {
+		if (_designLibraryGroup == null) {
+			_designLibraryGroup = DesignLibraryTestUtil.addDesignLibraryGroup(
+				testGroup.getGroupId(), false);
+		}
+
+		return _designLibraryGroup.getExternalReferenceCode();
+	}
+
 	private MasterPage _getMasterPage(
 			Boolean markedAsDefault, String masterPageExternalReferenceCode,
 			String thumbnailExternalReferenceCode, String thumbnailURL)
@@ -846,6 +1342,55 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		).build();
 	}
 
+	private String _getPageTemplateExternalReferenceCode() throws Exception {
+		return _getPageTemplateExternalReferenceCode(testGroup);
+	}
+
+	private String _getPageTemplateExternalReferenceCode(Group group)
+		throws Exception {
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			LayoutPageTemplateEntryTestUtil.getBasicLayoutPageTemplateEntry(
+				ServiceContextTestUtil.getServiceContext(
+					group.getGroupId(), TestPropsValues.getUserId()));
+
+		return layoutPageTemplateEntry.getExternalReferenceCode();
+	}
+
+	private MasterPageResource _getUserWithoutPermissionsMasterPageResource()
+		throws Exception {
+
+		String password = RandomTestUtil.randomString();
+
+		User user = UserTestUtil.addUser(testCompany, password);
+
+		return MasterPageResource.builder(
+		).authentication(
+			user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+	}
+
+	private boolean _hasViewPermission(
+			String designLibraryExternalReferenceCode,
+			String masterPageExternalReferenceCode, String roleName)
+		throws Exception {
+
+		Page<Permission> page =
+			masterPageResource.getDesignLibraryMasterPagePermissionsPage(
+				designLibraryExternalReferenceCode,
+				masterPageExternalReferenceCode, roleName);
+
+		return ListUtil.exists(
+			(List<Permission>)page.getItems(),
+			permission -> ArrayUtil.contains(
+				permission.getActionIds(), ActionKeys.VIEW));
+	}
+
 	private MasterPage _postMasterPageWithPageSpecificationsWithCustomFields()
 		throws Exception {
 
@@ -883,8 +1428,11 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 		MasterPageResource masterPageResource = _getMasterPageResource();
 
-		MasterPage postMasterPage = masterPageResource.postSiteMasterPage(
-			testGroup.getExternalReferenceCode(), masterPage);
+		MasterPage postMasterPage =
+			URLFetchSecurityCompanyConfigurationUtil.swap(
+				() -> masterPageResource.postSiteMasterPage(
+					testGroup.getExternalReferenceCode(), masterPage),
+				true);
 
 		if (expectedExternalReferenceCode == null) {
 			ThumbnailURLReference postThumbnailURLReference =
@@ -909,9 +1457,12 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 		MasterPageResource masterPageResource = _getMasterPageResource();
 
-		MasterPage putMasterPage = masterPageResource.putSiteMasterPage(
-			testGroup.getExternalReferenceCode(),
-			masterPage.getExternalReferenceCode(), masterPage);
+		MasterPage putMasterPage =
+			URLFetchSecurityCompanyConfigurationUtil.swap(
+				() -> masterPageResource.putSiteMasterPage(
+					testGroup.getExternalReferenceCode(),
+					masterPage.getExternalReferenceCode(), masterPage),
+				true);
 
 		if (expectedExternalReferenceCode == null) {
 			ThumbnailURLReference putThumbnailURLReference =
@@ -944,6 +1495,152 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		return masterPage;
 	}
 
+	private MasterPage _randomMasterPage(
+			ThumbnailURLReference thumbnailURLReference)
+		throws Exception {
+
+		MasterPage masterPage = randomMasterPage();
+
+		masterPage.setThumbnailURLReference(thumbnailURLReference);
+
+		return masterPage;
+	}
+
+	private void _testDeleteDesignLibraryMasterPageInUseProblemException()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			WorkflowConstants.STATUS_APPROVED);
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			LayoutPageTemplateEntryTestUtil.getBasicLayoutPageTemplateEntry(
+				ServiceContextTestUtil.getServiceContext(
+					_designLibraryGroup.getGroupId(),
+					TestPropsValues.getUserId()));
+
+		Layout layout = _layoutLocalService.getLayout(
+			layoutPageTemplateEntry.getPlid());
+
+		_layoutLocalService.updateMasterLayoutPageTemplateEntryERC(
+			layout.getGroupId(), layout.isPrivateLayout(), layout.getLayoutId(),
+			masterPage.getExternalReferenceCode());
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"CONFLICT", "The master page is used by one or more pages",
+			() -> masterPageResource.deleteDesignLibraryMasterPage(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode()));
+
+		Assert.assertNotNull(
+			_layoutPageTemplateEntryLocalService.
+				fetchLayoutPageTemplateEntryByExternalReferenceCode(
+					masterPage.getExternalReferenceCode(),
+					_designLibraryGroup.getGroupId()));
+
+		_layoutPageTemplateEntryLocalService.deleteLayoutPageTemplateEntry(
+			layoutPageTemplateEntry);
+
+		masterPageResource.deleteDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			masterPage.getExternalReferenceCode());
+
+		Assert.assertNull(
+			_layoutPageTemplateEntryLocalService.
+				fetchLayoutPageTemplateEntryByExternalReferenceCode(
+					masterPage.getExternalReferenceCode(),
+					_designLibraryGroup.getGroupId()));
+	}
+
+	private void _testDeleteDesignLibraryMasterPageWithFeatureFlagDisabledProblemException()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			WorkflowConstants.STATUS_APPROVED);
+
+		try (PropsTemporarySwapper propsTemporarySwapper =
+				new PropsTemporarySwapper(
+					FeatureFlagConstants.getKey("LPD-81022"),
+					Boolean.FALSE.toString())) {
+
+			ProblemExceptionTestUtil.assertProblemException(
+				"BAD_REQUEST",
+				"Feature flag LPD-81022 is disabled for company " +
+					testCompany.getCompanyId(),
+				() -> masterPageResource.deleteDesignLibraryMasterPage(
+					designLibraryExternalReferenceCode,
+					masterPage.getExternalReferenceCode()));
+		}
+
+		Assert.assertNotNull(
+			_layoutPageTemplateEntryLocalService.
+				fetchLayoutPageTemplateEntryByExternalReferenceCode(
+					masterPage.getExternalReferenceCode(),
+					_designLibraryGroup.getGroupId()));
+	}
+
+	private void _testGetDesignLibraryMasterPageActions() throws Exception {
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			_getDesignLibraryExternalReferenceCode(),
+			WorkflowConstants.STATUS_DRAFT);
+
+		Map<String, Map<String, String>> actions = masterPage.getActions();
+
+		Assert.assertFalse(actions.containsKey("copy"));
+		Assert.assertFalse(actions.containsKey("copyWithPermission"));
+		Assert.assertTrue(actions.containsKey("delete"));
+		Assert.assertTrue(actions.containsKey("get"));
+		Assert.assertFalse(actions.containsKey("markAsDefault"));
+		Assert.assertTrue(actions.containsKey("permissions"));
+		Assert.assertFalse(actions.containsKey("unmarkAsDefault"));
+		Assert.assertTrue(actions.containsKey("update"));
+
+		Map<String, String> updateAction = actions.get("update");
+
+		String updateHref = updateAction.get("href");
+
+		Assert.assertTrue(
+			updateHref.endsWith(
+				"/master-pages/" + masterPage.getExternalReferenceCode()));
+
+		Assert.assertEquals("PATCH", updateAction.get("method"));
+	}
+
+	private void _testGetDesignLibraryMasterPageWithNestedFields()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			WorkflowConstants.STATUS_APPROVED);
+
+		MasterPageResource masterPageResource = _getMasterPageResource();
+
+		MasterPage getMasterPage =
+			masterPageResource.getDesignLibraryMasterPage(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode());
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			_layoutPageTemplateEntryLocalService.
+				getLayoutPageTemplateEntryByExternalReferenceCode(
+					masterPage.getExternalReferenceCode(),
+					_designLibraryGroup.getGroupId());
+
+		PageSpecificationsTestUtil.assertPageSpecifications(
+			_layoutLocalService.getLayout(layoutPageTemplateEntry.getPlid()),
+			getMasterPage.getPageSpecifications());
+	}
+
 	private void _testGetSiteMasterPage(MasterPage masterPage)
 		throws Exception {
 
@@ -953,6 +1650,44 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 		assertEquals(masterPage, getMasterPage);
 		assertValid(getMasterPage);
+	}
+
+	private void _testGetSiteMasterPageStatus() throws Exception {
+		MasterPage masterPage = testPostSiteMasterPage_addMasterPage(
+			randomMasterPage());
+
+		_assertStatus(masterPage, MasterPage.Status.DRAFT);
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			_layoutPageTemplateEntryLocalService.
+				getLayoutPageTemplateEntryByExternalReferenceCode(
+					masterPage.getExternalReferenceCode(),
+					testGroup.getGroupId());
+
+		Layout layout = _layoutLocalService.getLayout(
+			layoutPageTemplateEntry.getPlid());
+
+		ReflectionTestUtil.invoke(
+			_mvcActionCommand, "_publishLayoutPageTemplateEntry",
+			new Class<?>[] {Layout.class, Layout.class, long.class},
+			layout.fetchDraftLayout(), layout, TestPropsValues.getUserId());
+
+		_assertStatus(masterPage, MasterPage.Status.APPROVED);
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		draftLayout.setStatus(WorkflowConstants.STATUS_DRAFT);
+
+		_layoutLocalService.updateLayout(draftLayout);
+
+		_assertStatus(masterPage, MasterPage.Status.DRAFT);
+
+		ReflectionTestUtil.invoke(
+			_mvcActionCommand, "_publishLayoutPageTemplateEntry",
+			new Class<?>[] {Layout.class, Layout.class, long.class},
+			layout.fetchDraftLayout(), layout, TestPropsValues.getUserId());
+
+		_assertStatus(masterPage, MasterPage.Status.APPROVED);
 	}
 
 	private void _testGetSiteMasterPageWithNestedFields(MasterPage masterPage)
@@ -1042,10 +1777,6 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(
-				logEntries.toString(), missingFragmentEntryLinkIds.length,
-				logEntries.size());
-
 			for (int i = 0; i < missingFragmentEntryLinkIds.length; i++) {
 				LogEntry logEntry = logEntries.get(i);
 
@@ -1054,7 +1785,31 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 						missingFragmentEntryLinkIds[i],
 					logEntry.getMessage());
 			}
+
+			Assert.assertEquals(
+				logEntries.toString(), missingFragmentEntryLinkIds.length,
+				logEntries.size());
 		}
+	}
+
+	private void _testPatchDesignLibraryMasterPageWithDuplicateName(
+			String designLibraryExternalReferenceCode, String newName)
+		throws Exception {
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			WorkflowConstants.STATUS_APPROVED);
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"CONFLICT", "A page template entry with that name already exists.",
+			() -> masterPageResource.patchDesignLibraryMasterPage(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode(),
+				new MasterPage() {
+					{
+						setName(newName);
+					}
+				}));
 	}
 
 	private void _testPatchSiteMasterPage(
@@ -1236,9 +1991,191 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 			Assert.assertEquals("BAD_REQUEST", problem.getStatus());
 			Assert.assertEquals(
 				"Unable to download file from " +
-					thumbnailURLReference.getUrl(),
+					thumbnailURLReference.getUrl() +
+						" because of restricted host invalid.example.test",
 				problem.getTitle());
 		}
+	}
+
+	private void _testPostDesignLibraryMasterPageCopy() throws Exception {
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			WorkflowConstants.STATUS_APPROVED);
+
+		Map<String, Map<String, String>> actions = masterPage.getActions();
+
+		Map<String, String> copyAction = actions.get("copy");
+
+		String copyHref = copyAction.get("href");
+
+		Assert.assertTrue(copyHref.contains("/design-libraries/"));
+		Assert.assertTrue(copyHref.endsWith("/copy"));
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_addViewPermission(
+			designLibraryExternalReferenceCode,
+			masterPage.getExternalReferenceCode(), role);
+
+		MasterPage copiedMasterPage =
+			masterPageResource.postDesignLibraryMasterPageCopy(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode());
+
+		Assert.assertNotEquals(
+			masterPage.getExternalReferenceCode(),
+			copiedMasterPage.getExternalReferenceCode());
+		Assert.assertTrue(
+			StringUtil.startsWith(
+				copiedMasterPage.getName(), masterPage.getName()));
+		Assert.assertFalse(
+			_hasViewPermission(
+				designLibraryExternalReferenceCode,
+				copiedMasterPage.getExternalReferenceCode(), role.getName()));
+	}
+
+	private void _testPostDesignLibraryMasterPageCopyDraftProblemException()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage draftMasterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode, WorkflowConstants.STATUS_DRAFT);
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "A draft master page cannot be copied",
+			() -> masterPageResource.postDesignLibraryMasterPageCopy(
+				designLibraryExternalReferenceCode,
+				draftMasterPage.getExternalReferenceCode()));
+	}
+
+	private void _testPostDesignLibraryMasterPageCopyWithPermission()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			WorkflowConstants.STATUS_APPROVED);
+
+		Map<String, Map<String, String>> actions = masterPage.getActions();
+
+		Map<String, String> copyWithPermissionAction = actions.get(
+			"copyWithPermission");
+
+		String copyWithPermissionHref = copyWithPermissionAction.get("href");
+
+		Assert.assertTrue(
+			copyWithPermissionHref.endsWith("/copy-with-permission"));
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_addViewPermission(
+			designLibraryExternalReferenceCode,
+			masterPage.getExternalReferenceCode(), role);
+
+		MasterPage copiedMasterPage =
+			masterPageResource.postDesignLibraryMasterPageCopyWithPermission(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode());
+
+		Assert.assertNotEquals(
+			masterPage.getExternalReferenceCode(),
+			copiedMasterPage.getExternalReferenceCode());
+		Assert.assertTrue(
+			_hasViewPermission(
+				designLibraryExternalReferenceCode,
+				copiedMasterPage.getExternalReferenceCode(), role.getName()));
+
+		actions = copiedMasterPage.getActions();
+
+		Assert.assertFalse(actions.containsKey("copy"));
+		Assert.assertFalse(actions.containsKey("copyWithPermission"));
+	}
+
+	private void _testPostDesignLibraryMasterPageCopyWithPermissionDraftProblemException()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage draftMasterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode, WorkflowConstants.STATUS_DRAFT);
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "A draft master page cannot be copied",
+			() ->
+				masterPageResource.
+					postDesignLibraryMasterPageCopyWithPermission(
+						designLibraryExternalReferenceCode,
+						draftMasterPage.getExternalReferenceCode()));
+	}
+
+	private void _testPostDesignLibraryMasterPageMarkAsDefault()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage masterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode,
+			WorkflowConstants.STATUS_APPROVED);
+
+		Assert.assertFalse(masterPage.getMarkedAsDefault());
+
+		Map<String, Map<String, String>> actions = masterPage.getActions();
+
+		Assert.assertTrue(actions.containsKey("markAsDefault"));
+		Assert.assertFalse(actions.containsKey("unmarkAsDefault"));
+
+		Map<String, String> markAsDefaultAction = actions.get("markAsDefault");
+
+		String markAsDefaultHref = markAsDefaultAction.get("href");
+
+		Assert.assertTrue(markAsDefaultHref.endsWith("/mark-as-default"));
+
+		MasterPage defaultMasterPage =
+			masterPageResource.postDesignLibraryMasterPageMarkAsDefault(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode());
+
+		Assert.assertTrue(defaultMasterPage.getMarkedAsDefault());
+
+		actions = defaultMasterPage.getActions();
+
+		Assert.assertFalse(actions.containsKey("markAsDefault"));
+		Assert.assertTrue(actions.containsKey("unmarkAsDefault"));
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"CONFLICT", "The master page already is the default",
+			() -> masterPageResource.postDesignLibraryMasterPageMarkAsDefault(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode()));
+	}
+
+	private void _testPostDesignLibraryMasterPageMarkAsDefaultDraftProblemException()
+		throws Exception {
+
+		String designLibraryExternalReferenceCode =
+			_getDesignLibraryExternalReferenceCode();
+
+		MasterPage draftMasterPage = _addDesignLibraryMasterPage(
+			designLibraryExternalReferenceCode, WorkflowConstants.STATUS_DRAFT);
+
+		Map<String, Map<String, String>> actions = draftMasterPage.getActions();
+
+		Assert.assertFalse(actions.containsKey("markAsDefault"));
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"CONFLICT", "The default master page must be published first.",
+			() -> masterPageResource.postDesignLibraryMasterPageMarkAsDefault(
+				designLibraryExternalReferenceCode,
+				draftMasterPage.getExternalReferenceCode()));
 	}
 
 	private void _testPostMasterPageThumbnailURLReferenceProblemException(
@@ -1271,14 +2208,74 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		}
 	}
 
+	private void _testPostSiteMasterPagePageSpecificationWithInvalidPageExperiences()
+		throws Exception {
+
+		MasterPageResource masterPageResource = _getMasterPageResource();
+
+		MasterPage masterPage = masterPageResource.postSiteMasterPage(
+			testGroup.getExternalReferenceCode(), randomMasterPage());
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			_layoutPageTemplateEntryLocalService.
+				getLayoutPageTemplateEntryByExternalReferenceCode(
+					masterPage.getExternalReferenceCode(),
+					testGroup.getGroupId());
+
+		Layout layout = _layoutLocalService.getLayout(
+			layoutPageTemplateEntry.getPlid());
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"Only the default segments experience can use the key \"DEFAULT\"",
+			() -> masterPageResource.postSiteMasterPagePageSpecification(
+				testGroup.getExternalReferenceCode(),
+				masterPage.getExternalReferenceCode(),
+				PageSpecificationsTestUtil.getContentPageSpecification(
+					draftLayout.getExternalReferenceCode(), null, null,
+					new PageExperience[] {
+						PageExperiencesTestUtil.getPageExperience(
+							RandomTestUtil.randomString(),
+							SegmentsExperienceConstants.KEY_DEFAULT, 0,
+							RandomTestUtil.randomString()),
+						PageExperiencesTestUtil.getPageExperience(
+							RandomTestUtil.randomString(),
+							SegmentsExperienceConstants.KEY_DEFAULT, 0,
+							RandomTestUtil.randomString())
+					},
+					testGroup.getGroupId(), PageSpecification.Status.DRAFT)));
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"The default page experience must have a priority of 0",
+			() -> masterPageResource.postSiteMasterPagePageSpecification(
+				testGroup.getExternalReferenceCode(),
+				masterPage.getExternalReferenceCode(),
+				PageSpecificationsTestUtil.getContentPageSpecification(
+					draftLayout.getExternalReferenceCode(), null, null,
+					new PageExperience[] {
+						PageExperiencesTestUtil.getPageExperience(
+							RandomTestUtil.randomString(),
+							SegmentsExperienceConstants.KEY_DEFAULT, 1,
+							RandomTestUtil.randomString())
+					},
+					testGroup.getGroupId(), PageSpecification.Status.DRAFT)));
+	}
+
 	private void _testPostSiteMasterPageWithDropZonePageElement()
 		throws Exception {
 
 		MasterPageResource masterPageResource = _getMasterPageResource();
 
+		Group designLibraryGroup = _addConnectedDesignLibraryGroup();
+
 		PageElement[] pageElements = {
 			PageElementsTestUtil.getDropZonePageElement(
-				RandomTestUtil.randomString(), testGroup.getGroupId())
+				RandomTestUtil.randomString(), testGroup.getGroupId(),
+				designLibraryGroup.getGroupId(), testGroup.getGroupId(),
+				testCompany.getGroupId())
 		};
 
 		MasterPage masterPage = _getMasterPage(pageElements);
@@ -1286,6 +2283,52 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 		_assertPageElements(
 			pageElements,
 			masterPageResource.postSiteMasterPage(
+				testGroup.getExternalReferenceCode(), masterPage));
+	}
+
+	private void _testPostSiteMasterPageWithInvalidPageSpecifications()
+		throws Exception {
+
+		MasterPageResource masterPageResource = _getMasterPageResource();
+
+		MasterPage masterPage = randomMasterPage();
+
+		masterPage.setPageSpecifications(
+			() -> new PageSpecification[] {
+				PageSpecificationsTestUtil.getContentPageSpecification(
+					null, testGroup.getGroupId(),
+					PageSpecification.Status.APPROVED)
+			});
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "Exactly two page specifications are required",
+			() -> masterPageResource.postSiteMasterPage(
+				testGroup.getExternalReferenceCode(), masterPage));
+	}
+
+	private void _testPostSiteMasterPageWithMismatchedPageSpecifications()
+		throws Exception {
+
+		MasterPageResource masterPageResource = _getMasterPageResource();
+
+		MasterPage masterPage = randomMasterPage();
+
+		masterPage.setPageSpecifications(
+			() -> new PageSpecification[] {
+				PageSpecificationsTestUtil.getContentPageSpecification(
+					RandomTestUtil.randomString(), testGroup.getGroupId(),
+					PageSpecification.Status.APPROVED),
+				PageSpecificationsTestUtil.getContentPageSpecification(
+					null, testGroup.getGroupId(),
+					PageSpecification.Status.DRAFT)
+			});
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"The draft page specification's external reference code does not " +
+				"match the published page specification's draft external " +
+					"reference code",
+			() -> masterPageResource.postSiteMasterPage(
 				testGroup.getExternalReferenceCode(), masterPage));
 	}
 
@@ -1447,7 +2490,8 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 			Assert.assertEquals("BAD_REQUEST", problem.getStatus());
 			Assert.assertEquals(
 				"Unable to download file from " +
-					thumbnailURLReference.getUrl(),
+					thumbnailURLReference.getUrl() +
+						" because of restricted host invalid.example.test",
 				problem.getTitle());
 		}
 	}
@@ -1560,6 +2604,23 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 			_thumbnail1Bytes, externalReferenceCode, thumbnailURLReference);
 	}
 
+	private void _testPostSiteMasterPageWithThumbnailURLReferenceURLFetchSecurity()
+		throws Exception {
+
+		MasterPageResource masterPageResource = _getMasterPageResource();
+
+		ThumbnailURLReferenceTestUtil.testThumbnailURLReferenceURLFetchSecurity(
+			(thumbnailURLReference, masterPage) -> _assertThumbnailURLReference(
+				_thumbnail1Bytes,
+				thumbnailURLReference.getExternalReferenceCode(), masterPage),
+			MasterPage::getThumbnailURLReference,
+			masterPage -> masterPageResource.postSiteMasterPage(
+				testGroup.getExternalReferenceCode(), masterPage),
+			() -> _randomMasterPage(
+				ThumbnailURLReferenceTestUtil.getThumbnailURLReference(
+					_thumbnail1URL)));
+	}
+
 	private void _testPostSiteMasterPageWithThumbnailURLReferenceURLUnsupportedProtocolProblemException()
 		throws Exception {
 
@@ -1572,12 +2633,42 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 			RandomTestUtil.randomString(), url);
 	}
 
+	private void _testPutDesignLibraryMasterPageWithoutUpdatePermission(
+			String designLibraryExternalReferenceCode, MasterPage masterPage)
+		throws Exception {
+
+		MasterPageResource userWithoutPermissionsMasterPageResource =
+			_getUserWithoutPermissionsMasterPageResource();
+
+		MasterPage userMasterPage =
+			userWithoutPermissionsMasterPageResource.getDesignLibraryMasterPage(
+				designLibraryExternalReferenceCode,
+				masterPage.getExternalReferenceCode());
+
+		Map<String, Map<String, String>> actions = userMasterPage.getActions();
+
+		Assert.assertFalse(actions.containsKey("update"));
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"FORBIDDEN", "Forbidden",
+			() ->
+				userWithoutPermissionsMasterPageResource.
+					putDesignLibraryMasterPage(
+						designLibraryExternalReferenceCode,
+						masterPage.getExternalReferenceCode(),
+						new MasterPage() {
+							{
+								setName(RandomTestUtil.randomString());
+							}
+						}));
+	}
+
 	private void _testPutSiteMasterPage(MasterPage masterPage)
 		throws Exception {
 
 		masterPage.setMarkedAsDefault(Boolean.TRUE);
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"CONFLICT", "The default master page must be published first.",
 			() -> masterPageResource.putSiteMasterPage(
 				testGroup.getExternalReferenceCode(),
@@ -1598,9 +2689,13 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 		MasterPageResource masterPageResource = _getMasterPageResource();
 
+		Group designLibraryGroup = _addConnectedDesignLibraryGroup();
+
 		PageElement[] pageElements = {
 			PageElementsTestUtil.getDropZonePageElement(
-				RandomTestUtil.randomString(), testGroup.getGroupId())
+				RandomTestUtil.randomString(), testGroup.getGroupId(),
+				designLibraryGroup.getGroupId(), testGroup.getGroupId(),
+				testCompany.getGroupId())
 		};
 
 		MasterPage masterPage = _getMasterPage(pageElements);
@@ -1695,7 +2790,8 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 
 			PageElement[] pageElements = {
 				PageElementsTestUtil.getDropZonePageElement(
-					RandomTestUtil.randomString(), testGroup.getGroupId()),
+					RandomTestUtil.randomString(), testGroup.getGroupId(),
+					testGroup.getGroupId()),
 				_getContainerPageElement()
 			};
 
@@ -1799,7 +2895,8 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 			Assert.assertEquals("BAD_REQUEST", problem.getStatus());
 			Assert.assertEquals(
 				"Unable to download file from " +
-					thumbnailURLReference.getUrl(),
+					thumbnailURLReference.getUrl() +
+						" because of restricted host invalid.example.test",
 				problem.getTitle());
 		}
 	}
@@ -1903,8 +3000,15 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 	private static String _thumbnail2URL;
 	private static ThumbnailHttpServer _thumbnailHttpServer;
 
+	private Group _designLibraryGroup;
+
 	@Inject
 	private FragmentEntryLinkLocalService _fragmentEntryLinkLocalService;
+
+	@Inject
+	private GroupLocalService _groupLocalService;
+
+	private Group _irrelevantDesignLibraryGroup;
 
 	@Inject
 	private LayoutLocalService _layoutLocalService;
@@ -1912,6 +3016,11 @@ public class MasterPageResourceTest extends BaseMasterPageResourceTestCase {
 	@Inject
 	private LayoutPageTemplateEntryLocalService
 		_layoutPageTemplateEntryLocalService;
+
+	@Inject(
+		filter = "mvc.command.name=/layout_content_page_editor/publish_layout_page_template_entry"
+	)
+	private MVCActionCommand _mvcActionCommand;
 
 	@Inject
 	private PortletFileRepository _portletFileRepository;

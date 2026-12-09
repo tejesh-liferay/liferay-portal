@@ -8,6 +8,7 @@ package com.liferay.object.service.impl;
 import com.liferay.object.configuration.ObjectEntryScheduleConfiguration;
 import com.liferay.object.configuration.ObjectEntryVersionConfiguration;
 import com.liferay.object.entry.util.ObjectEntryDTOConverterUtil;
+import com.liferay.object.entry.util.ObjectEntryThreadLocal;
 import com.liferay.object.exception.RequiredObjectEntryVersionException;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.model.ObjectEntryVersion;
@@ -210,14 +211,6 @@ public class ObjectEntryVersionLocalServiceImpl
 	}
 
 	@Override
-	public ObjectEntryVersion expireObjectEntryVersion(
-			long userId, ObjectEntryVersion objectEntryVersion)
-		throws PortalException {
-
-		return _expireObjectEntryVersion(userId, objectEntryVersion);
-	}
-
-	@Override
 	public void expireObjectEntryVersions(
 			long userId, ObjectEntry objectEntry, ServiceContext serviceContext)
 		throws Exception {
@@ -273,23 +266,6 @@ public class ObjectEntryVersionLocalServiceImpl
 	}
 
 	@Override
-	public List<ObjectEntryVersion> getObjectEntryVersions(
-		long objectEntryId, int start, int end) {
-
-		return objectEntryVersionPersistence.findByObjectEntryId(
-			objectEntryId, start, end);
-	}
-
-	@Override
-	public List<ObjectEntryVersion> getObjectEntryVersions(
-		long objectEntryId, int start, int end,
-		OrderByComparator<ObjectEntryVersion> orderByComparator) {
-
-		return objectEntryVersionPersistence.findByObjectEntryId(
-			objectEntryId, start, end, orderByComparator);
-	}
-
-	@Override
 	public int getObjectEntryVersionsCount(long objectEntryId) {
 		return objectEntryVersionPersistence.countByObjectEntryId(
 			objectEntryId);
@@ -331,24 +307,20 @@ public class ObjectEntryVersionLocalServiceImpl
 			return exceedsMaximumVersions;
 		}
 
+		ObjectEntryVersionConfiguration objectEntryVersionConfiguration;
+
 		try {
-			_objectEntryVersionConfiguration =
+			objectEntryVersionConfiguration =
 				_configurationProvider.getCompanyConfiguration(
 					ObjectEntryVersionConfiguration.class,
 					CompanyThreadLocal.getCompanyId());
-
-			if (_objectEntryVersionConfiguration == null) {
-				_objectEntryVersionConfiguration =
-					_configurationProvider.getSystemConfiguration(
-						ObjectEntryVersionConfiguration.class);
-			}
 		}
 		catch (ConfigurationException configurationException) {
 			throw new RuntimeException(configurationException);
 		}
 
 		int maximumVersionsPerEntry =
-			_objectEntryVersionConfiguration.maximumVersionsPerEntry();
+			objectEntryVersionConfiguration.maximumVersionsPerEntry();
 
 		if ((maximumVersionsPerEntry > 0) &&
 			(count > maximumVersionsPerEntry)) {
@@ -409,13 +381,22 @@ public class ObjectEntryVersionLocalServiceImpl
 			objectEntry.getObjectDefinitionId());
 		objectEntryVersion.setObjectEntryId(objectEntry.getObjectEntryId());
 
+		boolean skipObjectEntryResourcePermission =
+			ObjectEntryThreadLocal.isSkipObjectEntryResourcePermission();
+
 		try {
+			ObjectEntryThreadLocal.setSkipObjectEntryResourcePermission(true);
+
 			objectEntryVersion.setContent(
 				ObjectEntryDTOConverterUtil.toDTO(
 					_dtoConverterRegistry, _jsonFactory, objectEntry, user));
 		}
 		catch (Exception exception) {
 			throw new PortalException(exception);
+		}
+		finally {
+			ObjectEntryThreadLocal.setSkipObjectEntryResourcePermission(
+				skipObjectEntryResourcePermission);
 		}
 
 		objectEntryVersion.setDisplayDate(objectEntry.getDisplayDate());
@@ -458,9 +439,6 @@ public class ObjectEntryVersionLocalServiceImpl
 
 	@Reference
 	private JSONFactory _jsonFactory;
-
-	private volatile ObjectEntryVersionConfiguration
-		_objectEntryVersionConfiguration;
 
 	@Reference
 	private UserLocalService _userLocalService;

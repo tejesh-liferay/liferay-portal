@@ -6,8 +6,6 @@ import {mockStoreData} from 'test/mock-store';
 import {Project, RemoteData} from 'shared/util/records';
 import {ProjectStates} from 'shared/util/constants';
 
-jest.unmock('react-dom');
-
 const store = mockStoreData.setIn(
 	['projects', '23'],
 	new RemoteData({
@@ -35,7 +33,7 @@ describe('MaintenanceAlert', () => {
 		expect(
 			container.querySelector('.maintenance-alert-root')
 		).toBeInTheDocument();
-		expect(queryByText('Scheduled Maintenance')).toBeNull();
+		expect(queryByText(/^scheduled maintenance$/i)).toBeNull();
 	});
 
 	it('should render w/ maintenance alert', () => {
@@ -63,12 +61,21 @@ describe('MaintenanceAlert', () => {
 
 describe('mapState', () => {
 	it('should map store state to props', () => {
-		const router = {groupId: '23'};
-
-		const result = mapState(store, router);
+		const result = mapState(store, {groupId: '23'});
 
 		expect(result).toHaveProperty('project');
 		expect(result).toHaveProperty('groupId', '23');
-		expect(result).toHaveProperty('alertDismissed');
+		expect(result).toHaveProperty('alertDismissed', false);
+	});
+
+	it('should mark the alert dismissed for the maintenance the user closed', () => {
+		const project = store.getIn(['projects', '23', 'data']);
+
+		const result = mapState(store, {
+			dismissedAlerts: {maintenanceDate: String(project.stateStartDate)},
+			groupId: '23'
+		});
+
+		expect(result).toHaveProperty('alertDismissed', true);
 	});
 });

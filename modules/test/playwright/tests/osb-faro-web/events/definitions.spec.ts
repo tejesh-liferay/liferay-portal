@@ -21,6 +21,7 @@ import {
 import {CardSelectors} from '../main/utils/selectors';
 import {signInToAnalyticsCloud} from '../main/utils/signInToAnalyticsCloud';
 import {changeTimeFilter} from '../main/utils/time-filter';
+import {searchByTerm} from '../main/utils/utils';
 
 const test = mergeTests(
 	apiHelpersTest,
@@ -480,7 +481,9 @@ test(
 			projectGroupId: project.groupId,
 		});
 
-		await page.getByLabel('Display Name').fill(displayName);
+		await page
+			.getByRole('textbox', {name: 'Display Name'})
+			.fill(displayName);
 
 		await saveCustomEventEditor(page);
 
@@ -501,11 +504,13 @@ test(
 			projectGroupId: project.groupId,
 		});
 
-		await page.getByLabel('Display Name').fill('a'.repeat(256));
+		await page
+			.getByRole('textbox', {name: 'Display Name'})
+			.fill('a'.repeat(256));
 
 		// Blur so Formik runs validation and surfaces the field error
 
-		await page.getByLabel('Display Name').blur();
+		await page.getByRole('textbox', {name: 'Display Name'}).blur();
 
 		await expect(page.getByText('Exceeds maximum length.')).toBeVisible();
 	}
@@ -540,9 +545,11 @@ test(
 				.getByRole('link', {exact: true, name: 'Attributes'})
 				.click();
 
-			await page.getByPlaceholder('Search').fill(attributeName);
+			await page.waitForURL(
+				(url) => url.searchParams.get('tab') === 'local'
+			);
 
-			await page.keyboard.press('Enter');
+			await searchByTerm({page, searchTerm: attributeName});
 		}
 
 		const dataTypeByAttribute: Array<[string, string]> = [
@@ -572,7 +579,9 @@ test(
 
 			await searchAttribute(attributeName);
 
-			await expect(page.getByText(dataType)).toBeVisible();
+			await expect(
+				page.getByRole('row', {name: attributeName}).getByText(dataType)
+			).toBeVisible();
 		}
 	}
 );
@@ -582,14 +591,30 @@ test(
 	{tag: '@LRAC-10011'},
 	async ({analyticsChannel: channel, apiHelpers, page, project}) => {
 		const attributes = [
-			{dataType: 'STRING', name: 'category', value: 'wetsuit'},
-			{dataType: 'NUMBER', name: 'price', value: '259.95'},
+			{
+				dataType: 'STRING',
+				dataTypeLabel: 'String',
+				name: 'category',
+				value: 'wetsuit',
+			},
+			{
+				dataType: 'NUMBER',
+				dataTypeLabel: 'Number',
+				name: 'price',
+				value: '259.95',
+			},
 			{
 				dataType: 'DATE',
+				dataTypeLabel: 'Date',
 				name: 'birthdate',
 				value: '2021-11-25T14:36:30.685Z',
 			},
-			{dataType: 'BOOLEAN', name: 'like', value: 'true'},
+			{
+				dataType: 'BOOLEAN',
+				dataTypeLabel: 'Boolean',
+				name: 'like',
+				value: 'true',
+			},
 		];
 
 		await createCustomEvent({
@@ -610,9 +635,11 @@ test(
 				.getByRole('link', {exact: true, name: 'Attributes'})
 				.click();
 
-			await page.getByPlaceholder('Search').fill(attributeName);
+			await page.waitForURL(
+				(url) => url.searchParams.get('tab') === 'local'
+			);
 
-			await page.keyboard.press('Enter');
+			await searchByTerm({page, searchTerm: attributeName});
 
 			await page
 				.getByRole('link', {exact: true, name: attributeName})
@@ -621,12 +648,14 @@ test(
 
 		// Each attribute shows its ingested sample value and its data type
 
-		for (const {dataType, name, value} of attributes) {
+		for (const {dataTypeLabel, name, value} of attributes) {
 			await openAttribute(name);
 
 			await expect(page.getByText(value, {exact: true})).toBeVisible();
 
-			await expect(page.getByText(dataType, {exact: true})).toBeVisible();
+			await expect(
+				page.getByText(dataTypeLabel, {exact: true})
+			).toBeVisible();
 		}
 
 		// A display name longer than 255 characters is rejected
@@ -635,9 +664,11 @@ test(
 
 		await page.getByRole('button', {name: 'Edit'}).click();
 
-		await page.getByLabel('Display Name').fill('a'.repeat(256));
+		await page
+			.getByRole('textbox', {name: 'Display Name'})
+			.fill('a'.repeat(256));
 
-		await page.getByLabel('Display Name').blur();
+		await page.getByRole('textbox', {name: 'Display Name'}).blur();
 
 		await expect(page.getByText('Exceeds maximum length.')).toBeVisible();
 	}
@@ -660,9 +691,7 @@ test(
 			'pageDescription',
 			'pageTitle',
 		]) {
-			await page.getByPlaceholder('Search').fill(globalAttribute);
-
-			await page.keyboard.press('Enter');
+			await searchByTerm({page, searchTerm: globalAttribute});
 
 			await expect(
 				page.getByRole('link', {exact: true, name: globalAttribute})
@@ -671,13 +700,9 @@ test(
 
 		// A name that matches no global attribute yields the empty state
 
-		await page.getByPlaceholder('Search').fill('acqa');
+		await searchByTerm({page, searchTerm: 'acqa'});
 
-		await page.keyboard.press('Enter');
-
-		await expect(
-			page.getByText('There are no results found.')
-		).toBeVisible();
+		await expect(page.getByText('No Results Were Found')).toBeVisible();
 	}
 );
 
@@ -751,7 +776,9 @@ test(
 
 			await openGlobalAttribute();
 
-			await page.getByLabel('Display Name').fill(displayName);
+			await page
+				.getByRole('textbox', {name: 'Display Name'})
+				.fill(displayName);
 
 			await saveAttributeEditor(page);
 
@@ -769,7 +796,9 @@ test(
 
 			await openGlobalAttribute();
 
-			await page.getByLabel('Display Name').fill(globalAttributeName);
+			await page
+				.getByRole('textbox', {name: 'Display Name'})
+				.fill(globalAttributeName);
 
 			await page.getByLabel('Description').fill('');
 
@@ -832,18 +861,19 @@ test(
 
 		// Renaming the display name to one that already exists is rejected
 
-		await page.getByLabel('Display Name').fill(existingEventName);
+		await page
+			.getByRole('textbox', {name: 'Display Name'})
+			.fill(existingEventName);
 
-		const [response] = await Promise.all([
-			page.waitForResponse((response) =>
-				response.url().includes('opname=UpdateEventDefinition')
-			),
-			page.getByRole('button', {name: 'Save'}).click(),
-		]);
+		await page.getByRole('button', {name: 'Save'}).click();
 
-		expect(await response.text()).toContain(
-			`Display name ${existingEventName} is already used`
-		);
+		await expect(
+			page.getByText(
+				'An event already exists with that display name. Please enter a different display name.'
+			)
+		).toBeVisible();
+
+		await expect(page.getByRole('button', {name: 'Save'})).toBeDisabled();
 	}
 );
 
@@ -882,9 +912,7 @@ test(
 );
 
 async function searchCustomEventList(page: Page, query: string) {
-	await page.getByPlaceholder('Search').fill(query);
-
-	await page.keyboard.press('Enter');
+	await searchByTerm({page, searchTerm: query});
 }
 
 test(
@@ -933,7 +961,7 @@ test(
 			.click();
 
 		await page
-			.locator('.confirmation-modal-root')
+			.getByRole('dialog')
 			.getByRole('button', {name: 'Block'})
 			.click();
 
@@ -973,7 +1001,7 @@ test(
 		await page.getByRole('button', {name: 'Block Events'}).click();
 
 		await page
-			.locator('.confirmation-modal-root')
+			.getByRole('dialog')
 			.getByRole('button', {name: 'Block'})
 			.click();
 
@@ -1029,9 +1057,7 @@ test(
 				projectID: project.groupId,
 			});
 
-			await page.getByPlaceholder('Search').fill(eventName);
-
-			await page.keyboard.press('Enter');
+			await searchByTerm({page, searchTerm: eventName});
 
 			// The event is listed but no admin controls are available
 
@@ -1084,9 +1110,7 @@ test(
 				projectID: project.groupId,
 			});
 
-			await page.getByPlaceholder('Search').fill(eventName);
-
-			await page.keyboard.press('Enter');
+			await searchByTerm({page, searchTerm: eventName});
 
 			await page.getByRole('row', {name: eventName}).hover();
 
@@ -1096,7 +1120,7 @@ test(
 				.click();
 
 			await page
-				.locator('.confirmation-modal-root')
+				.getByRole('dialog')
 				.getByRole('button', {name: 'Block'})
 				.click();
 		}
@@ -1110,9 +1134,7 @@ test(
 		// Sorting by either column keeps the three blocked events listed
 
 		for (const columnName of ['Event Name', 'Last Seen']) {
-			await page.getByPlaceholder('Search').fill(prefix);
-
-			await page.keyboard.press('Enter');
+			await searchByTerm({page, searchTerm: prefix});
 
 			await page.getByText(columnName, {exact: true}).click();
 
@@ -1147,7 +1169,7 @@ test(
 			.click();
 
 		await page
-			.locator('.confirmation-modal-root')
+			.getByRole('dialog')
 			.getByRole('button', {exact: true, name: 'Hide'})
 			.click();
 

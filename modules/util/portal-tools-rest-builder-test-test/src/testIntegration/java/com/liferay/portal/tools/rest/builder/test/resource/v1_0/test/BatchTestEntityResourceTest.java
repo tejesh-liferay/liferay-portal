@@ -6,9 +6,11 @@
 package com.liferay.portal.tools.rest.builder.test.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.headless.batch.engine.client.dto.v1_0.ImportTask;
 import com.liferay.oauth2.provider.scope.ScopeChecker;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
+import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.service.GroupLocalService;
@@ -20,10 +22,12 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.tools.rest.builder.test.client.dto.v1_0.BatchTestEntity;
 import com.liferay.portal.vulcan.accept.language.AcceptLanguage;
-import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegate;
+import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilder.VulcanCRUDItemDelegateSafeCloseable;
 import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilderRegistry;
 import com.liferay.portal.vulcan.fields.NestedFieldsContext;
 import com.liferay.portal.vulcan.fields.NestedFieldsContextThreadLocal;
@@ -116,6 +120,16 @@ public class BatchTestEntityResourceTest
 
 	@Override
 	@Test
+	public void testPutBatchTestEntityByExternalReferenceCode()
+		throws Exception {
+
+		super.testPutBatchTestEntityByExternalReferenceCode();
+
+		_testPutBatchTestEntityBatch();
+	}
+
+	@Override
+	@Test
 	public void testVulcanCRUDItemDelegateGetItem() throws Exception {
 		super.testVulcanCRUDItemDelegateGetItem();
 
@@ -124,41 +138,47 @@ public class BatchTestEntityResourceTest
 		BatchTestEntity postBatchTestEntity =
 			batchTestEntityResource.postBatchTestEntity(batchTestEntity);
 
-		VulcanCRUDItemDelegate vulcanCRUDItemDelegate =
-			_buildVulcanCRUDItemDelegate();
+		try (VulcanCRUDItemDelegateSafeCloseable<?>
+				vulcanCRUDItemDelegateSafeCloseable =
+					_buildVulcanCRUDItemDelegateWithSafeCloseable()) {
 
-		com.liferay.portal.tools.rest.builder.test.dto.v1_0.BatchTestEntity
-			batchTestEntity1 =
-				(com.liferay.portal.tools.rest.builder.test.dto.v1_0.
-					BatchTestEntity)vulcanCRUDItemDelegate.fetchItem(
-						postBatchTestEntity.getId());
+			com.liferay.portal.tools.rest.builder.test.dto.v1_0.BatchTestEntity
+				batchTestEntity1 =
+					(com.liferay.portal.tools.rest.builder.test.dto.v1_0.
+						BatchTestEntity)
+							vulcanCRUDItemDelegateSafeCloseable.fetchItem(
+								postBatchTestEntity.getId());
 
-		Assert.assertNull(batchTestEntity1.getNestedField1());
-		Assert.assertNull(batchTestEntity1.getNestedField2());
+			Assert.assertNull(batchTestEntity1.getNestedField1());
+			Assert.assertNull(batchTestEntity1.getNestedField2());
 
-		com.liferay.portal.tools.rest.builder.test.dto.v1_0.BatchTestEntity
-			batchTestEntity2 =
-				(com.liferay.portal.tools.rest.builder.test.dto.v1_0.
-					BatchTestEntity)vulcanCRUDItemDelegate.getItem(
-						postBatchTestEntity.getId());
+			com.liferay.portal.tools.rest.builder.test.dto.v1_0.BatchTestEntity
+				batchTestEntity2 =
+					(com.liferay.portal.tools.rest.builder.test.dto.v1_0.
+						BatchTestEntity)
+							vulcanCRUDItemDelegateSafeCloseable.getItem(
+								postBatchTestEntity.getId());
 
-		Assert.assertNull(batchTestEntity2.getNestedField1());
-		Assert.assertNull(batchTestEntity2.getNestedField2());
+			Assert.assertNull(batchTestEntity2.getNestedField1());
+			Assert.assertNull(batchTestEntity2.getNestedField2());
+		}
 
 		try (SafeCloseable safeCloseable =
 				NestedFieldsContextThreadLocal.
 					setNestedFieldsContextWithSafeCloseable(
 						new NestedFieldsContext(
 							1, Arrays.asList("nestedField1", "nestedField2"),
-							"v1.0"))) {
-
-			vulcanCRUDItemDelegate = _buildVulcanCRUDItemDelegate();
+							"v1.0"));
+			VulcanCRUDItemDelegateSafeCloseable<?>
+				vulcanCRUDItemDelegateSafeCloseable =
+					_buildVulcanCRUDItemDelegateWithSafeCloseable()) {
 
 			com.liferay.portal.tools.rest.builder.test.dto.v1_0.BatchTestEntity
 				batchTestEntity3 =
 					(com.liferay.portal.tools.rest.builder.test.dto.v1_0.
-						BatchTestEntity)vulcanCRUDItemDelegate.fetchItem(
-							postBatchTestEntity.getId());
+						BatchTestEntity)
+							vulcanCRUDItemDelegateSafeCloseable.fetchItem(
+								postBatchTestEntity.getId());
 
 			Assert.assertEquals(
 				batchTestEntity.getNestedField1(),
@@ -170,8 +190,9 @@ public class BatchTestEntityResourceTest
 			com.liferay.portal.tools.rest.builder.test.dto.v1_0.BatchTestEntity
 				batchTestEntity4 =
 					(com.liferay.portal.tools.rest.builder.test.dto.v1_0.
-						BatchTestEntity)vulcanCRUDItemDelegate.getItem(
-							postBatchTestEntity.getId());
+						BatchTestEntity)
+							vulcanCRUDItemDelegateSafeCloseable.getItem(
+								postBatchTestEntity.getId());
 
 			Assert.assertEquals(
 				batchTestEntity.getNestedField1(),
@@ -244,7 +265,8 @@ public class BatchTestEntityResourceTest
 			randomBatchTestEntity());
 	}
 
-	private VulcanCRUDItemDelegate _buildVulcanCRUDItemDelegate()
+	private VulcanCRUDItemDelegateSafeCloseable<?>
+			_buildVulcanCRUDItemDelegateWithSafeCloseable()
 		throws Exception {
 
 		return _vulcanCRUDItemDelegateBuilderRegistry.builder(
@@ -300,7 +322,7 @@ public class BatchTestEntityResourceTest
 			testVulcanCRUDItemDelegate_getUriInfo()
 		).user(
 			testVulcanCRUDItemDelegate_getUser()
-		).build();
+		).buildWithSafeCloseable();
 	}
 
 	private JSONObject _getBatchTestEntityJSONObject(
@@ -313,6 +335,33 @@ public class BatchTestEntityResourceTest
 				"portal-tools-rest-builder-test/v1.0/batch-test-entities/",
 				batchTestEntityId, "?", queryString),
 			Http.Method.GET);
+	}
+
+	private void _testPutBatchTestEntityBatch() throws Exception {
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.batch.engine.internal." +
+					"BatchEngineImportTaskExecutorImpl",
+				LoggerTestUtil.ERROR)) {
+
+			JSONObject jsonObject = waitForFinish(
+				"FAILED",
+				JSONFactoryUtil.createJSONObject(
+					importTaskResource.putImportTaskHttpResponse(
+						"com.liferay.portal.tools.rest.builder.test.dto.v1_0." +
+							"BatchTestEntity",
+						null, null, null, null, null,
+						JSONUtil.putAll(
+							JSONFactoryUtil.createJSONObject(
+								randomBatchTestEntity().toString()))
+					).getContent()));
+
+			ImportTask importTask = importTaskResource.getImportTask(
+				jsonObject.getLong("id"));
+
+			Assert.assertEquals(
+				"This method needs to be implemented",
+				importTask.getErrorMessage());
+		}
 	}
 
 	@Inject

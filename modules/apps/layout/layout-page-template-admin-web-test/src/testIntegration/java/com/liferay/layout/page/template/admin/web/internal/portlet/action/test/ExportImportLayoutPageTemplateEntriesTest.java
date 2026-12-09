@@ -85,7 +85,6 @@ import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.zip.ZipWriter;
-import com.liferay.portal.kernel.zip.ZipWriterFactory;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -1575,7 +1574,7 @@ public class ExportImportLayoutPageTemplateEntriesTest {
 			Map<String, String> stringValuesMap)
 		throws Exception {
 
-		ZipWriter zipWriter = _zipWriterFactory.getZipWriter();
+		ZipWriter zipWriter = new ZipWriter();
 
 		Enumeration<URL> enumeration = _bundle.findEntries(
 			StringBundler.concat(
@@ -1782,18 +1781,20 @@ public class ExportImportLayoutPageTemplateEntriesTest {
 		while (inputEnumeration.hasMoreElements()) {
 			ZipEntry zipEntry = inputEnumeration.nextElement();
 
-			if (!zipEntry.isDirectory()) {
-				numberOfInputFiles++;
-
-				String content = StringUtil.read(
-					inputZipFile.getInputStream(zipEntry));
-
-				String name = zipEntry.getName();
-
-				String[] parts = name.split("/");
-
-				fileNameFileContentMap.put(parts[parts.length - 1], content);
+			if (zipEntry.isDirectory()) {
+				continue;
 			}
+
+			numberOfInputFiles++;
+
+			String content = StringUtil.read(
+				inputZipFile.getInputStream(zipEntry));
+
+			String name = zipEntry.getName();
+
+			String[] parts = name.split("/");
+
+			fileNameFileContentMap.put(parts[parts.length - 1], content);
 		}
 
 		ZipFile outputZipFile = new ZipFile(outputFile);
@@ -1806,20 +1807,21 @@ public class ExportImportLayoutPageTemplateEntriesTest {
 		while (outputEnumeration.hasMoreElements()) {
 			ZipEntry zipEntry = outputEnumeration.nextElement();
 
-			if (!zipEntry.isDirectory()) {
-				numberOfOutputFiles++;
-
-				String name = zipEntry.getName();
-
-				String[] parts = name.split("/");
-
-				Assert.assertEquals(
-					_objectMapper.readTree(
-						fileNameFileContentMap.get(parts[parts.length - 1])),
-					_objectMapper.readTree(
-						StringUtil.read(
-							outputZipFile.getInputStream(zipEntry))));
+			if (zipEntry.isDirectory()) {
+				continue;
 			}
+
+			numberOfOutputFiles++;
+
+			String name = zipEntry.getName();
+
+			String[] parts = name.split("/");
+
+			Assert.assertEquals(
+				_objectMapper.readTree(
+					fileNameFileContentMap.get(parts[parts.length - 1])),
+				_objectMapper.readTree(
+					StringUtil.read(outputZipFile.getInputStream(zipEntry))));
 		}
 
 		Assert.assertEquals(numberOfInputFiles, numberOfOutputFiles);
@@ -1918,8 +1920,5 @@ public class ExportImportLayoutPageTemplateEntriesTest {
 
 	@Inject
 	private Portal _portal;
-
-	@Inject
-	private ZipWriterFactory _zipWriterFactory;
 
 }

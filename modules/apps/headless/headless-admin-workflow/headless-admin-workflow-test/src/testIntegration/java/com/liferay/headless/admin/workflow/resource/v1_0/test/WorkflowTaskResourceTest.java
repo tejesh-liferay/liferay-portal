@@ -9,6 +9,7 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.headless.admin.workflow.client.dto.v1_0.Assignee;
 import com.liferay.headless.admin.workflow.client.dto.v1_0.ChangeTransition;
 import com.liferay.headless.admin.workflow.client.dto.v1_0.ObjectReviewed;
+import com.liferay.headless.admin.workflow.client.dto.v1_0.SLAResult;
 import com.liferay.headless.admin.workflow.client.dto.v1_0.WorkflowDefinition;
 import com.liferay.headless.admin.workflow.client.dto.v1_0.WorkflowInstance;
 import com.liferay.headless.admin.workflow.client.dto.v1_0.WorkflowTask;
@@ -18,6 +19,7 @@ import com.liferay.headless.admin.workflow.client.dto.v1_0.WorkflowTaskAssignToU
 import com.liferay.headless.admin.workflow.client.dto.v1_0.WorkflowTasksBulkSelection;
 import com.liferay.headless.admin.workflow.client.pagination.Page;
 import com.liferay.headless.admin.workflow.client.pagination.Pagination;
+import com.liferay.headless.admin.workflow.client.resource.v1_0.WorkflowTaskResource;
 import com.liferay.headless.admin.workflow.resource.v1_0.test.util.AssigneeTestUtil;
 import com.liferay.headless.admin.workflow.resource.v1_0.test.util.ObjectReviewedTestUtil;
 import com.liferay.headless.admin.workflow.resource.v1_0.test.util.WorkflowDefinitionTestUtil;
@@ -26,7 +28,9 @@ import com.liferay.headless.admin.workflow.resource.v1_0.test.util.WorkflowTaskT
 import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.Role;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
@@ -35,14 +39,21 @@ import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.UserLocalServiceUtil;
 import com.liferay.portal.kernel.test.rule.DataGuard;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.Time;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.workflow.WorkflowTaskManager;
 import com.liferay.portal.test.rule.Inject;
+import com.liferay.portal.workflow.constants.WorkflowActionKeys;
+import com.liferay.portal.workflow.metrics.sla.task.WorkflowMetricsSLATaskResult;
+import com.liferay.portal.workflow.metrics.sla.task.WorkflowMetricsSLATaskResultProvider;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -56,6 +67,11 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import org.osgi.framework.Bundle;
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.FrameworkUtil;
+import org.osgi.framework.ServiceRegistration;
 
 /**
  * @author Javier Gamarra
@@ -80,6 +96,20 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 	@Override
 	public void setUp() throws Exception {
 		super.setUp();
+
+		String password = RandomTestUtil.randomString();
+
+		_user = UserTestUtil.addUser(testCompany, password);
+
+		_userWorkflowTaskResource = WorkflowTaskResource.builder(
+		).authentication(
+			_user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
 
 		ObjectReviewed objectReviewed =
 			ObjectReviewedTestUtil.addObjectReviewed();
@@ -124,6 +154,29 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 			Arrays.asList(workflowTask1, workflowTask2),
 			(List<WorkflowTask>)page.getItems());
 		assertValid(page);
+
+		Role portalContentReviewerRole = _roleLocalService.getRole(
+			testGroup.getCompanyId(), RoleConstants.PORTAL_CONTENT_REVIEWER);
+
+		_userLocalService.addRoleUser(
+			portalContentReviewerRole.getRoleId(), _user);
+
+		assertHttpResponseStatusCode(
+			404,
+			_userWorkflowTaskResource.
+				getWorkflowInstanceWorkflowTasksAssignedToUserPageHttpResponse(
+					_workflowInstance.getId(), TestPropsValues.getUserId(),
+					null, Pagination.of(1, 2)));
+
+		_addListOthersWorkflowTasksPermission(_user);
+
+		page =
+			_userWorkflowTaskResource.
+				getWorkflowInstanceWorkflowTasksAssignedToUserPage(
+					_workflowInstance.getId(), TestPropsValues.getUserId(),
+					null, Pagination.of(1, 2));
+
+		Assert.assertEquals(0, page.getTotalCount());
 	}
 
 	@Override
@@ -207,6 +260,40 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 		_assertActions(true, workflowTask2);
 
 		_assertActions(false, workflowTask3);
+
+		assertHttpResponseStatusCode(
+			404,
+			workflowTaskResource.
+				getWorkflowInstanceWorkflowTasksPageHttpResponse(
+					RandomTestUtil.randomLong(), null, Pagination.of(1, 2)));
+		assertHttpResponseStatusCode(
+			404,
+			_userWorkflowTaskResource.
+				getWorkflowInstanceWorkflowTasksPageHttpResponse(
+					_workflowInstance.getId(), null, Pagination.of(10, 2)));
+
+		for (WorkflowTask workflowTask :
+				Arrays.asList(workflowTask1, workflowTask2)) {
+
+			workflowTaskResource.postWorkflowTaskAssignToUser(
+				workflowTask.getId(),
+				new WorkflowTaskAssignToUser() {
+					{
+						assigneeId = _user.getUserId();
+						workflowTaskId = workflowTask.getId();
+					}
+				});
+		}
+
+		page = _userWorkflowTaskResource.getWorkflowInstanceWorkflowTasksPage(
+			_workflowInstance.getId(), null, Pagination.of(1, 3));
+
+		Assert.assertEquals(2, page.getTotalCount());
+
+		assertEqualsIgnoringOrder(
+			Arrays.asList(workflowTask1, workflowTask2),
+			(List<WorkflowTask>)page.getItems());
+		assertValid(page);
 	}
 
 	@Override
@@ -218,6 +305,14 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 			pagination ->
 				workflowTaskResource.getWorkflowInstanceWorkflowTasksPage(
 					_workflowInstance.getId(), null, pagination));
+	}
+
+	@Override
+	@Test
+	public void testGetWorkflowTask() throws Exception {
+		super.testGetWorkflowTask();
+
+		_testGetWorkflowTaskWithSLAResults();
 	}
 
 	@Override
@@ -343,6 +438,26 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 			Collections.singletonList(workflowTask1),
 			(List<WorkflowTask>)page.getItems());
 		assertValid(page);
+
+		assertHttpResponseStatusCode(
+			404,
+			_userWorkflowTaskResource.
+				getWorkflowTasksAssignedToRolePageHttpResponse(
+					guestRole.getRoleId(), Pagination.of(10, 2)));
+
+		_addListOthersWorkflowTasksPermission(_user);
+
+		page = _userWorkflowTaskResource.getWorkflowTasksAssignedToRolePage(
+			guestRole.getRoleId(), Pagination.of(10, 2));
+
+		Assert.assertEquals(1, page.getTotalCount());
+
+		page = _userWorkflowTaskResource.getWorkflowTasksAssignedToRolePage(
+			guestRole.getRoleId(), Pagination.of(1, 2));
+
+		assertEqualsIgnoringOrder(
+			Collections.singletonList(workflowTask1),
+			(List<WorkflowTask>)page.getItems());
 	}
 
 	@Override
@@ -412,6 +527,30 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 			Arrays.asList(workflowTask1, workflowTask2),
 			(List<WorkflowTask>)page.getItems());
 		assertValid(page);
+
+		assertHttpResponseStatusCode(
+			404,
+			_userWorkflowTaskResource.
+				getWorkflowTasksAssignedToUserPageHttpResponse(
+					TestPropsValues.getUserId(), Pagination.of(10, 2)));
+
+		page = _userWorkflowTaskResource.getWorkflowTasksAssignedToUserPage(
+			_user.getUserId(), Pagination.of(1, 2));
+
+		Assert.assertEquals(0, page.getTotalCount());
+
+		_addListOthersWorkflowTasksPermission(_user);
+
+		page = _userWorkflowTaskResource.getWorkflowTasksAssignedToUserPage(
+			TestPropsValues.getUserId(), Pagination.of(10, 2));
+
+		Assert.assertEquals(2, page.getTotalCount());
+
+		assertHttpResponseStatusCode(
+			404,
+			_userWorkflowTaskResource.
+				getWorkflowTasksAssignedToUserPageHttpResponse(
+					TestPropsValues.getUserId(), Pagination.of(1, 2)));
 	}
 
 	@Override
@@ -484,6 +623,20 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 		Assert.assertEquals(3, page.getTotalCount());
 
 		assertValid(page);
+
+		assertHttpResponseStatusCode(
+			404,
+			_userWorkflowTaskResource.
+				getWorkflowTasksAssignedToUserRolesPageHttpResponse(
+					assignee.getId(), Pagination.of(10, 2)));
+
+		_addListOthersWorkflowTasksPermission(_user);
+
+		page =
+			_userWorkflowTaskResource.getWorkflowTasksAssignedToUserRolesPage(
+				assignee.getId(), Pagination.of(10, 2));
+
+		Assert.assertEquals(0, page.getTotalCount());
 	}
 
 	@Override
@@ -549,6 +702,30 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 				_workflowTasks.pop()),
 			(List<WorkflowTask>)page.getItems());
 		assertValid(page);
+
+		assertHttpResponseStatusCode(
+			404,
+			_userWorkflowTaskResource.
+				getWorkflowTasksSubmittingUserPageHttpResponse(
+					TestPropsValues.getUserId(), Pagination.of(10, 2)));
+
+		page = _userWorkflowTaskResource.getWorkflowTasksSubmittingUserPage(
+			_user.getUserId(), Pagination.of(1, 3));
+
+		Assert.assertEquals(0, page.getTotalCount());
+
+		_addListOthersWorkflowTasksPermission(_user);
+
+		page = _userWorkflowTaskResource.getWorkflowTasksSubmittingUserPage(
+			TestPropsValues.getUserId(), Pagination.of(10, 2));
+
+		Assert.assertEquals(3, page.getTotalCount());
+
+		assertHttpResponseStatusCode(
+			404,
+			_userWorkflowTaskResource.
+				getWorkflowTasksSubmittingUserPageHttpResponse(
+					TestPropsValues.getUserId(), Pagination.of(1, 2)));
 	}
 
 	@Override
@@ -625,7 +802,7 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 		WorkflowTask workflowTask1 = _workflowTasks.pop();
 
 		assertHttpResponseStatusCode(
-			403,
+			404,
 			workflowTaskResource.patchWorkflowTaskChangeTransitionHttpResponse(
 				new ChangeTransition[] {
 					new ChangeTransition() {
@@ -1067,6 +1244,20 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 		return testGetWorkflowTask_addWorkflowTask();
 	}
 
+	private void _addListOthersWorkflowTasksPermission(User user)
+		throws Exception {
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		RoleTestUtil.addResourcePermission(
+			role, WorkflowConstants.RESOURCE_NAME,
+			ResourceConstants.SCOPE_COMPANY,
+			String.valueOf(TestPropsValues.getCompanyId()),
+			WorkflowActionKeys.LIST_OTHERS_WORKFLOW_TASKS);
+
+		_userLocalService.addRoleUser(role.getRoleId(), user);
+	}
+
 	private void _assertActions(
 		boolean assignedToMe, WorkflowTask workflowTask) {
 
@@ -1126,14 +1317,114 @@ public class WorkflowTaskResourceTest extends BaseWorkflowTaskResourceTestCase {
 		assertEquals(_workflowTasks, (List<WorkflowTask>)page3.getItems());
 	}
 
+	private void _testGetWorkflowTaskWithSLAResults() throws Exception {
+		Bundle bundle = FrameworkUtil.getBundle(WorkflowTaskResourceTest.class);
+
+		BundleContext bundleContext = bundle.getBundleContext();
+
+		WorkflowTask workflowTask1 = testGetWorkflowTask_addWorkflowTask();
+
+		long time = (System.currentTimeMillis() / Time.SECOND) * Time.SECOND;
+
+		WorkflowMetricsSLATaskResult workflowMetricsSLATaskResult1 =
+			new WorkflowMetricsSLATaskResult(
+				true, new Date(time - Time.HOUR), RandomTestUtil.randomLong());
+		WorkflowMetricsSLATaskResult workflowMetricsSLATaskResult2 =
+			new WorkflowMetricsSLATaskResult(
+				false, new Date(time + Time.HOUR), RandomTestUtil.randomLong());
+
+		ServiceRegistration<WorkflowMetricsSLATaskResultProvider>
+			serviceRegistration = bundleContext.registerService(
+				WorkflowMetricsSLATaskResultProvider.class,
+				workflowTaskId -> {
+					if (workflowTaskId == workflowTask1.getId()) {
+						return Arrays.asList(
+							workflowMetricsSLATaskResult1,
+							workflowMetricsSLATaskResult2);
+					}
+
+					return Collections.emptyList();
+				},
+				MapUtil.singletonDictionary(
+					"service.ranking", Integer.MAX_VALUE));
+
+		try {
+			WorkflowTask getWorkflowTask = workflowTaskResource.getWorkflowTask(
+				workflowTask1.getId());
+
+			assertEquals(workflowTask1, getWorkflowTask);
+			assertValid(getWorkflowTask);
+			Assert.assertNull(getWorkflowTask.getSlaResults());
+
+			WorkflowTaskResource slaResultsWorkflowTaskResource =
+				WorkflowTaskResource.builder(
+				).authentication(
+					"test@liferay.com", PropsValues.DEFAULT_ADMIN_PASSWORD
+				).endpoint(
+					testCompany.getVirtualHostname(),
+					PortalUtil.getPortalServerPort(false), "http"
+				).locale(
+					LocaleUtil.getDefault()
+				).parameter(
+					"nestedFields", "slaResults"
+				).build();
+
+			getWorkflowTask = slaResultsWorkflowTaskResource.getWorkflowTask(
+				workflowTask1.getId());
+
+			SLAResult[] slaResults = getWorkflowTask.getSlaResults();
+
+			SLAResult slaResult = slaResults[0];
+
+			Assert.assertTrue(slaResult.getBreached());
+			Assert.assertEquals(
+				workflowMetricsSLATaskResult1.getOverdueDate(),
+				slaResult.getDateOverdue());
+			Assert.assertEquals(
+				Long.valueOf(
+					workflowMetricsSLATaskResult1.getSLADefinitionId()),
+				slaResult.getId());
+
+			slaResult = slaResults[1];
+
+			Assert.assertFalse(slaResult.getBreached());
+			Assert.assertEquals(
+				workflowMetricsSLATaskResult2.getOverdueDate(),
+				slaResult.getDateOverdue());
+			Assert.assertEquals(
+				Long.valueOf(
+					workflowMetricsSLATaskResult2.getSLADefinitionId()),
+				slaResult.getId());
+
+			Assert.assertEquals(
+				Arrays.toString(slaResults), 2, slaResults.length);
+
+			WorkflowTask workflowTask2 = testGetWorkflowTask_addWorkflowTask();
+
+			getWorkflowTask = slaResultsWorkflowTaskResource.getWorkflowTask(
+				workflowTask2.getId());
+
+			slaResults = getWorkflowTask.getSlaResults();
+
+			Assert.assertEquals(
+				Arrays.toString(slaResults), 0, slaResults.length);
+		}
+		finally {
+			serviceRegistration.unregister();
+		}
+	}
+
 	private static WorkflowDefinition _workflowDefinition;
 
 	@Inject
 	private RoleLocalService _roleLocalService;
 
+	private User _user;
+
 	@Inject
 	private UserLocalService _userLocalService;
 
+	private WorkflowTaskResource _userWorkflowTaskResource;
 	private WorkflowInstance _workflowInstance;
 
 	@Inject

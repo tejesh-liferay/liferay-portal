@@ -1,6 +1,6 @@
 Bundle-Name: Liferay Commerce Product API
 Bundle-SymbolicName: com.liferay.commerce.product.api
-Bundle-Version: 101.0.1
+Bundle-Version: 105.0.0
 Export-Package:\
 	com.liferay.commerce.product.availability,\
 	com.liferay.commerce.product.catalog,\
@@ -11,7 +11,6 @@ Export-Package:\
 	com.liferay.commerce.product.discovery,\
 	com.liferay.commerce.product.display.context,\
 	com.liferay.commerce.product.display.context.helper,\
-	com.liferay.commerce.product.display.context.util,\
 	com.liferay.commerce.product.exception,\
 	com.liferay.commerce.product.helper,\
 	com.liferay.commerce.product.importer,\

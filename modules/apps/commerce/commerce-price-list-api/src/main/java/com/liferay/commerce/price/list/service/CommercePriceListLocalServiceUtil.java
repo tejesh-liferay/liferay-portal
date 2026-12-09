@@ -481,24 +481,10 @@ public class CommercePriceListLocalServiceUtil {
 	}
 
 	public static List<CommercePriceList> getCommercePriceLists(
-		long companyId, int start, int end) {
-
-		return getService().getCommercePriceLists(companyId, start, end);
-	}
-
-	public static List<CommercePriceList> getCommercePriceLists(
 		long[] groupIds, long companyId, int start, int end) {
 
 		return getService().getCommercePriceLists(
 			groupIds, companyId, start, end);
-	}
-
-	public static List<CommercePriceList> getCommercePriceLists(
-		long[] groupIds, long companyId, int status, int start, int end,
-		OrderByComparator<CommercePriceList> orderByComparator) {
-
-		return getService().getCommercePriceLists(
-			groupIds, companyId, status, start, end, orderByComparator);
 	}
 
 	public static List<CommercePriceList>
@@ -655,20 +641,6 @@ public class CommercePriceListLocalServiceUtil {
 		return getService().getCommercePriceListsCount();
 	}
 
-	public static int getCommercePriceListsCount(
-		long commercePricingClassId, String name) {
-
-		return getService().getCommercePriceListsCount(
-			commercePricingClassId, name);
-	}
-
-	public static int getCommercePriceListsCount(
-		long[] groupIds, long companyId, int status) {
-
-		return getService().getCommercePriceListsCount(
-			groupIds, companyId, status);
-	}
-
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
 		getExportActionableDynamicQuery(
 			com.liferay.exportimport.kernel.lar.PortletDataContext
@@ -709,19 +681,6 @@ public class CommercePriceListLocalServiceUtil {
 		throws PortalException {
 
 		return getService().getPersistedModel(primaryKeyObj);
-	}
-
-	public static com.liferay.portal.kernel.search.Hits search(
-		com.liferay.portal.kernel.search.SearchContext searchContext) {
-
-		return getService().search(searchContext);
-	}
-
-	public static List<CommercePriceList> searchByCommercePricingClassId(
-		long commercePricingClassId, String name, int start, int end) {
-
-		return getService().searchByCommercePricingClassId(
-			commercePricingClassId, name, start, end);
 	}
 
 	public static com.liferay.portal.kernel.search.BaseModelSearchResult
@@ -794,15 +753,6 @@ public class CommercePriceListLocalServiceUtil {
 			netPrice, neverExpire, priority, type, serviceContext);
 	}
 
-	public static void updateCommercePriceListCurrencies(
-			long companyId, String oldCommerceCurrencyCode,
-			String newCommerceCurrencyCode)
-		throws PortalException {
-
-		getService().updateCommercePriceListCurrencies(
-			companyId, oldCommerceCurrencyCode, newCommerceCurrencyCode);
-	}
-
 	public static CommercePriceList updateExternalReferenceCode(
 			CommercePriceList commercePriceList, String externalReferenceCode)
 		throws PortalException {
@@ -832,4 +782,4 @@ public class CommercePriceListLocalServiceUtil {
 			CommercePriceListLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1061005812
+// LIFERAY-SERVICE-BUILDER-HASH:-1227070807

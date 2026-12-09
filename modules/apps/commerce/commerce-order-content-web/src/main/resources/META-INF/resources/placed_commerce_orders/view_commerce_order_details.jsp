@@ -114,7 +114,7 @@ if (commerceOrder != null) {
 			<div class="col-md-3">
 				<dl class="commerce-list">
 					<dt><liferay-ui:message key="order-type" /></dt>
-					<dd><%= commerceOrderContentDisplayContext.getCommerceOrderTypeName(languageId) %></dd>
+					<dd><%= HtmlUtil.escape(commerceOrderContentDisplayContext.getCommerceOrderTypeName(languageId)) %></dd>
 				</dl>
 			</div>
 
@@ -362,7 +362,7 @@ if (commerceOrder != null) {
 		<aui:button cssClass="btn-lg" onClick='<%= liferayPortletResponse.getNamespace() + "handleCTA(null, 'processQuote', null);" %>' value="process-quote" />
 	</c:if>
 
-	<c:if test='<%= FeatureFlagManagerUtil.isEnabled(commerceOrder.getCompanyId(), "LPD-10562") && (commerceOrder.getOrderStatus() == CommerceOrderConstants.ORDER_STATUS_COMPLETED) %>'>
+	<c:if test="<%= commerceOrder.getOrderStatus() == CommerceOrderConstants.ORDER_STATUS_COMPLETED %>">
 		<aui:button cssClass="btn-lg" onClick='<%= liferayPortletResponse.getNamespace() + "handleCTA(null, 'makeReturn', null);" %>' value="make-a-return" />
 	</c:if>
 

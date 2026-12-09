@@ -11,10 +11,12 @@ import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.model.DLFolder;
 import com.liferay.exportimport.kernel.staging.StagingUtil;
 import com.liferay.layout.admin.kernel.model.LayoutTypePortletConstants;
-import com.liferay.layout.utility.page.kernel.StatusLayoutUtilityPageEntryRequestContributorRegistryUtil;
+import com.liferay.layout.utility.page.kernel.LayoutUtilityPageEntryTypeUtil;
 import com.liferay.layout.utility.page.kernel.request.contributor.StatusLayoutUtilityPageEntryRequestContributor;
 import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
 import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerListFactory;
+import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
+import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
 import com.liferay.petra.io.BigEndianCodec;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.CharPool;
@@ -23,7 +25,6 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.dao.orm.common.SQLTransformer;
 import com.liferay.portal.events.StartupHelperUtil;
 import com.liferay.portal.image.ImageToolUtil;
-import com.liferay.portal.kernel.bean.BeanPropertiesUtil;
 import com.liferay.portal.kernel.change.tracking.CTCollectionPreviewThreadLocal;
 import com.liferay.portal.kernel.cluster.ClusterExecutorUtil;
 import com.liferay.portal.kernel.cluster.ClusterInvokeThreadLocal;
@@ -46,6 +47,8 @@ import com.liferay.portal.kernel.image.ImageBag;
 import com.liferay.portal.kernel.instance.PortalInstancePool;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.language.constants.LanguageConstants;
+import com.liferay.portal.kernel.launch.LaunchSetMode;
+import com.liferay.portal.kernel.launch.LaunchSetThreadLocal;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.login.AuthLoginGroupSettingsUtil;
@@ -160,6 +163,7 @@ import com.liferay.portal.kernel.upload.UploadPortletRequest;
 import com.liferay.portal.kernel.upload.UploadServletRequest;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.CalendarFactoryUtil;
+import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.DeterminateKeyGenerator;
 import com.liferay.portal.kernel.util.FriendlyURLNormalizerUtil;
@@ -280,6 +284,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.LongConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -337,9 +342,11 @@ public class PortalImpl implements Portal {
 					networkInterface.getInetAddresses());
 
 				for (InetAddress inetAddress : inetAddresses) {
-					if (inetAddress instanceof Inet4Address) {
-						_computerAddresses.add(inetAddress.getHostAddress());
+					if (!(inetAddress instanceof Inet4Address)) {
+						continue;
 					}
+
+					_computerAddresses.add(inetAddress.getHostAddress());
 				}
 			}
 		}
@@ -505,6 +512,11 @@ public class PortalImpl implements Portal {
 
 		_reservedParams.add("p_j_a_id"); // LPS-16418
 
+		// Portal launch set
+
+		_reservedParams.add("p_launch_set_id");
+		_reservedParams.add("p_launch_set_mode");
+
 		// Miscellaneous
 
 		_reservedParams.add("saveLastPath");
@@ -528,6 +540,10 @@ public class PortalImpl implements Portal {
 			_bundleContext, AlwaysAllowDoAsUser.class);
 		_portalInetSocketAddressEventListeners = ServiceTrackerListFactory.open(
 			_bundleContext, PortalInetSocketAddressEventListener.class);
+		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
+			_bundleContext,
+			StatusLayoutUtilityPageEntryRequestContributor.class,
+			"utility.page.type");
 	}
 
 	@Override
@@ -566,11 +582,13 @@ public class PortalImpl implements Portal {
 		String[] keywordsArray = StringUtil.split(keywords);
 
 		for (String keyword : keywordsArray) {
-			if (!keywordsListMergeable.contains(
+			if (keywordsListMergeable.contains(
 					StringUtil.toLowerCase(keyword))) {
 
-				keywordsListMergeable.add(StringUtil.toLowerCase(keyword));
+				continue;
 			}
+
+			keywordsListMergeable.add(StringUtil.toLowerCase(keyword));
 		}
 	}
 
@@ -792,6 +810,19 @@ public class PortalImpl implements Portal {
 				url, "previewCTIndicator", true);
 		}
 
+		if (LaunchSetThreadLocal.isLaunchSetModePreview()) {
+			url = HttpComponentsUtil.setParameter(
+				url, "p_l_mode", Constants.PREVIEW);
+			url = HttpComponentsUtil.setParameter(
+				url, "p_launch_set_id", LaunchSetThreadLocal.getLaunchSetId());
+
+			LaunchSetMode launchSetMode =
+				LaunchSetThreadLocal.getLaunchSetMode();
+
+			url = HttpComponentsUtil.setParameter(
+				url, "p_launch_set_mode", launchSetMode.getValue());
+		}
+
 		return url;
 	}
 
@@ -934,12 +965,8 @@ public class PortalImpl implements Portal {
 
 			for (String allowedDomain : allowedDomains) {
 				if (allowedDomain.startsWith("*.") &&
-					(allowedDomain.regionMatches(
-						1, domain,
-						domain.length() - (allowedDomain.length() - 1),
-						allowedDomain.length() - 1) ||
-					 allowedDomain.regionMatches(
-						 2, domain, 0, domain.length()))) {
+					(domain.endsWith(allowedDomain.substring(1)) ||
+					 domain.equals(allowedDomain.substring(2)))) {
 
 					return url;
 				}
@@ -1237,10 +1264,15 @@ public class PortalImpl implements Portal {
 			virtualHostname = portalDomain;
 		}
 
+		Group siteGroup = themeDisplay.getSiteGroup();
+
+		Locale siteGroupDefaultLocale = getSiteDefaultLocale(siteGroup);
+
 		if (Validator.isNull(virtualHostname)) {
 			for (Locale locale : availableLocales) {
 				String i18nPath = _buildI18NPath(
-					locale, themeDisplay.getSiteGroup());
+					LocaleUtil.toLanguageId(locale), locale, siteGroup,
+					siteGroupDefaultLocale);
 
 				alternateURLs.put(
 					locale,
@@ -1272,7 +1304,11 @@ public class PortalImpl implements Portal {
 			}
 		}
 
-		Locale siteDefaultLocale = getSiteDefaultLocale(layout.getGroupId());
+		Locale siteDefaultLocale = siteGroupDefaultLocale;
+
+		if (layout.getGroupId() != themeDisplay.getSiteGroupId()) {
+			siteDefaultLocale = getSiteDefaultLocale(layout.getGroupId());
+		}
 
 		int localePrependFriendlyURLStyle = PrefsPropsUtil.getInteger(
 			themeDisplay.getCompanyId(),
@@ -1291,7 +1327,9 @@ public class PortalImpl implements Portal {
 						locale,
 						StringBundler.concat(
 							canonicalURL,
-							_buildI18NPath(locale, themeDisplay.getSiteGroup()),
+							_buildI18NPath(
+								LocaleUtil.toLanguageId(locale), locale,
+								siteGroup, siteGroupDefaultLocale),
 							StringPool.SLASH));
 				}
 			}
@@ -1305,7 +1343,8 @@ public class PortalImpl implements Portal {
 		String currentURL = canonicalURL.substring(pos);
 
 		String siteDefaultLocaleI18nPath = _buildI18NPath(
-			siteDefaultLocale, layout.getGroup());
+			LocaleUtil.toLanguageId(siteDefaultLocale), siteDefaultLocale,
+			layout.getGroup(), siteDefaultLocale);
 
 		if (currentURL.startsWith(
 				siteDefaultLocaleI18nPath + StringPool.SLASH)) {
@@ -1326,18 +1365,10 @@ public class PortalImpl implements Portal {
 			}
 		}
 
-		List<LayoutFriendlyURL> layoutFriendlyURLs = null;
+		if (replaceFriendlyURL &&
+			(layout instanceof VirtualLayout virtualLayout)) {
 
-		if (replaceFriendlyURL) {
-			layoutFriendlyURLs =
-				LayoutFriendlyURLLocalServiceUtil.getLayoutFriendlyURLs(
-					layout.getPlid());
-
-			if (layout instanceof VirtualLayout) {
-				VirtualLayout virtualLayout = (VirtualLayout)layout;
-
-				layout = virtualLayout.getSourceLayout();
-			}
+			layout = virtualLayout.getSourceLayout();
 		}
 
 		String canonicalURLPrefix = canonicalURL.substring(0, pos);
@@ -1359,6 +1390,8 @@ public class PortalImpl implements Portal {
 			groupFriendlyURL = canonicalURLSuffix.substring(
 				0, groupFriendlyURLIndex[1]);
 		}
+
+		List<LayoutFriendlyURL> layoutFriendlyURLs = null;
 
 		for (Locale locale : availableLocales) {
 			String alternateURL = canonicalURL;
@@ -1416,6 +1449,12 @@ public class PortalImpl implements Portal {
 				if (Validator.isNull(alternateURLSuffix)) {
 					alternateURLSuffix = canonicalURLSuffix;
 
+					if (layoutFriendlyURLs == null) {
+						layoutFriendlyURLs =
+							LayoutFriendlyURLLocalServiceUtil.
+								getLayoutFriendlyURLs(layout.getPlid());
+					}
+
 					String friendlyURL = null;
 
 					for (LayoutFriendlyURL layoutFriendlyURL :
@@ -1443,7 +1482,7 @@ public class PortalImpl implements Portal {
 			}
 
 			String i18NPath = _buildI18NPath(
-				languageId, locale, themeDisplay.getSiteGroup());
+				languageId, locale, siteGroup, siteGroupDefaultLocale);
 
 			if (!alternateURLSuffix.startsWith(i18NPath + StringPool.SLASH) &&
 				((localePrependFriendlyURLStyle == 2) ||
@@ -1651,18 +1690,17 @@ public class PortalImpl implements Portal {
 
 		String defaultLayoutFriendlyURL = null;
 
-		Locale siteDefaultLocale = getSiteDefaultLocale(layout.getGroupId());
+		Group layoutGroup = layout.getGroup();
+
+		Locale siteDefaultLocale = getSiteDefaultLocale(layoutGroup);
 
 		if (siteDefaultLocale.equals(themeDisplay.getLocale())) {
 			defaultLayoutFriendlyURL = themeDisplay.getLayoutFriendlyURL(
 				layout);
 		}
 		else {
-			defaultLayoutFriendlyURL = layout.getFriendlyURL(
-				getSiteDefaultLocale(layout.getGroupId()));
+			defaultLayoutFriendlyURL = layout.getFriendlyURL(siteDefaultLocale);
 		}
-
-		Group layoutGroup = layout.getGroup();
 
 		if (forceLayoutFriendlyURL ||
 			(!(layout instanceof VirtualLayout) &&
@@ -1835,6 +1873,15 @@ public class PortalImpl implements Portal {
 	public Company getCompany(HttpServletRequest httpServletRequest)
 		throws PortalException {
 
+		return getCompany(httpServletRequest, true);
+	}
+
+	@Override
+	public Company getCompany(
+			HttpServletRequest httpServletRequest,
+			boolean fallbackToDefaultCompany)
+		throws PortalException {
+
 		long companyId = getCompanyId(httpServletRequest);
 
 		if (companyId <= 0) {
@@ -1851,11 +1898,20 @@ public class PortalImpl implements Portal {
 			company = CompanyLocalServiceUtil.fetchCompanyById(companyId);
 
 			if (company == null) {
+				if (!fallbackToDefaultCompany) {
+					return null;
+				}
+
 				company = CompanyLocalServiceUtil.getCompanyById(
 					PortalInstancePool.getDefaultCompanyId());
 			}
 
 			httpServletRequest.setAttribute(WebKeys.COMPANY, company);
+		}
+		else if (!fallbackToDefaultCompany &&
+				 (company.getCompanyId() != companyId)) {
+
+			return null;
 		}
 
 		return company;
@@ -2096,17 +2152,21 @@ public class PortalImpl implements Portal {
 	public List<Group> getCurrentAndAncestorSiteGroups(
 		long groupId, boolean checkContentSharingWithChildrenEnabled) {
 
+		Group siteGroup = _getSiteGroup(groupId);
+
+		if (siteGroup == null) {
+			return new ArrayList<>();
+		}
+
 		Set<Group> groups = new LinkedHashSet<>();
 
-		Group siteGroup = getCurrentSiteGroup(groupId);
-
-		if (siteGroup != null) {
+		if (!siteGroup.isLayoutPrototype()) {
 			groups.add(siteGroup);
 		}
 
 		groups.addAll(
-			getAncestorSiteGroups(
-				groupId, checkContentSharingWithChildrenEnabled));
+			_getAncestorSiteGroups(
+				siteGroup, checkContentSharingWithChildrenEnabled));
 
 		return new ArrayList<>(groups);
 	}
@@ -4303,7 +4363,7 @@ public class PortalImpl implements Portal {
 				WebKeys.THEME_DISPLAY);
 
 		if (layout != null) {
-			Group group = layout.getGroup();
+			Group group = _getLayoutGroup(layout, themeDisplay);
 
 			long doAsGroupId = ParamUtil.getLong(
 				httpServletRequest, "doAsGroupId");
@@ -4348,7 +4408,7 @@ public class PortalImpl implements Portal {
 			}
 
 			if ((group != null) && group.isInheritContent()) {
-				Group layoutGroup = layout.getGroup();
+				Group layoutGroup = _getLayoutGroup(layout, themeDisplay);
 
 				if (!layoutGroup.isControlPanel()) {
 					scopeGroupId = group.getParentGroupId();
@@ -4563,9 +4623,11 @@ public class PortalImpl implements Portal {
 		while (iterator.hasNext()) {
 			Group group = iterator.next();
 
-			if (!StagingUtil.isGroupAccessible(group, siteGroup)) {
-				iterator.remove();
+			if (StagingUtil.isGroupAccessible(group, siteGroup)) {
+				continue;
 			}
+
+			iterator.remove();
 		}
 
 		long[] groupIds = new long[groups.size()];
@@ -4645,7 +4707,7 @@ public class PortalImpl implements Portal {
 		User guestUser = UserLocalServiceUtil.getGuestUser(
 			group.getCompanyId());
 
-		if (LanguageUtil.isInheritLocales(liveGroup.getGroupId())) {
+		if (LanguageUtil.isInheritLocales(liveGroup)) {
 			return guestUser.getLocale();
 		}
 
@@ -5329,9 +5391,11 @@ public class PortalImpl implements Portal {
 			userName = auditedModel.getUserName();
 		}
 		else {
-			userId = BeanPropertiesUtil.getLongSilent(baseModel, "userId");
-			userName = BeanPropertiesUtil.getStringSilent(
-				baseModel, "userName");
+			Map<String, Object> modelAttributes =
+				baseModel.getModelAttributes();
+
+			userId = GetterUtil.getLong(modelAttributes.get("userId"));
+			userName = GetterUtil.getString(modelAttributes.get("userName"));
 		}
 
 		if (userId == 0) {
@@ -5779,6 +5843,10 @@ public class PortalImpl implements Portal {
 		Group group, LayoutTypePortlet layoutTypePortlet,
 		PortletDisplay portletDisplay, String portletName) {
 
+		if (!group.isLayoutPrototype()) {
+			return false;
+		}
+
 		Portlet portlet = PortletLocalServiceUtil.getPortletById(
 			group.getCompanyId(), portletDisplay.getId());
 
@@ -5786,8 +5854,7 @@ public class PortalImpl implements Portal {
 			return false;
 		}
 
-		if (group.isLayoutPrototype() &&
-			layoutTypePortlet.hasPortletId(portletDisplay.getId()) &&
+		if (layoutTypePortlet.hasPortletId(portletDisplay.getId()) &&
 			portletDisplay.isModeView() && !portletDisplay.isStatePopUp() &&
 			!portletName.equals(PortletKeys.NESTED_PORTLETS)) {
 
@@ -6094,9 +6161,7 @@ public class PortalImpl implements Portal {
 
 			StatusLayoutUtilityPageEntryRequestContributor
 				statusLayoutUtilityPageEntryRequestContributor =
-					StatusLayoutUtilityPageEntryRequestContributorRegistryUtil.
-						getStatusLayoutUtilityPageEntryRequestContributor(
-							status);
+					_getStatusLayoutUtilityPageEntryRequestContributor(status);
 
 			if (statusLayoutUtilityPageEntryRequestContributor != null) {
 				statusLayoutUtilityPageEntryRequestContributor.
@@ -6340,17 +6405,16 @@ public class PortalImpl implements Portal {
 
 	@Override
 	public void updateImageId(
-			BaseModel<?> baseModel, boolean hasImage, byte[] bytes,
-			String fieldName, long maxSize, int maxHeight, int maxWidth)
+			long companyId, long imageId, LongConsumer imageIdConsumer,
+			boolean hasImage, byte[] bytes, long maxSize, int maxHeight,
+			int maxWidth)
 		throws PortalException {
-
-		long imageId = BeanPropertiesUtil.getLong(baseModel, fieldName);
 
 		if (!hasImage) {
 			if (imageId > 0) {
 				ImageLocalServiceUtil.deleteImage(imageId);
 
-				BeanPropertiesUtil.setProperty(baseModel, fieldName, 0);
+				imageIdConsumer.accept(0);
 			}
 
 			return;
@@ -6392,12 +6456,10 @@ public class PortalImpl implements Portal {
 		}
 		else {
 			image = ImageLocalServiceUtil.updateImage(
-				BeanPropertiesUtil.getLong(baseModel, "companyId"),
-				CounterLocalServiceUtil.increment(), bytes);
+				companyId, CounterLocalServiceUtil.increment(), bytes);
 		}
 
-		BeanPropertiesUtil.setProperty(
-			baseModel, fieldName, image.getImageId());
+		imageIdConsumer.accept(image.getImageId());
 	}
 
 	@Override
@@ -6780,53 +6842,8 @@ public class PortalImpl implements Portal {
 			return Collections.emptySet();
 		}
 
-		Set<Group> groups = null;
-
-		for (Group group : siteGroup.getAncestors()) {
-			if (checkContentSharingWithChildrenEnabled &&
-				!group.isContentSharingWithChildrenEnabled()) {
-
-				continue;
-			}
-
-			if (groups == null) {
-				groups = new LinkedHashSet<>();
-			}
-
-			groups.add(group);
-		}
-
-		if (!siteGroup.isCompany()) {
-			Group companyGroup = null;
-
-			Company company = CompanyLocalServiceUtil.fetchCompany(
-				siteGroup.getCompanyId());
-
-			if (company != null) {
-				try {
-					companyGroup = company.getGroup();
-				}
-				catch (PortalException portalException) {
-					_log.error(portalException);
-				}
-			}
-
-			if (companyGroup != null) {
-				if (groups == null) {
-					return Collections.singleton(companyGroup);
-				}
-
-				groups.add(companyGroup);
-
-				return groups;
-			}
-		}
-
-		if (groups == null) {
-			return Collections.emptySet();
-		}
-
-		return groups;
+		return _getAncestorSiteGroups(
+			siteGroup, checkContentSharingWithChildrenEnabled);
 	}
 
 	protected Locale getAvailableLocale(long groupId, Locale locale) {
@@ -7160,9 +7177,11 @@ public class PortalImpl implements Portal {
 
 			String portletId2 = parameterName.substring(1, pos);
 
-			if (portletId1.equals(portletId2)) {
-				value = parameterValues[0];
+			if (!portletId1.equals(portletId2)) {
+				continue;
 			}
+
+			value = parameterValues[0];
 		}
 
 		if (value == null) {
@@ -7173,8 +7192,7 @@ public class PortalImpl implements Portal {
 	}
 
 	protected String getServletURL(
-			Portlet portlet, String servletPath, ThemeDisplay themeDisplay)
-		throws PortalException {
+		Portlet portlet, String servletPath, ThemeDisplay themeDisplay) {
 
 		Layout layout = themeDisplay.getLayout();
 
@@ -7227,8 +7245,7 @@ public class PortalImpl implements Portal {
 	}
 
 	protected boolean isAlwaysAllowDoAsUser(
-			HttpServletRequest httpServletRequest)
-		throws Exception {
+		HttpServletRequest httpServletRequest) {
 
 		String ticketKey = ParamUtil.getString(httpServletRequest, "ticketKey");
 
@@ -7400,9 +7417,11 @@ public class PortalImpl implements Portal {
 			HttpComponentsUtil.getQueryString(url));
 
 		for (String parameterName : parameterNames) {
-			if (parameterName.endsWith("redirect")) {
-				url = HttpComponentsUtil.removeParameter(url, parameterName);
+			if (!parameterName.endsWith("redirect")) {
+				continue;
 			}
+
+			url = HttpComponentsUtil.removeParameter(url, parameterName);
 		}
 
 		return url;
@@ -7455,20 +7474,21 @@ public class PortalImpl implements Portal {
 	private String _buildI18NPath(Locale locale, Group group) {
 		String languageId = LocaleUtil.toLanguageId(locale);
 
-		return _buildI18NPath(languageId, locale, group);
+		return _buildI18NPath(languageId, locale, group, null);
 	}
 
 	private String _buildI18NPath(
-		String languageId, Locale locale, Group group) {
+		String languageId, Locale locale, Group group,
+		Locale siteDefaultLocale) {
 
 		if (Validator.isNull(languageId)) {
 			return null;
 		}
 
-		Locale siteDefaultLocale = null;
-
 		try {
-			siteDefaultLocale = getSiteDefaultLocale(group);
+			if (siteDefaultLocale == null) {
+				siteDefaultLocale = getSiteDefaultLocale(group);
+			}
 
 			if (!LanguageUtil.isSameLanguage(locale, siteDefaultLocale)) {
 				siteDefaultLocale = LanguageUtil.getLocale(
@@ -7548,9 +7568,11 @@ public class PortalImpl implements Portal {
 		for (Map.Entry<String, String> entry : virtualHostnames.entrySet()) {
 			String languageId = entry.getValue();
 
-			if (Validator.isNotNull(languageId)) {
-				localizedVirtualHostnames.put(languageId, entry.getKey());
+			if (Validator.isNull(languageId)) {
+				continue;
 			}
+
+			localizedVirtualHostnames.put(languageId, entry.getKey());
 		}
 
 		if (localizedVirtualHostnames.isEmpty()) {
@@ -7577,6 +7599,58 @@ public class PortalImpl implements Portal {
 		}
 
 		return localizedAlternateURLsMap;
+	}
+
+	private Set<Group> _getAncestorSiteGroups(
+		Group siteGroup, boolean checkContentSharingWithChildrenEnabled) {
+
+		Set<Group> groups = null;
+
+		for (Group group : siteGroup.getAncestors()) {
+			if (checkContentSharingWithChildrenEnabled &&
+				!group.isContentSharingWithChildrenEnabled()) {
+
+				continue;
+			}
+
+			if (groups == null) {
+				groups = new LinkedHashSet<>();
+			}
+
+			groups.add(group);
+		}
+
+		if (!siteGroup.isCompany()) {
+			Group companyGroup = null;
+
+			Company company = CompanyLocalServiceUtil.fetchCompany(
+				siteGroup.getCompanyId());
+
+			if (company != null) {
+				try {
+					companyGroup = company.getGroup();
+				}
+				catch (PortalException portalException) {
+					_log.error(portalException);
+				}
+			}
+
+			if (companyGroup != null) {
+				if (groups == null) {
+					return Collections.singleton(companyGroup);
+				}
+
+				groups.add(companyGroup);
+
+				return groups;
+			}
+		}
+
+		if (groups == null) {
+			return Collections.emptySet();
+		}
+
+		return groups;
 	}
 
 	private Map<Locale, String> _getChangeLanguageURLs(
@@ -7816,11 +7890,13 @@ public class PortalImpl implements Portal {
 
 			int mappingEndIndex = mappingIndex + mappingPath.length();
 
-			if ((mappingEndIndex == url.length()) ||
-				(url.charAt(mappingEndIndex) == CharPool.SLASH)) {
+			if ((mappingEndIndex != url.length()) &&
+				(url.charAt(mappingEndIndex) != CharPool.SLASH)) {
 
-				friendlyURLMappingPath = url.substring(mappingIndex);
+				continue;
 			}
+
+			friendlyURLMappingPath = url.substring(mappingIndex);
 		}
 
 		return friendlyURLMappingPath;
@@ -8010,6 +8086,14 @@ public class PortalImpl implements Portal {
 		}
 
 		return sb.toString();
+	}
+
+	private Group _getLayoutGroup(Layout layout, ThemeDisplay themeDisplay) {
+		if (themeDisplay == null) {
+			return layout.getGroup();
+		}
+
+		return themeDisplay.getLayoutGroup(layout);
 	}
 
 	private String _getPortalURL(
@@ -8318,6 +8402,20 @@ public class PortalImpl implements Portal {
 		return group;
 	}
 
+	private StatusLayoutUtilityPageEntryRequestContributor
+		_getStatusLayoutUtilityPageEntryRequestContributor(int status) {
+
+		String layoutUtilityPageEntryType =
+			LayoutUtilityPageEntryTypeUtil.getStatusLayoutUtilityPageEntryType(
+				status);
+
+		if (Validator.isNull(layoutUtilityPageEntryType)) {
+			return null;
+		}
+
+		return _serviceTrackerMap.getService(layoutUtilityPageEntryType);
+	}
+
 	private long _getStrictVirtualHostBlockedPlid(
 		HttpServletRequest httpServletRequest) {
 
@@ -8484,10 +8582,9 @@ public class PortalImpl implements Portal {
 	}
 
 	private String _prependI18nPath(
-			String changeLanguageURL, Locale locale, ThemeDisplay themeDisplay,
-			Layout layout, int localePrependFriendlyURLStyle,
-			boolean includeDefaultLocaleI18nPath)
-		throws PortalException {
+		String changeLanguageURL, Locale locale, ThemeDisplay themeDisplay,
+		Layout layout, int localePrependFriendlyURLStyle,
+		boolean includeDefaultLocaleI18nPath) {
 
 		if (localePrependFriendlyURLStyle == 0) {
 			return changeLanguageURL;
@@ -8669,6 +8766,9 @@ public class PortalImpl implements Portal {
 		_securePortalLocalInetSocketAddress = new AtomicReference<>();
 	private final AtomicReference<InetSocketAddress>
 		_securePortalServerInetSocketAddress = new AtomicReference<>();
+	private final ServiceTrackerMap
+		<String, StatusLayoutUtilityPageEntryRequestContributor>
+			_serviceTrackerMap;
 	private final String _servletContextName;
 	private final String[] _sortedSystemGroups;
 	private final String[] _sortedSystemOrganizationRoles;

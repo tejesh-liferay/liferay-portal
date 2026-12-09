@@ -34,8 +34,7 @@ import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.xml.Document;
 import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.SAXReaderUtil;
-import com.liferay.portal.kernel.zip.ZipWriterFactory;
-import com.liferay.portal.test.rule.Inject;
+import com.liferay.portal.kernel.zip.ZipWriter;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 
 import java.util.HashMap;
@@ -71,8 +70,7 @@ public class PortletDataContextReferencesTest {
 		_portletDataContext =
 			PortletDataContextFactoryUtil.createExportPortletDataContext(
 				TestPropsValues.getCompanyId(), _group.getGroupId(),
-				new HashMap<String, String[]>(), null, null,
-				_zipWriterFactory.getZipWriter());
+				new HashMap<String, String[]>(), null, null, new ZipWriter());
 
 		Document document = SAXReaderUtil.createDocument();
 
@@ -136,9 +134,6 @@ public class PortletDataContextReferencesTest {
 		Assert.assertFalse(
 			missingReferenceElements.toString(),
 			missingReferenceElements.isEmpty());
-		Assert.assertEquals(
-			missingReferenceElements.toString(), 1,
-			missingReferenceElements.size());
 
 		Element missingReferenceElement = missingReferenceElements.get(0);
 
@@ -146,6 +141,10 @@ public class PortletDataContextReferencesTest {
 		Assert.assertFalse(
 			Validator.isBlank(
 				missingReferenceElement.attributeValue("element-path")));
+
+		Assert.assertEquals(
+			missingReferenceElements.toString(), 1,
+			missingReferenceElements.size());
 	}
 
 	@Test
@@ -171,9 +170,6 @@ public class PortletDataContextReferencesTest {
 		Assert.assertFalse(
 			missingReferenceElements.toString(),
 			missingReferenceElements.isEmpty());
-		Assert.assertEquals(
-			missingReferenceElements.toString(), 1,
-			missingReferenceElements.size());
 
 		Element missingReferenceElement = missingReferenceElements.get(0);
 
@@ -181,6 +177,10 @@ public class PortletDataContextReferencesTest {
 		Assert.assertFalse(
 			Validator.isBlank(
 				missingReferenceElement.attributeValue("element-path")));
+
+		Assert.assertEquals(
+			missingReferenceElements.toString(), 1,
+			missingReferenceElements.size());
 	}
 
 	@Test
@@ -198,10 +198,6 @@ public class PortletDataContextReferencesTest {
 		List<Element> missingReferenceElements =
 			missingReferencesElement.elements();
 
-		Assert.assertEquals(
-			missingReferenceElements.toString(), 1,
-			missingReferenceElements.size());
-
 		Element missingReferenceElement = missingReferenceElements.get(0);
 
 		Assert.assertEquals(
@@ -210,6 +206,10 @@ public class PortletDataContextReferencesTest {
 		Assert.assertEquals(
 			String.valueOf(_bookmarksFolder.getPrimaryKeyObj()),
 			missingReferenceElement.attributeValue("class-pk"));
+
+		Assert.assertEquals(
+			missingReferenceElements.toString(), 1,
+			missingReferenceElements.size());
 	}
 
 	@Test
@@ -245,9 +245,6 @@ public class PortletDataContextReferencesTest {
 		Assert.assertFalse(
 			missingReferenceElements.toString(),
 			missingReferenceElements.isEmpty());
-		Assert.assertEquals(
-			missingReferenceElements.toString(), 1,
-			missingReferenceElements.size());
 
 		Element missingReferenceElement = missingReferenceElements.get(0);
 
@@ -255,6 +252,10 @@ public class PortletDataContextReferencesTest {
 		Assert.assertFalse(
 			Validator.isBlank(
 				missingReferenceElement.attributeValue("element-path")));
+
+		Assert.assertEquals(
+			missingReferenceElements.toString(), 1,
+			missingReferenceElements.size());
 	}
 
 	@Test
@@ -280,9 +281,6 @@ public class PortletDataContextReferencesTest {
 		Assert.assertFalse(
 			missingReferenceElements.toString(),
 			missingReferenceElements.isEmpty());
-		Assert.assertEquals(
-			missingReferenceElements.toString(), 1,
-			missingReferenceElements.size());
 
 		Element missingReferenceElement = missingReferenceElements.get(0);
 
@@ -292,6 +290,10 @@ public class PortletDataContextReferencesTest {
 		Assert.assertEquals(
 			String.valueOf(_bookmarksEntry.getPrimaryKeyObj()),
 			missingReferenceElement.attributeValue("class-pk"));
+
+		Assert.assertEquals(
+			missingReferenceElements.toString(), 1,
+			missingReferenceElements.size());
 	}
 
 	@Test
@@ -339,7 +341,7 @@ public class PortletDataContextReferencesTest {
 
 	@Test
 	public void testNotReferenceMissingReference() throws Exception {
-		_portletDataContext.setZipWriter(_zipWriterFactory.getZipWriter());
+		_portletDataContext.setZipWriter(new ZipWriter());
 
 		Element bookmarksEntryElement =
 			_portletDataContext.getExportDataElement(_bookmarksEntry);
@@ -446,8 +448,5 @@ public class PortletDataContextReferencesTest {
 
 	private PortletDataContext _portletDataContext;
 	private ServiceContext _serviceContext;
-
-	@Inject
-	private ZipWriterFactory _zipWriterFactory;
 
 }

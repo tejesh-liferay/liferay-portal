@@ -14,11 +14,13 @@ import com.liferay.object.info.item.util.ObjectEntryInfoItemUtil;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.rest.dto.v1_0.Status;
+import com.liferay.object.rest.manager.v1_0.DefaultObjectEntryManagerProvider;
 import com.liferay.object.rest.manager.v1_0.ObjectEntryManager;
 import com.liferay.object.rest.manager.v1_0.ObjectEntryManagerRegistry;
 import com.liferay.object.scope.ObjectScopeProviderRegistry;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectEntryLocalService;
+import com.liferay.object.system.SystemObjectDefinitionManagerRegistry;
 import com.liferay.object.web.internal.info.item.handler.ObjectEntryInfoItemExceptionRequestHandler;
 import com.liferay.object.web.internal.util.ObjectEntryUtil;
 import com.liferay.portal.kernel.exception.InfoFormException;
@@ -28,6 +30,7 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.DateFormatFactoryUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.vulcan.dto.converter.DTOConverterContext;
 import com.liferay.portal.vulcan.dto.converter.DefaultDTOConverterContext;
 
 import java.text.DateFormat;
@@ -46,7 +49,9 @@ public class ObjectEntryInfoItemCreator
 		ObjectDefinitionLocalService objectDefinitionLocalService,
 		ObjectEntryLocalService objectEntryLocalService,
 		ObjectEntryManagerRegistry objectEntryManagerRegistry,
-		ObjectScopeProviderRegistry objectScopeProviderRegistry) {
+		ObjectScopeProviderRegistry objectScopeProviderRegistry,
+		SystemObjectDefinitionManagerRegistry
+			systemObjectDefinitionManagerRegistry) {
 
 		_infoItemFormProvider = infoItemFormProvider;
 		_objectDefinitionId = objectDefinitionId;
@@ -54,6 +59,8 @@ public class ObjectEntryInfoItemCreator
 		_objectEntryLocalService = objectEntryLocalService;
 		_objectEntryManagerRegistry = objectEntryManagerRegistry;
 		_objectScopeProviderRegistry = objectScopeProviderRegistry;
+		_systemObjectDefinitionManagerRegistry =
+			systemObjectDefinitionManagerRegistry;
 	}
 
 	@Override
@@ -83,12 +90,16 @@ public class ObjectEntryInfoItemCreator
 			Map<String, Object> curProperties = _getProperties(
 				infoItemFieldValues, objectDefinition, themeDisplay);
 
+			DTOConverterContext dtoConverterContext =
+				new DefaultDTOConverterContext(
+					false, null, null, null, null, themeDisplay.getLocale(),
+					null, themeDisplay.getUser());
+
+			dtoConverterContext.setAttribute("addActions", Boolean.FALSE);
+
 			com.liferay.object.rest.dto.v1_0.ObjectEntry objectEntry =
 				objectEntryManager.addObjectEntry(
-					new DefaultDTOConverterContext(
-						false, null, null, null, null, themeDisplay.getLocale(),
-						null, themeDisplay.getUser()),
-					objectDefinition,
+					dtoConverterContext, objectDefinition,
 					new com.liferay.object.rest.dto.v1_0.ObjectEntry() {
 						{
 							setDisplayDate(
@@ -126,6 +137,25 @@ public class ObjectEntryInfoItemCreator
 					ObjectEntryInfoItemUtil.getScopeKey(
 						groupId, objectDefinition,
 						_objectScopeProviderRegistry));
+
+			if (objectDefinition.isDefaultStorageType()) {
+				ObjectEntry addedObjectEntry = ObjectEntryUtil.toObjectEntry(
+					objectDefinition, objectEntry);
+
+				ObjectEntryUtil.relateObjectEntries(
+					DefaultObjectEntryManagerProvider.provide(
+						objectEntryManager),
+					infoItemFieldValues, objectDefinition,
+					addedObjectEntry.getPrimaryKey(), serviceContext,
+					_systemObjectDefinitionManagerRegistry,
+					themeDisplay.getUserId());
+
+				ObjectEntryUtil.relateNestedObjectEntries(
+					themeDisplay.getCompanyId(), addedObjectEntry.getGroupId(),
+					infoItemFieldValues, _objectEntryManagerRegistry,
+					serviceContext, _systemObjectDefinitionManagerRegistry,
+					themeDisplay.getUserId());
+			}
 
 			ObjectEntry serviceBuilderObjectEntry =
 				_objectEntryLocalService.createObjectEntry(
@@ -169,5 +199,7 @@ public class ObjectEntryInfoItemCreator
 	private final ObjectEntryLocalService _objectEntryLocalService;
 	private final ObjectEntryManagerRegistry _objectEntryManagerRegistry;
 	private final ObjectScopeProviderRegistry _objectScopeProviderRegistry;
+	private final SystemObjectDefinitionManagerRegistry
+		_systemObjectDefinitionManagerRegistry;
 
 }

@@ -10,16 +10,6 @@
 <liferay-staging:defineObjects />
 
 <%
-Date lastPublishDate = null;
-
-Group publishSourceGroup = (stagingGroup != null) ? stagingGroup : group;
-
-LayoutSet layoutSet = LayoutSetLocalServiceUtil.fetchLayoutSet(publishSourceGroup.getGroupId(), false);
-
-if (layoutSet != null) {
-	lastPublishDate = ExportImportDateUtil.getLastPublishDate(layoutSet);
-}
-
 portletDisplay.setShowBackIcon(true);
 
 String backURL = ParamUtil.getString(request, "backURL", themeDisplay.getURLCurrent());
@@ -32,13 +22,17 @@ if (liveGroup == null) {
 	liveGroup = group;
 }
 
-PublishProcessDisplayContext publishProcessDisplayContext = new PublishProcessDisplayContext(liveGroup, locale);
+String portletId = ParamUtil.getString(request, "portletId");
+Group publishSourceGroup = (stagingGroup != null) ? stagingGroup : group;
+
+PublishProcessDisplayContext publishProcessDisplayContext = new PublishProcessDisplayContext(liveGroup, locale, ParamUtil.getLong(request, "plid"), portletId, publishSourceGroup);
 
 renderResponse.setTitle(publishProcessDisplayContext.getTitle(scheduledPublishProcessId));
 %>
 
 <clay:container-fluid
 	cssClass="container-form-lg"
+	size="lg"
 >
 	<div class="sheet">
 		<span aria-hidden="true" class="loading-animation mb-9 mt-8"></span>
@@ -54,26 +48,30 @@ renderResponse.setTitle(publishProcessDisplayContext.getTitle(scheduledPublishPr
 			).put(
 				"defaultScheduled", ParamUtil.getBoolean(request, "scheduled")
 			).put(
-				"lastPublishDate", (lastPublishDate == null) ? null : String.valueOf(lastPublishDate.toInstant())
+				"pageTreeModalConfiguration", publishProcessDisplayContext.getPageTreeModalConfiguration()
 			).put(
-				"lookAndFeelEnabled", publishProcessDisplayContext.isLookAndFeelEnabled()
-			).put(
-				"pageTreeModalConfiguration",
-				HashMapBuilder.<String, Object>put(
-					"groupId", publishSourceGroup.getGroupId()
-				).put(
-					"pageSize", PropsValues.LAYOUT_MANAGE_PAGES_INITIAL_CHILDREN
-				).put(
-					"privateLayoutsAvailable", publishSourceGroup.isPrivateLayoutsEnabled() && publishSourceGroup.hasPrivateLayouts()
-				).build()
-			).put(
-				"processesBackURL", HttpComponentsUtil.setParameter(backURL, liferayPortletResponse.getNamespace() + "tabs1", "processes")
+				"processesBackURL",
+				Validator.isNull(portletId) ?
+					PortletURLBuilder.createRenderURL(
+						liferayPortletResponse
+					).setTabs1(
+						"processes"
+					).buildString() : backURL
 			).put(
 				"publishPreviewAPIURL", publishProcessDisplayContext.getPublishPreviewAPIURL()
 			).put(
 				"publishProcessAPIURL", publishProcessDisplayContext.getPublishProcessAPIURL()
 			).put(
-				"scheduledBackURL", HttpComponentsUtil.setParameter(backURL, liferayPortletResponse.getNamespace() + "tabs1", "scheduled")
+				"remote", liveGroup.isStagedRemotely()
+			).put(
+				"remoteConnection", publishProcessDisplayContext.getRemoteConnectionJSONObject()
+			).put(
+				"scheduledBackURL",
+				PortletURLBuilder.createRenderURL(
+					liferayPortletResponse
+				).setTabs1(
+					"scheduled"
+				).buildString()
 			).put(
 				"scheduledPublishProcessAPIURL", publishProcessDisplayContext.getScheduledPublishProcessAPIURL()
 			).put(

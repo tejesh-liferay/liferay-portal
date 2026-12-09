@@ -13,16 +13,20 @@ import com.liferay.jenkins.results.parser.failure.message.generator.PoshiValidat
 import com.liferay.jenkins.results.parser.failure.message.generator.RebaseFailureMessageGenerator;
 import com.liferay.jenkins.results.parser.failure.message.generator.RelevantRuleValidationFailureMessageGenerator;
 import com.liferay.jenkins.results.parser.failure.message.generator.SourceFormatFailureMessageGenerator;
+import com.liferay.jenkins.results.parser.failure.message.generator.ValidateAllowedFilesFailureMessageGenerator;
 
 import java.io.File;
+import java.io.IOException;
 
-import java.util.List;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.dom4j.Document;
 import org.dom4j.Element;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * @author Cesar Polanco
@@ -187,19 +191,15 @@ public class SourceFormatBuild
 		WorkspaceGitRepository workspaceGitRepository =
 			workspace.getPrimaryWorkspaceGitRepository();
 
-		workspaceGitRepository.setGitHubURL(pullRequest.getHtmlURL());
-
 		String senderBranchSHA = getParameterValue("GITHUB_SENDER_BRANCH_SHA");
+
+		workspaceGitRepository.setBaseBranchUsername(
+			_getBaseBranchUsername(pullRequest, senderBranchSHA));
+
+		workspaceGitRepository.setGitHubURL(pullRequest.getHtmlURL());
 
 		if (JenkinsResultsParserUtil.isSHA(senderBranchSHA)) {
 			workspaceGitRepository.setSenderBranchSHA(senderBranchSHA);
-		}
-
-		String upstreamBranchSHA = getParameterValue(
-			"GITHUB_UPSTREAM_BRANCH_SHA");
-
-		if (JenkinsResultsParserUtil.isSHA(upstreamBranchSHA)) {
-			workspaceGitRepository.setBaseBranchSHA(upstreamBranchSHA);
 		}
 
 		return workspace;
@@ -223,6 +223,7 @@ public class SourceFormatBuild
 			new RebaseFailureMessageGenerator(),
 			new RelevantRuleValidationFailureMessageGenerator(),
 			new SourceFormatFailureMessageGenerator(),
+			new ValidateAllowedFilesFailureMessageGenerator(),
 			//
 			new GenericFailureMessageGenerator()
 		};
@@ -307,6 +308,128 @@ public class SourceFormatBuild
 		return sourceFormatterVersionElement;
 	}
 
+	private int _getAheadBy(
+		PullRequest pullRequest, String senderBranchSHA, String username) {
+
+		try {
+			JSONObject compareJSONObject =
+				JenkinsResultsParserUtil.toJSONObject(
+					JenkinsResultsParserUtil.getGitHubAPIURL(
+						pullRequest.getGitRepositoryName(),
+						pullRequest.getOwnerUsername(),
+						JenkinsResultsParserUtil.combine(
+							"compare/", username, ":",
+							pullRequest.getUpstreamRemoteGitBranchName(), "...",
+							senderBranchSHA)));
+
+			return compareJSONObject.getInt("ahead_by");
+		}
+		catch (IOException | JSONException exception) {
+			System.out.println(
+				JenkinsResultsParserUtil.combine(
+					"Unable to compare ", senderBranchSHA, " with ", username,
+					": ", exception.getMessage()));
+
+			return -1;
+		}
+	}
+
+	private String _getBaseBranchUsername(
+		PullRequest pullRequest, String senderBranchSHA) {
+
+		String ownerUsername = pullRequest.getOwnerUsername();
+		String upstreamUsername = JenkinsResultsParserUtil.getUpstreamUserName(
+			pullRequest.getGitRepositoryName(),
+			pullRequest.getUpstreamRemoteGitBranchName());
+
+		if (ownerUsername.equals(upstreamUsername)) {
+			return ownerUsername;
+		}
+
+		BuildDatabase buildDatabase = BuildDatabaseUtil.getBuildDatabase();
+
+		if (buildDatabase.hasProperties(_BASE_BRANCH_PROPERTIES_KEY)) {
+			Properties properties = buildDatabase.getProperties(
+				_BASE_BRANCH_PROPERTIES_KEY);
+
+			return properties.getProperty("base.branch.username");
+		}
+
+		if (!JenkinsResultsParserUtil.isSHA(senderBranchSHA)) {
+			senderBranchSHA = pullRequest.getSenderSHA();
+		}
+
+		int ownerAheadBy = _getAheadBy(
+			pullRequest, senderBranchSHA, ownerUsername);
+
+		String overrideUsername = null;
+
+		try {
+			overrideUsername = JenkinsResultsParserUtil.getBuildProperty(
+				"portal.upstream.override.username",
+				pullRequest.getUpstreamRemoteGitBranchName());
+		}
+		catch (IOException ioException) {
+			System.out.println(
+				JenkinsResultsParserUtil.combine(
+					"Unable to get the upstream override username for ",
+					pullRequest.getUpstreamRemoteGitBranchName(), ": ",
+					ioException.getMessage()));
+		}
+
+		int overrideAheadBy = -1;
+		String overrideMessage = "";
+
+		if (!JenkinsResultsParserUtil.isNullOrEmpty(overrideUsername) &&
+			!overrideUsername.equals(ownerUsername) &&
+			!overrideUsername.equals(upstreamUsername)) {
+
+			overrideAheadBy = _getAheadBy(
+				pullRequest, senderBranchSHA, overrideUsername);
+
+			overrideMessage = JenkinsResultsParserUtil.combine(
+				", ", String.valueOf(overrideAheadBy), " commits ahead of ",
+				overrideUsername);
+		}
+
+		int upstreamAheadBy = _getAheadBy(
+			pullRequest, senderBranchSHA, upstreamUsername);
+
+		System.out.println(
+			JenkinsResultsParserUtil.combine(
+				senderBranchSHA, " is ", String.valueOf(ownerAheadBy),
+				" commits ahead of ", ownerUsername, overrideMessage, " and ",
+				String.valueOf(upstreamAheadBy), " commits ahead of ",
+				upstreamUsername));
+
+		String baseBranchUsername = upstreamUsername;
+
+		if ((ownerAheadBy >= 0) && (upstreamAheadBy >= 0)) {
+			int baseAheadBy = upstreamAheadBy;
+
+			if ((overrideAheadBy >= 0) && (overrideAheadBy < baseAheadBy)) {
+				baseAheadBy = overrideAheadBy;
+				baseBranchUsername = overrideUsername;
+			}
+
+			if (ownerAheadBy < baseAheadBy) {
+				baseBranchUsername = ownerUsername;
+			}
+		}
+
+		System.out.println(
+			JenkinsResultsParserUtil.combine(
+				"Using ", baseBranchUsername, " as the source format base"));
+
+		Properties properties = new Properties();
+
+		properties.setProperty("base.branch.username", baseBranchUsername);
+
+		buildDatabase.putProperties(_BASE_BRANCH_PROPERTIES_KEY, properties);
+
+		return baseBranchUsername;
+	}
+
 	private PortalWorkspaceGitRepository _getPortalWorkspaceGitRepository() {
 		Workspace workspace = getWorkspace();
 
@@ -340,9 +463,11 @@ public class SourceFormatBuild
 			for (String line : consoleText.split("\\s*\\n\\s*")) {
 				Matcher matcher = _sourceFormatterVersionPattern.matcher(line);
 
-				if (matcher.find()) {
-					sourceFormatterVersion = matcher.group("version");
+				if (!matcher.find()) {
+					continue;
 				}
+
+				sourceFormatterVersion = matcher.group("version");
 			}
 
 			return sourceFormatterVersion;
@@ -360,42 +485,8 @@ public class SourceFormatBuild
 			return null;
 		}
 
-		File ivyXMLFile = new File(
-			portalWorkspaceGitRepository.getDirectory(),
-			JenkinsResultsParserUtil.combine(
-				"tools/sdk/dependencies/", _SOURCE_FORMATTER_PACKAGE_NAME,
-				"/ivy.xml"));
-
-		if (!ivyXMLFile.exists()) {
-			return null;
-		}
-
-		try {
-			Document document = Dom4JUtil.parse(
-				JenkinsResultsParserUtil.read(ivyXMLFile));
-
-			Element rootElement = document.getRootElement();
-
-			Element dependenciesElement = rootElement.element("dependencies");
-
-			for (Element dependencyElement :
-					dependenciesElement.elements("dependency")) {
-
-				if (!Objects.equals(
-						dependencyElement.attributeValue("name"),
-						_SOURCE_FORMATTER_PACKAGE_NAME)) {
-
-					continue;
-				}
-
-				return dependencyElement.attributeValue("rev");
-			}
-
-			return null;
-		}
-		catch (Exception exception) {
-			return null;
-		}
+		return SourceFormatterReleaseUtil.getIvyVersion(
+			portalWorkspaceGitRepository.getDirectory());
 	}
 
 	private boolean _isLatestSourceFormatterReleased() {
@@ -406,29 +497,8 @@ public class SourceFormatBuild
 			return false;
 		}
 
-		try {
-			GitWorkingDirectory gitWorkingDirectory =
-				portalWorkspaceGitRepository.getGitWorkingDirectory();
-
-			File sourceFormatterFile = new File(
-				gitWorkingDirectory.getWorkingDirectory(),
-				_SOURCE_FORMATTER_PATH);
-
-			List<LocalGitCommit> localGitCommits = gitWorkingDirectory.log(
-				1, sourceFormatterFile);
-
-			if (localGitCommits.isEmpty()) {
-				return false;
-			}
-
-			LocalGitCommit localGitCommit = localGitCommits.get(0);
-
-			return localGitCommit.isFileChanged(
-				new File(sourceFormatterFile, "bnd.bnd"));
-		}
-		catch (Exception exception) {
-			return false;
-		}
+		return SourceFormatterReleaseUtil.isReleasedSourceMatch(
+			portalWorkspaceGitRepository.getGitWorkingDirectory(), "HEAD");
 	}
 
 	private boolean _isSourceFormatterBuilt() {
@@ -462,6 +532,9 @@ public class SourceFormatBuild
 
 		return false;
 	}
+
+	private static final String _BASE_BRANCH_PROPERTIES_KEY =
+		"source.format.base.branch.properties";
 
 	private static final String _GITHUB_BRANCH_NAME = "master";
 

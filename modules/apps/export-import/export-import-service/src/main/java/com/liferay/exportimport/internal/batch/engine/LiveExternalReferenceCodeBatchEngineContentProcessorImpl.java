@@ -7,9 +7,12 @@ package com.liferay.exportimport.internal.batch.engine;
 
 import com.liferay.batch.engine.BatchEngineContentProcessor;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
+import com.liferay.exportimport.portlet.preferences.processor.ExportImportPortletPreferencesProcessorHelper;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.service.GroupLocalService;
+
+import java.util.Map;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -25,10 +28,17 @@ public class LiveExternalReferenceCodeBatchEngineContentProcessorImpl
 	implements BatchEngineContentProcessor {
 
 	@Override
-	public String process(String content) {
+	public String process(
+		String content, Map<String, Object> fieldNameValueMap) {
+
 		if (!ExportImportThreadLocal.isStagingInProcess()) {
 			return content;
 		}
+
+		content =
+			_exportImportPortletPreferencesProcessorHelper.
+				getGroupImportPortletPreferencesExternalReferenceCode(
+					CompanyThreadLocal.getCompanyId(), content);
 
 		Group group = _groupLocalService.fetchGroupByExternalReferenceCode(
 			content, CompanyThreadLocal.getCompanyId());
@@ -45,6 +55,10 @@ public class LiveExternalReferenceCodeBatchEngineContentProcessorImpl
 
 		return liveGroup.getExternalReferenceCode();
 	}
+
+	@Reference
+	private ExportImportPortletPreferencesProcessorHelper
+		_exportImportPortletPreferencesProcessorHelper;
 
 	@Reference
 	private GroupLocalService _groupLocalService;

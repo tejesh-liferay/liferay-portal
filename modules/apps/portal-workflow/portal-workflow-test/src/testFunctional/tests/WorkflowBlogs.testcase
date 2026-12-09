@@ -121,20 +121,6 @@ definition {
 			entryTitle = "Blogs Entry Title");
 	}
 
-	@description = "Verify that a workflow can be assigned to Blog Entry in the Portal configurations"
-	@priority = 4
-	test CanAssignWorkflowThroughPortalConfiguration {
-		Workflow.openWorkflowListView();
-
-		Navigator.gotoNavItem(navItem = "Configuration");
-
-		Workflow.configureWorkflow(
-			workflowDefinition = "Single Approver",
-			workflowResourceValue = "Blogs Entry");
-
-		Alert.viewSuccessMessage();
-	}
-
 	@description = "Verify that the user can assign a Workflow to Blog Entry"
 	@priority = 5
 	test CanAssignWorkflowToBlogEntry {
@@ -158,8 +144,6 @@ definition {
 		property test.run.environment = "EE";
 		property test.run.type = "single";
 
-		var siteName = TestCase.getSiteName(siteName = ${siteName});
-
 		JSONBlog.addEntry(
 			entryContent = "Blogs Entry Content",
 			entryTitle = "Blogs 1");
@@ -168,7 +152,7 @@ definition {
 
 		Workflow.duplicateSingleApproverWorkflow(workflowName = "Copy of Single Approver");
 
-		ApplicationsMenu.gotoSite(site = ${siteName});
+		Navigator.openURL();
 
 		ProductMenu.gotoPortlet(
 			category = "Configuration",

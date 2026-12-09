@@ -8,8 +8,6 @@ package com.liferay.portal.service.impl;
 import com.liferay.admin.kernel.util.PortalMyAccountApplicationType;
 import com.liferay.expando.kernel.model.CustomAttributesDisplay;
 import com.liferay.exportimport.kernel.staging.LayoutStagingUtil;
-import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
-import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerListFactory;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringBundler;
@@ -31,7 +29,6 @@ import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.internal.configuration.ConfigurationFactoryImpl;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
-import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.EventDefinition;
 import com.liferay.portal.kernel.model.Portlet;
@@ -140,7 +137,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
-import org.osgi.framework.BundleContext;
 import org.osgi.framework.Filter;
 import org.osgi.framework.ServiceReference;
 import org.osgi.util.tracker.ServiceTracker;
@@ -157,26 +153,6 @@ import org.osgi.util.tracker.ServiceTrackerCustomizer;
 public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 
 	@Override
-	@Transactional(enabled = false)
-	public void addPortletCategory(long companyId, String categoryName) {
-		PortletCategory portletCategory = (PortletCategory)WebAppPool.get(
-			companyId, WebKeys.PORTLET_CATEGORY);
-
-		if (portletCategory == null) {
-			_log.error(
-				"Unable to add portlet category for company " + companyId +
-					" because it does not exist");
-
-			return;
-		}
-
-		PortletCategory newPortletCategory = new PortletCategory(categoryName);
-
-		portletCategory.mergeCategory(newPortletCategory.getRootCategory());
-	}
-
-	@Override
-	@SuppressWarnings("unchecked")
 	public void afterPropertiesSet() {
 		super.afterPropertiesSet();
 
@@ -189,19 +165,11 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 		Filter filter = SystemBundleUtil.createFilter(
 			"(objectClass=" + FriendlyURLMapper.class.getName() + ")");
 
-		BundleContext bundleContext = SystemBundleUtil.getBundleContext();
-
 		_serviceTracker = new ServiceTracker<>(
-			bundleContext, filter,
+			SystemBundleUtil.getBundleContext(), filter,
 			new FriendlyURLMapperServiceTrackerCustomizer());
 
 		_serviceTracker.open();
-
-		_serviceTrackerList =
-			(ServiceTrackerList<Consumer<Long>>)
-				(ServiceTrackerList<?>)ServiceTrackerListFactory.open(
-					bundleContext, Consumer.class,
-					"(portlets.map.clear.consumer=true)");
 	}
 
 	@Override
@@ -284,18 +252,6 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 	@Transactional(enabled = false)
 	public void clearPortletsMap() {
 		_portletsMaps.clear();
-
-		for (Consumer<Long> consumer : _serviceTrackerList) {
-			consumer.accept(null);
-		}
-	}
-
-	@Override
-	@Transactional(enabled = false)
-	public Portlet clonePortlet(String portletId) {
-		Portlet portlet = getPortletById(portletId);
-
-		return (Portlet)portlet.clone();
 	}
 
 	@CTAware
@@ -423,37 +379,7 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 	}
 
 	@Override
-	public Portlet deployRemotePortlet(Portlet portlet, String categoryName)
-		throws PortalException {
-
-		return deployRemotePortlet(portlet, new String[] {categoryName});
-	}
-
-	@Override
-	public Portlet deployRemotePortlet(Portlet portlet, String[] categoryNames)
-		throws PortalException {
-
-		return deployRemotePortlet(portlet, categoryNames, true);
-	}
-
-	@Override
-	public Portlet deployRemotePortlet(
-			Portlet portlet, String[] categoryNames, boolean eagerDestroy)
-		throws PortalException {
-
-		long[] companyIds = ListUtil.toLongArray(
-			_companyPersistence.findAll(), Company::getCompanyId);
-
-		deployRemotePortlet(
-			companyIds, portlet, categoryNames, eagerDestroy, true);
-
-		return portlet;
-	}
-
-	@Override
 	public void destroy() {
-		_serviceTrackerList.close();
-
 		_serviceTracker.close();
 
 		PortalCacheHelperUtil.removePortalCache(
@@ -481,12 +407,6 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 		}
 
 		clearCache();
-	}
-
-	@Override
-	@Transactional(enabled = false)
-	public void destroyRemotePortlet(Portlet portlet) {
-		destroyPortlet(portlet);
 	}
 
 	@Override
@@ -612,41 +532,30 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 			List<CustomAttributesDisplay> portletCustomAttributesDisplays =
 				portlet.getCustomAttributesDisplayInstances();
 
-			if ((portletCustomAttributesDisplays != null) &&
-				!portletCustomAttributesDisplays.isEmpty()) {
-
-				customAttributesDisplays.addAll(
-					TransformUtil.transform(
-						portletCustomAttributesDisplays,
-						customAttributesDisplay -> {
-							String featureFlagKey =
-								customAttributesDisplay.getFeatureFlagKey();
-
-							if ((featureFlagKey == null) ||
-								FeatureFlagManagerUtil.isEnabled(
-									CompanyThreadLocal.getCompanyId(),
-									featureFlagKey)) {
-
-								return customAttributesDisplay;
-							}
-
-							return null;
-						}));
+			if (ListUtil.isEmpty(portletCustomAttributesDisplays)) {
+				continue;
 			}
+
+			customAttributesDisplays.addAll(
+				TransformUtil.transform(
+					portletCustomAttributesDisplays,
+					customAttributesDisplay -> {
+						String featureFlagKey =
+							customAttributesDisplay.getFeatureFlagKey();
+
+						if ((featureFlagKey == null) ||
+							FeatureFlagManagerUtil.isEnabled(
+								CompanyThreadLocal.getCompanyId(),
+								featureFlagKey)) {
+
+							return customAttributesDisplay;
+						}
+
+						return null;
+					}));
 		}
 
 		return customAttributesDisplays;
-	}
-
-	@Override
-	@Transactional(enabled = false)
-	public PortletCategory getEARDisplay(String xml) {
-		try {
-			return readLiferayDisplayXML(xml);
-		}
-		catch (Exception exception) {
-			throw new SystemException(exception);
-		}
 	}
 
 	@Override
@@ -689,9 +598,11 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 			FriendlyURLMapper friendlyURLMapper =
 				portlet.getFriendlyURLMapperInstance();
 
-			if (friendlyURLMapper != null) {
-				friendlyURLMappers.add(friendlyURLMapper);
+			if (friendlyURLMapper == null) {
+				continue;
 			}
+
+			friendlyURLMappers.add(friendlyURLMapper);
 		}
 
 		return friendlyURLMappers;
@@ -855,25 +766,27 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 			return portletFriendlyURLMapperMatch;
 		}
 
+		String matchURL = url;
+
 		for (Portlet portlet : getFriendlyURLMapperPortlets()) {
 			FriendlyURLMapper friendlyURLMapper =
 				portlet.getFriendlyURLMapperInstance();
 
-			if (url.endsWith(
+			if (matchURL.endsWith(
 					StringPool.SLASH + friendlyURLMapper.getMapping())) {
 
-				url += StringPool.SLASH;
+				matchURL += StringPool.SLASH;
 			}
 
 			int pos = -1;
 
 			if (friendlyURLMapper.isCheckMappingWithPrefix()) {
-				pos = url.indexOf(
+				pos = matchURL.indexOf(
 					Portal.FRIENDLY_URL_SEPARATOR +
 						friendlyURLMapper.getMapping() + StringPool.SLASH);
 			}
 			else {
-				pos = url.indexOf(
+				pos = matchURL.indexOf(
 					StringPool.SLASH + friendlyURLMapper.getMapping() +
 						StringPool.SLASH);
 			}
@@ -933,29 +846,6 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 				iterator.remove();
 			}
 			else if (!showSystem && portlet.isSystem()) {
-				iterator.remove();
-			}
-		}
-
-		return portlets;
-	}
-
-	@Override
-	public int getPortletsCount(long companyId) {
-		return portletPersistence.countByCompanyId(companyId);
-	}
-
-	@Override
-	@Transactional(enabled = false)
-	public List<Portlet> getScopablePortlets() {
-		List<Portlet> portlets = ListUtil.fromMapValues(_portletsMap);
-
-		Iterator<Portlet> iterator = portlets.iterator();
-
-		while (iterator.hasNext()) {
-			Portlet portlet = iterator.next();
-
-			if (!portlet.isScopeable()) {
 				iterator.remove();
 			}
 		}
@@ -1091,18 +981,20 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 
 				Portlet portletModel = entry.getValue();
 
-				if (!Objects.equals(
+				if (Objects.equals(
 						portletModel.getPortletId(),
-						PortletKeys.SERVER_ADMIN) &&
-					!portletModel.isInclude() &&
-					!Objects.equals(
+						PortletKeys.SERVER_ADMIN) ||
+					portletModel.isInclude() ||
+					Objects.equals(
 						portletModel.getPortletId(),
 						PortletProviderUtil.getPortletId(
 							PortalMyAccountApplicationType.MyAccount.CLASS_NAME,
 							PortletProvider.Action.VIEW))) {
 
-					iterator.remove();
+					continue;
 				}
+
+				iterator.remove();
 			}
 		}
 		catch (Exception exception) {
@@ -1219,12 +1111,14 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 			for (Map.Entry<String, Portlet> entry : portletsMap.entrySet()) {
 				Portlet portlet = _portletsMap.remove(entry.getKey());
 
-				if (portlet != null) {
-					PortletInstanceFactoryUtil.clear(portlet);
-
-					PortletConfigFactoryUtil.destroy(portlet);
-					PortletContextFactoryUtil.destroy(portlet);
+				if (portlet == null) {
+					continue;
 				}
+
+				PortletInstanceFactoryUtil.clear(portlet);
+
+				PortletConfigFactoryUtil.destroy(portlet);
+				PortletContextFactoryUtil.destroy(portlet);
 			}
 
 			return Collections.emptyList();
@@ -1264,13 +1158,15 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 			// Portlet may be null if it exists in the database but its portlet
 			// WAR is not yet loaded
 
-			if (portletModel != null) {
-				portletModel.setRoles(portlet.getRoles());
-				portletModel.setActive(portlet.isActive());
-				portletModel.setPluginPackage(portlet.getPluginPackage());
-				portletModel.setDefaultPluginSetting(
-					portlet.getDefaultPluginSetting());
+			if (portletModel == null) {
+				continue;
 			}
+
+			portletModel.setRoles(portlet.getRoles());
+			portletModel.setActive(portlet.isActive());
+			portletModel.setPluginPackage(portlet.getPluginPackage());
+			portletModel.setDefaultPluginSetting(
+				portlet.getDefaultPluginSetting());
 		}
 
 		return portletsMap;
@@ -1281,10 +1177,6 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 	@Transactional(enabled = false)
 	public void removeCompanyPortletsPool(long companyId) {
 		_portletsMaps.remove(companyId);
-
-		for (Consumer<Long> consumer : _serviceTrackerList) {
-			consumer.accept(companyId);
-		}
 	}
 
 	@Override
@@ -2491,9 +2383,11 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 			for (EventDefinition eventDefinition : eventDefinitions) {
 				Set<QName> qNames = eventDefinition.getQNames();
 
-				if (qNames.contains(qName)) {
-					processingEvents.addAll(qNames);
+				if (!qNames.contains(qName)) {
+					continue;
 				}
+
+				processingEvents.addAll(qNames);
 			}
 		}
 
@@ -2727,12 +2621,14 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 
 			containerRuntimeOptions.put(name, values.toArray(new String[0]));
 
-			if (name.equals(
-					LiferayPortletConfig.RUNTIME_OPTION_PORTAL_CONTEXT) &&
-				!values.isEmpty() && GetterUtil.getBoolean(values.get(0))) {
+			if (!name.equals(
+					LiferayPortletConfig.RUNTIME_OPTION_PORTAL_CONTEXT) ||
+				values.isEmpty() || !GetterUtil.getBoolean(values.get(0))) {
 
-				portletApp.setWARFile(false);
+				continue;
 			}
+
+			portletApp.setWARFile(false);
 		}
 
 		Set<String> validCustomPortletModes = new HashSet<>();
@@ -3064,7 +2960,6 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 	private RolePersistence _rolePersistence;
 
 	private ServiceTracker<FriendlyURLMapper, String[]> _serviceTracker;
-	private ServiceTrackerList<Consumer<Long>> _serviceTrackerList;
 
 	private static class ShardedPortletsMap
 		extends ConcurrentHashMap<String, Portlet> {
@@ -3196,10 +3091,6 @@ public class PortletLocalServiceImpl extends PortletLocalServiceBaseImpl {
 		public void modifiedService(
 			ServiceReference<FriendlyURLMapper> serviceReference,
 			String[] rootPortletIds) {
-
-			removedService(serviceReference, rootPortletIds);
-
-			addingService(serviceReference);
 		}
 
 		@Override

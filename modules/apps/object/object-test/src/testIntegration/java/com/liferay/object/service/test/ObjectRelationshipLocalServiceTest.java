@@ -10,6 +10,7 @@ import com.liferay.depot.constants.DepotConstants;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.frontend.taglib.servlet.taglib.ScreenNavigationCategory;
+import com.liferay.frontend.taglib.servlet.taglib.ScreenNavigationRegistryUtil;
 import com.liferay.info.collection.provider.RelatedInfoItemCollectionProvider;
 import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectDefinitionSettingConstants;
@@ -21,6 +22,8 @@ import com.liferay.object.constants.ObjectRelationshipConstants;
 import com.liferay.object.exception.DuplicateObjectRelationshipException;
 import com.liferay.object.exception.ObjectDefinitionScopeException;
 import com.liferay.object.exception.ObjectEntryGroupIdException;
+import com.liferay.object.exception.ObjectFieldDBColumnNameException;
+import com.liferay.object.exception.ObjectFieldNameException;
 import com.liferay.object.exception.ObjectRelationshipDeletionTypeException;
 import com.liferay.object.exception.ObjectRelationshipEdgeException;
 import com.liferay.object.exception.ObjectRelationshipNameException;
@@ -82,13 +85,14 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.HashMapDictionary;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.SystemProperties;
 import com.liferay.portal.kernel.workflow.WorkflowInstanceManager;
 import com.liferay.portal.kernel.workflow.WorkflowTaskManager;
+import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -98,7 +102,6 @@ import java.io.Serializable;
 
 import java.sql.Connection;
 
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -120,7 +123,6 @@ import org.junit.runner.RunWith;
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.FrameworkUtil;
-import org.osgi.framework.ServiceReference;
 import org.osgi.framework.ServiceRegistration;
 
 /**
@@ -177,10 +179,9 @@ public class ObjectRelationshipLocalServiceTest {
 		}
 	}
 
+	@FeatureFlag("LPD-108620")
 	@Test
 	public void testAddObjectRelationship() throws Exception {
-		//_testAddObjectRelationship(
-		//	ObjectRelationshipConstants.TYPE_ONE_TO_ONE);
 		_testAddObjectRelationshipManyToMany(
 			ObjectRelationshipConstants.DELETION_TYPE_PREVENT,
 			_objectDefinition1, _objectDefinition1, false);
@@ -201,6 +202,9 @@ public class ObjectRelationshipLocalServiceTest {
 			_objectDefinition1, _objectDefinition2, false);
 		_testAddObjectRelationshipOneToMany(
 			_objectDefinition1, _objectDefinition2, true);
+		_testAddObjectRelationshipOneToOne(
+			_objectDefinition1, _objectDefinition2);
+		_testAddObjectRelationshipWithObjectField();
 		_testCreateManyToManyObjectRelationshipTable(_objectDefinition1, false);
 		_testCreateManyToManyObjectRelationshipTable(_objectDefinition1, true);
 
@@ -632,23 +636,13 @@ public class ObjectRelationshipLocalServiceTest {
 						ServiceContextTestUtil.getServiceContext()));
 	}
 
+	@FeatureFlag("LPD-108620")
 	@Test
 	public void testAddSystemObjectRelationship() throws Exception {
 		ObjectDefinition addressObjectDefinition =
 			_objectDefinitionLocalService.fetchObjectDefinitionByClassName(
 				TestPropsValues.getCompanyId(), Address.class.getName());
 
-		AssertUtils.assertFailure(
-			ObjectRelationshipTypeException.class,
-			"Invalid type " + ObjectRelationshipConstants.TYPE_ONE_TO_ONE,
-			() -> _objectRelationshipLocalService.addObjectRelationship(
-				null, TestPropsValues.getUserId(),
-				_unmodifiableSystemObjectDefinition2.getObjectDefinitionId(),
-				_objectDefinition1.getObjectDefinitionId(), 0,
-				ObjectRelationshipConstants.DELETION_TYPE_PREVENT, null, false,
-				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
-				StringUtil.randomId(), false,
-				ObjectRelationshipConstants.TYPE_ONE_TO_ONE, null));
 		AssertUtils.assertFailure(
 			ObjectRelationshipTypeException.class,
 			"Invalid type for system object definition " +
@@ -661,6 +655,7 @@ public class ObjectRelationshipLocalServiceTest {
 				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
 				StringUtil.randomId(), false,
 				ObjectRelationshipConstants.TYPE_MANY_TO_MANY, null));
+
 		AssertUtils.assertFailure(
 			ObjectRelationshipParameterObjectFieldIdException.class,
 			"Object relationship type " +
@@ -729,6 +724,12 @@ public class ObjectRelationshipLocalServiceTest {
 			_unmodifiableSystemObjectDefinition2, _objectDefinition1, false);
 		_testAddObjectRelationshipOneToMany(
 			_unmodifiableSystemObjectDefinition2, _objectDefinition1, true);
+		_testAddObjectRelationshipOneToOne(
+			_modifiableSystemObjectDefinition, _objectDefinition1);
+		_testAddObjectRelationshipOneToOne(
+			_objectDefinition1, _unmodifiableSystemObjectDefinition2);
+		_testAddObjectRelationshipOneToOne(
+			_unmodifiableSystemObjectDefinition2, _objectDefinition1);
 
 		_testCreateManyToManyObjectRelationshipTable(
 			_unmodifiableSystemObjectDefinition2, false);
@@ -792,6 +793,13 @@ public class ObjectRelationshipLocalServiceTest {
 
 		_objectRelationshipLocalService.deleteObjectRelationship(
 			systemObjectRelationship);
+
+		TreeTestUtil.deleteObjectDefinitionHierarchy(
+			_objectDefinitionLocalService,
+			new String[] {
+				_objectDefinition1.getName(), _objectDefinition2.getName()
+			},
+			_objectEntryLocalService, _objectRelationshipLocalService);
 	}
 
 	@Test
@@ -821,7 +829,7 @@ public class ObjectRelationshipLocalServiceTest {
 		_objectRelationshipLocalService.deleteObjectRelationship(
 			objectRelationship);
 
-		_assertObjectLayoutTab(1, objectLayoutTabs.get(1));
+		_assertObjectLayoutTab(0, objectLayoutTabs.get(1));
 	}
 
 	@Test
@@ -1122,8 +1130,8 @@ public class ObjectRelationshipLocalServiceTest {
 
 		AssertUtils.assertFailure(
 			ObjectRelationshipEdgeException.class,
-			"Object relationship must be one to many to be an edge of a root " +
-				"context",
+			"Object relationship must have a relationship object field to be " +
+				"an edge of a root context",
 			() -> _bindObjectDefinitions(objectRelationship3));
 
 		ObjectRelationship objectRelationship4 =
@@ -1459,7 +1467,7 @@ public class ObjectRelationshipLocalServiceTest {
 				new TestSystemObjectDefinitionManager(
 					objectDefinition.getModelClass(),
 					objectDefinition.getName(), restContextPath),
-				new HashMapDictionary<>());
+				null);
 		}
 	}
 
@@ -1605,24 +1613,47 @@ public class ObjectRelationshipLocalServiceTest {
 			ObjectRelationshipConstants.TYPE_ONE_TO_MANY, null);
 	}
 
+	private ObjectRelationship _addObjectRelationshipWithObjectField(
+			String objectFieldRelationshipType)
+		throws Exception {
+
+		return _objectRelationshipLocalService.addObjectRelationship(
+			RandomTestUtil.randomString(), TestPropsValues.getUserId(),
+			_objectDefinition1.getObjectDefinitionId(),
+			_objectDefinition2.getObjectDefinitionId(),
+			new ObjectFieldBuilder(
+			).externalReferenceCode(
+				RandomTestUtil.randomString()
+			).labelMap(
+				RandomTestUtil.randomLocaleStringMap()
+			).name(
+				ObjectRelationshipUtil.getObjectRelationshipFieldName(
+					_objectDefinition1, "a" + RandomTestUtil.randomString())
+			).readOnly(
+				ObjectFieldConstants.READ_ONLY_FALSE
+			).relationshipType(
+				objectFieldRelationshipType
+			).build());
+	}
+
 	private void _assertObjectLayoutTab(
 			int expectedSize, ObjectLayoutTab objectLayoutTab)
 		throws Exception {
 
-		Bundle bundle = FrameworkUtil.getBundle(
-			ObjectRelationshipLocalServiceTest.class);
+		String categoryKey = String.valueOf(
+			objectLayoutTab.getObjectLayoutTabId());
 
-		BundleContext bundleContext = bundle.getBundleContext();
-
-		List<ServiceReference<?>> serviceReferences = new ArrayList<>(
-			bundleContext.getServiceReferences(
-				ScreenNavigationCategory.class,
-				"(screen.navigation.category.order:Integer=" +
-					objectLayoutTab.getObjectLayoutTabId() + ")"));
+		List<ScreenNavigationCategory> screenNavigationCategories =
+			ListUtil.filter(
+				ScreenNavigationRegistryUtil.getScreenNavigationCategories(
+					_objectDefinition1.getClassName(),
+					TestPropsValues.getUser(), null),
+				screenNavigationCategory -> categoryKey.equals(
+					screenNavigationCategory.getCategoryKey()));
 
 		Assert.assertEquals(
-			serviceReferences.toString(), expectedSize,
-			serviceReferences.size());
+			screenNavigationCategories.toString(), expectedSize,
+			screenNavigationCategories.size());
 	}
 
 	private ObjectRelationship _bindObjectDefinitions(
@@ -1838,6 +1869,173 @@ public class ObjectRelationshipLocalServiceTest {
 			objectRelationship);
 	}
 
+	private void _testAddObjectRelationshipOneToOne(
+			ObjectDefinition objectDefinition1,
+			ObjectDefinition objectDefinition2)
+		throws Exception {
+
+		ObjectRelationship objectRelationship =
+			ObjectRelationshipTestUtil.addObjectRelationship(
+				_objectRelationshipLocalService, objectDefinition1,
+				objectDefinition2,
+				ObjectRelationshipConstants.DELETION_TYPE_PREVENT,
+				StringUtil.randomId(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_ONE);
+
+		Assert.assertEquals(
+			ObjectRelationshipConstants.TYPE_ONE_TO_ONE,
+			objectRelationship.getType());
+
+		ObjectField objectField = _objectFieldLocalService.getObjectField(
+			objectRelationship.getObjectFieldId2());
+
+		Assert.assertEquals(
+			ObjectRelationshipConstants.TYPE_ONE_TO_ONE,
+			objectField.getRelationshipType());
+		Assert.assertTrue(
+			_hasColumn(
+				objectField.getDBTableName(), objectField.getDBColumnName()));
+
+		_objectRelationshipLocalService.deleteObjectRelationship(
+			objectRelationship);
+
+		Assert.assertFalse(
+			_hasColumn(
+				objectField.getDBTableName(), objectField.getDBColumnName()));
+		Assert.assertNull(
+			_objectFieldLocalService.fetchObjectField(
+				objectField.getObjectFieldId()));
+	}
+
+	private void _testAddObjectRelationshipWithObjectField() throws Exception {
+		AssertUtils.assertFailure(
+			ObjectFieldDBColumnNameException.class,
+			"DB column name must only contain letters, digits, and underscores",
+			() -> _objectRelationshipLocalService.addObjectRelationship(
+				null, TestPropsValues.getUserId(),
+				_objectDefinition1.getObjectDefinitionId(),
+				_objectDefinition2.getObjectDefinitionId(), 0,
+				ObjectRelationshipConstants.DELETION_TYPE_CASCADE, null, false,
+				RandomTestUtil.randomLocaleStringMap(),
+				"a" + RandomTestUtil.randomString(), false,
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY,
+				new ObjectFieldBuilder(
+				).externalReferenceCode(
+					RandomTestUtil.randomString()
+				).labelMap(
+					RandomTestUtil.randomLocaleStringMap()
+				).name(
+					"abl e"
+				).readOnly(
+					ObjectFieldConstants.READ_ONLY_FALSE
+				).build()));
+
+		String objectRelationshipName = "a" + RandomTestUtil.randomString();
+
+		ObjectRelationship objectRelationship =
+			_objectRelationshipLocalService.addObjectRelationship(
+				null, TestPropsValues.getUserId(),
+				_objectDefinition1.getObjectDefinitionId(),
+				_objectDefinition2.getObjectDefinitionId(), 0,
+				ObjectRelationshipConstants.DELETION_TYPE_CASCADE, null, false,
+				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
+				objectRelationshipName, false,
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY, null);
+
+		AssertUtils.assertFailure(
+			ObjectFieldNameException.MustNotBeEqualToObjectRelationshipName.
+				class,
+			StringBundler.concat(
+				"There is already an object relationship with this name in ",
+				"the object definition \"", _objectDefinition1.getShortName(),
+				".\" Object fields and object relationships cannot have the ",
+				"same name."),
+			() -> _objectRelationshipLocalService.addObjectRelationship(
+				null, TestPropsValues.getUserId(),
+				_objectDefinition3.getObjectDefinitionId(),
+				_objectDefinition2.getObjectDefinitionId(), 0,
+				ObjectRelationshipConstants.DELETION_TYPE_CASCADE, null, false,
+				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
+				"a" + RandomTestUtil.randomString(), false,
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY,
+				new ObjectFieldBuilder(
+				).externalReferenceCode(
+					RandomTestUtil.randomString()
+				).labelMap(
+					RandomTestUtil.randomLocaleStringMap()
+				).name(
+					objectRelationshipName
+				).readOnly(
+					ObjectFieldConstants.READ_ONLY_FALSE
+				).build()));
+
+		String name = "a" + RandomTestUtil.randomString();
+
+		AssertUtils.assertFailure(
+			ObjectFieldNameException.MustNotBeEqualToObjectRelationshipName.
+				class,
+			StringBundler.concat(
+				"There is already an object relationship with this name in ",
+				"the object definition \"", _objectDefinition3.getShortName(),
+				".\" Object fields and object relationships cannot have the ",
+				"same name."),
+			() -> _objectRelationshipLocalService.addObjectRelationship(
+				null, TestPropsValues.getUserId(),
+				_objectDefinition3.getObjectDefinitionId(),
+				_objectDefinition2.getObjectDefinitionId(), 0,
+				ObjectRelationshipConstants.DELETION_TYPE_CASCADE, null, false,
+				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
+				name, false, ObjectRelationshipConstants.TYPE_ONE_TO_MANY,
+				new ObjectFieldBuilder(
+				).externalReferenceCode(
+					RandomTestUtil.randomString()
+				).labelMap(
+					RandomTestUtil.randomLocaleStringMap()
+				).name(
+					name
+				).readOnly(
+					ObjectFieldConstants.READ_ONLY_FALSE
+				).build()));
+
+		_objectRelationshipLocalService.deleteObjectRelationship(
+			objectRelationship);
+
+		AssertUtils.assertFailure(
+			ObjectRelationshipTypeException.class,
+			"Invalid type " + ObjectRelationshipConstants.TYPE_MANY_TO_MANY,
+			() -> _addObjectRelationshipWithObjectField(
+				ObjectRelationshipConstants.TYPE_MANY_TO_MANY));
+
+		_testAddObjectRelationshipWithObjectField(
+			ObjectRelationshipConstants.TYPE_ONE_TO_MANY,
+			ObjectRelationshipConstants.TYPE_ONE_TO_MANY);
+		_testAddObjectRelationshipWithObjectField(
+			ObjectRelationshipConstants.TYPE_ONE_TO_MANY, StringPool.BLANK);
+		_testAddObjectRelationshipWithObjectField(
+			ObjectRelationshipConstants.TYPE_ONE_TO_MANY, null);
+		_testAddObjectRelationshipWithObjectField(
+			ObjectRelationshipConstants.TYPE_ONE_TO_ONE,
+			ObjectRelationshipConstants.TYPE_ONE_TO_ONE);
+	}
+
+	private void _testAddObjectRelationshipWithObjectField(
+			String expectedType, String objectFieldRelationshipType)
+		throws Exception {
+
+		ObjectRelationship objectRelationship =
+			_addObjectRelationshipWithObjectField(objectFieldRelationshipType);
+
+		Assert.assertEquals(expectedType, objectRelationship.getType());
+
+		ObjectField objectField = _objectFieldLocalService.getObjectField(
+			objectRelationship.getObjectFieldId2());
+
+		Assert.assertEquals(expectedType, objectField.getRelationshipType());
+
+		_objectRelationshipLocalService.deleteObjectRelationship(
+			objectRelationship);
+	}
+
 	private void _testCreateManyToManyObjectRelationshipTable(
 			ObjectDefinition objectDefinition, boolean system)
 		throws Exception {
@@ -1997,6 +2195,36 @@ public class ObjectRelationshipLocalServiceTest {
 				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
 				StringUtil.randomId(), false,
 				ObjectRelationshipConstants.TYPE_ONE_TO_MANY, null));
+
+		ObjectRelationship objectRelationship =
+			_objectRelationshipLocalService.addObjectRelationship(
+				null, TestPropsValues.getUserId(),
+				_objectDefinition2.getObjectDefinitionId(),
+				_objectDefinition1.getObjectDefinitionId(), 0,
+				ObjectRelationshipConstants.DELETION_TYPE_PREVENT, null, false,
+				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
+				StringUtil.randomId(), false,
+				ObjectRelationshipConstants.TYPE_ONE_TO_ONE, null);
+
+		AssertUtils.assertFailure(
+			ObjectRelationshipParameterObjectFieldIdException.class,
+			StringBundler.concat(
+				"Parameter object field ID ",
+				objectRelationship.getObjectFieldId2(),
+				" does not belong to a one to many relationship object ",
+				"field"),
+			() -> _objectRelationshipLocalService.addObjectRelationship(
+				null, TestPropsValues.getUserId(),
+				_unmodifiableSystemObjectDefinition1.getObjectDefinitionId(),
+				_objectDefinition1.getObjectDefinitionId(),
+				objectRelationship.getObjectFieldId2(),
+				ObjectRelationshipConstants.DELETION_TYPE_PREVENT, null, false,
+				LocalizedMapUtil.getLocalizedMap(RandomTestUtil.randomString()),
+				StringUtil.randomId(), false,
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY, null));
+
+		_objectRelationshipLocalService.deleteObjectRelationship(
+			objectRelationship);
 
 		_addObjectRelationshipSystemObjectDefinition();
 	}

@@ -28,9 +28,7 @@ import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.search.BaseModelSearchResult;
-import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -67,10 +65,8 @@ public class ObjectEntryLocalServiceSearchObjectEntriesTest {
 
 	@ClassRule
 	@Rule
-	public static final AggregateTestRule aggregateTestRule =
-		new AggregateTestRule(
-			new LiferayIntegrationTestRule(),
-			SynchronousDestinationTestRule.INSTANCE);
+	public static final LiferayIntegrationTestRule liferayIntegrationTestRule =
+		new LiferayIntegrationTestRule();
 
 	@Test
 	public void testAttachment() throws Exception {
@@ -698,11 +694,13 @@ public class ObjectEntryLocalServiceSearchObjectEntriesTest {
 
 		_addObjectDefinition(objectField);
 
+		String content = RandomTestUtil.randomString();
+
 		FileEntry fileEntry = TempFileEntryUtil.addTempFileEntry(
 			TestPropsValues.getGroupId(), TestPropsValues.getUserId(),
 			_objectDefinition.getPortletId(),
 			TempFileEntryUtil.getTempFileName("document.txt"),
-			FileUtil.createTempFile(DLTestUtil.randomTextFileBytes()),
+			FileUtil.createTempFile(content.getBytes()),
 			ContentTypes.TEXT_PLAIN);
 
 		_addObjectEntry(
@@ -718,9 +716,11 @@ public class ObjectEntryLocalServiceSearchObjectEntriesTest {
 				"document.tx", objectField.isIndexedAsKeyword() ? 1 : 0);
 			_assertKeywords("document.txt", 1);
 			_assertKeywords("ocument.txt", 0);
+			_assertKeywords(content, objectField.isIndexedAsKeyword() ? 0 : 1);
 		}
 		else {
 			_assertKeywords("document.txt", 0);
+			_assertKeywords(content, 0);
 		}
 	}
 

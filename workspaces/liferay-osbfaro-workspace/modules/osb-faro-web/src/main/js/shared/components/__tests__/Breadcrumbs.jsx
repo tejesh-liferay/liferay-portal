@@ -1,11 +1,8 @@
 import Breadcrumbs from '../Breadcrumbs';
 import React from 'react';
 import {cleanup, render} from '@testing-library/react';
-import {MemoryRouter} from 'react-router';
 
 const ITEMS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven'];
-
-jest.unmock('react-dom');
 
 const defaultProps = {
 	items: ITEMS.map((item, i) => ({
@@ -16,9 +13,7 @@ const defaultProps = {
 };
 
 const DefaultComponent = props => (
-	<MemoryRouter>
-		<Breadcrumbs {...defaultProps} {...props} />
-	</MemoryRouter>
+	<Breadcrumbs {...defaultProps} {...props} />
 );
 
 describe('Breadcrumbs', () => {

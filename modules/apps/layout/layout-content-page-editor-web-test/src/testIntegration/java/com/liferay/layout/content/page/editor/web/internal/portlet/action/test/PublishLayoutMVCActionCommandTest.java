@@ -57,6 +57,7 @@ import com.liferay.portal.kernel.portlet.PortletIdCodec;
 import com.liferay.portal.kernel.portlet.PortletPreferencesFactory;
 import com.liferay.portal.kernel.search.Document;
 import com.liferay.portal.kernel.search.Field;
+import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
@@ -65,8 +66,10 @@ import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.service.permission.PortletPermissionUtil;
 import com.liferay.portal.kernel.test.TestInfo;
+import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
@@ -94,6 +97,7 @@ import com.liferay.segments.service.SegmentsExperienceLocalService;
 import jakarta.portlet.PortletPreferences;
 
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -168,14 +172,14 @@ public class PublishLayoutMVCActionCommandTest {
 		List<String> childrenItemIds =
 			dropZoneFragmentStyledLayoutStructureItem.getChildrenItemIds();
 
-		Assert.assertEquals(
-			childrenItemIds.toString(), 1, childrenItemIds.size());
-
 		FragmentDropZoneLayoutStructureItem
 			fragmentDropZoneLayoutStructureItem =
 				(FragmentDropZoneLayoutStructureItem)
 					layoutStructure.getLayoutStructureItem(
 						childrenItemIds.get(0));
+
+		Assert.assertEquals(
+			childrenItemIds.toString(), 1, childrenItemIds.size());
 
 		JournalArticle journalArticle = JournalTestUtil.addArticle(
 			_group.getGroupId(), 0);
@@ -217,7 +221,7 @@ public class PublishLayoutMVCActionCommandTest {
 		ContentLayoutTestUtil.publishLayout(_draftLayout, _layout);
 
 		FragmentEntryLink publishedLayoutDropzoneFragmentEntryLink =
-			_fragmentEntryLinkLocalService.getFragmentEntryLink(
+			_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
 				_group.getGroupId(),
 				dropzoneFragmentEntryLink.getExternalReferenceCode(),
 				_layout.getPlid());
@@ -225,7 +229,7 @@ public class PublishLayoutMVCActionCommandTest {
 		Assert.assertNotNull(publishedLayoutDropzoneFragmentEntryLink);
 
 		FragmentEntryLink publishedLayoutFragmentEntryLink =
-			_fragmentEntryLinkLocalService.getFragmentEntryLink(
+			_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
 				_group.getGroupId(),
 				fragmentEntryLink.getExternalReferenceCode(),
 				_layout.getPlid());
@@ -490,6 +494,54 @@ public class PublishLayoutMVCActionCommandTest {
 	}
 
 	@Test
+	@TestInfo("LPD-110723")
+	public void testPublishedLaunchSetDraftLayout() throws Exception {
+		Layout launchSetDraftLayout = LayoutTestUtil.addLaunchSetDraftLayout(
+			RandomTestUtil.randomLong(), _layout);
+
+		ContentLayoutTestUtil.publishLayout(launchSetDraftLayout, _layout);
+
+		launchSetDraftLayout = _layoutLocalService.getLayout(
+			launchSetDraftLayout.getPlid());
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_READY_TO_PUBLISH,
+			launchSetDraftLayout.getStatus());
+
+		Layout layout = _layoutLocalService.getLayout(_layout.getPlid());
+
+		Assert.assertEquals(
+			_layout.getModifiedDate(), layout.getModifiedDate());
+	}
+
+	@Test
+	@TestInfo("LPD-110723")
+	public void testPublishedLaunchSetDraftLayoutWithWorkflowDefinitionLink()
+		throws Exception {
+
+		_workflowDefinitionLinkLocalService.updateWorkflowDefinitionLink(
+			TestPropsValues.getUserId(), TestPropsValues.getCompanyId(),
+			_group.getGroupId(), Layout.class.getName(), 0, 0,
+			"Single Approver@1");
+
+		Layout launchSetDraftLayout = LayoutTestUtil.addLaunchSetDraftLayout(
+			RandomTestUtil.randomLong(), _layout);
+
+		ContentLayoutTestUtil.publishLayout(launchSetDraftLayout, _layout);
+
+		Layout layout = _layoutLocalService.getLayout(_layout.getPlid());
+
+		Assert.assertEquals(_layout.getStatus(), layout.getStatus());
+
+		launchSetDraftLayout = _layoutLocalService.getLayout(
+			launchSetDraftLayout.getPlid());
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_READY_TO_PUBLISH,
+			launchSetDraftLayout.getStatus());
+	}
+
+	@Test
 	@TestInfo({"LPD-39213", "LPS-202932"})
 	public void testPublishedLayoutFragmentEntryLinkWithFreeMarkerEmbeddedPortlet()
 		throws Exception {
@@ -548,6 +600,65 @@ public class PublishLayoutMVCActionCommandTest {
 				JournalContentPortletKeys.JOURNAL_CONTENT, namespace));
 
 		ServiceContextThreadLocal.popServiceContext();
+	}
+
+	@Test
+	@TestInfo("LPD-118537")
+	public void testPublishedLayoutStatusByUser() throws Exception {
+		User user = UserTestUtil.addUser();
+
+		_layout = LayoutTestUtil.addTypeContentLayout(user.getUserId(), _group);
+
+		_draftLayout = _layout.fetchDraftLayout();
+
+		_segmentsExperienceId =
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				_draftLayout.getPlid());
+
+		FragmentEntryLink fragmentEntryLink = _addFragmentEntryLinkToLayout(
+			StringBundler.concat(
+				"<h1 data-lfr-editable-id=\"element-text\" ",
+				"data-lfr-editable-type=\"text\">",
+				RandomTestUtil.randomString(), "</h1>"));
+
+		ContentLayoutTestUtil.publishLayout(_draftLayout, _layout);
+
+		_assertStatusByUser(TestPropsValues.getUser(), user);
+
+		Layout layout = _layoutLocalService.getLayout(_layout.getPlid());
+
+		Date statusDate = layout.getStatusDate();
+
+		_fragmentEntryLinkLocalService.updateFragmentEntryLink(
+			TestPropsValues.getUserId(),
+			fragmentEntryLink.getFragmentEntryLinkId(),
+			JSONUtil.put(
+				FragmentEntryProcessorConstants.
+					KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR,
+				JSONUtil.put(
+					"element-text",
+					JSONUtil.put("en_US", RandomTestUtil.randomString()))
+			).toString(),
+			false);
+
+		User statusByUser = UserTestUtil.addCompanyAdminUser(
+			_companyLocalService.getCompany(_group.getCompanyId()));
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				statusByUser,
+				PermissionCheckerFactoryUtil.create(statusByUser))) {
+
+			ContentLayoutTestUtil.publishLayout(
+				_draftLayout, _layout,
+				ServiceContextTestUtil.getServiceContext(
+					_group.getGroupId(), statusByUser.getUserId()));
+		}
+
+		_assertStatusByUser(statusByUser, user);
+
+		layout = _layoutLocalService.getLayout(_layout.getPlid());
+
+		Assert.assertTrue(statusDate.before(layout.getStatusDate()));
 	}
 
 	@Test
@@ -906,6 +1017,18 @@ public class PublishLayoutMVCActionCommandTest {
 		}
 	}
 
+	private void _assertStatusByUser(User statusByUser, User user)
+		throws Exception {
+
+		Layout layout = _layoutLocalService.getLayout(_layout.getPlid());
+
+		Assert.assertEquals(
+			statusByUser.getUserId(), layout.getStatusByUserId());
+		Assert.assertEquals(
+			statusByUser.getFullName(), layout.getStatusByUserName());
+		Assert.assertEquals(user.getUserId(), layout.getUserId());
+	}
+
 	private DDMFormField _createDDMFormField() {
 		DDMFormField ddmFormField = new DDMFormField(
 			"name", DDMFormFieldTypeConstants.TEXT);
@@ -1096,5 +1219,9 @@ public class PublishLayoutMVCActionCommandTest {
 
 	@Inject
 	private UserLocalService _userLocalService;
+
+	@Inject
+	private WorkflowDefinitionLinkLocalService
+		_workflowDefinitionLinkLocalService;
 
 }

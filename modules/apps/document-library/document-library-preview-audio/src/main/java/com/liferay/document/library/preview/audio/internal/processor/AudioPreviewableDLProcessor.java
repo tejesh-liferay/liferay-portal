@@ -7,6 +7,7 @@ package com.liferay.document.library.preview.audio.internal.processor;
 
 import com.liferay.document.library.kernel.background.task.DLBackgroundTaskExecutorNames;
 import com.liferay.document.library.kernel.exception.NoSuchFileEntryException;
+import com.liferay.document.library.kernel.exception.NoSuchFileException;
 import com.liferay.document.library.kernel.model.DLProcessorConstants;
 import com.liferay.document.library.kernel.processor.AudioProcessor;
 import com.liferay.document.library.kernel.processor.DLProcessor;
@@ -23,11 +24,13 @@ import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.messaging.DestinationNames;
 import com.liferay.portal.kernel.model.UserConstants;
+import com.liferay.portal.kernel.module.service.Snapshot;
 import com.liferay.portal.kernel.repository.event.FileVersionPreviewEventListener;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.repository.model.FileVersion;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.PropsKeys;
@@ -107,12 +110,16 @@ public class AudioPreviewableDLProcessor
 	public InputStream getPreviewAsStream(FileVersion fileVersion, String type)
 		throws Exception {
 
+		_validatePreviewType(type);
+
 		return doGetPreviewAsStream(fileVersion, type);
 	}
 
 	@Override
 	public long getPreviewFileSize(FileVersion fileVersion, String type)
 		throws Exception {
+
+		_validatePreviewType(type);
 
 		return doGetPreviewFileSize(fileVersion, type);
 	}
@@ -152,12 +159,18 @@ public class AudioPreviewableDLProcessor
 
 	@Override
 	public boolean isEnabled() {
-		return _audioConverter.isEnabled();
+		AudioConverter audioConverter = _audioConverterSnapshot.get();
+
+		if (audioConverter == null) {
+			return false;
+		}
+
+		return audioConverter.isEnabled();
 	}
 
 	@Override
 	public boolean isSupported(String mimeType) {
-		if (_audioMimeTypes.contains(mimeType) && _audioConverter.isEnabled()) {
+		if (_audioMimeTypes.contains(mimeType) && isEnabled()) {
 			return true;
 		}
 
@@ -239,11 +252,13 @@ public class AudioPreviewableDLProcessor
 			}
 
 			for (String previewType : _PREVIEW_TYPES) {
-				if (previewType.equals("mp3") || previewType.equals("ogg")) {
-					exportPreview(
-						portletDataContext, fileEntry, fileEntryElement,
-						"audio", previewType);
+				if (!previewType.equals("mp3") && !previewType.equals("ogg")) {
+					continue;
 				}
+
+				exportPreview(
+					portletDataContext, fileEntry, fileEntryElement, "audio",
+					previewType);
 			}
 		}
 	}
@@ -278,11 +293,13 @@ public class AudioPreviewableDLProcessor
 		}
 
 		for (String previewType : _PREVIEW_TYPES) {
-			if (previewType.equals("mp3") || previewType.equals("ogg")) {
-				importPreview(
-					portletDataContext, fileEntry, importedFileEntry,
-					fileEntryElement, "audio", previewType);
+			if (!previewType.equals("mp3") && !previewType.equals("ogg")) {
+				continue;
 			}
+
+			importPreview(
+				portletDataContext, fileEntry, importedFileEntry,
+				fileEntryElement, "audio", previewType);
 		}
 	}
 
@@ -300,9 +317,11 @@ public class AudioPreviewableDLProcessor
 		stopWatch.start();
 
 		try {
+			AudioConverter audioConverter = _audioConverterSnapshot.get();
+
 			FileUtil.write(
 				destFile,
-				_audioConverter.generateAudioPreview(srcFile, containerType));
+				audioConverter.generateAudioPreview(srcFile, containerType));
 		}
 		catch (Exception exception) {
 			_log.error(
@@ -313,7 +332,7 @@ public class AudioPreviewableDLProcessor
 		}
 
 		addFileToStore(
-			fileVersion.getCompanyId(), PREVIEW_PATH,
+			fileVersion.getCompanyId(),
 			getPreviewFilePath(fileVersion, containerType), destFile);
 
 		if (_log.isInfoEnabled()) {
@@ -367,9 +386,7 @@ public class AudioPreviewableDLProcessor
 				return;
 			}
 
-			if (!_audioConverter.isEnabled() ||
-				hasPreviews(destinationFileVersion)) {
-
+			if (!isEnabled() || hasPreviews(destinationFileVersion)) {
 				return;
 			}
 
@@ -446,14 +463,20 @@ public class AudioPreviewableDLProcessor
 			sourceFileVersion, destinationFileVersion);
 	}
 
+	private void _validatePreviewType(String type) throws Exception {
+		if (!ArrayUtil.contains(_PREVIEW_TYPES, type)) {
+			throw new NoSuchFileException("Invalid preview type " + type);
+		}
+	}
+
 	private static final String[] _PREVIEW_TYPES =
 		PropsValues.DL_FILE_ENTRY_PREVIEW_AUDIO_CONTAINERS;
 
 	private static final Log _log = LogFactoryUtil.getLog(
 		AudioPreviewableDLProcessor.class);
 
-	@Reference
-	private AudioConverter _audioConverter;
+	private static final Snapshot<AudioConverter> _audioConverterSnapshot =
+		new Snapshot<>(AudioPreviewableDLProcessor.class, AudioConverter.class);
 
 	private final Set<String> _audioMimeTypes = SetUtil.fromArray(
 		PropsValues.DL_FILE_ENTRY_PREVIEW_AUDIO_MIME_TYPES);

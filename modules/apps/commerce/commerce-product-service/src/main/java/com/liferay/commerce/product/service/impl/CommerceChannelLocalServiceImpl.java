@@ -12,10 +12,10 @@ import com.liferay.account.model.AccountEntry;
 import com.liferay.account.service.AccountEntryLocalService;
 import com.liferay.commerce.constants.CommerceConstants;
 import com.liferay.commerce.pricing.constants.CommercePricingConstants;
-import com.liferay.commerce.product.channel.CommerceChannelTypeRegistry;
 import com.liferay.commerce.product.constants.CommerceChannelAccountEntryRelConstants;
 import com.liferay.commerce.product.constants.CommerceChannelConstants;
 import com.liferay.commerce.product.exception.CommerceChannelNameException;
+import com.liferay.commerce.product.exception.CommerceChannelSiteGroupIdException;
 import com.liferay.commerce.product.exception.CommerceChannelTypeException;
 import com.liferay.commerce.product.exception.DuplicateCommerceChannelAccountEntryIdException;
 import com.liferay.commerce.product.model.CommerceChannel;
@@ -116,6 +116,7 @@ public class CommerceChannelLocalServiceImpl
 
 		_validateName(name);
 
+		_validateSiteGroupId(user.getCompanyId(), 0, siteGroupId);
 		_validateType(type);
 
 		commerceChannel.setExternalReferenceCode(externalReferenceCode);
@@ -195,10 +196,8 @@ public class CommerceChannelLocalServiceImpl
 		if (Validator.isNotNull(externalReferenceCode)) {
 			User user = _userLocalService.getUser(userId);
 
-			commerceChannel =
-				commerceChannelLocalService.
-					fetchCommerceChannelByExternalReferenceCode(
-						externalReferenceCode, user.getCompanyId());
+			commerceChannel = commerceChannelPersistence.fetchByERC_C(
+				externalReferenceCode, user.getCompanyId());
 		}
 
 		if (commerceChannel == null) {
@@ -515,9 +514,12 @@ public class CommerceChannelLocalServiceImpl
 
 		_validateName(name);
 
-		_validateType(type);
-
 		long oldSiteGroupId = commerceChannel.getSiteGroupId();
+
+		_validateSiteGroupId(
+			commerceChannel.getCompanyId(), oldSiteGroupId, siteGroupId);
+
+		_validateType(type);
 
 		commerceChannel.setAccountEntryId(accountEntryId);
 		commerceChannel.setSiteGroupId(siteGroupId);
@@ -737,11 +739,24 @@ public class CommerceChannelLocalServiceImpl
 		}
 	}
 
-	private void _validateType(String type) throws PortalException {
-		if (Validator.isNull(type) ||
-			(_commerceChannelTypeRegistry.getCommerceChannelType(type) ==
-				null)) {
+	private void _validateSiteGroupId(
+			long companyId, long oldSiteGroupId, long siteGroupId)
+		throws PortalException {
 
+		if ((siteGroupId == 0) || (siteGroupId == oldSiteGroupId)) {
+			return;
+		}
+
+		Group group = _groupLocalService.fetchGroup(siteGroupId);
+
+		if ((group == null) || (group.getCompanyId() != companyId)) {
+			throw new CommerceChannelSiteGroupIdException(
+				"No site exists with group ID " + siteGroupId);
+		}
+	}
+
+	private void _validateType(String type) throws PortalException {
+		if (!CommerceChannelConstants.CHANNEL_TYPE_SITE.equals(type)) {
 			throw new CommerceChannelTypeException();
 		}
 	}
@@ -762,9 +777,6 @@ public class CommerceChannelLocalServiceImpl
 
 	@Reference
 	private CommerceChannelRelLocalService _commerceChannelRelLocalService;
-
-	@Reference
-	private CommerceChannelTypeRegistry _commerceChannelTypeRegistry;
 
 	@Reference
 	private CustomSQL _customSQL;

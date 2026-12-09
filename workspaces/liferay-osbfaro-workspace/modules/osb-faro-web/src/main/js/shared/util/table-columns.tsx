@@ -1,10 +1,11 @@
 import AccountName from 'shared/components/table/cell-components/AccountName';
 import Checkbox from 'shared/components/Checkbox';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
+import ClayLabel from '@clayui/label';
+import DataValue from 'shared/components/DataValue';
 import getCN from 'classnames';
 import IndividualType from 'shared/components/table/cell-components/IndividualTypes';
 import InfoPopover from 'shared/components/InfoPopover';
-import Label from 'shared/components/Label';
 import MemberCell from 'shared/components/table/cell-components/MemberCell';
 import MembershipChanges from 'shared/components/table/cell-components/MembershipChanges';
 import moment from 'moment';
@@ -29,22 +30,17 @@ import {
 	formatDate,
 	formatDateToTimeZone,
 	formatRelativeTime,
-	formatUTCDate,
 	getCustomDateFormat,
 } from './date';
 import {Colors} from './colors-size';
 import {formatTime} from './time';
-import {get, isNil, noop, pickBy} from 'lodash';
+import {capitalize, get, isNil, noop, pickBy} from 'lodash';
 import {getSafeDecodedURIComponent} from './util';
-import {Routes, setUriQueryValues, toRoute} from 'shared/util/router';
 import {SegmentTypes} from './constants';
 import {sub} from 'shared/util/lang';
 import {formatPercentFromRatio, toLocale, toRounded} from 'shared/util/numbers';
-
-type ChannelGroupParams = {
-	channelId: string | undefined;
-	groupId: string | undefined;
-};
+import {Config} from 'shared/util/config';
+import {setUriQueryValues} from 'shared/util/url';
 
 type CellRendererProps = {
 	className?: string;
@@ -68,23 +64,23 @@ export const accountsListColumns = {
 		label: Liferay.Language.get('email'),
 		sortable: false,
 	},
-	getAccountName: ({channelId, groupId}: ChannelGroupParams) => ({
+	getAccountName: (config: Config) => ({
 		accessor: 'accountName',
 		cellRenderer: NameCell,
 		cellRendererProps: {
 			nameKey: 'accountName',
 			routeFn: ({data: {id}}: {data: {id: string}}) =>
-				toRoute(Routes.CONTACTS_ACCOUNT, {channelId, groupId, id}),
+				setUriQueryValues({id}, config.accountURL),
 		},
 		className: 'table-cell-expand',
 		label: Liferay.Language.get('account'),
 	}),
-	getName: ({channelId, groupId}: ChannelGroupParams) => ({
+	getName: (config: Config) => ({
 		accessor: 'name',
 		cellRenderer: NameCell,
 		cellRendererProps: {
 			routeFn: ({data: {id}}: {data: {id: string}}) =>
-				toRoute(Routes.CONTACTS_ACCOUNT, {channelId, groupId, id}),
+				setUriQueryValues({id}, config.accountURL),
 		},
 		className: 'table-cell-expand',
 		label: Liferay.Language.get('name'),
@@ -184,9 +180,9 @@ export const attributeListColumns = {
 		accessor: 'dataType',
 		cellRenderer: ({data: {dataType}}: {data: {dataType: string}}) => (
 			<td>
-				<Label display="info" size="lg" uppercase>
-					{dataType}
-				</Label>
+				<ClayLabel displayType="info" inverse size="sm">
+					{capitalize(dataType)}
+				</ClayLabel>
 			</td>
 		),
 		label: Liferay.Language.get('data-typecast'),
@@ -205,16 +201,12 @@ export const attributeListColumns = {
 		className: 'table-cell-expand-small text-truncate',
 		label: Liferay.Language.get('display-name'),
 	},
-	getName: ({channelId, groupId}: ChannelGroupParams) => ({
+	getName: (config: Config) => ({
 		accessor: 'name',
 		cellRenderer: NameCell,
 		cellRendererProps: {
 			routeFn: ({data: {id}}: {data: {id: string}}) =>
-				toRoute(Routes.SETTINGS_DEFINITIONS_EVENT_ATTRIBUTES_VIEW, {
-					attributeId: id,
-					channelId,
-					groupId,
-				}),
+				setUriQueryValues({attributeId: id}, config.eventAttributeURL),
 		},
 		className: 'table-cell-expand-small',
 		label: Liferay.Language.get('attribute-name'),
@@ -250,7 +242,7 @@ export const membershipChangesColumns = {
 		}) => (
 			<td className={getCN('name-cell-root', className)}>
 				<div className="text-truncate">
-					{formatUTCDate(firstSeenTime) || '-'}
+					<DataValue type="date" value={firstSeenTime} />
 				</div>
 			</td>
 		),
@@ -277,7 +269,7 @@ export const membershipChangesColumns = {
 		}) => (
 			<td className={getCN('name-cell-root', className)}>
 				<div className="text-truncate">
-					{formatUTCDate(lastActivityTime) || '-'}
+					<DataValue type="date" value={lastActivityTime} />
 				</div>
 			</td>
 		),
@@ -309,7 +301,9 @@ export const IndividualsListCDPColumns = {
 			data: {accountName: string};
 		}) => (
 			<td className={getCN('name-cell-root', className)}>
-				<div className="text-truncate">{accountName || null}</div>
+				<div className="text-truncate">
+					<DataValue value={accountName} />
+				</div>
 			</td>
 		),
 		label: Liferay.Language.get('account-name'),
@@ -326,7 +320,7 @@ export const IndividualsListCDPColumns = {
 		}) => (
 			<td className={getCN('name-cell-root', className)}>
 				<div className="text-truncate">
-					{properties.country || null}
+					<DataValue value={properties.country} />
 				</div>
 			</td>
 		),
@@ -344,19 +338,19 @@ export const IndividualsListCDPColumns = {
 		}) => (
 			<td className={getCN('name-cell-root', className)}>
 				<div className="text-truncate">
-					{formatUTCDate(firstActivityDate) || '-'}
+					<DataValue type="date" value={firstActivityDate} />
 				</div>
 			</td>
 		),
 		label: Liferay.Language.get('first-seen'),
 		sortable: true,
 	},
-	getNameEmail: ({channelId, groupId}: ChannelGroupParams) => ({
+	getNameEmail: (config: Config) => ({
 		accessor: 'name',
 		cellRenderer: MemberCell,
 		cellRendererProps: {
 			routeFn: ({data: {id}}: {data: {id: string}}) =>
-				toRoute(Routes.CONTACTS_INDIVIDUAL, {channelId, groupId, id}),
+				setUriQueryValues({id}, config.individualURL),
 		},
 		className: 'table-cell-expand',
 		label: `${Liferay.Language.get('individual')} | ${Liferay.Language.get(
@@ -375,7 +369,7 @@ export const IndividualsListCDPColumns = {
 		}) => (
 			<td className={getCN('name-cell-root', className)}>
 				<div className="text-truncate">
-					{lastActivityDate ? formatUTCDate(lastActivityDate) : null}
+					<DataValue type="date" value={lastActivityDate} />
 				</div>
 			</td>
 		),
@@ -401,10 +395,9 @@ export const changesListColumns = {
 			formatDateToTimeZone(value, getCustomDateFormat(), timeZoneId),
 		label: Liferay.Language.get('first-seen'),
 	}),
-	getIndividualName: ({channelId, groupId}: ChannelGroupParams) => ({
+	getIndividualName: () => ({
 		accessor: 'individualName',
 		cellRenderer: IndividualLinkCell,
-		cellRendererProps: {channelId, groupId},
 		label: Liferay.Language.get('name'),
 		title: true,
 	}),
@@ -421,14 +414,17 @@ export const changesListColumns = {
 				<span key="MEMBERSHIP_CHANGE">
 					{formatCalendar(applyTimeZone(dateChanged, timeZoneId))}
 
-					<Label
+					<ClayLabel
 						className="membership-operation"
-						display={operation === 'ADDED' ? 'success' : 'warning'}
+						displayType={
+							operation === 'ADDED' ? 'success' : 'warning'
+						}
+						inverse
 						key="OPERATION"
 						size="lg"
 					>
-						{operation}
-					</Label>
+						{capitalize(operation)}
+					</ClayLabel>
 				</span>,
 			],
 		label: Liferay.Language.get('membership-change'),
@@ -557,10 +553,9 @@ export const definitionsListColumns = {
  * Details List Columns
  */
 export const detailsListColumns = {
-	getDataSourceName: (groupId: string | undefined) => ({
+	getDataSourceName: () => ({
 		accessor: 'dataSourceName',
 		cellRenderer: SourceCell,
-		cellRendererProps: {groupId},
 		label: Liferay.Language.get('data-source'),
 	}),
 	getDateModified: (timeZoneId: string | undefined) => ({
@@ -598,7 +593,7 @@ export const eventListColumns = {
 			data: {description: string; hidden: boolean};
 		}) => (
 			<td className={getCN(className, {'table-cell-secondary': hidden})}>
-				{description}
+				<DataValue value={description} />
 			</td>
 		),
 		className: 'table-cell-expand text-truncate',
@@ -641,7 +636,7 @@ export const eventListColumns = {
 		),
 		label: Liferay.Language.get('last-seen'),
 	}),
-	getName: ({groupId}: {groupId: string}) => ({
+	getName: (config: Config) => ({
 		accessor: 'name',
 		cellRenderer: ({className, data, ...otherProps}: CellRendererProps) => (
 			<NameCell
@@ -654,10 +649,7 @@ export const eventListColumns = {
 		),
 		cellRendererProps: {
 			routeFn: ({data: {id}}: {data: {id: string}}) =>
-				toRoute(Routes.SETTINGS_DEFINITIONS_EVENTS_VIEW, {
-					eventId: id,
-					groupId,
-				}),
+				setUriQueryValues({eventId: id}, config.eventDefinitionURL),
 		},
 		className: 'table-cell-expand-small',
 		label: Liferay.Language.get('event-name'),
@@ -686,7 +678,7 @@ export const eventListColumns = {
 			data: {hidden: boolean; lastSeenURL: string};
 		}) => (
 			<td className={getCN(className, {'table-cell-secondary': hidden})}>
-				{lastSeenURL}
+				<DataValue value={lastSeenURL} />
 			</td>
 		),
 		className: 'table-cell-expand text-truncate',
@@ -754,31 +746,30 @@ export const individualsListColumns = {
 			formatDateToTimeZone(data, getCustomDateFormat(), timeZoneId),
 		label: Liferay.Language.get('last-activity'),
 	}),
-	getName: ({channelId, groupId}: ChannelGroupParams) => ({
+	getName: () => ({
 		accessor: 'name',
 		cellRenderer: IndividualLinkCell,
-		cellRendererProps: {channelId, groupId},
 		label: Liferay.Language.get('name'),
 		title: true,
 	}),
-	getNameEmail: ({channelId, groupId}: ChannelGroupParams) => ({
+	getNameEmail: (config: Config) => ({
 		accessor: 'name',
 		cellRenderer: NameCell,
 		cellRendererProps: {
 			renderSecondaryInfo: (data: any) => get(data, 'properties.email'),
 			routeFn: ({data: {id}}: {data: {id: string}}) =>
-				toRoute(Routes.CONTACTS_INDIVIDUAL, {channelId, groupId, id}),
+				setUriQueryValues({id}, config.individualURL),
 		},
 		className: 'table-cell-expand',
 		label: Liferay.Language.get('name-email'),
 	}),
-	getNameJobTitle: ({channelId, groupId}: ChannelGroupParams) => ({
+	getNameJobTitle: (config: Config) => ({
 		cellRenderer: NameCell,
 		cellRendererProps: {
 			renderSecondaryInfo: (data: any) =>
 				get(data, 'properties.jobTitle'),
 			routeFn: ({data: {id}}: {data: {id: string}}) =>
-				toRoute(Routes.CONTACTS_INDIVIDUAL, {channelId, groupId, id}),
+				setUriQueryValues({id}, config.individualURL),
 		},
 		className: 'name',
 		label: Liferay.Language.get('individual'),
@@ -823,27 +814,11 @@ export const interestListColumns = {
 		sortable: false,
 	}),
 	getName: ({
-		channelId,
-		groupId,
-		id,
 		maxWidth,
-		routeFn = ({data: {name}}: {data: {name: string}}) =>
-			name &&
-			toRoute(Routes.CONTACTS_INTEREST_DETAILS, {
-				channelId,
-				groupId,
-				id,
-				interestId: name,
-				type,
-			}),
-		type,
+		routeFn,
 	}: {
-		channelId: string | undefined;
-		groupId: string | undefined;
-		id: string | undefined;
 		maxWidth?: number | null;
-		routeFn?: (props: {data: {name: string}}) => string | undefined;
-		type: string;
+		routeFn: (props: {data: {name: string}}) => string | undefined;
 	}) => ({
 		accessor: 'name',
 		cellRenderer: NameCell,
@@ -951,11 +926,7 @@ export const metricsListColumns = {
 		),
 		label: Liferay.Language.get('added'),
 	}),
-	getNameEmail: ({
-		channelId,
-		groupId,
-		route,
-	}: ChannelGroupParams & {route: string}) => ({
+	getNameEmail: ({url}: {url: string}) => ({
 		accessor: 'name',
 		cellRenderer: NameCell,
 		cellRendererProps: {
@@ -963,58 +934,10 @@ export const metricsListColumns = {
 				<TextTruncate title={email} />
 			),
 			routeFn: ({data: {id}}: {data: {id: string}}) =>
-				toRoute(route, {
-					channelId,
-					groupId,
-					id,
-				}),
+				setUriQueryValues({id}, url),
 		},
 		className: 'table-cell-expand',
 		label: Liferay.Language.get('name-email'),
-		sortable: false,
-	}),
-	getTitleId: ({
-		channelId,
-		groupId,
-		label,
-		rangeSelectors,
-		route,
-	}: ChannelGroupParams & {
-		label: React.ReactNode;
-		rangeSelectors: Record<string, any>;
-		route: string;
-	}) => ({
-		accessor: 'assetTitle',
-		cellRenderer: NameCell,
-		cellRendererProps: {
-			nameKey: 'assetTitle',
-			renderSecondaryInfo: ({assetId}: {assetId: string}) => (
-				<TextTruncate title={assetId} />
-			),
-			routeFn: ({
-				data: {assetId, assetTitle, id},
-			}: {
-				data: {assetId?: string; assetTitle?: string; id?: string};
-			}) => {
-				if (assetId) {
-					return setUriQueryValues(
-						pickBy(rangeSelectors),
-						toRoute(route, {
-							assetId,
-							channelId,
-							groupId,
-							touchpoint: 'Any',
-							...(assetTitle && {
-								title: assetTitle,
-							}),
-							...(id && {id}),
-						})
-					);
-				}
-			},
-		},
-		className: 'table-cell-expand',
-		label,
 		sortable: false,
 	}),
 	impressionMadeMetric: {
@@ -1032,22 +955,19 @@ export const metricsListColumns = {
 				modifiedByUserName: string;
 				modifiedDate: string | number | null | undefined;
 			};
-		}) => {
-			const date =
-				!isNil(modifiedDate) &&
-				formatDate(moment(modifiedDate), getCustomDateFormat());
-
-			return (
-				<td>
-					{date
-						? sub(Liferay.Language.get('x-last-modified-by-x'), [
-								date,
-								modifiedByUserName,
-							])
-						: '-'}
-				</td>
-			);
-		},
+		}) => (
+			<td>
+				<DataValue
+					format={(date) =>
+						sub(Liferay.Language.get('x-last-modified-by-x'), [
+							formatDate(moment(date), getCustomDateFormat()),
+							modifiedByUserName,
+						])
+					}
+					value={modifiedDate}
+				/>
+			</td>
+		),
 		label: Liferay.Language.get('last-modified'),
 	},
 	ratingsMetric: {
@@ -1110,23 +1030,22 @@ export const organizationsListColumns = [
  */
 
 export const sitePagesListColumns = {
-	getTitleUrl: ({
-		accountId,
-		accountName,
-		channelId,
-		groupId,
-		rangeSelectors,
-		route,
-		segmentId,
-		segmentName,
-	}: ChannelGroupParams & {
-		accountId?: string | null;
-		accountName?: string | null;
-		rangeSelectors: Record<string, any>;
-		route: string;
-		segmentId?: string | null;
-		segmentName?: string | null;
-	}) => ({
+	getTitleUrl: (
+		{
+			accountId,
+			accountName,
+			rangeSelectors,
+			segmentId,
+			segmentName,
+		}: {
+			accountId?: string | null;
+			accountName?: string | null;
+			rangeSelectors: Record<string, any>;
+			segmentId?: string | null;
+			segmentName?: string | null;
+		},
+		config: Config
+	) => ({
 		accessor: 'assetTitle',
 		cellRenderer: NameCell,
 		cellRendererProps: {
@@ -1140,21 +1059,18 @@ export const sitePagesListColumns = {
 				data: {assetId: string; assetTitle?: string};
 			}) =>
 				setUriQueryValues(
-					pickBy({
-						accountId,
-						accountName,
-						segmentId,
-						segmentName,
-						...rangeSelectors,
-					}),
-					toRoute(route, {
-						channelId,
-						groupId,
-						touchpoint: assetId,
-						...(assetTitle && {
-							title: assetTitle,
+					{
+						...pickBy({
+							accountId,
+							accountName,
+							segmentId,
+							segmentName,
+							...rangeSelectors,
 						}),
-					})
+						title: assetTitle,
+						touchpoint: assetId,
+					},
+					config.pageOverviewURL
 				),
 		},
 		className: 'table-cell-expand',
@@ -1174,11 +1090,7 @@ export const pagesListColumns = {
 		className: 'table-cell-expand text-truncate',
 		label: Liferay.Language.get('url'),
 	},
-	getTitleUrl: ({
-		channelId,
-		groupId,
-		route,
-	}: ChannelGroupParams & {route: string}) => ({
+	getTitleUrl: (config: Config) => ({
 		accessor: 'title',
 		cellRenderer: NameCell,
 		cellRendererProps: {
@@ -1191,20 +1103,20 @@ export const pagesListColumns = {
 			}: {
 				data: {dataSourceId: string; title: string; url: string};
 			}) =>
-				toRoute(route, {
-					channelId,
-					groupId,
-					siteId: dataSourceId,
-					title,
-					touchpoint: url,
-				}),
+				setUriQueryValues(
+					{
+						siteId: dataSourceId,
+						title,
+						touchpoint: url,
+					},
+					config.pageOverviewURL
+				),
 		},
 		label: Liferay.Language.get('page-title'),
 	}),
 	inactiveViewCount: {
 		accessor: 'viewCount',
 		className: 'view-count table-column-text-end',
-		dataFormatter: () => '-',
 		label: Liferay.Language.get('views'),
 		sortable: false,
 	},
@@ -1254,16 +1166,12 @@ export const segmentsListColumns = {
 		),
 		label: Liferay.Language.get('date-created'),
 	}),
-	getName: ({channelId, groupId}: ChannelGroupParams) => ({
+	getName: (config: Config) => ({
 		accessor: 'name',
 		cellRenderer: NameCell,
 		cellRendererProps: {
 			routeFn: ({data: {id}}: {data: {id: string}}) =>
-				toRoute(Routes.CONTACTS_SEGMENT, {
-					channelId,
-					groupId,
-					id,
-				}),
+				setUriQueryValues({id}, config.segmentURL),
 		},
 		className: 'table-cell-expand',
 		label: Liferay.Language.get('name'),
@@ -1274,8 +1182,8 @@ export const segmentsListColumns = {
 		cellRendererProps: {timeZoneId},
 		label: Liferay.Language.get('last-modified'),
 	}),
-	getSegmentType: (LDPEnabled: boolean) => {
-		if (!LDPEnabled) return null;
+	getSegmentType: (ldpEnabled: boolean) => {
+		if (!ldpEnabled) return null;
 
 		return {
 			accessor: 'segmentType',

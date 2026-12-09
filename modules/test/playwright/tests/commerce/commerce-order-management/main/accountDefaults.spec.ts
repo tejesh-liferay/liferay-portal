@@ -10,6 +10,7 @@ import {commercePagesTest} from '../../../../fixtures/commercePagesTest';
 import {dataApiHelpersTest} from '../../../../fixtures/dataApiHelpersTest';
 import {loginTest} from '../../../../fixtures/loginTest';
 import {DataApiHelpers} from '../../../../helpers/ApiHelpers';
+import {clickAndExpectToBeVisible} from '../../../../utils/clickAndExpectToBeVisible';
 import {getRandomInt} from '../../../../utils/getRandomInt';
 import getRandomString from '../../../../utils/getRandomString';
 import {
@@ -98,18 +99,19 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommerceCurrenciesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
-				'Euro'
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
+			'Euro'
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceCurrencies.getByText(
-					'Euro'
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceCurrencies.getByText(
+				'Euro'
+			)
+		).toBeVisible();
 
 		await accountsPage.goto();
 		await accountsPage.accountNameLink(account.name).click();
@@ -140,34 +142,34 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommerceCurrenciesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
-				'Euro'
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
+			'Euro'
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceCurrenciesCell(
-					'Euro'
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceCurrenciesCell('Euro')
+		).toBeVisible();
 
 		await commerceChannelDefaultsPage.defaultCommerceCurrenciesActions.click();
 		await commerceChannelDefaultsPage.editMenuItem.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
-				'Brazilian Real'
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
+			'Brazilian Real'
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceCurrenciesCell(
-					'Brazilian Real'
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceCurrenciesCell(
+				'Brazilian Real'
+			)
+		).toBeVisible();
 
 		await accountsPage.goto();
 		await accountsPage.accountNameLink(account.name).click();
@@ -203,18 +205,17 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommerceCurrenciesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
-				'Euro'
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
+			'Euro'
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceCurrenciesCell(
-					'Euro'
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceCurrenciesCell('Euro')
+		).toBeVisible();
 
 		page.on('dialog', (dialog) => dialog.accept());
 
@@ -263,54 +264,55 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommerceCurrenciesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
-				'Euro'
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
+			'Euro'
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceCurrenciesCell(
-					'Euro'
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
-
-		await commerceChannelDefaultsPage.defaultCommerceCurrenciesButton.click();
-
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				'Channel2'
-			);
-			await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
-				'Euro'
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
-
-			await expect(
-				commerceChannelDefaultsPage
-					.defaultCommerceCurrenciesCell('Euro')
-					.nth(1)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceCurrenciesCell('Euro')
+		).toBeVisible();
 
 		await commerceChannelDefaultsPage.defaultCommerceCurrenciesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
-				'British Pound'
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			'Channel2'
+		);
+		await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
+			'Euro'
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage
-					.defaultCommerceCurrenciesCell('All Other Channels')
-					.first()
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage
+				.defaultCommerceCurrenciesCell('Euro')
+				.nth(1)
+		).toBeVisible();
+
+		await commerceChannelDefaultsPage.defaultCommerceCurrenciesButton.click();
+
+		await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
+			'British Pound'
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
+
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage
+				.defaultCommerceCurrenciesCell('All Other Channels')
+				.first()
+		).toBeVisible();
 	}
 );
 
@@ -339,21 +341,20 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommerceCurrenciesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
-				'Euro'
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameCurrencySelect.selectOption(
+			'Euro'
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceCurrenciesCell(
-					'Euro'
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceCurrenciesCell('Euro')
+		).toBeVisible();
 
 		await performUserSwitch(page, buyer1.alternateName);
 
@@ -429,21 +430,22 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommerceDiscountsButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameDiscountSelect.selectOption(
-				discount2.title
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameDiscountSelect.selectOption(
+			discount2.title
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceDiscountsCell(
-					discount2.title
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceDiscountsCell(
+				discount2.title
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyerUser.alternateName);
 
@@ -506,19 +508,20 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommerceDiscountsButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameDiscountSelect.selectOption(
-				discount.title
-			);
-			await commerceChannelDefaultsPage.editFrameOverrideCheckbox.check();
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameDiscountSelect.selectOption(
+			discount.title
+		);
+		await commerceChannelDefaultsPage.editFrameOverrideCheckbox.check();
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceDiscountsCell(
-					discount.title
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceDiscountsCell(
+				discount.title
+			)
+		).toBeVisible();
 
 		await expect(
 			commerceChannelDefaultsPage
@@ -591,21 +594,22 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommerceDiscountsButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameDiscountSelect.selectOption(
-				discount2.title
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameDiscountSelect.selectOption(
+			discount2.title
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceDiscountsCell(
-					discount2.title
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceDiscountsCell(
+				discount2.title
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyerUser.alternateName);
 
@@ -626,18 +630,19 @@ test(
 		await commerceChannelDefaultsPage.defaultCommerceDiscountsActions.click();
 		await commerceChannelDefaultsPage.editMenuItem.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameDiscountSelect.selectOption(
-				discount1.title
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameDiscountSelect.selectOption(
+			discount1.title
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceDiscountsCell(
-					discount1.title
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceDiscountsCell(
+				discount1.title
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyerUser.alternateName);
 
@@ -733,19 +738,20 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommerceDiscountsButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameDiscountSelect.selectOption(
-				discount1.title
-			);
-			await commerceChannelDefaultsPage.editFrameOverrideCheckbox.check();
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameDiscountSelect.selectOption(
+			discount1.title
+		);
+		await commerceChannelDefaultsPage.editFrameOverrideCheckbox.check();
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommerceDiscountsCell(
-					discount1.title
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommerceDiscountsCell(
+				discount1.title
+			)
+		).toBeVisible();
 
 		await page.goto(`/web/${site.name}/catalog`);
 
@@ -789,40 +795,42 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommercePriceListsButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
-				priceList1.name
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
+			priceList1.name
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommercePriceListsCell(
-					priceList1.name
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommercePriceListsCell(
+				priceList1.name
+			)
+		).toBeVisible();
 
 		await commerceChannelDefaultsPage.defaultCommercePriceListsActions.click();
 		await commerceChannelDefaultsPage.editMenuItem.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				'All Other Channels'
-			);
-			await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
-				priceList2.name
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			'All Other Channels'
+		);
+		await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
+			priceList2.name
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommercePriceListsCell(
-					priceList2.name
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommercePriceListsCell(
+				priceList2.name
+			)
+		).toBeVisible();
 
 		await expect(
 			commerceChannelDefaultsPage
@@ -903,21 +911,22 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommercePriceListsButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
-				priceList1.name
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
+			priceList1.name
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommercePriceListsCell(
-					priceList1.name
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommercePriceListsCell(
+				priceList1.name
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyerUser.alternateName);
 
@@ -1023,21 +1032,22 @@ test(
 
 			await commerceChannelDefaultsPage.defaultCommercePriceListsButton.click();
 
-			await expect(async () => {
-				await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-					channel.name
-				);
-				await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
-					priceList1.name
-				);
-				await commerceChannelDefaultsPage.editFrameSaveButton.click();
+			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+				channel.name
+			);
+			await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
+				priceList1.name
+			);
+			await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-				await expect(
-					commerceChannelDefaultsPage.defaultCommercePriceListsCell(
-						priceList1.name
-					)
-				).toBeVisible({timeout: 500});
-			}).toPass({timeout: 5000});
+			await expect(
+				commerceChannelDefaultsPage.editFrameSaveButton
+			).toBeHidden();
+			await expect(
+				commerceChannelDefaultsPage.defaultCommercePriceListsCell(
+					priceList1.name
+				)
+			).toBeVisible();
 
 			await performUserSwitch(page, buyerUser.alternateName);
 
@@ -1108,37 +1118,39 @@ test(
 		]) {
 			await commerceChannelDefaultsPage.defaultCommercePriceListsButton.click();
 
-			await expect(async () => {
-				await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-					channelName
-				);
-				await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
-					priceListName
-				);
-				await commerceChannelDefaultsPage.editFrameSaveButton.click();
-
-				await expect(
-					commerceChannelDefaultsPage.defaultCommercePriceListsCell(
-						priceListName
-					)
-				).toBeVisible({timeout: 500});
-			}).toPass({timeout: 5000});
-		}
-
-		await commerceChannelDefaultsPage.defaultCommercePriceListsButton.click();
-
-		await expect(async () => {
+			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+				channelName
+			);
 			await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
-				priceList2.name
+				priceListName
 			);
 			await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
 			await expect(
+				commerceChannelDefaultsPage.editFrameSaveButton
+			).toBeHidden();
+			await expect(
 				commerceChannelDefaultsPage
-					.defaultCommercePriceListsCell('All Other Channels')
+					.defaultCommercePriceListsCell(channelName)
 					.first()
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+			).toBeVisible();
+		}
+
+		await commerceChannelDefaultsPage.defaultCommercePriceListsButton.click();
+
+		await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
+			priceList2.name
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
+
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage
+				.defaultCommercePriceListsCell('All Other Channels')
+				.first()
+		).toBeVisible();
 	}
 );
 
@@ -1196,21 +1208,22 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommercePriceListsButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
-				priceList1.name
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
+			priceList1.name
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommercePriceListsCell(
-					priceList1.name
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommercePriceListsCell(
+				priceList1.name
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyer1.alternateName);
 
@@ -1300,22 +1313,23 @@ test(
 
 		await commerceChannelDefaultsPage.defaultCommercePriceListsButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
-				priceList2.name
-			);
-			await commerceChannelDefaultsPage.editFrameOverrideCheckbox.check();
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFramePriceListSelect.selectOption(
+			priceList2.name
+		);
+		await commerceChannelDefaultsPage.editFrameOverrideCheckbox.check();
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultCommercePriceListsCell(
-					priceList2.name
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultCommercePriceListsCell(
+				priceList2.name
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyer1.alternateName);
 
@@ -1386,21 +1400,22 @@ test(
 		await editAccountPage.channelDefaultsLink.click();
 		await commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
-					term.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
+				term.label['en_US']
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyerUser.alternateName);
 
@@ -1475,22 +1490,33 @@ test(
 
 		await page.keyboard.press('Escape');
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton.click();
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term1.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await expect(
+			commerceChannelDefaultsPage.editFrameTermSelect
+		).toBeHidden();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
-					term1.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await clickAndExpectToBeVisible({
+			target: commerceChannelDefaultsPage.editFrameTermSelect,
+			trigger:
+				commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton,
+		});
+
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term1.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
+
+		await expect(
+			commerceChannelDefaultsPage.editFrameTermSelect
+		).toBeHidden();
+
+		await expect(
+			commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
+				term1.label['en_US']
+			)
+		).toBeVisible();
 
 		await commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton.click();
 
@@ -1507,42 +1533,60 @@ test(
 
 		await page.keyboard.press('Escape');
 
+		await expect(
+			commerceChannelDefaultsPage.editFrameTermSelect
+		).toBeHidden();
+
 		page.on('dialog', (dialog) => dialog.accept());
 
 		await commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesActionsButton.click();
 		await commerceChannelDefaultsPage.deleteMenuItem.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton.click();
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term1.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await clickAndExpectToBeVisible({
+			target: commerceChannelDefaultsPage.editFrameTermSelect,
+			trigger:
+				commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton,
+		});
 
-			await expect(
-				commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
-					'All Channels',
-					true
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term1.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton.click();
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term2.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await expect(
+			commerceChannelDefaultsPage.editFrameTermSelect
+		).toBeHidden();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
-					term2.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
+				'All Channels',
+				true
+			)
+		).toBeVisible();
+
+		await clickAndExpectToBeVisible({
+			target: commerceChannelDefaultsPage.editFrameTermSelect,
+			trigger:
+				commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton,
+		});
+
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term2.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
+
+		await expect(
+			commerceChannelDefaultsPage.editFrameTermSelect
+		).toBeHidden();
+
+		await expect(
+			commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
+				term2.label['en_US']
+			)
+		).toBeVisible();
 
 		await expect(
 			commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
@@ -1616,21 +1660,22 @@ test(
 		await editAccountPage.channelDefaultsLink.click();
 		await commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term2.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term2.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
-					term2.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
+				term2.label['en_US']
+			)
+		).toBeVisible();
 
 		await apiHelpers.headlessCommerceAdminOrder.patchTerm(term2.id, {
 			active: false,
@@ -1733,22 +1778,23 @@ test(
 		await editAccountPage.channelDefaultsLink.click();
 		await commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term2.id)
-			);
-			await commerceChannelDefaultsPage.editFrameOverrideCheckbox.check();
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term2.id)
+		);
+		await commerceChannelDefaultsPage.editFrameOverrideCheckbox.check();
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
-					term2.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
+				term2.label['en_US']
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyerUser.alternateName);
 
@@ -1847,21 +1893,22 @@ test(
 		await editAccountPage.channelDefaultsLink.click();
 		await commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term1.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term1.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
-					term1.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultDeliveryCommerceTermEntriesCell(
+				term1.label['en_US']
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyerUser.alternateName);
 
@@ -1965,21 +2012,22 @@ test(
 			commerceChannelDefaultsPage.editFrameChannelSelect
 		).toBeVisible();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
-					term.label['en_US']
-				)
-			).toBeVisible({timeout: 5000});
-		}).toPass({timeout: 20000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
+				term.label['en_US']
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyerUser.alternateName);
 
@@ -2054,22 +2102,33 @@ test(
 
 		await page.keyboard.press('Escape');
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesButton.click();
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term1.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await expect(
+			commerceChannelDefaultsPage.editFrameTermSelect
+		).toBeHidden();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
-					term1.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await clickAndExpectToBeVisible({
+			target: commerceChannelDefaultsPage.editFrameTermSelect,
+			trigger:
+				commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesButton,
+		});
+
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term1.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
+
+		await expect(
+			commerceChannelDefaultsPage.editFrameTermSelect
+		).toBeHidden();
+
+		await expect(
+			commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
+				term1.label['en_US']
+			)
+		).toBeVisible();
 
 		await commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesButton.click();
 
@@ -2086,42 +2145,60 @@ test(
 
 		await page.keyboard.press('Escape');
 
+		await expect(
+			commerceChannelDefaultsPage.editFrameTermSelect
+		).toBeHidden();
+
 		page.on('dialog', (dialog) => dialog.accept());
 
 		await commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesActionsButton.click();
 		await commerceChannelDefaultsPage.deleteMenuItem.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesButton.click();
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term1.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await clickAndExpectToBeVisible({
+			target: commerceChannelDefaultsPage.editFrameTermSelect,
+			trigger:
+				commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesButton,
+		});
 
-			await expect(
-				commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
-					'All Channels',
-					true
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term1.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesButton.click();
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term2.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await expect(
+			commerceChannelDefaultsPage.editFrameTermSelect
+		).toBeHidden();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
-					term2.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
+				'All Channels',
+				true
+			)
+		).toBeVisible();
+
+		await clickAndExpectToBeVisible({
+			target: commerceChannelDefaultsPage.editFrameTermSelect,
+			trigger:
+				commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesButton,
+		});
+
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term2.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
+
+		await expect(
+			commerceChannelDefaultsPage.editFrameTermSelect
+		).toBeHidden();
+
+		await expect(
+			commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
+				term2.label['en_US']
+			)
+		).toBeVisible();
 
 		await expect(
 			commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
@@ -2195,21 +2272,22 @@ test(
 		await editAccountPage.channelDefaultsLink.click();
 		await commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term2.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term2.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
-					term2.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
+				term2.label['en_US']
+			)
+		).toBeVisible();
 
 		await apiHelpers.headlessCommerceAdminOrder.patchTerm(term2.id, {
 			active: false,
@@ -2315,22 +2393,23 @@ test(
 		await editAccountPage.channelDefaultsLink.click();
 		await commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term2.id)
-			);
-			await commerceChannelDefaultsPage.editFrameOverrideCheckbox.check();
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term2.id)
+		);
+		await commerceChannelDefaultsPage.editFrameOverrideCheckbox.check();
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
-					term2.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
+				term2.label['en_US']
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyerUser.alternateName);
 
@@ -2432,21 +2511,22 @@ test(
 		await editAccountPage.channelDefaultsLink.click();
 		await commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesButton.click();
 
-		await expect(async () => {
-			await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
-				channel.name
-			);
-			await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
-				String(term2.id)
-			);
-			await commerceChannelDefaultsPage.editFrameSaveButton.click();
+		await commerceChannelDefaultsPage.editFrameChannelSelect.selectOption(
+			channel.name
+		);
+		await commerceChannelDefaultsPage.editFrameTermSelect.selectOption(
+			String(term2.id)
+		);
+		await commerceChannelDefaultsPage.editFrameSaveButton.click();
 
-			await expect(
-				commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
-					term2.label['en_US']
-				)
-			).toBeVisible({timeout: 500});
-		}).toPass({timeout: 5000});
+		await expect(
+			commerceChannelDefaultsPage.editFrameSaveButton
+		).toBeHidden();
+		await expect(
+			commerceChannelDefaultsPage.defaultPaymentCommerceTermEntriesCell(
+				term2.label['en_US']
+			)
+		).toBeVisible();
 
 		await performUserSwitch(page, buyerUser.alternateName);
 

@@ -30,12 +30,18 @@ import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.servlet.HttpHeaders;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.rule.DataGuard;
+import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.HTTPTestUtil;
+import com.liferay.portal.kernel.test.util.PrefsPropsTestUtil;
 import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.Base64;
 import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.DigesterUtil;
@@ -44,14 +50,21 @@ import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.HttpComponentsUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsValues;
+import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.util.URLCodec;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.FeatureFlags;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
+import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
@@ -62,11 +75,14 @@ import java.io.Serializable;
 
 import java.net.URI;
 
+import java.time.Duration;
+
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -85,6 +101,7 @@ import org.skyscreamer.jsonassert.JSONAssert;
  * @author Alejandro Tardín
  * @author Beni Herrero
  */
+@DataGuard(scope = DataGuard.Scope.METHOD)
 @FeatureFlags(
 	featureFlags = {
 		@FeatureFlag("LPD-63311"), @FeatureFlag("LPD-63415"),
@@ -97,7 +114,9 @@ public class MCPServerServletTest {
 	@ClassRule
 	@Rule
 	public static final AggregateTestRule aggregateTestRule =
-		new LiferayIntegrationTestRule();
+		new AggregateTestRule(
+			false, PermissionCheckerMethodTestRule.INSTANCE,
+			new LiferayIntegrationTestRule());
 
 	@Before
 	public void setUp() {
@@ -128,18 +147,63 @@ public class MCPServerServletTest {
 			_addOAuth2Authorization(
 				expiredAccessToken,
 				new Date(System.currentTimeMillis() - Time.HOUR),
-				Collections.singletonList(_getMCPURL()));
+				Collections.singletonList(_getMCPURL()),
+				TestPropsValues.getUserId());
 
 			_assertInvalidTokenChallenge(
 				_getResponse("Bearer " + expiredAccessToken),
 				"Access token has expired");
+
+			_user = UserTestUtil.addUser();
+
+			String userAccessToken = RandomTestUtil.randomString();
+
+			_addOAuth2Authorization(
+				userAccessToken,
+				new Date(System.currentTimeMillis() + Time.HOUR),
+				Collections.singletonList(_getMCPURL()), _user.getUserId());
+
+			_userLocalService.updateStatus(
+				_user.getUserId(), WorkflowConstants.STATUS_INACTIVE,
+				new ServiceContext());
+
+			_assertInvalidTokenChallenge(
+				_getResponse("Bearer " + userAccessToken),
+				"Access token is unknown or revoked");
+
+			_userLocalService.updateStatus(
+				_user.getUserId(), WorkflowConstants.STATUS_APPROVED,
+				new ServiceContext());
+
+			_userLocalService.updatePasswordReset(_user.getUserId(), true);
+
+			_assertInvalidTokenChallenge(
+				_getResponse("Bearer " + userAccessToken),
+				"Access token is unknown or revoked");
+
+			_userLocalService.updatePasswordReset(_user.getUserId(), false);
+
+			_userLocalService.updateEmailAddressVerified(
+				_user.getUserId(), false);
+
+			try (SafeCloseable safeCloseable =
+					PrefsPropsTestUtil.swapWithSafeCloseable(
+						TestPropsValues.getCompanyId(),
+						PropsKeys.COMPANY_SECURITY_STRANGERS_VERIFY,
+						Boolean.TRUE.toString())) {
+
+				_assertInvalidTokenChallenge(
+					_getResponse("Bearer " + userAccessToken),
+					"Access token is unknown or revoked");
+			}
 
 			String invalidAccessToken = RandomTestUtil.randomString();
 
 			_addOAuth2Authorization(
 				invalidAccessToken,
 				new Date(System.currentTimeMillis() + Time.HOUR),
-				Collections.singletonList(RandomTestUtil.randomString()));
+				Collections.singletonList(RandomTestUtil.randomString()),
+				TestPropsValues.getUserId());
 
 			_assertInvalidTokenChallenge(
 				_getResponse("Bearer " + invalidAccessToken),
@@ -155,11 +219,11 @@ public class MCPServerServletTest {
 			Assert.assertTrue(
 				wwwAuthenticate,
 				wwwAuthenticate.startsWith("Bearer realm=\"mcp\""));
+			Assert.assertFalse(
+				wwwAuthenticate, wwwAuthenticate.contains("error="));
 			Assert.assertTrue(
 				wwwAuthenticate,
 				wwwAuthenticate.contains("resource_metadata="));
-			Assert.assertFalse(
-				wwwAuthenticate, wwwAuthenticate.contains("error="));
 
 			_assertInvalidTokenChallenge(
 				_getResponse(RandomTestUtil.randomString()),
@@ -180,7 +244,13 @@ public class MCPServerServletTest {
 				_testServiceWithModifiedProfile(authorization);
 				_testServiceWithNoContentResponse(authorization);
 				_testServiceWithProfile(authorization);
+				_testServiceWithProfilePath(authorization);
 				_testServiceWithRestrictFields(authorization);
+				_testServiceWithToolSearch(authorization);
+				_testServiceWithToolSearchAndToolInvoke(authorization);
+				_testServiceWithToolSearchAndToolsRestrictedToProfile(
+					authorization);
+				_testServiceWithUnknownMethod(authorization);
 				_testServiceWithoutAuthTokenCheck(authorization);
 				_testServiceWithoutProfile(authorization);
 				_testServiceWithoutSession(authorization);
@@ -190,11 +260,11 @@ public class MCPServerServletTest {
 
 	private OAuth2Authorization _addOAuth2Authorization(
 			String accessTokenContent, Date accessTokenExpirationDate,
-			List<String> audiencesList)
+			List<String> audiencesList, long userId)
 		throws Exception {
 
 		return _oAuth2AuthorizationLocalService.addOAuth2Authorization(
-			TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
+			TestPropsValues.getCompanyId(), userId,
 			RandomTestUtil.randomString(), RandomTestUtil.randomLong(),
 			RandomTestUtil.randomLong(), accessTokenContent, new Date(),
 			accessTokenExpirationDate, audiencesList,
@@ -202,11 +272,12 @@ public class MCPServerServletTest {
 			null, null);
 	}
 
-	private ObjectEntry _addObjectEntry(String name, String... tools)
+	private ObjectEntry _addObjectEntry(String profilePath, String... tools)
 		throws Exception {
 
 		return MCPServerTestUtil.addMCPServerProfileObjectEntry(
-			RandomTestUtil.randomString(), null, name, tools);
+			RandomTestUtil.randomString(), null, RandomTestUtil.randomString(),
+			profilePath, tools);
 	}
 
 	private void _assertAllowedQueryParameters(
@@ -222,6 +293,21 @@ public class MCPServerServletTest {
 			0);
 
 		Assert.assertFalse(textContent.text(), callToolResult.isError());
+	}
+
+	private void _assertAllowedTools(
+		Set<String> allowedToolKeys, JSONArray itemsJSONArray) {
+
+		Assert.assertTrue(itemsJSONArray.length() > 0);
+
+		for (int i = 0; i < itemsJSONArray.length(); i++) {
+			JSONObject itemJSONObject = itemsJSONArray.getJSONObject(i);
+
+			Assert.assertTrue(
+				allowedToolKeys.contains(
+					itemJSONObject.getString("toolSetName") + "#" +
+						itemJSONObject.getString("toolName")));
+		}
 	}
 
 	private void _assertInvalidTokenChallenge(
@@ -611,8 +697,9 @@ public class MCPServerServletTest {
 				"JSONObject/items", "JSONArray/enum"));
 	}
 
-	private String _getInstructions(String authorization, String name) {
-		McpSyncClient mcpSyncClient = _getMcpSyncClient(authorization, name);
+	private String _getInstructions(String authorization, String profilePath) {
+		McpSyncClient mcpSyncClient = _getMcpSyncClient(
+			authorization, profilePath);
 
 		try {
 			McpSchema.InitializeResult initializeResult =
@@ -671,7 +758,7 @@ public class MCPServerServletTest {
 	}
 
 	private McpSyncClient _getMcpSyncClient(
-		String authorization, String profileName) {
+		String authorization, String profilePath) {
 
 		return McpClient.sync(
 			HttpClientStreamableHttpTransport.builder(
@@ -680,13 +767,15 @@ public class MCPServerServletTest {
 			).customizeRequest(
 				builder -> builder.header("Authorization", authorization)
 			).endpoint(
-				(profileName != null) ? "mcp/" + profileName : "mcp"
+				(profilePath != null) ? "mcp/" + profilePath : "mcp"
 			).build()
 		).capabilities(
 			McpSchema.ClientCapabilities.builder(
 			).elicitation(
 				true, true
 			).build()
+		).requestTimeout(
+			Duration.ofMinutes(5)
 		).build();
 	}
 
@@ -710,13 +799,25 @@ public class MCPServerServletTest {
 		return options.getResponse();
 	}
 
-	private int _getResponseCode(String authorization, String profileName)
+	private int _getResponseCode(String authorization, String profilePath)
 		throws Exception {
 
 		Http.Options options = new Http.Options();
 
+		options.addHeader("Accept", "application/json, text/event-stream");
 		options.addHeader("Authorization", authorization);
-		options.setLocation(_getMCPURL() + StringPool.SLASH + profileName);
+		options.addHeader("Content-Type", ContentTypes.APPLICATION_JSON);
+		options.setBody(
+			JSONUtil.put(
+				"id", 1
+			).put(
+				"jsonrpc", "2.0"
+			).put(
+				"method", "ping"
+			).toString(),
+			ContentTypes.APPLICATION_JSON, StringPool.UTF8);
+		options.setLocation(_getMCPURL() + StringPool.SLASH + profilePath);
+		options.setPost(true);
 
 		_http.URLtoString(options);
 
@@ -725,18 +826,45 @@ public class MCPServerServletTest {
 		return response.getResponseCode();
 	}
 
+	private JSONArray _getToolSearchResultItemsJSONArray(
+			McpSyncClient mcpSyncClient, String search)
+		throws Exception {
+
+		McpSchema.CallToolResult callToolResult = mcpSyncClient.callTool(
+			new McpSchema.CallToolRequest(
+				"getToolSearchToolSearchResultsPage",
+				HashMapBuilder.<String, Object>put(
+					"includeRequiredInputSchema", true
+				).put(
+					"search", search
+				).build()));
+
+		List<McpSchema.Content> contents = callToolResult.content();
+
+		McpSchema.TextContent textContent = (McpSchema.TextContent)contents.get(
+			0);
+
+		Assert.assertFalse(callToolResult.isError());
+
+		JSONObject jsonObject = JSONFactoryUtil.createJSONObject(
+			textContent.text());
+
+		return jsonObject.getJSONArray("items");
+	}
+
 	private void _testServiceWithDataMasks(String authorization)
 		throws Exception {
 
-		String profileName = RandomTestUtil.randomString();
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
 
 		ObjectEntry mcpServerProfileObjectEntry =
 			MCPServerTestUtil.addMCPServerProfileObjectEntry(
-				_TEST_EMAIL_ADDRESS, null, profileName,
-				"mcp-server-profiles getMCPServerProfilesPage");
+				_TEST_EMAIL_ADDRESS, null, RandomTestUtil.randomString(),
+				profilePath, "mcp-server-profiles getMCPServerProfilesPage");
 
 		McpSyncClient mcpSyncClient = _getMcpSyncClient(
-			authorization, profileName);
+			authorization, profilePath);
 
 		mcpSyncClient.initialize();
 
@@ -787,18 +915,22 @@ public class MCPServerServletTest {
 		throws Exception {
 
 		String name = RandomTestUtil.randomString();
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
 
-		ObjectEntry objectEntry = _addObjectEntry(
-			name, "mcp-server-profiles getMCPServerProfilesPage");
+		ObjectEntry objectEntry =
+			MCPServerTestUtil.addMCPServerProfileObjectEntry(
+				RandomTestUtil.randomString(), null, name, profilePath,
+				"mcp-server-profiles getMCPServerProfilesPage");
 
-		Assert.assertEquals(200, _getResponseCode(authorization, name));
+		Assert.assertEquals(200, _getResponseCode(authorization, profilePath));
 
 		MCPServerTestUtil.updateMCPServerProfileStatus(objectEntry, "inactive");
 
 		Http.Options options = new Http.Options();
 
 		options.addHeader("Authorization", authorization);
-		options.setLocation(_getMCPURL() + StringPool.SLASH + name);
+		options.setLocation(_getMCPURL() + StringPool.SLASH + profilePath);
 
 		String responseContent = _http.URLtoString(options);
 
@@ -818,53 +950,56 @@ public class MCPServerServletTest {
 
 		MCPServerTestUtil.updateMCPServerProfileStatus(objectEntry, "active");
 
-		Assert.assertEquals(200, _getResponseCode(authorization, name));
+		Assert.assertEquals(200, _getResponseCode(authorization, profilePath));
 	}
 
 	private void _testServiceWithInstructions(String authorization)
 		throws Exception {
 
-		String name = RandomTestUtil.randomString();
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
 
-		_addObjectEntry(name, "mcp-server-profiles getMCPServerProfilesPage");
+		_addObjectEntry(
+			profilePath, "mcp-server-profiles getMCPServerProfilesPage");
 
 		Assert.assertEquals(
-			StringPool.BLANK, _getInstructions(authorization, name));
+			StringPool.BLANK, _getInstructions(authorization, profilePath));
 
 		String instructions = RandomTestUtil.randomString();
 
-		name = RandomTestUtil.randomString();
+		profilePath = StringUtil.toLowerCase(RandomTestUtil.randomString());
 
 		MCPServerTestUtil.addMCPServerProfileObjectEntry(
-			RandomTestUtil.randomString(), instructions, name,
+			RandomTestUtil.randomString(), instructions,
+			RandomTestUtil.randomString(), profilePath,
 			"mcp-server-profiles getMCPServerProfilesPage");
 
 		Assert.assertEquals(
-			instructions, _getInstructions(authorization, name));
+			instructions, _getInstructions(authorization, profilePath));
 	}
 
 	private void _testServiceWithModifiedProfile(String authorization)
 		throws Exception {
 
-		String name = RandomTestUtil.randomString();
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
 
 		ObjectEntry objectEntry = _addObjectEntry(
-			name, "mcp-server-profiles getMCPServerProfilesPage");
+			profilePath, "mcp-server-profiles getMCPServerProfilesPage");
 
 		ObjectEntry mcpServerProfileToolObjectEntry =
 			MCPServerTestUtil.addMCPServerProfileToolObjectEntry(
 				objectEntry.getExternalReferenceCode(), "postMCPServerProfile",
 				"mcp-server-profiles");
 
-		McpSyncClient mcpSyncClient = _getMcpSyncClient(authorization, name);
+		McpSyncClient mcpSyncClient = _getMcpSyncClient(
+			authorization, profilePath);
 
 		mcpSyncClient.initialize();
 
 		McpSchema.ListToolsResult listToolsResult = mcpSyncClient.listTools();
 
 		List<McpSchema.Tool> tools = listToolsResult.tools();
-
-		Assert.assertEquals(tools.toString(), 2, tools.size());
 
 		_assertTool(
 			tools.get(0), "getMCPServerProfilesPage",
@@ -873,12 +1008,14 @@ public class MCPServerServletTest {
 			tools.get(1), "postMCPServerProfile",
 			"post_mcp_server_profiles.json");
 
+		Assert.assertEquals(tools.toString(), 2, tools.size());
+
 		mcpSyncClient.closeGracefully();
 
 		_objectEntryLocalService.deleteObjectEntry(
 			mcpServerProfileToolObjectEntry.getObjectEntryId());
 
-		mcpSyncClient = _getMcpSyncClient(authorization, name);
+		mcpSyncClient = _getMcpSyncClient(authorization, profilePath);
 
 		mcpSyncClient.initialize();
 
@@ -886,11 +1023,11 @@ public class MCPServerServletTest {
 
 		tools = listToolsResult.tools();
 
-		Assert.assertEquals(tools.toString(), 1, tools.size());
-
 		_assertTool(
 			tools.get(0), "getMCPServerProfilesPage",
 			"get_mcp_server_profiles.json");
+
+		Assert.assertEquals(tools.toString(), 1, tools.size());
 
 		mcpSyncClient.closeGracefully();
 	}
@@ -911,7 +1048,8 @@ public class MCPServerServletTest {
 						"mCPServerProfileId",
 						String.valueOf(
 							_addObjectEntry(
-								RandomTestUtil.randomString(),
+								StringUtil.toLowerCase(
+									RandomTestUtil.randomString()),
 								"mcp-server-profiles getMCPServerProfilesPage"
 							).getObjectEntryId())
 					).build()
@@ -935,13 +1073,15 @@ public class MCPServerServletTest {
 	private void _testServiceWithProfile(String authorization)
 		throws Exception {
 
-		String name = RandomTestUtil.randomString();
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
 
 		_addObjectEntry(
-			name, "mcp-server-profiles getMCPServerProfilesPage",
+			profilePath, "mcp-server-profiles getMCPServerProfilesPage",
 			"mcp-server-profiles postMCPServerProfile");
 
-		McpSyncClient mcpSyncClient = _getMcpSyncClient(authorization, name);
+		McpSyncClient mcpSyncClient = _getMcpSyncClient(
+			authorization, profilePath);
 
 		mcpSyncClient.initialize();
 
@@ -949,14 +1089,14 @@ public class MCPServerServletTest {
 
 		List<McpSchema.Tool> tools = listToolsResult.tools();
 
-		Assert.assertEquals(tools.toString(), 2, tools.size());
-
 		_assertTool(
 			tools.get(0), "getMCPServerProfilesPage",
 			"get_mcp_server_profiles.json");
 		_assertTool(
 			tools.get(1), "postMCPServerProfile",
 			"post_mcp_server_profiles.json");
+
+		Assert.assertEquals(tools.toString(), 2, tools.size());
 
 		String entryName = RandomTestUtil.randomString();
 
@@ -969,6 +1109,8 @@ public class MCPServerServletTest {
 						"description", RandomTestUtil.randomString()
 					).put(
 						"name", entryName
+					).put(
+						"profilePath", StringUtil.toLowerCase(entryName)
 					).build()
 				).build()));
 
@@ -989,7 +1131,10 @@ public class MCPServerServletTest {
 
 		callToolResult = mcpSyncClient.callTool(
 			new McpSchema.CallToolRequest(
-				"getMCPServerProfilesPage", Collections.emptyMap()));
+				"getMCPServerProfilesPage",
+				HashMapBuilder.<String, Object>put(
+					"pageSize", "100"
+				).build()));
 
 		contents = callToolResult.content();
 
@@ -1012,15 +1157,35 @@ public class MCPServerServletTest {
 		mcpSyncClient.closeGracefully();
 	}
 
+	private void _testServiceWithProfilePath(String authorization)
+		throws Exception {
+
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
+
+		MCPServerTestUtil.addMCPServerProfileObjectEntry(
+			RandomTestUtil.randomString(), null,
+			StringBundler.concat(
+				RandomTestUtil.randomString(), " / ",
+				RandomTestUtil.randomString()),
+			profilePath, "mcp-server-profiles getMCPServerProfilesPage");
+
+		Assert.assertEquals(200, _getResponseCode(authorization, profilePath));
+
+		Assert.assertEquals(404, _getResponseCode(authorization, "default"));
+	}
+
 	private void _testServiceWithRestrictFields(String authorization)
 		throws Exception {
 
 		String description = RandomTestUtil.randomString();
-		String profileName = RandomTestUtil.randomString();
+		String name = RandomTestUtil.randomString();
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
 
 		ObjectEntry mcpServerProfileObjectEntry =
 			MCPServerTestUtil.addMCPServerProfileObjectEntry(
-				description, null, profileName);
+				description, null, name, profilePath);
 
 		String mcpServerProfileExternalReferenceCode =
 			mcpServerProfileObjectEntry.getExternalReferenceCode();
@@ -1039,7 +1204,7 @@ public class MCPServerServletTest {
 			mcpServerProfileObjectEntry, "active");
 
 		McpSyncClient mcpSyncClient = _getMcpSyncClient(
-			authorization, profileName);
+			authorization, profilePath);
 
 		mcpSyncClient.initialize();
 
@@ -1053,10 +1218,10 @@ public class MCPServerServletTest {
 			HashMapBuilder.<String, Object>put(
 				"pageSize", "100"
 			).build(),
-			mcpSyncClient, profileName);
+			mcpSyncClient, name);
 
-		Assert.assertEquals(profileName, itemJSONObject.getString("name"));
 		Assert.assertFalse(itemJSONObject.has("description"));
+		Assert.assertEquals(name, itemJSONObject.getString("name"));
 
 		JSONObject creatorJSONObject = itemJSONObject.getJSONObject("creator");
 
@@ -1069,10 +1234,10 @@ public class MCPServerServletTest {
 			).put(
 				"pageSize", "100"
 			).build(),
-			mcpSyncClient, profileName);
+			mcpSyncClient, name);
 
-		Assert.assertEquals(profileName, itemJSONObject.getString("name"));
 		Assert.assertFalse(itemJSONObject.has("description"));
+		Assert.assertEquals(name, itemJSONObject.getString("name"));
 
 		_assertRestrictedQueryParameters(
 			HashMapBuilder.<String, Object>put(
@@ -1099,13 +1264,13 @@ public class MCPServerServletTest {
 
 		itemJSONObject = _getMCPServerProfileItemJSONObject(
 			HashMapBuilder.<String, Object>put(
-				"filter", "name eq '" + profileName + "'"
+				"filter", "name eq '" + name + "'"
 			).put(
 				"pageSize", "100"
 			).build(),
-			mcpSyncClient, profileName);
+			mcpSyncClient, name);
 
-		Assert.assertEquals(profileName, itemJSONObject.getString("name"));
+		Assert.assertEquals(name, itemJSONObject.getString("name"));
 
 		_assertAllowedQueryParameters(
 			HashMapBuilder.<String, Object>put(
@@ -1124,6 +1289,8 @@ public class MCPServerServletTest {
 						"description", RandomTestUtil.randomString()
 					).put(
 						"name", entryName
+					).put(
+						"profilePath", StringUtil.toLowerCase(entryName)
 					).build()
 				).build()));
 
@@ -1137,8 +1304,8 @@ public class MCPServerServletTest {
 		JSONObject postItemJSONObject = JSONFactoryUtil.createJSONObject(
 			textContent.text());
 
-		Assert.assertEquals(entryName, postItemJSONObject.getString("name"));
 		Assert.assertFalse(postItemJSONObject.has("description"));
+		Assert.assertEquals(entryName, postItemJSONObject.getString("name"));
 
 		MCPServerTestUtil.updateMCPServerProfileToolRestrictFields(
 			getMCPServerProfileToolObjectEntry, "creator,description");
@@ -1151,10 +1318,10 @@ public class MCPServerServletTest {
 			HashMapBuilder.<String, Object>put(
 				"pageSize", "100"
 			).build(),
-			mcpSyncClient, profileName);
+			mcpSyncClient, name);
 
-		Assert.assertEquals(profileName, itemJSONObject.getString("name"));
 		Assert.assertFalse(itemJSONObject.has("creator"));
+		Assert.assertEquals(name, itemJSONObject.getString("name"));
 
 		MCPServerTestUtil.updateMCPServerProfileToolRestrictFields(
 			getMCPServerProfileToolObjectEntry, null);
@@ -1165,7 +1332,7 @@ public class MCPServerServletTest {
 			HashMapBuilder.<String, Object>put(
 				"pageSize", "100"
 			).build(),
-			mcpSyncClient, profileName);
+			mcpSyncClient, name);
 
 		Assert.assertEquals(
 			description, itemJSONObject.getString("description"));
@@ -1181,14 +1348,162 @@ public class MCPServerServletTest {
 		mcpSyncClient.closeGracefully();
 	}
 
+	private void _testServiceWithToolSearch(String authorization)
+		throws Exception {
+
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
+
+		_addObjectEntry(
+			profilePath, "mcp-server-v1.0 getToolSearchToolSearchResultsPage");
+
+		McpSyncClient mcpSyncClient = _getMcpSyncClient(
+			authorization, profilePath);
+
+		mcpSyncClient.initialize();
+
+		JSONArray itemsJSONArray = _getToolSearchResultItemsJSONArray(
+			mcpSyncClient, "upload a document to a site");
+
+		JSONObject itemJSONObject = itemsJSONArray.getJSONObject(0);
+
+		Assert.assertEquals(
+			itemsJSONArray.toString(), "postSiteDocument",
+			itemJSONObject.getString("toolName"));
+
+		mcpSyncClient.closeGracefully();
+	}
+
+	private void _testServiceWithToolSearchAndToolInvoke(String authorization)
+		throws Exception {
+
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
+
+		_addObjectEntry(
+			profilePath, "headless-delivery-v1.0 postSiteBlogPosting",
+			"mcp-server-v1.0 getToolSearchToolSearchResultsPage",
+			"mcp-server-v1.0 postToolSetToolSetNameToolInvoke");
+
+		McpSyncClient mcpSyncClient = _getMcpSyncClient(
+			authorization, profilePath);
+
+		mcpSyncClient.initialize();
+
+		JSONArray itemsJSONArray = _getToolSearchResultItemsJSONArray(
+			mcpSyncClient, "upload a document to a site");
+
+		JSONObject itemJSONObject = itemsJSONArray.getJSONObject(0);
+
+		Assert.assertEquals(
+			itemsJSONArray.toString(), "postSiteDocument",
+			itemJSONObject.getString("toolName"));
+
+		mcpSyncClient.closeGracefully();
+	}
+
+	private void _testServiceWithToolSearchAndToolsRestrictedToProfile(
+			String authorization)
+		throws Exception {
+
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
+
+		_addObjectEntry(
+			profilePath, "headless-delivery-v1.0 getSiteBlogPostingsPage",
+			"headless-delivery-v1.0 postSiteBlogPosting",
+			"mcp-server-v1.0 getToolSearchToolSearchResultsPage");
+
+		McpSyncClient mcpSyncClient = _getMcpSyncClient(
+			authorization, profilePath);
+
+		mcpSyncClient.initialize();
+
+		JSONArray itemsJSONArray = _getToolSearchResultItemsJSONArray(
+			mcpSyncClient, "create a blog posting in a site");
+
+		JSONObject itemJSONObject = itemsJSONArray.getJSONObject(0);
+
+		Assert.assertEquals(
+			itemsJSONArray.toString(), "postSiteBlogPosting",
+			itemJSONObject.getString("toolName"));
+
+		JSONArray prerequisitesJSONArray = itemJSONObject.getJSONArray(
+			"prerequisites");
+
+		Assert.assertTrue(prerequisitesJSONArray.length() > 0);
+
+		for (int i = 0; i < prerequisitesJSONArray.length(); i++) {
+			JSONObject prerequisiteJSONObject =
+				prerequisitesJSONArray.getJSONObject(i);
+
+			Assert.assertFalse(prerequisiteJSONObject.has("toolName"));
+		}
+
+		Set<String> allowedToolKeys = SetUtil.fromArray(
+			"headless-delivery-v1.0#getSiteBlogPostingsPage",
+			"headless-delivery-v1.0#postSiteBlogPosting");
+
+		_assertAllowedTools(
+			allowedToolKeys,
+			_getToolSearchResultItemsJSONArray(
+				mcpSyncClient, "upload a document to a site"));
+		_assertAllowedTools(allowedToolKeys, itemsJSONArray);
+
+		mcpSyncClient.closeGracefully();
+	}
+
+	private void _testServiceWithUnknownMethod(String authorization)
+		throws Exception {
+
+		Http.Options options = new Http.Options();
+
+		options.addHeader("Accept", "application/json, text/event-stream");
+		options.addHeader("Authorization", authorization);
+		options.addHeader("Content-Type", ContentTypes.APPLICATION_JSON);
+		options.setBody(
+			JSONUtil.put(
+				"id", 1
+			).put(
+				"jsonrpc", "2.0"
+			).put(
+				"method", "server/discover"
+			).put(
+				"params", JSONFactoryUtil.createJSONObject()
+			).toString(),
+			ContentTypes.APPLICATION_JSON, StringPool.UTF8);
+		options.setLocation(_getMCPURL());
+		options.setPost(true);
+
+		JSONObject jsonObject = JSONFactoryUtil.createJSONObject(
+			_http.URLtoString(options));
+
+		Http.Response response = options.getResponse();
+
+		Assert.assertEquals(200, response.getResponseCode());
+
+		Assert.assertEquals(
+			-32601,
+			jsonObject.getJSONObject(
+				"error"
+			).getInt(
+				"code"
+			));
+		Assert.assertEquals(1, jsonObject.getInt("id"));
+		Assert.assertFalse(jsonObject.has("result"));
+	}
+
 	private void _testServiceWithoutAuthTokenCheck(String authorization)
 		throws Exception {
 
-		String name = RandomTestUtil.randomString();
+		String profilePath = StringUtil.toLowerCase(
+			RandomTestUtil.randomString());
 
-		_addObjectEntry(name, "mcp-server-profiles getMCPServerProfilesPage");
+		_addObjectEntry(
+			profilePath, "mcp-server-profiles getMCPServerProfilesPage");
 
-		McpSyncClient mcpSyncClient = _getMcpSyncClient(authorization, name);
+		McpSyncClient mcpSyncClient = _getMcpSyncClient(
+			authorization, profilePath);
 
 		mcpSyncClient.initialize();
 
@@ -1222,8 +1537,6 @@ public class MCPServerServletTest {
 
 		List<McpSchema.Tool> tools = listToolsResult.tools();
 
-		Assert.assertEquals(tools.toString(), 4, tools.size());
-
 		_assertTool(tools.get(0), "getToolSetsPage", "get_tool_sets.json");
 		_assertTool(
 			tools.get(1), "getToolSetToolSetNameToolSummariesPage",
@@ -1232,6 +1545,8 @@ public class MCPServerServletTest {
 		_assertTool(
 			tools.get(3), "postToolSetToolSetNameToolInvoke",
 			"invoke_tool.json");
+
+		Assert.assertEquals(tools.toString(), 4, tools.size());
 
 		McpSchema.CallToolResult callToolResult = mcpSyncClient.callTool(
 			new McpSchema.CallToolRequest(
@@ -1301,9 +1616,9 @@ public class MCPServerServletTest {
 		JSONObject toolJSONObject = JSONFactoryUtil.createJSONObject(
 			textContent.text());
 
+		Assert.assertNotNull(toolJSONObject.getJSONObject("inputSchema"));
 		Assert.assertEquals(
 			"getMCPServerProfilesPage", toolJSONObject.getString("name"));
-		Assert.assertNotNull(toolJSONObject.getJSONObject("inputSchema"));
 
 		callToolResult = mcpSyncClient.callTool(
 			new McpSchema.CallToolRequest(
@@ -1342,6 +1657,8 @@ public class MCPServerServletTest {
 							"description", RandomTestUtil.randomString()
 						).put(
 							"name", entryName
+						).put(
+							"profilePath", StringUtil.toLowerCase(entryName)
 						).build()
 					).build()
 				).put(
@@ -1376,15 +1693,24 @@ public class MCPServerServletTest {
 
 		Http.Options options = new Http.Options();
 
+		options.addHeader("Accept", "text/event-stream");
 		options.addHeader("Authorization", authorization);
 		options.setLocation(url);
 
-		_http.URLtoString(options);
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"portal_web.docroot.errors.code_jsp", LoggerTestUtil.WARN)) {
+
+			_http.URLtoString(options);
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			Assert.assertTrue(logEntries.isEmpty());
+		}
 
 		Http.Response response = options.getResponse();
 
-		Assert.assertEquals("text/event-stream", response.getContentType());
-		Assert.assertEquals(200, response.getResponseCode());
+		Assert.assertEquals("POST", response.getHeader("Allow"));
+		Assert.assertEquals(405, response.getResponseCode());
 
 		options = new Http.Options();
 
@@ -1451,5 +1777,11 @@ public class MCPServerServletTest {
 
 	@Inject
 	private ObjectEntryLocalService _objectEntryLocalService;
+
+	@DeleteAfterTestRun
+	private User _user;
+
+	@Inject
+	private UserLocalService _userLocalService;
 
 }

@@ -1,0 +1,558 @@
+/**
+ * SPDX-FileCopyrightText: (c) 2026 Liferay, Inc. https://liferay.com
+ * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
+ */
+
+package com.liferay.multi.factor.authentication.timebased.otp.web.internal.checker;
+
+import com.liferay.multi.factor.authentication.timebased.otp.model.MFATimeBasedOTPEntry;
+import com.liferay.multi.factor.authentication.timebased.otp.service.MFATimeBasedOTPEntryLocalService;
+import com.liferay.multi.factor.authentication.timebased.otp.web.internal.configuration.MFATimeBasedOTPConfiguration;
+import com.liferay.multi.factor.authentication.timebased.otp.web.internal.constants.MFATimeBasedOTPEventTypes;
+import com.liferay.multi.factor.authentication.timebased.otp.web.internal.util.MFATimeBasedOTPUtil;
+import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.petra.string.StringPool;
+import com.liferay.portal.json.JSONFactoryImpl;
+import com.liferay.portal.kernel.audit.AuditMessage;
+import com.liferay.portal.kernel.audit.AuditRequestContext;
+import com.liferay.portal.kernel.audit.AuditRequestContextThreadLocal;
+import com.liferay.portal.kernel.audit.AuditRouter;
+import com.liferay.portal.kernel.json.JSONFactoryUtil;
+import com.liferay.portal.kernel.json.JSONObject;
+import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.module.util.SystemBundleUtil;
+import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
+import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.test.ReflectionTestUtil;
+import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
+import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.test.rule.FeatureFlag;
+import com.liferay.portal.test.rule.LiferayUnitTestRule;
+
+import org.junit.After;
+import org.junit.Assert;
+import org.junit.Before;
+import org.junit.ClassRule;
+import org.junit.Rule;
+import org.junit.Test;
+
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
+import org.mockito.Mockito;
+
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.ServiceRegistration;
+
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+/**
+ * @author Regisson Aguiar
+ */
+public class TimeBasedOTPBrowserSetupMFACheckerTest {
+
+	@ClassRule
+	@Rule
+	public static final LiferayUnitTestRule liferayUnitTestRule =
+		LiferayUnitTestRule.INSTANCE;
+
+	@Before
+	public void setUp() {
+		AuditRequestContext auditRequestContext =
+			AuditRequestContextThreadLocal.getAuditRequestContext();
+
+		auditRequestContext.setRealUserId(_REAL_USER_ID);
+
+		JSONFactoryUtil jsonFactoryUtil = new JSONFactoryUtil();
+
+		jsonFactoryUtil.setJSONFactory(new JSONFactoryImpl());
+
+		PortalUtil portalUtil = new PortalUtil();
+
+		Mockito.when(
+			_portal.getOriginalServletRequest(Mockito.any())
+		).thenAnswer(
+			invocation -> invocation.getArgument(0)
+		);
+
+		Mockito.when(
+			_portal.getUserName(_REAL_USER_ID, StringPool.BLANK)
+		).thenReturn(
+			_REAL_USER_NAME
+		);
+
+		portalUtil.setPortal(_portal);
+
+		BundleContext bundleContext = SystemBundleUtil.getBundleContext();
+
+		_serviceRegistration = bundleContext.registerService(
+			AuditRouter.class, _auditRouter, null);
+
+		ReflectionTestUtil.setFieldValue(
+			_timeBasedOTPBrowserSetupMFAChecker,
+			"_mfaTimeBasedOTPConfiguration",
+			Mockito.mock(MFATimeBasedOTPConfiguration.class));
+		ReflectionTestUtil.setFieldValue(
+			_timeBasedOTPBrowserSetupMFAChecker,
+			"_mfaTimeBasedOTPEntryLocalService",
+			_mfaTimeBasedOTPEntryLocalService);
+		ReflectionTestUtil.setFieldValue(
+			_timeBasedOTPBrowserSetupMFAChecker, "_portal", _portal);
+		ReflectionTestUtil.setFieldValue(
+			_timeBasedOTPBrowserSetupMFAChecker, "_userLocalService",
+			_userLocalService);
+	}
+
+	@After
+	public void tearDown() {
+		AuditRequestContextThreadLocal.removeAuditRequestContext();
+
+		PrincipalThreadLocal.setName(null);
+
+		_serviceRegistration.unregister();
+	}
+
+	@FeatureFlag("LPD-96921")
+	@Test
+	public void testBuildAuditMessages() throws Exception {
+		PrincipalThreadLocal.setName(_REAL_USER_ID);
+
+		AuditMessage auditMessage = _buildAuditMessage(
+			"buildNonexistentUserVerificationFailureAuditMessage",
+			new Class<?>[] {long.class, long.class, String.class},
+			RandomTestUtil.randomLong(), RandomTestUtil.randomLong(),
+			RandomTestUtil.randomString());
+
+		Assert.assertEquals("mfa", auditMessage.getResourceType());
+
+		JSONObject additionalInfoJSONObject = auditMessage.getAdditionalInfo();
+
+		Assert.assertEquals(
+			"timebased_otp", additionalInfoJSONObject.getString("factor"));
+
+		_assertAuditMessage(
+			_buildAuditMessage(
+				"buildNotVerifiedAuditMessage",
+				new Class<?>[] {User.class, String.class, String.class},
+				_getUser(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString()),
+			"verify_failure", "not_verified");
+		_assertAuditMessage(
+			_buildAuditMessage(
+				"buildUnconfiguredUserVerificationFailureAuditMessage",
+				new Class<?>[] {long.class, User.class, String.class},
+				RandomTestUtil.randomLong(), _getUser(),
+				RandomTestUtil.randomString()),
+			"verify_failure", "verification_failure");
+		_assertAuditMessage(
+			_buildAuditMessage(
+				"buildVerificationFailureAuditMessage",
+				new Class<?>[] {User.class, String.class, String.class},
+				_getUser(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString()),
+			"verify_failure", "verification_failure");
+		_assertAuditMessage(
+			_buildAuditMessage(
+				"buildVerificationSuccessAuditMessage",
+				new Class<?>[] {User.class, String.class}, _getUser(),
+				RandomTestUtil.randomString()),
+			"verify", "verification_success");
+		_assertAuditMessage(
+			_buildAuditMessage(
+				"buildVerifiedAuditMessage",
+				new Class<?>[] {User.class, String.class}, _getUser(),
+				RandomTestUtil.randomString()),
+			"verify", "verified");
+		_assertAuditMessage(
+			auditMessage, "verify_failure", "verification_failure");
+
+		_testBuildNotVerifiedAuditMessageWhenFeatureFlagIsDisabled();
+	}
+
+	@Test
+	public void testRemoveExistingSetup() throws Exception {
+		PrincipalThreadLocal.setName(_REAL_USER_ID);
+
+		long selectedUserId = RandomTestUtil.randomLong();
+
+		_timeBasedOTPBrowserSetupMFAChecker.removeExistingSetup(selectedUserId);
+
+		Mockito.verify(
+			_auditRouter, Mockito.never()
+		).route(
+			Mockito.any()
+		);
+
+		Mockito.when(
+			_mfaTimeBasedOTPEntryLocalService.fetchMFATimeBasedOTPEntryByUserId(
+				selectedUserId)
+		).thenReturn(
+			Mockito.mock(MFATimeBasedOTPEntry.class)
+		);
+
+		_timeBasedOTPBrowserSetupMFAChecker.removeExistingSetup(selectedUserId);
+
+		_assertAuditMessage(
+			null, MFATimeBasedOTPEventTypes.MFA_TIMEBASED_OTP_SETUP_REMOVED,
+			selectedUserId);
+	}
+
+	@Test
+	public void testSetUp() throws Exception {
+		long selectedUserId = RandomTestUtil.randomLong();
+
+		PrincipalThreadLocal.setName(selectedUserId);
+
+		try (MockedStatic<MFATimeBasedOTPUtil> mfaTimeBasedOTPUtilMockedStatic =
+				Mockito.mockStatic(MFATimeBasedOTPUtil.class)) {
+
+			Assert.assertFalse(
+				_timeBasedOTPBrowserSetupMFAChecker.setUp(
+					new MockHttpServletRequest(), selectedUserId));
+
+			Mockito.verify(
+				_auditRouter, Mockito.never()
+			).route(
+				Mockito.any()
+			);
+
+			String algorithm = RandomTestUtil.randomString();
+
+			mfaTimeBasedOTPUtilMockedStatic.when(
+				MFATimeBasedOTPUtil::getAlgorithm
+			).thenReturn(
+				algorithm
+			);
+
+			mfaTimeBasedOTPUtilMockedStatic.when(
+				() -> MFATimeBasedOTPUtil.verifyTimeBasedOTP(
+					Mockito.eq(algorithm), Mockito.anyLong(), Mockito.any(),
+					Mockito.any())
+			).thenReturn(
+				true
+			);
+
+			Mockito.when(
+				_mfaTimeBasedOTPEntryLocalService.addTimeBasedOTPEntry(
+					Mockito.eq(selectedUserId), Mockito.eq(algorithm),
+					Mockito.any())
+			).thenReturn(
+				Mockito.mock(MFATimeBasedOTPEntry.class)
+			);
+
+			Assert.assertTrue(
+				_timeBasedOTPBrowserSetupMFAChecker.setUp(
+					new MockHttpServletRequest(), selectedUserId));
+		}
+
+		_assertAuditMessage(
+			String.valueOf(selectedUserId),
+			MFATimeBasedOTPEventTypes.MFA_TIMEBASED_OTP_SETUP_ADDED,
+			selectedUserId);
+	}
+
+	@Test
+	public void testVerifyBrowserRequest() throws Exception {
+		_testVerifyBrowserRequest();
+		_testVerifyBrowserRequestWhenAlgorithmIsNull();
+	}
+
+	private void _assertAuditMessage(
+		AuditMessage auditMessage, String expectedAction,
+		String expectedOutcome) {
+
+		Assert.assertEquals(expectedAction, auditMessage.getAction());
+
+		JSONObject additionalInfoJSONObject = auditMessage.getAdditionalInfo();
+
+		Assert.assertEquals(
+			expectedOutcome, additionalInfoJSONObject.getString("outcome"));
+	}
+
+	private void _assertAuditMessage(
+			String doAsUserId, String eventType, long selectedUserId)
+		throws Exception {
+
+		ArgumentCaptor<AuditMessage> argumentCaptor = ArgumentCaptor.forClass(
+			AuditMessage.class);
+
+		Mockito.verify(
+			_auditRouter
+		).route(
+			argumentCaptor.capture()
+		);
+
+		AuditMessage auditMessage = argumentCaptor.getValue();
+
+		JSONObject additionalInfoJSONObject = auditMessage.getAdditionalInfo();
+
+		Assert.assertEquals(
+			doAsUserId, additionalInfoJSONObject.getString("doAsUserId", null));
+
+		Assert.assertEquals(User.class.getName(), auditMessage.getClassName());
+		Assert.assertEquals(
+			String.valueOf(selectedUserId), auditMessage.getClassPK());
+		Assert.assertEquals(eventType, auditMessage.getEventType());
+		Assert.assertEquals(_REAL_USER_ID, auditMessage.getUserId());
+		Assert.assertEquals(_REAL_USER_NAME, auditMessage.getUserName());
+	}
+
+	private AuditMessage _buildAuditMessage(
+		String methodName, Class<?>[] parameterTypes, Object... arguments) {
+
+		Object mfaTimeBasedOTPAuditMessageBuilder =
+			ReflectionTestUtil.getFieldValue(
+				new TimeBasedOTPBrowserSetupMFAChecker(),
+				"_mfaTimeBasedOTPAuditMessageBuilder");
+
+		return ReflectionTestUtil.invoke(
+			mfaTimeBasedOTPAuditMessageBuilder, methodName, parameterTypes,
+			arguments);
+	}
+
+	private User _getUser() {
+		User user = Mockito.mock(User.class);
+
+		Mockito.when(
+			user.getCompanyId()
+		).thenReturn(
+			RandomTestUtil.randomLong()
+		);
+
+		return user;
+	}
+
+	private void _testBuildNotVerifiedAuditMessageWhenFeatureFlagIsDisabled()
+		throws Exception {
+
+		try (SafeCloseable safeCloseable =
+				FeatureFlagTestUtil.setFeatureFlagsWithSafeCloseable(
+					false, "LPD-96921")) {
+
+			String reason = RandomTestUtil.randomString();
+
+			AuditMessage auditMessage = _buildAuditMessage(
+				"buildNotVerifiedAuditMessage",
+				new Class<?>[] {User.class, String.class, String.class},
+				_getUser(), RandomTestUtil.randomString(), reason);
+
+			JSONObject additionalInfoJSONObject =
+				auditMessage.getAdditionalInfo();
+
+			Assert.assertFalse(additionalInfoJSONObject.has("factor"));
+			Assert.assertFalse(additionalInfoJSONObject.has("outcome"));
+			Assert.assertEquals(
+				reason, additionalInfoJSONObject.getString("reason"));
+		}
+	}
+
+	private void _testVerifyBrowserRequest() throws Exception {
+		User user = Mockito.mock(User.class);
+		long userId = RandomTestUtil.randomLong();
+
+		Mockito.when(
+			user.getUserId()
+		).thenReturn(
+			userId
+		);
+
+		Mockito.when(
+			_userLocalService.fetchUser(userId)
+		).thenReturn(
+			user
+		);
+
+		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry = Mockito.mock(
+			MFATimeBasedOTPEntry.class);
+
+		Mockito.when(
+			mfaTimeBasedOTPEntry.getLastValidTOTP()
+		).thenReturn(
+			RandomTestUtil.randomString()
+		);
+
+		String algorithm = RandomTestUtil.randomString();
+
+		Mockito.when(
+			mfaTimeBasedOTPEntry.getAlgorithm()
+		).thenReturn(
+			algorithm
+		);
+
+		Mockito.when(
+			_mfaTimeBasedOTPEntryLocalService.fetchMFATimeBasedOTPEntryByUserId(
+				userId)
+		).thenReturn(
+			mfaTimeBasedOTPEntry
+		);
+
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		mockHttpServletRequest.setParameter(
+			"mfaTimeBasedOTP", RandomTestUtil.randomString());
+
+		try (MockedStatic<MFATimeBasedOTPUtil> mfaTimeBasedOTPUtilMockedStatic =
+				Mockito.mockStatic(MFATimeBasedOTPUtil.class)) {
+
+			mfaTimeBasedOTPUtilMockedStatic.when(
+				MFATimeBasedOTPUtil::getAlgorithms
+			).thenReturn(
+				new String[] {RandomTestUtil.randomString()}
+			);
+
+			mfaTimeBasedOTPUtilMockedStatic.when(
+				() -> MFATimeBasedOTPUtil.verifyTimeBasedOTP(
+					Mockito.argThat(
+						verifiedAlgorithm -> !algorithm.equals(
+							verifiedAlgorithm)),
+					Mockito.anyLong(), Mockito.any(), Mockito.any())
+			).thenReturn(
+				true
+			);
+
+			Assert.assertFalse(
+				_timeBasedOTPBrowserSetupMFAChecker.verifyBrowserRequest(
+					mockHttpServletRequest, new MockHttpServletResponse(),
+					userId));
+
+			mfaTimeBasedOTPUtilMockedStatic.when(
+				() -> MFATimeBasedOTPUtil.verifyTimeBasedOTP(
+					Mockito.eq(algorithm), Mockito.anyLong(), Mockito.any(),
+					Mockito.any())
+			).thenReturn(
+				true
+			);
+
+			Assert.assertTrue(
+				_timeBasedOTPBrowserSetupMFAChecker.verifyBrowserRequest(
+					mockHttpServletRequest, new MockHttpServletResponse(),
+					userId));
+
+			Mockito.verify(
+				_mfaTimeBasedOTPEntryLocalService, Mockito.never()
+			).updateAlgorithm(
+				Mockito.anyLong(), Mockito.anyString()
+			);
+		}
+	}
+
+	private void _testVerifyBrowserRequestWhenAlgorithmIsNull()
+		throws Exception {
+
+		User user = Mockito.mock(User.class);
+		long userId = RandomTestUtil.randomLong();
+
+		Mockito.when(
+			user.getUserId()
+		).thenReturn(
+			userId
+		);
+
+		Mockito.when(
+			_userLocalService.fetchUser(userId)
+		).thenReturn(
+			user
+		);
+
+		MFATimeBasedOTPEntry mfaTimeBasedOTPEntry = Mockito.mock(
+			MFATimeBasedOTPEntry.class);
+
+		Mockito.when(
+			mfaTimeBasedOTPEntry.getLastValidTOTP()
+		).thenReturn(
+			RandomTestUtil.randomString()
+		);
+
+		Mockito.when(
+			_mfaTimeBasedOTPEntryLocalService.fetchMFATimeBasedOTPEntryByUserId(
+				userId)
+		).thenReturn(
+			mfaTimeBasedOTPEntry
+		);
+
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		mockHttpServletRequest.setParameter(
+			"mfaTimeBasedOTP", RandomTestUtil.randomString());
+
+		try (MockedStatic<MFATimeBasedOTPUtil> mfaTimeBasedOTPUtilMockedStatic =
+				Mockito.mockStatic(MFATimeBasedOTPUtil.class)) {
+
+			mfaTimeBasedOTPUtilMockedStatic.when(
+				MFATimeBasedOTPUtil::getAlgorithms
+			).thenReturn(
+				new String[] {"HmacSHA256", "HmacSHA1"}
+			);
+
+			Assert.assertFalse(
+				_timeBasedOTPBrowserSetupMFAChecker.verifyBrowserRequest(
+					mockHttpServletRequest, new MockHttpServletResponse(),
+					userId));
+
+			Mockito.verify(
+				_mfaTimeBasedOTPEntryLocalService, Mockito.never()
+			).updateAlgorithm(
+				Mockito.anyLong(), Mockito.anyString()
+			);
+
+			mfaTimeBasedOTPUtilMockedStatic.when(
+				() -> MFATimeBasedOTPUtil.verifyTimeBasedOTP(
+					Mockito.eq("HmacSHA1"), Mockito.anyLong(), Mockito.any(),
+					Mockito.any())
+			).thenReturn(
+				true
+			);
+
+			Assert.assertTrue(
+				_timeBasedOTPBrowserSetupMFAChecker.verifyBrowserRequest(
+					mockHttpServletRequest, new MockHttpServletResponse(),
+					userId));
+
+			Mockito.verify(
+				_mfaTimeBasedOTPEntryLocalService
+			).updateAlgorithm(
+				userId, "HmacSHA1"
+			);
+
+			mfaTimeBasedOTPUtilMockedStatic.when(
+				() -> MFATimeBasedOTPUtil.verifyTimeBasedOTP(
+					Mockito.eq("HmacSHA256"), Mockito.anyLong(), Mockito.any(),
+					Mockito.any())
+			).thenReturn(
+				true
+			);
+
+			Assert.assertTrue(
+				_timeBasedOTPBrowserSetupMFAChecker.verifyBrowserRequest(
+					mockHttpServletRequest, new MockHttpServletResponse(),
+					userId));
+
+			Mockito.verify(
+				_mfaTimeBasedOTPEntryLocalService
+			).updateAlgorithm(
+				userId, "HmacSHA256"
+			);
+		}
+	}
+
+	private static final long _REAL_USER_ID = RandomTestUtil.randomLong();
+
+	private static final String _REAL_USER_NAME = RandomTestUtil.randomString();
+
+	private final AuditRouter _auditRouter = Mockito.mock(AuditRouter.class);
+	private final MFATimeBasedOTPEntryLocalService
+		_mfaTimeBasedOTPEntryLocalService = Mockito.mock(
+			MFATimeBasedOTPEntryLocalService.class);
+	private final Portal _portal = Mockito.mock(Portal.class);
+	private ServiceRegistration<AuditRouter> _serviceRegistration;
+	private final TimeBasedOTPBrowserSetupMFAChecker
+		_timeBasedOTPBrowserSetupMFAChecker =
+			new TimeBasedOTPBrowserSetupMFAChecker();
+	private final UserLocalService _userLocalService = Mockito.mock(
+		UserLocalService.class);
+
+}

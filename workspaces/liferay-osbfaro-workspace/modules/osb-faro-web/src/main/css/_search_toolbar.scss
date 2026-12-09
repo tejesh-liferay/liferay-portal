@@ -21,10 +21,6 @@
 			}
 		}
 
-		.front-nav {
-			margin-right: auto;
-		}
-
 		&.items-selected {
 			.search:not(.disabled) {
 				.form-control,
@@ -42,4 +38,8 @@
 			padding-right: 1rem;
 		}
 	}
+}
+
+.filter-and-order-item .custom-control label {
+	display: block;
 }

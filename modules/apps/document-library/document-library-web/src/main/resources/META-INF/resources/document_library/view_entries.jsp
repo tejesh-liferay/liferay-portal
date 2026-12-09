@@ -454,8 +454,6 @@ DLViewEntriesDisplayContext dlViewEntriesDisplayContext = new DLViewEntriesDispl
 								liferayPortletResponse
 							).setMVCRenderCommandName(
 								"/document_library/view_folder"
-							).setRedirect(
-								currentURL
 							).setParameter(
 								"folderId", curFolder.getFolderId()
 							).buildString();
@@ -501,8 +499,6 @@ DLViewEntriesDisplayContext dlViewEntriesDisplayContext = new DLViewEntriesDispl
 																	liferayPortletResponse
 																).setMVCRenderCommandName(
 																	"/document_library/view_folder"
-																).setRedirect(
-																	currentURL
 																).setParameter(
 																	"folderId", curFolder.getFolderId()
 																).buildString()
@@ -593,6 +589,7 @@ DLViewEntriesDisplayContext dlViewEntriesDisplayContext = new DLViewEntriesDispl
 
 <%
 request.setAttribute("edit_file_entry.jsp-checkedOut", true);
+request.setAttribute("edit_file_entry.jsp-repositoryId", dlViewEntriesDisplayContext.getRepositoryId());
 %>
 
 <c:if test="<%= dlViewEntriesDisplayContext.isVersioningStrategyOverridable() %>">

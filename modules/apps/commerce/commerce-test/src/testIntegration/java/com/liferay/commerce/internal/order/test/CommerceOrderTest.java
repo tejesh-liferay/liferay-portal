@@ -57,6 +57,7 @@ import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.settings.ModifiableSettings;
 import com.liferay.portal.kernel.settings.Settings;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.util.CountryTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -123,8 +124,6 @@ public class CommerceOrderTest {
 			String.valueOf(CommerceChannelConstants.SITE_TYPE_B2B));
 
 		modifiableSettings.store();
-
-		_countryLocalService.deleteCompanyCountries(_group.getCompanyId());
 	}
 
 	@After
@@ -204,9 +203,6 @@ public class CommerceOrderTest {
 		List<CommerceOrder> commerceOrders = _getUserOrders(
 			_commerceChannel.getGroupId(), false);
 
-		Assert.assertEquals(
-			commerceOrders.toString(), 1, commerceOrders.size());
-
 		CommerceOrder actualCommerceOrder = commerceOrders.get(0);
 
 		AccountEntry actualAccountEntry = actualCommerceOrder.getAccountEntry();
@@ -217,6 +213,9 @@ public class CommerceOrderTest {
 		Assert.assertNotEquals(secondAccountEntry, actualAccountEntry);
 		Assert.assertNotEquals(secondCommerceOrder, actualCommerceOrder);
 
+		Assert.assertEquals(
+			commerceOrders.toString(), 1, commerceOrders.size());
+
 		// Add the user to the second account and they should see 2 orders
 
 		CommerceAccountTestUtil.addAccountEntryUserRels(
@@ -225,11 +224,10 @@ public class CommerceOrderTest {
 
 		commerceOrders = _getUserOrders(_commerceChannel.getGroupId(), false);
 
-		Assert.assertEquals(
-			commerceOrders.toString(), 2, commerceOrders.size());
-
 		Assert.assertTrue(commerceOrders.contains(commerceOrder));
 		Assert.assertTrue(commerceOrders.contains(secondCommerceOrder));
+		Assert.assertEquals(
+			commerceOrders.toString(), 2, commerceOrders.size());
 
 		_commerceOrderLocalService.deleteCommerceOrders(
 			_commerceChannel.getGroupId());
@@ -294,11 +292,10 @@ public class CommerceOrderTest {
 		List<CommerceOrder> commerceOrders = _getUserOrders(
 			commerceChannelGroupId, false);
 
-		Assert.assertEquals(
-			commerceOrders.toString(), 2, commerceOrders.size());
-
 		Assert.assertTrue(commerceOrders.contains(commerceOrder));
 		Assert.assertTrue(commerceOrders.contains(secondCommerceOrder));
+		Assert.assertEquals(
+			commerceOrders.toString(), 2, commerceOrders.size());
 
 		// Remove the user from the second account and get user's orders again
 
@@ -307,9 +304,6 @@ public class CommerceOrderTest {
 			new long[] {_user.getUserId()});
 
 		commerceOrders = _getUserOrders(commerceChannelGroupId, false);
-
-		Assert.assertEquals(
-			commerceOrders.toString(), 1, commerceOrders.size());
 
 		CommerceOrder actualCommerceOrder = commerceOrders.get(0);
 
@@ -320,6 +314,9 @@ public class CommerceOrderTest {
 		Assert.assertEquals(accountEntry, acutalAccountEntry);
 		Assert.assertNotEquals(secondAccountEntry, acutalAccountEntry);
 		Assert.assertNotEquals(secondCommerceOrder, actualCommerceOrder);
+
+		Assert.assertEquals(
+			commerceOrders.toString(), 1, commerceOrders.size());
 
 		_commerceOrderLocalService.deleteCommerceOrders(commerceChannelGroupId);
 		_accountEntryLocalService.deleteAccountEntry(accountEntry);
@@ -404,9 +401,11 @@ public class CommerceOrderTest {
 		List<CommerceOrder> placedCommerceOrders = new ArrayList<>();
 
 		for (CommerceOrder commerceOrder : randomOrders) {
-			if (RandomTestUtil.randomBoolean()) {
-				placedCommerceOrders.add(_checkoutCommerceOrder(commerceOrder));
+			if (!RandomTestUtil.randomBoolean()) {
+				continue;
 			}
+
+			placedCommerceOrders.add(_checkoutCommerceOrder(commerceOrder));
 		}
 
 		ordersCount = _commerceOrderService.getUserPlacedCommerceOrdersCount(
@@ -546,12 +545,12 @@ public class CommerceOrderTest {
 		commerceOrders = _getUserOrders(commerceChannelGroupId, false);
 
 		Assert.assertEquals(
-			commerceOrder1.toString(), 1, commerceOrders.size());
-
-		Assert.assertEquals(
 			"The Sales Agent should see first order created, which belongs " +
 				"to the account their 1 organization is associated with",
 			commerceOrder1, commerceOrders.get(0));
+
+		Assert.assertEquals(
+			commerceOrder1.toString(), 1, commerceOrders.size());
 
 		// The Sales Agent's Second organization is added to the second Account
 
@@ -568,10 +567,6 @@ public class CommerceOrderTest {
 		commerceOrders = _getUserOrders(commerceChannelGroupId, false);
 
 		Assert.assertEquals(
-			"The Sales Agent should see the 2 Orders that were created", 2,
-			commerceOrders.size());
-
-		Assert.assertEquals(
 			"The first Order the Sales manager can see should match the " +
 				"first created",
 			true, commerceOrders.contains(commerceOrder1));
@@ -579,6 +574,9 @@ public class CommerceOrderTest {
 			"The second Order the Sales manager can see should match the " +
 				"second created",
 			true, commerceOrders.contains(commerceOrder2));
+		Assert.assertEquals(
+			"The Sales Agent should see the 2 Orders that were created", 2,
+			commerceOrders.size());
 
 		// Checkout the first order
 
@@ -591,12 +589,12 @@ public class CommerceOrderTest {
 		commerceOrders = _getUserOrders(commerceChannelGroupId, true);
 
 		Assert.assertEquals(
-			commerceOrders.toString(), 1, commerceOrders.size());
-
-		Assert.assertEquals(
 			"The Sales Agent should see first order created, which belongs " +
 				"to the account their 1 organization is associated with",
 			commerceOrder1, commerceOrders.get(0));
+
+		Assert.assertEquals(
+			commerceOrders.toString(), 1, commerceOrders.size());
 
 		// Checkout the second order
 
@@ -609,10 +607,6 @@ public class CommerceOrderTest {
 		commerceOrders = _getUserOrders(commerceChannelGroupId, true);
 
 		Assert.assertEquals(
-			"The Sales Agent should see the 2 Placed Orders", 2,
-			commerceOrders.size());
-
-		Assert.assertEquals(
 			"The first Order the Sales manager can see should match the " +
 				"first created",
 			true, commerceOrders.contains(commerceOrder1));
@@ -620,6 +614,9 @@ public class CommerceOrderTest {
 			"The second Order the Sales manager can see should match the " +
 				"second created",
 			true, commerceOrders.contains(commerceOrder2));
+		Assert.assertEquals(
+			"The Sales Agent should see the 2 Placed Orders", 2,
+			commerceOrders.size());
 
 		// There shouldn't be any open orders
 
@@ -645,11 +642,11 @@ public class CommerceOrderTest {
 		commerceOrders = _getUserOrders(commerceChannelGroupId, true);
 
 		Assert.assertEquals(
-			commerceOrders.toString(), 1, commerceOrders.size());
-
-		Assert.assertEquals(
 			"The Sales Agent should only see the first order", commerceOrder1,
 			commerceOrders.get(0));
+
+		Assert.assertEquals(
+			commerceOrders.toString(), 1, commerceOrders.size());
 
 		// Remove the Organization association from the first account
 
@@ -934,9 +931,10 @@ public class CommerceOrderTest {
 				_group.getCompanyId(), groupId, keywords, QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS);
 
+		Assert.assertEquals(commerceOrder, commerceOrders.get(0));
+
 		Assert.assertEquals(
 			commerceOrders.toString(), 1, commerceOrders.size());
-		Assert.assertEquals(commerceOrder, commerceOrders.get(0));
 
 		_commerceOrderLocalService.deleteCommerceOrders(groupId);
 		_accountEntryLocalService.deleteAccountEntry(accountEntry);
@@ -973,9 +971,10 @@ public class CommerceOrderTest {
 				_group.getCompanyId(), groupId, keywords, QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS);
 
+		Assert.assertEquals(commerceOrder, commerceOrders.get(0));
+
 		Assert.assertEquals(
 			commerceOrders.toString(), 1, commerceOrders.size());
-		Assert.assertEquals(commerceOrder, commerceOrders.get(0));
 
 		_commerceOrderLocalService.deleteCommerceOrders(groupId);
 		_accountEntryLocalService.deleteAccountEntry(accountEntry);
@@ -1125,20 +1124,17 @@ public class CommerceOrderTest {
 
 		if (_country == null) {
 			_country = _countryLocalService.addCountry(
-				null, "ZZ", "ZZZ", true, true, null,
-				RandomTestUtil.randomString(), "000",
+				null, CountryTestUtil.randomA2(_serviceContext.getCompanyId()),
+				CountryTestUtil.randomA3(_serviceContext.getCompanyId()), true,
+				true, null, RandomTestUtil.randomString(), "000",
 				RandomTestUtil.randomDouble(), true, false, false,
 				_serviceContext);
+		}
 
-			_region = _regionLocalService.addRegion(
-				null, _country.getCountryId(), true,
-				RandomTestUtil.randomString(), RandomTestUtil.randomDouble(),
-				"ZZ", _serviceContext);
-		}
-		else {
-			_region = _regionLocalService.getRegion(
-				_country.getCountryId(), "ZZ");
-		}
+		_region = _regionLocalService.addRegion(
+			null, _country.getCountryId(), true, RandomTestUtil.randomString(),
+			RandomTestUtil.randomDouble(), RandomTestUtil.randomString(),
+			_serviceContext);
 
 		return _commerceAddressLocalService.addCommerceAddress(
 			StringPool.BLANK, AccountEntry.class.getName(), commerceAccountId,

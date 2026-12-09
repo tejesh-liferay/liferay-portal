@@ -29,7 +29,7 @@
 				]
 			},
 			"gridPos": {
-				"h": 5,
+				"h": 4,
 				"w": 24,
 				"x": 0,
 				"y": 0
@@ -55,7 +55,7 @@
 				"h": 1,
 				"w": 24,
 				"x": 0,
-				"y": 5
+				"y": 4
 			},
 			"id": 7,
 			"panels": [
@@ -192,7 +192,7 @@
 						"h": 7,
 						"w": 8,
 						"x": 0,
-						"y": 6
+						"y": 5
 					},
 					"id": 1,
 					"interval": "1m",
@@ -219,7 +219,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "sum by (pod) (\n  avg_over_time(container_memory_working_set_bytes{namespace=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\"}[$__rate_interval])\n)",
+							"expr": "sum by (pod) (\n  avg_over_time(container_memory_working_set_bytes{namespace=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\", cluster=~\"${CLUSTER}\"}[$__rate_interval])\n)",
 							"legendFormat": "Usage | {{pod}}",
 							"range": true,
 							"refId": "pod_usage"
@@ -230,7 +230,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_requests{resource=\"memory\", ${NS_LABEL}=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\"}[$__rate_interval])\n  )\n)",
+							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_requests{resource=\"memory\", namespace=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\", cluster=~\"${CLUSTER}\"}[$__rate_interval])\n  )\n)",
 							"instant": false,
 							"legendFormat": "Requests",
 							"range": true,
@@ -242,7 +242,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_limits{resource=\"memory\", ${NS_LABEL}=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\"}[$__rate_interval])\n  )\n)",
+							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_limits{resource=\"memory\", namespace=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\", cluster=~\"${CLUSTER}\"}[$__rate_interval])\n  )\n)",
 							"instant": false,
 							"legendFormat": "Limits",
 							"range": true,
@@ -393,7 +393,7 @@
 						"h": 7,
 						"w": 8,
 						"x": 8,
-						"y": 6
+						"y": 5
 					},
 					"id": 3,
 					"interval": "1m",
@@ -420,7 +420,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\"}[$__rate_interval]))",
+							"expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\", cluster=~\"${CLUSTER}\"}[$__rate_interval]))",
 							"legendFormat": "Usage | {{ pod }}",
 							"range": true,
 							"refId": "usage"
@@ -431,7 +431,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_requests{resource=\"cpu\", ${NS_LABEL}=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\"}[$__rate_interval])\n  )\n)",
+							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_requests{resource=\"cpu\", namespace=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\", cluster=~\"${CLUSTER}\"}[$__rate_interval])\n  )\n)",
 							"instant": false,
 							"legendFormat": "Request",
 							"range": true,
@@ -443,7 +443,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "avg(\n  sum by (pod) (avg_over_time(\n    kube_pod_container_resource_limits{resource=\"cpu\", ${NS_LABEL}=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\"}[$__rate_interval])\n  )\n)",
+							"expr": "avg(\n  sum by (pod) (avg_over_time(\n    kube_pod_container_resource_limits{resource=\"cpu\", namespace=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\", cluster=~\"${CLUSTER}\"}[$__rate_interval])\n  )\n)",
 							"instant": false,
 							"legendFormat": "Limits",
 							"range": true,
@@ -526,7 +526,7 @@
 						"h": 7,
 						"w": 8,
 						"x": 16,
-						"y": 6
+						"y": 5
 					},
 					"id": 6,
 					"interval": "1m",
@@ -554,7 +554,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "sum by (pod) (\n  kube_pod_container_status_restarts_total{${NS_LABEL}=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\"}\n  - kube_pod_container_status_restarts_total{${NS_LABEL}=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\"} offset $__interval\n)",
+							"expr": "sum by (pod) (\n  kube_pod_container_status_restarts_total{namespace=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\", cluster=~\"${CLUSTER}\"}\n  - kube_pod_container_status_restarts_total{namespace=\"$environment\", pod=~\"liferay-.*\", container!=\"cloud-sql-proxy\", cluster=~\"${CLUSTER}\"} offset $__interval\n)",
 							"format": "time_series",
 							"instant": false,
 							"interval": "",
@@ -634,7 +634,7 @@
 						"h": 7,
 						"w": 8,
 						"x": 0,
-						"y": 13
+						"y": 12
 					},
 					"id": 8,
 					"interval": "1m",
@@ -662,7 +662,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "sum by (pod, area) (avg_over_time({\"__name__\"=\"jvm_memory_used_bytes\", \"namespace\"=\"$environment\", \"pod\"=~\"liferay-.*\"}[$__rate_interval]))",
+							"expr": "sum by (pod, area) (avg_over_time({\"__name__\"=\"jvm_memory_used_bytes\", \"namespace\"=\"$environment\", \"pod\"=~\"liferay-.*\", \"cluster\"=~\"${CLUSTER}\"}[$__rate_interval]))",
 							"legendFormat": "{{pod}} | {{area}}",
 							"range": true,
 							"refId": "jvm_threads"
@@ -738,7 +738,7 @@
 						"h": 7,
 						"w": 8,
 						"x": 8,
-						"y": 13
+						"y": 12
 					},
 					"id": 9,
 					"interval": "1m",
@@ -768,7 +768,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "sum by (pod, state) (avg_over_time({\"__name__\"=\"jvm_threads_state\", \"namespace\"=\"$environment\", \"pod\"=~\"liferay-.*\"}[$__rate_interval])) > 0",
+							"expr": "sum by (pod, state) (avg_over_time({\"__name__\"=\"jvm_threads_state\", \"namespace\"=\"$environment\", \"pod\"=~\"liferay-.*\", \"cluster\"=~\"${CLUSTER}\"}[$__rate_interval])) > 0",
 							"legendFormat": "{{pod}} | {{state}}",
 							"range": true,
 							"refId": "jvm_threads"
@@ -845,7 +845,7 @@
 						"h": 7,
 						"w": 8,
 						"x": 16,
-						"y": 13
+						"y": 12
 					},
 					"id": 10,
 					"interval": "1m",
@@ -875,7 +875,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "sum by (pod, gc) (rate({\"__name__\"=\"jvm_gc_collection_seconds_sum\", \"namespace\"=\"$environment\", \"pod\"=~\"liferay-.*\"}[$__rate_interval]))",
+							"expr": "sum by (pod, gc) (rate({\"__name__\"=\"jvm_gc_collection_seconds_sum\", \"namespace\"=\"$environment\", \"pod\"=~\"liferay-.*\", \"cluster\"=~\"${CLUSTER}\"}[$__rate_interval]))",
 							"legendFormat": "{{pod}} | {{gc}}",
 							"range": true,
 							"refId": "jvm_threads"
@@ -895,7 +895,7 @@
 				"h": 1,
 				"w": 24,
 				"x": 0,
-				"y": 7
+				"y": 6
 			},
 			"id": 11,
 			"panels": [
@@ -1032,7 +1032,7 @@
 						"h": 7,
 						"w": 8,
 						"x": 0,
-						"y": 40
+						"y": 39
 					},
 					"id": 12,
 					"interval": "1m",
@@ -1059,7 +1059,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "sum by (pod) (\n  avg_over_time(container_memory_working_set_bytes{namespace=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\"}[$__rate_interval])\n)",
+							"expr": "sum by (pod) (\n  avg_over_time(container_memory_working_set_bytes{namespace=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\", cluster=~\"${CLUSTER}\"}[$__rate_interval])\n)",
 							"legendFormat": "Usage | {{pod}}",
 							"range": true,
 							"refId": "pod_usage"
@@ -1070,7 +1070,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_requests{resource=\"memory\", ${NS_LABEL}=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\"}[$__rate_interval])\n  )\n)",
+							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_requests{resource=\"memory\", namespace=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\", cluster=~\"${CLUSTER}\"}[$__rate_interval])\n  )\n)",
 							"instant": false,
 							"legendFormat": "Requests",
 							"range": true,
@@ -1082,7 +1082,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_limits{resource=\"memory\", ${NS_LABEL}=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\"}[$__rate_interval])\n  )\n)",
+							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_limits{resource=\"memory\", namespace=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\", cluster=~\"${CLUSTER}\"}[$__rate_interval])\n  )\n)",
 							"instant": false,
 							"legendFormat": "Limits",
 							"range": true,
@@ -1233,7 +1233,7 @@
 						"h": 7,
 						"w": 8,
 						"x": 8,
-						"y": 40
+						"y": 39
 					},
 					"id": 13,
 					"interval": "1m",
@@ -1260,7 +1260,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\"}[$__rate_interval]))",
+							"expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\", cluster=~\"${CLUSTER}\"}[$__rate_interval]))",
 							"legendFormat": "Usage | {{ pod }}",
 							"range": true,
 							"refId": "usage"
@@ -1271,7 +1271,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_requests{resource=\"cpu\", ${NS_LABEL}=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\"}[$__rate_interval])\n  )\n)",
+							"expr": "avg(\n  sum by (pod) (\n    avg_over_time(kube_pod_container_resource_requests{resource=\"cpu\", namespace=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\", cluster=~\"${CLUSTER}\"}[$__rate_interval])\n  )\n)",
 							"instant": false,
 							"legendFormat": "Request",
 							"range": true,
@@ -1283,7 +1283,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "avg(\n  sum by (pod) (avg_over_time(\n    kube_pod_container_resource_limits{resource=\"cpu\", ${NS_LABEL}=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\"}[$__rate_interval])\n  )\n)",
+							"expr": "avg(\n  sum by (pod) (avg_over_time(\n    kube_pod_container_resource_limits{resource=\"cpu\", namespace=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\", cluster=~\"${CLUSTER}\"}[$__rate_interval])\n  )\n)",
 							"instant": false,
 							"legendFormat": "Limits",
 							"range": true,
@@ -1366,7 +1366,7 @@
 						"h": 7,
 						"w": 8,
 						"x": 16,
-						"y": 40
+						"y": 39
 					},
 					"id": 14,
 					"interval": "1m",
@@ -1394,7 +1394,7 @@
 								"uid": "${DS_PROMETHEUS}"
 							},
 							"editorMode": "code",
-							"expr": "sum by (pod) (\n  kube_pod_container_status_restarts_total{${NS_LABEL}=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\"}\n  - kube_pod_container_status_restarts_total{${NS_LABEL}=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\"} offset $__interval\n)",
+							"expr": "sum by (pod) (\n  kube_pod_container_status_restarts_total{namespace=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\", cluster=~\"${CLUSTER}\"}\n  - kube_pod_container_status_restarts_total{namespace=\"$environment-elasticsearch\", container=~\"elasticsearch|opensearch\", cluster=~\"${CLUSTER}\"} offset $__interval\n)",
 							"format": "time_series",
 							"instant": false,
 							"interval": "",
@@ -1431,14 +1431,14 @@
 					"type": "prometheus",
 					"uid": "${DS_PROMETHEUS}"
 				},
-				"definition": "label_values(kube_namespace_labels{label_liferay_com_observable=\"true\"},${NS_LABEL})",
+				"definition": "label_values(kube_namespace_labels{label_liferay_com_observable=\"true\", cluster=~\"${CLUSTER}\"},namespace)",
 				"label": "Environment",
 				"name": "environment",
 				"options": [
 				],
 				"query": {
 					"qryType": 1,
-					"query": "label_values(kube_namespace_labels{label_liferay_com_observable=\"true\"},${NS_LABEL})",
+					"query": "label_values(kube_namespace_labels{label_liferay_com_observable=\"true\", cluster=~\"${CLUSTER}\"},namespace)",
 					"refId": "PrometheusVariableQueryEditor-VariableQuery"
 				},
 				"refresh": 1,

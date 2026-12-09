@@ -29,7 +29,6 @@ export const test = mergeTests(
 	actionsPageTest,
 	dataSetManagerApiHelpersTest,
 	featureFlagsTest({
-		'LPS-164563': {enabled: true},
 		'LPS-178052': {enabled: true},
 	}),
 	loginTest(),
@@ -1172,7 +1171,9 @@ test(
 				.locator('.orderable-table-row')
 				.nth(0);
 
-			await secondRow.dragTo(firstRow);
+			await secondRow.dragTo(firstRow, {
+				targetPosition: {x: 10, y: 5},
+			});
 		});
 
 		await test.step('Check that the item actions order has changed', async () => {

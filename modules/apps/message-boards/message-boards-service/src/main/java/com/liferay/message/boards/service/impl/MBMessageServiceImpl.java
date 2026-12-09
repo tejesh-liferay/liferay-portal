@@ -9,6 +9,7 @@ import com.liferay.message.boards.constants.MBCategoryConstants;
 import com.liferay.message.boards.constants.MBMessageConstants;
 import com.liferay.message.boards.constants.MBThreadConstants;
 import com.liferay.message.boards.exception.LockedThreadException;
+import com.liferay.message.boards.exception.NoSuchThreadException;
 import com.liferay.message.boards.internal.util.MBUtil;
 import com.liferay.message.boards.model.MBCategory;
 import com.liferay.message.boards.model.MBMessage;
@@ -25,6 +26,7 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.comment.DiscussionPermission;
 import com.liferay.portal.kernel.dao.orm.QueryDefinition;
+import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.lock.LockManager;
@@ -57,7 +59,6 @@ import com.liferay.rss.model.SyndContent;
 import com.liferay.rss.model.SyndEntry;
 import com.liferay.rss.model.SyndFeed;
 import com.liferay.rss.model.SyndLink;
-import com.liferay.rss.model.SyndModelFactory;
 import com.liferay.rss.util.RSSUtil;
 
 import java.io.File;
@@ -414,7 +415,11 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 	public int getCategoryMessagesCount(
 		long groupId, long categoryId, int status) {
 
-		return mbMessageLocalService.getCategoryMessagesCount(
+		if (status == WorkflowConstants.STATUS_ANY) {
+			return mbMessagePersistence.filterCountByG_C(groupId, categoryId);
+		}
+
+		return mbMessagePersistence.filterCountByG_C_S(
 			groupId, categoryId, status);
 	}
 
@@ -468,11 +473,13 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 					break;
 				}
 
-				if (_messageModelResourcePermission.contains(
+				if (!_messageModelResourcePermission.contains(
 						getPermissionChecker(), message, ActionKeys.VIEW)) {
 
-					messages.add(message);
+					continue;
 				}
+
+				messages.add(message);
 			}
 		}
 
@@ -486,6 +493,9 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 			long parentMessageId, boolean flatten,
 			QueryDefinition<MBMessage> queryDefinition)
 		throws PortalException {
+
+		_checkPermissionAndRestrictQueryDefinition(
+			parentMessageId, queryDefinition);
 
 		if (queryDefinition.isIncludeOwner() &&
 			(queryDefinition.getOwnerUserId() != 0)) {
@@ -502,6 +512,9 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 			long parentMessageId, boolean flatten,
 			QueryDefinition<MBMessage> queryDefinition)
 		throws PortalException {
+
+		_checkPermissionAndRestrictQueryDefinition(
+			parentMessageId, queryDefinition);
 
 		if (queryDefinition.isIncludeOwner() &&
 			(queryDefinition.getOwnerUserId() != 0)) {
@@ -546,11 +559,13 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 					break;
 				}
 
-				if (_messageModelResourcePermission.contains(
+				if (!_messageModelResourcePermission.contains(
 						getPermissionChecker(), message, ActionKeys.VIEW)) {
 
-					messages.add(message);
+					continue;
 				}
+
+				messages.add(message);
 			}
 		}
 
@@ -602,11 +617,13 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 					break;
 				}
 
-				if (_messageModelResourcePermission.contains(
+				if (!_messageModelResourcePermission.contains(
 						getPermissionChecker(), message, ActionKeys.VIEW)) {
 
-					messages.add(message);
+					continue;
 				}
+
+				messages.add(message);
 			}
 		}
 
@@ -649,11 +666,13 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 					break;
 				}
 
-				if (_messageModelResourcePermission.contains(
+				if (!_messageModelResourcePermission.contains(
 						getPermissionChecker(), message, ActionKeys.VIEW)) {
 
-					messages.add(message);
+					continue;
 				}
+
+				messages.add(message);
 			}
 		}
 
@@ -737,29 +756,47 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 
 	@Override
 	public List<MBMessage> getThreadMessages(
-		long groupId, long categoryId, long threadId, int status, int start,
-		int end) {
+			long groupId, long categoryId, long threadId, int status, int start,
+			int end)
+		throws PortalException {
 
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return mbMessagePersistence.filterFindByG_C_T(
-				groupId, categoryId, threadId, start, end);
+		MBThread thread = _mbThreadPersistence.findByPrimaryKey(threadId);
+
+		if ((thread.getGroupId() != groupId) ||
+			(thread.getCategoryId() != categoryId)) {
+
+			throw new NoSuchThreadException("{threadId=" + threadId + "}");
 		}
 
-		return mbMessagePersistence.filterFindByG_C_T_S(
-			groupId, categoryId, threadId, status, start, end);
+		QueryDefinition<MBMessage> queryDefinition = new QueryDefinition<>(
+			status, false, start, end, null);
+
+		_checkPermissionAndRestrictQueryDefinition(
+			thread.getRootMessageId(), queryDefinition);
+
+		return mbMessageFinder.findByThreadId(threadId, queryDefinition);
 	}
 
 	@Override
 	public int getThreadMessagesCount(
-		long groupId, long categoryId, long threadId, int status) {
+			long groupId, long categoryId, long threadId, int status)
+		throws PortalException {
 
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return mbMessagePersistence.filterCountByG_C_T(
-				groupId, categoryId, threadId);
+		MBThread thread = _mbThreadPersistence.findByPrimaryKey(threadId);
+
+		if ((thread.getGroupId() != groupId) ||
+			(thread.getCategoryId() != categoryId)) {
+
+			throw new NoSuchThreadException("{threadId=" + threadId + "}");
 		}
 
-		return mbMessagePersistence.filterCountByG_C_T_S(
-			groupId, categoryId, threadId, status);
+		QueryDefinition<MBMessage> queryDefinition = new QueryDefinition<>(
+			status, false, QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
+
+		_checkPermissionAndRestrictQueryDefinition(
+			thread.getRootMessageId(), queryDefinition);
+
+		return mbMessageFinder.countByThreadId(threadId, queryDefinition);
 	}
 
 	@Override
@@ -792,11 +829,13 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 					break;
 				}
 
-				if (_messageModelResourcePermission.contains(
+				if (!_messageModelResourcePermission.contains(
 						getPermissionChecker(), message, ActionKeys.VIEW)) {
 
-					messages.add(message);
+					continue;
 				}
+
+				messages.add(message);
 			}
 
 			if (!messages.isEmpty()) {
@@ -941,6 +980,28 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 			priority, allowPingbacks, serviceContext);
 	}
 
+	private void _checkPermissionAndRestrictQueryDefinition(
+			long parentMessageId, QueryDefinition<MBMessage> queryDefinition)
+		throws PortalException {
+
+		MBMessage parentMessage = mbMessagePersistence.findByPrimaryKey(
+			parentMessageId);
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		_messageModelResourcePermission.check(
+			permissionChecker, parentMessage, ActionKeys.VIEW);
+
+		if (permissionChecker.isContentReviewer(
+				parentMessage.getCompanyId(), parentMessage.getGroupId())) {
+
+			return;
+		}
+
+		queryDefinition.setIncludeOwner(true);
+		queryDefinition.setOwnerUserId(getUserId());
+		queryDefinition.setStatus(WorkflowConstants.STATUS_APPROVED, false);
+	}
+
 	private void _checkReplyToPermission(
 			long groupId, long categoryId, long parentMessageId)
 		throws PortalException {
@@ -976,7 +1037,7 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 		String displayStyle, String feedURL, String entryURL,
 		List<MBMessage> messages, ThemeDisplay themeDisplay) {
 
-		SyndFeed syndFeed = _syndModelFactory.createSyndFeed();
+		SyndFeed syndFeed = new SyndFeed();
 
 		syndFeed.setDescription(description);
 
@@ -985,7 +1046,7 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 		syndFeed.setEntries(syndEntries);
 
 		for (MBMessage message : messages) {
-			SyndEntry syndEntry = _syndModelFactory.createSyndEntry();
+			SyndEntry syndEntry = new SyndEntry();
 
 			if (message.isAnonymous()) {
 				syndEntry.setAuthor(
@@ -995,7 +1056,7 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 				syndEntry.setAuthor(_portal.getUserName(message));
 			}
 
-			SyndContent syndContent = _syndModelFactory.createSyndContent();
+			SyndContent syndContent = new SyndContent();
 
 			syndContent.setType(RSSUtil.ENTRY_TYPE_DEFAULT);
 
@@ -1041,7 +1102,7 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 
 		syndFeed.setLinks(syndLinks);
 
-		SyndLink selfSyndLink = _syndModelFactory.createSyndLink();
+		SyndLink selfSyndLink = new SyndLink();
 
 		syndLinks.add(selfSyndLink);
 
@@ -1101,8 +1162,5 @@ public class MBMessageServiceImpl extends MBMessageServiceBaseImpl {
 
 	@Reference
 	private RSSExporter _rssExporter;
-
-	@Reference
-	private SyndModelFactory _syndModelFactory;
 
 }

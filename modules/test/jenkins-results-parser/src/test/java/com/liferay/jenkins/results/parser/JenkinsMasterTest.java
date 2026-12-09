@@ -10,16 +10,21 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.io.StringReader;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.TreeMap;
 import java.util.concurrent.TimeoutException;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import org.junit.After;
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.Test;
 
@@ -348,11 +353,11 @@ public class JenkinsMasterTest extends com.liferay.jenkins.results.parser.Test {
 			).put(
 				"id", 7800
 			).toString(),
-			JenkinsResultsParserUtil.fixURL(
-				JenkinsResultsParserUtil.combine(
-					"http://test-9-1/queue/item/7800/api/json?tree=",
-					"actions[parameters[name,value]],cancelled,",
-					"executable[url],id,inQueueSince,task[name,url],url,why")));
+			JenkinsResultsParserUtil.combine(
+				"http://test-9-1/queue/item/7800/api/json?tree=actions%5B",
+				"parameters%5Bname%2Cvalue%5D%5D%2Ccancelled%2C",
+				"executable%5Burl%5D%2Cid%2CinQueueSince%2C",
+				"task%5Bname%2Curl%5D%2Curl%2Cwhy"));
 
 		JenkinsMaster.QueueItem queueItem = _jenkinsMaster.getQueueItem(7800);
 
@@ -433,6 +438,16 @@ public class JenkinsMasterTest extends com.liferay.jenkins.results.parser.Test {
 	}
 
 	@Test
+	public void testGetRemoteURL() {
+		JenkinsMaster jenkinsMaster = JenkinsMasterTestUtil.getJenkinsMaster(
+			RandomTestUtil.randomString(), "https://test-9-1.liferay.com/",
+			RandomTestUtil.randomString());
+
+		Assert.assertEquals(
+			"https://test-9-1.liferay.com/", jenkinsMaster.getRemoteURL());
+	}
+
+	@Test
 	public void testGetRunningBuilds() {
 		JenkinsMaster jenkinsMaster = JenkinsMasterTestUtil.getJenkinsMaster(
 			"test-9-2", "http://test-9-2");
@@ -448,10 +463,9 @@ public class JenkinsMasterTest extends com.liferay.jenkins.results.parser.Test {
 
 		List<String> buildURLs = jenkinsMaster.getBuildURLs();
 
-		Assert.assertEquals(buildURLs.toString(), 2, buildURLs.size());
-
 		Assert.assertFalse(
 			buildURLs.toString(), buildURLs.contains(_BUILD_URL_FLYWEIGHT));
+		Assert.assertEquals(buildURLs.toString(), 2, buildURLs.size());
 
 		JenkinsMaster.RunningBuild flyweightRunningBuild = _getRunningBuild(
 			_BUILD_URL_FLYWEIGHT, runningBuilds);
@@ -478,6 +492,233 @@ public class JenkinsMasterTest extends com.liferay.jenkins.results.parser.Test {
 		Assert.assertTrue(
 			offlineRunningBuild.isJenkinsSlaveOfflineUnexpectedly());
 		Assert.assertTrue(offlineRunningBuild.isJenkinsSlaveBeingRemoved());
+	}
+
+	@Test
+	public void testGetURL() {
+		_testGetURL("http://release-1/1", "http://release-1/1/");
+		_testGetURL("http://test-9-1", "http://test-9-1");
+		_testGetURL("http://test-9-1", "http://test-9-1/");
+	}
+
+	@Test
+	public void testGetURLBuildProperties() throws Exception {
+		Map<String, String> localURLs = _getMasterURLs("jenkins.local.url");
+
+		for (Map.Entry<String, String> entry : localURLs.entrySet()) {
+			String value = entry.getValue();
+
+			JenkinsMaster jenkinsMaster =
+				JenkinsMasterTestUtil.getJenkinsMaster(entry.getKey(), value);
+
+			Assert.assertEquals(
+				value.replaceFirst("/$", ""), jenkinsMaster.getURL());
+		}
+	}
+
+	@Test
+	public void testIsBlocked() throws Exception {
+		_setQueueAPIJSONObject(
+			_newQueueItemJSONObject("hudson.model.Queue$BlockedItem"),
+			_newQueueItemJSONObject("hudson.model.Queue$BuildableItem"),
+			_newQueueItemJSONObject("hudson.model.Queue$LeftItem"),
+			_newQueueItemJSONObject("hudson.model.Queue$WaitingItem"),
+			_newQueueItemJSONObject(null));
+
+		List<JenkinsMaster.QueueItem> queueItems =
+			_jenkinsMaster.readQueueItems(1, 1, 7000);
+
+		JenkinsMaster.QueueItem blockedQueueItem = queueItems.get(0);
+
+		Assert.assertTrue(blockedQueueItem.isBlocked());
+
+		Assert.assertEquals(queueItems.toString(), 5, queueItems.size());
+
+		for (JenkinsMaster.QueueItem queueItem : queueItems.subList(1, 5)) {
+			Assert.assertFalse(queueItem.isBlocked());
+		}
+	}
+
+	@Test
+	public void testIsWhitelisted() {
+		Properties properties = new Properties();
+
+		properties.setProperty(
+			"jenkins.load.balancer.group[test-9]", "test-9-1..3");
+		properties.setProperty(
+			"jenkins.load.balancer.whitelist",
+			"${jenkins.load.balancer.group[test-9]},test-8-1");
+
+		JenkinsResultsParserUtil.setBuildProperties(properties);
+
+		JenkinsMasterTestUtil.resetCaches();
+
+		_testIsWhitelisted(false, "test-9-0");
+		_testIsWhitelisted(false, "test-9-4");
+		_testIsWhitelisted(true, "test-8-1");
+		_testIsWhitelisted(true, "test-9-1");
+		_testIsWhitelisted(true, "test-9-3");
+	}
+
+	@Test
+	public void testReadQueueItems() throws Exception {
+		_setQueueAPIJSONObject();
+
+		List<JenkinsMaster.QueueItem> queueItems =
+			_jenkinsMaster.readQueueItems(1, 1, 7000);
+
+		Assert.assertTrue(queueItems.isEmpty());
+
+		JSONObject queueItemJSONObject = _newQueueItemJSONObject(
+			"hudson.model.Queue$BuildableItem");
+
+		_setQueueAPIJSONObject(queueItemJSONObject);
+
+		queueItems = _jenkinsMaster.readQueueItems(1, 1, 7000);
+
+		verifyURLReaderRead(false, 2, 1, 7000);
+
+		JenkinsMaster.QueueItem queueItem = queueItems.get(0);
+
+		Assert.assertEquals(
+			queueItemJSONObject.getLong("id"), queueItem.getId());
+		Assert.assertEquals(
+			queueItemJSONObject.getLong("inQueueSince"),
+			queueItem.getInQueueSince());
+		Assert.assertSame(_jenkinsMaster, queueItem.getJenkinsMaster());
+
+		Assert.assertEquals(queueItems.toString(), 1, queueItems.size());
+
+		JSONObject taskJSONObject = queueItemJSONObject.getJSONObject("task");
+
+		Assert.assertEquals(
+			taskJSONObject.getString("name"), queueItem.getTaskName());
+		Assert.assertEquals(
+			taskJSONObject.getString("url"), queueItem.getTaskURL());
+
+		Assert.assertEquals(
+			"http://test-9-1/" + queueItemJSONObject.getString("url"),
+			queueItem.getURL());
+		Assert.assertEquals(
+			queueItemJSONObject.getString("why"), queueItem.getWhy());
+
+		Assert.assertNull(
+			ReflectionTestUtil.getFieldValue(
+				_jenkinsMaster, "_queueUpdateTime"));
+	}
+
+	@Test
+	public void testReadQueueItemsFailure() throws Exception {
+		setURLReaderException(
+			new IOException(RandomTestUtil.randomString()),
+			"http://test-9-1/queue/api/json");
+
+		Assert.assertThrows(
+			IOException.class, () -> _jenkinsMaster.readQueueItems(1, 1, 7000));
+
+		setURLReaderOutput("{}", "http://test-9-1/queue/api/json");
+
+		Assert.assertThrows(
+			JSONException.class,
+			() -> _jenkinsMaster.readQueueItems(1, 1, 7000));
+	}
+
+	@Test
+	public void testReadRunningBuilds() throws Exception {
+		String agentBuildURL =
+			"http://test-9-3/job/" + RandomTestUtil.randomString() + "/1/";
+		String agentFullDisplayName = RandomTestUtil.randomString();
+		String agentJenkinsSlaveName = RandomTestUtil.randomString();
+		long agentTimestamp = _getTimestamp();
+		String flyweightBuildURL =
+			"http://test-9-3/job/" + RandomTestUtil.randomString() + "/2/";
+		String flyweightFullDisplayName = RandomTestUtil.randomString();
+		long flyweightTimestamp = _getTimestamp();
+
+		_setUpMaster(
+			String.valueOf(
+				JenkinsMasterTestUtil.getComputerAPIJSONObject(
+					RandomTestUtil.randomInt(),
+					JenkinsMasterTestUtil.getBuiltInComputerJSONObject(
+						JenkinsMasterTestUtil.getExecutorJSONObject(
+							flyweightBuildURL, RandomTestUtil.randomLong(),
+							flyweightFullDisplayName, false,
+							flyweightTimestamp)),
+					JenkinsMasterTestUtil.getComputerJSONObject(
+						agentJenkinsSlaveName,
+						JenkinsMasterTestUtil.getExecutorJSONObject(
+							agentBuildURL, RandomTestUtil.randomLong(),
+							agentFullDisplayName, false, agentTimestamp)))),
+			"test-9-3");
+
+		JenkinsMaster jenkinsMaster = JenkinsMasterTestUtil.getJenkinsMaster(
+			"test-9-3", "http://test-9-3");
+
+		List<JenkinsMaster.RunningBuild> runningBuilds =
+			jenkinsMaster.readRunningBuilds(1, 1, 7000);
+
+		verifyURLReaderRead(false, 1, 7000);
+
+		Assert.assertEquals(runningBuilds.toString(), 2, runningBuilds.size());
+
+		long currentTimeMillis =
+			JenkinsResultsParserUtil.getCurrentTimeMillis();
+
+		JenkinsMaster.RunningBuild agentRunningBuild = _getRunningBuild(
+			agentBuildURL, runningBuilds);
+
+		Assert.assertEquals(
+			currentTimeMillis - agentTimestamp,
+			agentRunningBuild.getDuration(currentTimeMillis));
+		Assert.assertEquals(
+			agentFullDisplayName, agentRunningBuild.getFullDisplayName());
+		Assert.assertSame(jenkinsMaster, agentRunningBuild.getJenkinsMaster());
+		Assert.assertEquals(
+			agentJenkinsSlaveName, agentRunningBuild.getJenkinsSlaveName());
+
+		JenkinsMaster.RunningBuild flyweightRunningBuild = _getRunningBuild(
+			flyweightBuildURL, runningBuilds);
+
+		Assert.assertEquals(
+			currentTimeMillis - flyweightTimestamp,
+			flyweightRunningBuild.getDuration(currentTimeMillis));
+		Assert.assertEquals(
+			flyweightFullDisplayName,
+			flyweightRunningBuild.getFullDisplayName());
+		Assert.assertSame(
+			jenkinsMaster, flyweightRunningBuild.getJenkinsMaster());
+		Assert.assertEquals(
+			"Built-In Node", flyweightRunningBuild.getJenkinsSlaveName());
+
+		Assert.assertEquals(0, jenkinsMaster.getMaxRunningBuildsCount());
+
+		List<JenkinsMaster.RunningBuild> cachedRunningBuilds =
+			jenkinsMaster.getRunningBuilds();
+
+		Assert.assertTrue(
+			cachedRunningBuilds.toString(), cachedRunningBuilds.isEmpty());
+
+		Assert.assertEquals(
+			-1L,
+			(long)ReflectionTestUtil.getFieldValue(
+				jenkinsMaster, "_updateTimestamp"));
+	}
+
+	@Test
+	public void testReadRunningBuildsFailure() throws Exception {
+		setURLReaderException(
+			new IOException(RandomTestUtil.randomString()),
+			"http://test-9-1/computer/api/json");
+
+		Assert.assertThrows(
+			IOException.class,
+			() -> _jenkinsMaster.readRunningBuilds(1, 1, 7000));
+
+		setURLReaderOutput("{}", "http://test-9-1/computer/api/json");
+
+		Assert.assertThrows(
+			JSONException.class,
+			() -> _jenkinsMaster.readRunningBuilds(1, 1, 7000));
 	}
 
 	@Test
@@ -549,6 +790,47 @@ public class JenkinsMasterTest extends com.liferay.jenkins.results.parser.Test {
 		return argumentCaptor.getValue();
 	}
 
+	private Map<String, String> _getMasterURLs(String propertyNamePrefix)
+		throws Exception {
+
+		Map<String, String> masterURLs = new TreeMap<>();
+
+		Properties properties = new Properties();
+
+		properties.putAll(_getProperties("commands/build-aws.properties"));
+		properties.putAll(_getProperties("commands/build-shared.properties"));
+
+		for (String propertyName : properties.stringPropertyNames()) {
+			if (!propertyName.startsWith(propertyNamePrefix + "[")) {
+				continue;
+			}
+
+			masterURLs.put(
+				propertyName.substring(
+					propertyNamePrefix.length() + 1, propertyName.length() - 1),
+				properties.getProperty(propertyName));
+		}
+
+		Assert.assertFalse(masterURLs.isEmpty());
+
+		return masterURLs;
+	}
+
+	private Properties _getProperties(String filePath) throws Exception {
+		Properties properties = new Properties();
+
+		File file = new File(
+			JenkinsResultsParserUtil.getJenkinsRepositoryDir(), filePath);
+
+		Assume.assumeTrue(
+			JenkinsResultsParserUtil.getCanonicalPath(file) + " does not exist",
+			file.exists());
+
+		properties.load(new StringReader(read(file)));
+
+		return properties;
+	}
+
 	private long _getQueueId() {
 		return Math.abs(RandomTestUtil.randomLong() % 1000000) + 1;
 	}
@@ -601,6 +883,51 @@ public class JenkinsMasterTest extends com.liferay.jenkins.results.parser.Test {
 
 	private String _getSSHCommand(Shell.ExecutionRequest executionRequest) {
 		return executionRequest.getCommands()[0];
+	}
+
+	private long _getTimestamp() {
+		return JenkinsResultsParserUtil.getCurrentTimeMillis() -
+			Math.abs(RandomTestUtil.randomInt());
+	}
+
+	private JSONObject _newQueueItemJSONObject(String className) {
+		JSONObject queueItemJSONObject = new JSONObject(
+		).put(
+			"id", _getQueueId()
+		).put(
+			"inQueueSince", _getTimestamp()
+		).put(
+			"task",
+			new JSONObject(
+			).put(
+				"name", RandomTestUtil.randomString()
+			).put(
+				"url", "http://test-9-1/job/" + RandomTestUtil.randomString()
+			)
+		).put(
+			"url",
+			JenkinsResultsParserUtil.combine(
+				"queue/item/", String.valueOf(RandomTestUtil.randomInt()), "/")
+		).put(
+			"why", RandomTestUtil.randomString()
+		);
+
+		if (className != null) {
+			queueItemJSONObject.put("_class", className);
+		}
+
+		return queueItemJSONObject;
+	}
+
+	private void _setQueueAPIJSONObject(JSONObject... queueItemJSONObjects)
+		throws Exception {
+
+		setURLReaderOutput(
+			new JSONObject(
+			).put(
+				"items", new JSONArray(queueItemJSONObjects)
+			).toString(),
+			"http://test-9-1/queue/api/json");
 	}
 
 	private void _setQueueItemIds(long... queueIds) throws Exception {
@@ -664,6 +991,39 @@ public class JenkinsMasterTest extends com.liferay.jenkins.results.parser.Test {
 		Assert.assertEquals(cancelled, queueItem.isCancelled());
 		Assert.assertEquals(executableURL, queueItem.getExecutableURL());
 		Assert.assertEquals(queueId, queueItem.getId());
+	}
+
+	private void _testGetURL(String expectedURL, String masterURL) {
+		JenkinsMaster jenkinsMaster = JenkinsMasterTestUtil.getJenkinsMaster(
+			RandomTestUtil.randomString(), masterURL);
+
+		Assert.assertEquals(expectedURL, jenkinsMaster.getURL());
+
+		String queueItemPath = JenkinsResultsParserUtil.combine(
+			"queue/item/", String.valueOf(_getQueueId()), "/");
+
+		JenkinsMaster.QueueItem queueItem = new JenkinsMaster.QueueItem(
+			jenkinsMaster,
+			new JSONObject(
+			).put(
+				"url", queueItemPath
+			));
+
+		Assert.assertEquals(
+			JenkinsResultsParserUtil.combine(expectedURL, "/", queueItemPath),
+			queueItem.getURL());
+
+		queueItem = new JenkinsMaster.QueueItem(
+			jenkinsMaster, new JSONObject());
+
+		Assert.assertNull(queueItem.getURL());
+	}
+
+	private void _testIsWhitelisted(boolean expected, String masterName) {
+		JenkinsMaster jenkinsMaster = JenkinsMaster.getInstance(masterName);
+
+		Assert.assertEquals(
+			masterName, expected, jenkinsMaster.isWhitelisted());
 	}
 
 	private static final String _BUILD_URL_FLYWEIGHT =

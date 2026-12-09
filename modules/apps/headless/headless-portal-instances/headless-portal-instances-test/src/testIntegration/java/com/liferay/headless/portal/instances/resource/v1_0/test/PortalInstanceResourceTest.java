@@ -16,6 +16,8 @@ import com.liferay.headless.portal.instances.client.problem.Problem;
 import com.liferay.headless.portal.instances.client.resource.v1_0.PortalInstanceResource;
 import com.liferay.petra.function.UnsafeRunnable;
 import com.liferay.petra.lang.SafeCloseable;
+import com.liferay.portal.instance.lifecycle.BasePortalInstanceLifecycleListener;
+import com.liferay.portal.instance.lifecycle.PortalInstanceLifecycleListener;
 import com.liferay.portal.instances.constants.PortalInstancesNotificationConstants;
 import com.liferay.portal.instances.constants.PortalInstancesPortletKeys;
 import com.liferay.portal.kernel.instance.PortalInstancePool;
@@ -32,12 +34,13 @@ import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
-import com.liferay.portal.kernel.service.UserNotificationEventLocalService;
 import com.liferay.portal.kernel.service.VirtualHostLocalService;
 import com.liferay.portal.kernel.test.util.CompanyTestUtil;
 import com.liferay.portal.kernel.test.util.PrefsPropsTestUtil;
+import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserNotificationEventTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
@@ -53,6 +56,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.junit.AfterClass;
 import org.junit.Assert;
@@ -60,6 +64,11 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import org.osgi.framework.Bundle;
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.FrameworkUtil;
+import org.osgi.framework.ServiceRegistration;
 
 /**
  * @author István András Dézsi
@@ -163,6 +172,7 @@ public class PortalInstanceResourceTest
 	@Override
 	@Test
 	public void testPostPortalInstance() throws Exception {
+		_testPostPortalInstanceBatchSendsUserNotificationEventAfterRegistration();
 		_testPostPortalInstanceBatchWithSeveralPortalInstances();
 		_testPostPortalInstanceBatchWithSiteInitializerKeyNonexistent();
 		_testPostPortalInstanceWithSiteInitializerKeyNonexistent();
@@ -171,6 +181,10 @@ public class PortalInstanceResourceTest
 		_testPostPortalInstanceWithAdminAndCompanyStrangers();
 		_testPostPortalInstanceWithAdminCredentials();
 		_testPostPortalInstanceWithAdminWithoutRequiredFields();
+		_testPostPortalInstanceWithExistingCompanyId();
+		_testPostPortalInstanceWithInvalidAdminPassword();
+		_testPostPortalInstanceWithInvalidAdminScreenName();
+		_testPostPortalInstanceWithInvalidMaxUsers();
 		_testPostPortalInstanceWithoutOmniadminPermission();
 	}
 
@@ -275,7 +289,7 @@ public class PortalInstanceResourceTest
 		HttpInvoker.HttpResponse httpResponse =
 			importTaskResource.deleteImportTaskHttpResponse(
 				"com.liferay.headless.portal.instances.dto.v1_0.PortalInstance",
-				null, null, null, null,
+				null, null, null, null, null,
 				JSONUtil.putAll(
 					JSONUtil.put(
 						"externalReferenceCode", () -> externalReferenceCode
@@ -440,7 +454,7 @@ public class PortalInstanceResourceTest
 				PortalInstancePool.getDefaultCompanyId());
 
 			userNotificationEvents =
-				_userNotificationEventLocalService.getUserNotificationEvents(
+				UserNotificationEventTestUtil.getUserNotificationEvents(
 					user.getUserId());
 		}
 
@@ -644,6 +658,74 @@ public class PortalInstanceResourceTest
 				_portalInstance.getPortalInstanceId(), randomPortalInstance()));
 	}
 
+	private void _testPostPortalInstanceBatchSendsUserNotificationEventAfterRegistration()
+		throws Exception {
+
+		PortalInstance randomPortalInstance = randomPortalInstance();
+
+		AtomicLong registeredTimeAtomicLong = new AtomicLong();
+
+		Bundle bundle = FrameworkUtil.getBundle(
+			PortalInstanceResourceTest.class);
+
+		BundleContext bundleContext = bundle.getBundleContext();
+
+		ServiceRegistration<PortalInstanceLifecycleListener>
+			serviceRegistration = bundleContext.registerService(
+				PortalInstanceLifecycleListener.class,
+				new BasePortalInstanceLifecycleListener() {
+
+					@Override
+					public void portalInstanceRegistered(Company company) {
+						if (Objects.equals(
+								company.getWebId(),
+								randomPortalInstance.getPortalInstanceId())) {
+
+							registeredTimeAtomicLong.set(
+								System.currentTimeMillis());
+						}
+					}
+
+				},
+				null);
+
+		try {
+			HttpResponse httpResponse =
+				portalInstanceResource.postPortalInstanceBatchHttpResponse(
+					null,
+					JSONUtil.put(
+						JSONFactoryUtil.createJSONObject(
+							randomPortalInstance.toString())));
+
+			Assert.assertEquals(202, httpResponse.getStatusCode());
+
+			waitForFinish(
+				"COMPLETED",
+				JSONFactoryUtil.createJSONObject(httpResponse.getContent()));
+		}
+		finally {
+			serviceRegistration.unregister();
+		}
+
+		UserNotificationEvent userNotificationEvent =
+			_fetchUserNotificationEvent(
+				randomPortalInstance.getPortalInstanceId(),
+				PortalInstancesNotificationConstants.STATUS_SUCCESS);
+
+		Assert.assertNotNull(userNotificationEvent);
+
+		long registeredTime = registeredTimeAtomicLong.get();
+
+		Assert.assertNotEquals(0, registeredTime);
+		Assert.assertTrue(
+			userNotificationEvent.getTimestamp() >= registeredTime);
+
+		_deletePortalInstance(
+			_toPortalInstance(
+				_companyLocalService.getCompanyByWebId(
+					randomPortalInstance.getPortalInstanceId())));
+	}
+
 	private void _testPostPortalInstanceBatchWithSeveralPortalInstances()
 		throws Exception {
 
@@ -710,12 +792,14 @@ public class PortalInstanceResourceTest
 					_virtualHostLocalService.fetchVirtualHost(
 						portalInstance.getVirtualHost());
 
-				if (virtualHost != null) {
-					_deletePortalInstance(
-						_toPortalInstance(
-							_companyLocalService.getCompany(
-								virtualHost.getCompanyId())));
+				if (virtualHost == null) {
+					continue;
 				}
+
+				_deletePortalInstance(
+					_toPortalInstance(
+						_companyLocalService.getCompany(
+							virtualHost.getCompanyId())));
 			}
 		}
 	}
@@ -905,6 +989,95 @@ public class PortalInstanceResourceTest
 			"Email address must not be null");
 	}
 
+	private void _testPostPortalInstanceWithExistingCompanyId()
+		throws Exception {
+
+		PortalInstance postPortalInstance =
+			testPostPortalInstance_addPortalInstance(randomPortalInstance());
+
+		try {
+			PortalInstance randomPortalInstance = randomPortalInstance();
+
+			randomPortalInstance.setCompanyId(
+				postPortalInstance.getCompanyId());
+
+			try {
+				portalInstanceResource.postPortalInstance(randomPortalInstance);
+
+				Assert.fail();
+			}
+			catch (Problem.ProblemException problemException) {
+				Problem problem = problemException.getProblem();
+
+				Assert.assertEquals("BAD_REQUEST", problem.getStatus());
+				Assert.assertEquals(
+					"Company ID " + postPortalInstance.getCompanyId() +
+						" already exists",
+					problem.getTitle());
+			}
+		}
+		finally {
+			_deletePortalInstance(postPortalInstance);
+		}
+	}
+
+	private void _testPostPortalInstanceWithInvalidAdminPassword()
+		throws Exception {
+
+		try (SafeCloseable safeCloseable =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"PASSWORDS_DEFAULT_POLICY_CHECK_SYNTAX", true)) {
+
+			_assertPostPortalInstanceProblemTitle(
+				JSONUtil.put(
+					"emailAddress",
+					RandomTestUtil.randomString() + "@liferay.com"
+				).put(
+					"familyName", RandomTestUtil.randomString()
+				).put(
+					"givenName", RandomTestUtil.randomString()
+				).put(
+					"password", "12345"
+				),
+				"Please enter a valid password.");
+		}
+	}
+
+	private void _testPostPortalInstanceWithInvalidAdminScreenName()
+		throws Exception {
+
+		_assertPostPortalInstanceProblemTitle(
+			JSONUtil.put(
+				"emailAddress", RandomTestUtil.randomString() + "@liferay.com"
+			).put(
+				"familyName", RandomTestUtil.randomString()
+			).put(
+				"givenName", RandomTestUtil.randomString()
+			).put(
+				"screenName", "bad name!"
+			),
+			"Please enter a valid screen name.");
+	}
+
+	private void _testPostPortalInstanceWithInvalidMaxUsers() throws Exception {
+		PortalInstance randomPortalInstance = randomPortalInstance();
+
+		randomPortalInstance.setMaxUsers(-1);
+
+		try {
+			portalInstanceResource.postPortalInstance(randomPortalInstance);
+
+			Assert.fail();
+		}
+		catch (Problem.ProblemException problemException) {
+			Problem problem = problemException.getProblem();
+
+			Assert.assertEquals("BAD_REQUEST", problem.getStatus());
+			Assert.assertEquals(
+				"Max users must be greater or equal to 0.", problem.getTitle());
+		}
+	}
+
 	private void _testPostPortalInstanceWithSiteInitializerKeyNonexistent()
 		throws Exception {
 
@@ -995,10 +1168,6 @@ public class PortalInstanceResourceTest
 
 	@Inject
 	private UserLocalService _userLocalService;
-
-	@Inject
-	private UserNotificationEventLocalService
-		_userNotificationEventLocalService;
 
 	@Inject
 	private VirtualHostLocalService _virtualHostLocalService;

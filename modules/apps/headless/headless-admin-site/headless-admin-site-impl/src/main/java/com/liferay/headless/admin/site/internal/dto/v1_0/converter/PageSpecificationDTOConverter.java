@@ -9,6 +9,7 @@ import com.liferay.client.extension.constants.ClientExtensionEntryConstants;
 import com.liferay.client.extension.model.ClientExtensionEntryRel;
 import com.liferay.client.extension.service.ClientExtensionEntryRelLocalService;
 import com.liferay.exportimport.attachment.ExportImportAttachmentManager;
+import com.liferay.exportimport.kernel.staging.MergeLayoutPrototypesThreadLocal;
 import com.liferay.headless.admin.site.dto.v1_0.ClientExtension;
 import com.liferay.headless.admin.site.dto.v1_0.ContentPageSpecification;
 import com.liferay.headless.admin.site.dto.v1_0.EmbeddedPageSpecification;
@@ -37,6 +38,7 @@ import com.liferay.layout.page.template.service.LayoutPageTemplateStructureLocal
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureRelLocalService;
 import com.liferay.petra.function.UnsafeSupplier;
 import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringUtil;
 import com.liferay.portal.kernel.model.Image;
 import com.liferay.portal.kernel.model.Layout;
@@ -55,6 +57,8 @@ import com.liferay.portal.vulcan.dto.converter.DTOConverter;
 import com.liferay.portal.vulcan.dto.converter.DTOConverterContext;
 import com.liferay.portal.vulcan.dto.converter.DefaultDTOConverterContext;
 import com.liferay.segments.service.SegmentsExperienceService;
+
+import jakarta.ws.rs.NotFoundException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -206,7 +210,12 @@ public class PageSpecificationDTOConverter
 							segmentsExperience.getSegmentsExperienceId());
 
 				if (layoutPageTemplateStructureRel == null) {
-					throw new UnsupportedOperationException();
+					throw new NotFoundException(
+						StringBundler.concat(
+							"No page experience exists with the external ",
+							"reference code \"",
+							segmentsExperience.getExternalReferenceCode(),
+							"\""));
 				}
 
 				return _pageExperienceDTOConverter.toDTO(
@@ -387,11 +396,15 @@ public class PageSpecificationDTOConverter
 	private String _getSiteTemplatePageSpecificationERC(Layout layout) {
 		Layout layoutSetPrototypeLayout = layout.getLayoutSetPrototypeLayout();
 
-		if (layoutSetPrototypeLayout == null) {
-			return null;
+		if (layoutSetPrototypeLayout != null) {
+			return layoutSetPrototypeLayout.getExternalReferenceCode();
 		}
 
-		return layoutSetPrototypeLayout.getExternalReferenceCode();
+		if (MergeLayoutPrototypesThreadLocal.isInProgress()) {
+			return layout.getExternalReferenceCode();
+		}
+
+		return null;
 	}
 
 	private WidgetPageSection[] _getWidgetPageSections(

@@ -24,13 +24,10 @@ import com.liferay.portal.kernel.servlet.BaseFilter;
 import com.liferay.portal.kernel.servlet.HttpHeaders;
 import com.liferay.portal.kernel.servlet.TryFilter;
 import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.PrefsPropsUtil;
 import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
-import com.liferay.portal.kernel.uuid.PortalUUIDUtil;
-import com.liferay.portal.security.audit.configuration.AuditConfigurationUtil;
 import com.liferay.portal.security.audit.wiring.internal.configuration.AuditLogContextConfiguration;
 
 import jakarta.servlet.Filter;
@@ -56,6 +53,7 @@ import org.osgi.service.component.annotations.Reference;
  */
 @Component(
 	configurationPid = "com.liferay.portal.security.audit.wiring.internal.configuration.AuditLogContextConfiguration",
+	enabled = false,
 	property = {
 		"after-filter=Session Max Allowed Filter", "servlet-context-name=",
 		"servlet-filter-name=Audit Filter", "url-pattern=/*",
@@ -121,30 +119,34 @@ public class AuditFilter extends BaseFilter implements TryFilter {
 		auditRequestContext.setServerPort(httpServletRequest.getServerPort());
 		auditRequestContext.setSessionID(auditSessionId);
 
-		long companyId = CompanyThreadLocal.getCompanyId();
+		String requestId = auditRequestContext.getRequestId();
 
 		String xRequestId = httpServletRequest.getHeader(
 			HttpHeaders.X_REQUEST_ID);
 
-		if (FeatureFlagManagerUtil.isEnabled(companyId, "LPD-6417")) {
-			if (!_isValidXRequestId(xRequestId)) {
-				xRequestId = PortalUUIDUtil.generate();
-
-				auditRequestContext.setRequestIdGenerated(true);
-			}
-
+		if (_isValidXRequestId(xRequestId)) {
 			auditRequestContext.setRequestId(xRequestId);
+			auditRequestContext.setRequestIdGenerated(false);
+		}
+
+		long companyId = CompanyThreadLocal.getCompanyId();
+
+		if (FeatureFlagManagerUtil.isEnabled(companyId, "LPD-96921")) {
+			auditRequestContext.setHttpMethod(
+				_truncate(75, httpServletRequest.getMethod()));
+			auditRequestContext.setUserAgent(
+				_truncate(
+					255, httpServletRequest.getHeader(HttpHeaders.USER_AGENT)));
 		}
 
 		if (!_auditLogContextConfiguration.enabled()) {
 			return null;
 		}
 
-		if (!FeatureFlagManagerUtil.isEnabled(companyId, "LPD-6417") &&
-			(!_auditLogContextConfiguration.useIncomingXRequestId() ||
-			 !_isValidXRequestId(xRequestId))) {
+		if (!_auditLogContextConfiguration.useIncomingXRequestId() ||
+			!_isValidXRequestId(xRequestId)) {
 
-			xRequestId = PortalUUIDUtil.generate();
+			xRequestId = requestId;
 		}
 
 		httpServletResponse.setHeader(HttpHeaders.X_REQUEST_ID, xRequestId);
@@ -156,24 +158,6 @@ public class AuditFilter extends BaseFilter implements TryFilter {
 		return null;
 	}
 
-	@Override
-	public boolean isFilterEnabled(
-		HttpServletRequest httpServletRequest,
-		HttpServletResponse httpServletResponse) {
-
-		long companyId = CompanyThreadLocal.getCompanyId();
-
-		if (companyId == CompanyConstants.SYSTEM) {
-			if (_log.isDebugEnabled()) {
-				_log.debug("Skip filter for company ID 0");
-			}
-
-			return false;
-		}
-
-		return AuditConfigurationUtil.isEnabled(companyId);
-	}
-
 	@Activate
 	protected void activate(
 		BundleContext bundleContext, Map<String, Object> properties) {
@@ -181,7 +165,7 @@ public class AuditFilter extends BaseFilter implements TryFilter {
 		_auditLogContext = new AuditLogContext();
 
 		_serviceRegistration = bundleContext.registerService(
-			LogContext.class, _auditLogContext, new HashMapDictionary());
+			LogContext.class, _auditLogContext, null);
 
 		_auditLogContextConfiguration = ConfigurableUtil.createConfigurable(
 			AuditLogContextConfiguration.class, properties);
@@ -248,6 +232,14 @@ public class AuditFilter extends BaseFilter implements TryFilter {
 		}
 
 		return true;
+	}
+
+	private String _truncate(int length, String s) {
+		if ((s == null) || (s.length() <= length)) {
+			return s;
+		}
+
+		return s.substring(0, length);
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(AuditFilter.class);

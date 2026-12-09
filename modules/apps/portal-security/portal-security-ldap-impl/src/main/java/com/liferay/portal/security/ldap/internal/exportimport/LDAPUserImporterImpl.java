@@ -17,7 +17,6 @@ import com.liferay.expando.kernel.service.ExpandoValueLocalService;
 import com.liferay.expando.util.ExpandoConverterUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.bean.BeanProperties;
 import com.liferay.portal.kernel.cache.PortalCache;
 import com.liferay.portal.kernel.cache.SingleVMPool;
 import com.liferay.portal.kernel.exception.GroupFriendlyURLException;
@@ -29,6 +28,7 @@ import com.liferay.portal.kernel.lock.Lock;
 import com.liferay.portal.kernel.lock.LockManager;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.BaseModel;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.Contact;
@@ -39,6 +39,7 @@ import com.liferay.portal.kernel.model.UserConstants;
 import com.liferay.portal.kernel.model.UserGroup;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.security.exportimport.UserGroupImportTransactionThreadLocal;
+import com.liferay.portal.kernel.security.fips.FIPSModeValidator;
 import com.liferay.portal.kernel.security.ldap.AttributesTransformer;
 import com.liferay.portal.kernel.security.ldap.LDAPSettings;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
@@ -59,11 +60,13 @@ import com.liferay.portal.kernel.util.Localization;
 import com.liferay.portal.kernel.util.PrefsPropsUtil;
 import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsUtil;
+import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.PwdGenerator;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.security.exportimport.UserImporter;
+import com.liferay.portal.security.key.secret.SecretContext;
 import com.liferay.portal.security.key.secret.SecretResolver;
 import com.liferay.portal.security.ldap.ContactConverterKeys;
 import com.liferay.portal.security.ldap.SafeLdapContext;
@@ -77,6 +80,7 @@ import com.liferay.portal.security.ldap.SafePortalLDAP;
 import com.liferay.portal.security.ldap.UserConverterKeys;
 import com.liferay.portal.security.ldap.configuration.ConfigurationProvider;
 import com.liferay.portal.security.ldap.configuration.LDAPServerConfiguration;
+import com.liferay.portal.security.ldap.constants.LDAPConstants;
 import com.liferay.portal.security.ldap.exportimport.LDAPGroup;
 import com.liferay.portal.security.ldap.exportimport.LDAPToPortalConverter;
 import com.liferay.portal.security.ldap.exportimport.LDAPUser;
@@ -105,6 +109,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Function;
 
 import javax.naming.Binding;
 import javax.naming.NameNotFoundException;
@@ -650,6 +656,10 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 			if (!autoPassword) {
 				String defaultPassword = _secretResolver.resolve(
 					companyId,
+					SecretContext.fromConfiguration(
+						LDAPConstants.IMPORT_USER_PASSWORD_DEFAULT,
+						_ldapImportConfigurationProvider.
+							getConfigurationProperties(companyId)),
 					ldapImportConfiguration.importUserPasswordDefault());
 
 				if (StringUtil.equalsIgnoreCase(
@@ -660,6 +670,11 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 
 				password = defaultPassword;
 			}
+		}
+
+		if (!autoPassword && FIPSModeValidator.isNotAllowedPassword(password)) {
+			autoPassword = true;
+			password = null;
 		}
 
 		Calendar calendar = CalendarFactoryUtil.getCalendar();
@@ -839,19 +854,21 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 			userGroupId);
 
 		for (User user : userGroupUsers) {
-			if ((ldapImportContext.getLdapServerId() ==
-					user.getLdapServerId()) &&
-				!newUserIds.contains(user.getUserId())) {
+			if ((ldapImportContext.getLdapServerId() !=
+					user.getLdapServerId()) ||
+				newUserIds.contains(user.getUserId())) {
 
-				if (_log.isDebugEnabled()) {
-					_log.debug(
-						StringBundler.concat(
-							"Removing user ", user, " from user group ",
-							userGroupId));
-				}
-
-				deletedUserIds.add(user.getUserId());
+				continue;
 			}
+
+			if (_log.isDebugEnabled()) {
+				_log.debug(
+					StringBundler.concat(
+						"Removing user ", user, " from user group ",
+						userGroupId));
+			}
+
+			deletedUserIds.add(user.getUserId());
 		}
 
 		_userLocalService.addUserGroupUsers(
@@ -1655,42 +1672,41 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 
 			String name = expandoAttribute.getKey();
 
-			if (!expandoBridge.hasAttribute(name)) {
+			if (!expandoBridge.hasAttribute(name) ||
+				!expandoMappings.containsKey(name) ||
+				ldapUserIgnoreAttributes.contains(name)) {
+
 				continue;
 			}
 
-			if (expandoMappings.containsKey(name) &&
-				!ldapUserIgnoreAttributes.contains(name)) {
+			int type = expandoBridge.getAttributeType(name);
 
-				int type = expandoBridge.getAttributeType(name);
+			Serializable value =
+				ExpandoConverterUtil.getAttributeFromStringArray(
+					type, expandoAttribute.getValue());
 
-				Serializable value =
-					ExpandoConverterUtil.getAttributeFromStringArray(
-						type, expandoAttribute.getValue());
+			if ((type == ExpandoColumnConstants.STRING_LOCALIZED) &&
+				(value != null)) {
 
-				if ((type == ExpandoColumnConstants.STRING_LOCALIZED) &&
-					(value != null)) {
+				ExpandoValue existingValue =
+					_expandoValueLocalService.fetchValue(
+						expandoBridge.getCompanyId(),
+						expandoBridge.getClassName(),
+						ExpandoTableConstants.DEFAULT_TABLE_NAME, name,
+						expandoBridge.getClassPK());
 
-					ExpandoValue existingValue =
-						_expandoValueLocalService.fetchValue(
-							expandoBridge.getCompanyId(),
-							expandoBridge.getClassName(),
-							ExpandoTableConstants.DEFAULT_TABLE_NAME, name,
-							expandoBridge.getClassPK());
+				if (existingValue != null) {
+					Map<Locale, String> existingValuesMap =
+						_localization.getLocalizationMap(
+							existingValue.getData());
 
-					if (existingValue != null) {
-						Map<Locale, String> existingValuesMap =
-							_localization.getLocalizationMap(
-								existingValue.getData());
+					existingValuesMap.putAll((Map<Locale, String>)value);
 
-						existingValuesMap.putAll((Map<Locale, String>)value);
-
-						value = (Serializable)existingValuesMap;
-					}
+					value = (Serializable)existingValuesMap;
 				}
-
-				serializedExpandoAttributes.put(name, value);
 			}
+
+			serializedExpandoAttributes.put(name, value);
 		}
 
 		if (serializedExpandoAttributes.isEmpty()) {
@@ -1714,10 +1730,23 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 		}
 	}
 
-	private void _setProperty(Object bean1, Object bean2, String propertyName) {
-		Object value = _beanProperties.getObject(bean2, propertyName);
+	private <T extends BaseModel<T>> void _setProperty(
+		T baseModel1, T baseModel2, String propertyName) {
 
-		_beanProperties.setProperty(bean1, propertyName, value);
+		Map<String, BiConsumer<T, Object>> attributeSetterBiConsumers =
+			baseModel1.getAttributeSetterBiConsumers();
+
+		BiConsumer<T, Object> attributeSetterBiConsumer =
+			attributeSetterBiConsumers.get(propertyName);
+
+		Map<String, Function<T, Object>> attributeGetterFunctions =
+			baseModel2.getAttributeGetterFunctions();
+
+		Function<T, Object> attributeGetterFunction =
+			attributeGetterFunctions.get(propertyName);
+
+		attributeSetterBiConsumer.accept(
+			baseModel1, attributeGetterFunction.apply(baseModel2));
 	}
 
 	private void _updateLDAPUser(
@@ -1741,11 +1770,13 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 				mappingPropertyName = ContactConverterKeys.SUFFIX;
 			}
 
-			if (!contactMappings.containsKey(mappingPropertyName) ||
-				ldapUserIgnoreAttributes.contains(propertyName)) {
+			if (contactMappings.containsKey(mappingPropertyName) &&
+				!ldapUserIgnoreAttributes.contains(propertyName)) {
 
-				_setProperty(ldapContact, contact, propertyName);
+				continue;
 			}
+
+			_setProperty(ldapContact, contact, propertyName);
 		}
 
 		for (String propertyName : _USER_PROPERTY_NAMES) {
@@ -1755,11 +1786,13 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 				mappingPropertyName = UserConverterKeys.PORTRAIT;
 			}
 
-			if (!userMappings.containsKey(mappingPropertyName) ||
-				ldapUserIgnoreAttributes.contains(propertyName)) {
+			if (userMappings.containsKey(mappingPropertyName) &&
+				!ldapUserIgnoreAttributes.contains(propertyName)) {
 
-				_setProperty(ldapUser, user, propertyName);
+				continue;
 			}
+
+			_setProperty(ldapUser, user, propertyName);
 		}
 	}
 
@@ -1986,11 +2019,21 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 			passwordGenerated = true;
 
 			if (ldapImportConfiguration.importUserPasswordAutogenerated()) {
-				password = PwdGenerator.getPassword();
+				if (PropsValues.FIPS_ENABLED) {
+					password = PwdGenerator.getPassword(
+						FIPSModeValidator.PASSWORDS_MIN_LENGTH);
+				}
+				else {
+					password = PwdGenerator.getPassword();
+				}
 			}
 			else {
 				password = _secretResolver.resolve(
 					companyId,
+					SecretContext.fromConfiguration(
+						LDAPConstants.IMPORT_USER_PASSWORD_DEFAULT,
+						_ldapImportConfigurationProvider.
+							getConfigurationProperties(companyId)),
 					ldapImportConfiguration.importUserPasswordDefault());
 
 				if (StringUtil.equalsIgnoreCase(
@@ -1999,6 +2042,20 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 					password = screenName;
 				}
 			}
+		}
+
+		if (FIPSModeValidator.isNotAllowedPassword(password)) {
+			if (_log.isWarnEnabled()) {
+				_log.warn(
+					StringBundler.concat(
+						"Password of user ", userId, " must be at least ",
+						FIPSModeValidator.PASSWORDS_MIN_LENGTH,
+						" bytes in FIPS mode"));
+			}
+
+			password = PwdGenerator.getPassword(
+				FIPSModeValidator.PASSWORDS_MIN_LENGTH);
+			passwordGenerated = true;
 		}
 
 		ServiceContext serviceContext = new ServiceContext();
@@ -2033,25 +2090,30 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 		for (UserGroup userGroup :
 				_userGroupLocalService.getUserUserGroups(userId)) {
 
-			if (userGroup.isAddedByLDAPImport()) {
-				long userGroupId = userGroup.getUserGroupId();
-
-				if (!userGroupIds.remove(userGroupId)) {
-					ExpandoColumn expandoColumn = _getOrAddExpandoColumn(
-						userGroup.getCompanyId());
-
-					ExpandoValue expandoValue =
-						_expandoValueLocalService.fetchValue(
-							expandoColumn.getTableId(),
-							expandoColumn.getColumnId(), userGroupId);
-
-					if ((expandoValue != null) &&
-						(expandoValue.getLong() == ldapServerId)) {
-
-						deleteUserGroupIds.add(userGroupId);
-					}
-				}
+			if (!userGroup.isAddedByLDAPImport()) {
+				continue;
 			}
+
+			long userGroupId = userGroup.getUserGroupId();
+
+			if (userGroupIds.remove(userGroupId)) {
+				continue;
+			}
+
+			ExpandoColumn expandoColumn = _getOrAddExpandoColumn(
+				userGroup.getCompanyId());
+
+			ExpandoValue expandoValue = _expandoValueLocalService.fetchValue(
+				expandoColumn.getTableId(), expandoColumn.getColumnId(),
+				userGroupId);
+
+			if ((expandoValue == null) ||
+				(expandoValue.getLong() != ldapServerId)) {
+
+				continue;
+			}
+
+			deleteUserGroupIds.add(userGroupId);
 		}
 
 		if (!deleteUserGroupIds.isEmpty()) {
@@ -2092,9 +2154,6 @@ public class LDAPUserImporterImpl implements LDAPUserImporter {
 		policyOption = ReferencePolicyOption.GREEDY
 	)
 	private volatile AttributesTransformer _attributesTransformer;
-
-	@Reference
-	private BeanProperties _beanProperties;
 
 	@Reference
 	private ClassNameLocalService _classNameLocalService;

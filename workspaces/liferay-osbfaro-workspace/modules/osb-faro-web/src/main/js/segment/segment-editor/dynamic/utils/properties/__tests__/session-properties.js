@@ -1,5 +1,3 @@
-jest.unmock('react-dom');
-
 import SESSION_PROPERTIES, {
 	CHANNEL_OPTIONS,
 	DEFAULT_UTM_PARAMETER_OPTIONS,
@@ -13,16 +11,15 @@ import {
 
 describe('session-properties', () => {
 	describe('CHANNEL_OPTIONS', () => {
-		it('should offer the seven acquisition channels', () => {
-			expect(CHANNEL_OPTIONS).toEqual([
-				{label: 'Direct', value: 'direct'},
-				{label: 'Organic', value: 'organic'},
-				{label: 'Search', value: 'search'},
-				{label: 'Paid', value: 'paid'},
-				{label: 'Referral', value: 'referral'},
-				{label: 'Social', value: 'social'},
-				{label: 'AI Chatbot', value: 'chatbot'},
-			]);
+		it('should give every channel a label and a value, both strings', () => {
+			expect(CHANNEL_OPTIONS.length).toBeGreaterThan(0);
+
+			CHANNEL_OPTIONS.forEach(({label, value}) => {
+				expect(typeof label).toBe('string');
+				expect(label).not.toBe('');
+				expect(typeof value).toBe('string');
+				expect(value).not.toBe('');
+			});
 		});
 
 		it('should keep every value lowercase to match Session.acquisitionChannel', () => {

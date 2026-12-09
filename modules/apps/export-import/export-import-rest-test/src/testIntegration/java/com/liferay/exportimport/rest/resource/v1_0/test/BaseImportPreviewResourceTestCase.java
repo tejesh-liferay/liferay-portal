@@ -368,11 +368,23 @@ public abstract class BaseImportPreviewResourceTestCase {
 	protected void assertValid(ImportPreview importPreview) throws Exception {
 		boolean valid = true;
 
+		if (importPreview.getId() == null) {
+			valid = false;
+		}
+
 		for (String additionalAssertFieldName :
 				getAdditionalAssertFieldNames()) {
 
 			if (Objects.equals("additionCount", additionalAssertFieldName)) {
 				if (importPreview.getAdditionCount() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("assetLibraries", additionalAssertFieldName)) {
+				if (importPreview.getAssetLibraries() == null) {
 					valid = false;
 				}
 
@@ -420,20 +432,17 @@ public abstract class BaseImportPreviewResourceTestCase {
 			}
 
 			if (Objects.equals(
-					"previewPortletDataHandlerSections",
-					additionalAssertFieldName)) {
+					"portletDataHandlers", additionalAssertFieldName)) {
 
-				if (importPreview.getPreviewPortletDataHandlerSections() ==
-						null) {
-
+				if (importPreview.getPortletDataHandlers() == null) {
 					valid = false;
 				}
 
 				continue;
 			}
 
-			if (Objects.equals("previewSites", additionalAssertFieldName)) {
-				if (importPreview.getPreviewSites() == null) {
+			if (Objects.equals("sites", additionalAssertFieldName)) {
+				if (importPreview.getSites() == null) {
 					valid = false;
 				}
 
@@ -505,6 +514,8 @@ public abstract class BaseImportPreviewResourceTestCase {
 
 	protected List<GraphQLField> getGraphQLFields() throws Exception {
 		List<GraphQLField> graphQLFields = new ArrayList<>();
+
+		graphQLFields.add(new GraphQLField("id"));
 
 		for (java.lang.reflect.Field field :
 				getDeclaredFields(
@@ -578,6 +589,17 @@ public abstract class BaseImportPreviewResourceTestCase {
 				continue;
 			}
 
+			if (Objects.equals("assetLibraries", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						importPreview1.getAssetLibraries(),
+						importPreview2.getAssetLibraries())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals("author", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
 						importPreview1.getAuthor(),
@@ -633,14 +655,9 @@ public abstract class BaseImportPreviewResourceTestCase {
 				continue;
 			}
 
-			if (Objects.equals(
-					"previewPortletDataHandlerSections",
-					additionalAssertFieldName)) {
-
+			if (Objects.equals("id", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
-						importPreview1.getPreviewPortletDataHandlerSections(),
-						importPreview2.
-							getPreviewPortletDataHandlerSections())) {
+						importPreview1.getId(), importPreview2.getId())) {
 
 					return false;
 				}
@@ -648,10 +665,22 @@ public abstract class BaseImportPreviewResourceTestCase {
 				continue;
 			}
 
-			if (Objects.equals("previewSites", additionalAssertFieldName)) {
+			if (Objects.equals(
+					"portletDataHandlers", additionalAssertFieldName)) {
+
 				if (!Objects.deepEquals(
-						importPreview1.getPreviewSites(),
-						importPreview2.getPreviewSites())) {
+						importPreview1.getPortletDataHandlers(),
+						importPreview2.getPortletDataHandlers())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("sites", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						importPreview1.getSites(), importPreview2.getSites())) {
 
 					return false;
 				}
@@ -767,6 +796,11 @@ public abstract class BaseImportPreviewResourceTestCase {
 		sb.append(" ");
 
 		if (entityFieldName.equals("additionCount")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
+		}
+
+		if (entityFieldName.equals("assetLibraries")) {
 			throw new IllegalArgumentException(
 				"Invalid entity field " + entityFieldName);
 		}
@@ -902,12 +936,17 @@ public abstract class BaseImportPreviewResourceTestCase {
 				"Invalid entity field " + entityFieldName);
 		}
 
-		if (entityFieldName.equals("previewPortletDataHandlerSections")) {
+		if (entityFieldName.equals("id")) {
 			throw new IllegalArgumentException(
 				"Invalid entity field " + entityFieldName);
 		}
 
-		if (entityFieldName.equals("previewSites")) {
+		if (entityFieldName.equals("portletDataHandlers")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
+		}
+
+		if (entityFieldName.equals("sites")) {
 			throw new IllegalArgumentException(
 				"Invalid entity field " + entityFieldName);
 		}
@@ -971,6 +1010,7 @@ public abstract class BaseImportPreviewResourceTestCase {
 				fileName = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
 				fileSize = RandomTestUtil.randomLong();
+				id = RandomTestUtil.randomLong();
 			}
 		};
 	}
@@ -1199,4 +1239,4 @@ public abstract class BaseImportPreviewResourceTestCase {
 		_importPreviewResource;
 
 }
-// LIFERAY-REST-BUILDER-HASH:-977278757
+// LIFERAY-REST-BUILDER-HASH:-684061790

@@ -151,7 +151,7 @@ components:
             type: object
 info:
     description:
-        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.portal.instances.client', and version '1.0.36'."
+        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.portal.instances.client', and version '1.0.37'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -188,7 +188,8 @@ paths:
                     description:
                         default response
             # @review
-            tags: ["PortalInstance"]
+            tags:
+                -   PortalInstance
         post:
             description:
                 Adds a new portal instance. Through /portal-instances/batch the same operation runs asynchronously; poll the returned import task and, when it is COMPLETED, GET /portal-instances/{portalInstanceId} returns each created instance.
@@ -213,11 +214,12 @@ paths:
                     description:
                         default response
             # @review
-            tags: ["PortalInstance"]
+            tags:
+                -   PortalInstance
     /portal-instances/copy:
         post:
             description:
-                Copies the portal instance. Through POST /portal-instances/copy/batch the same operation runs asynchronously; poll the returned import task.
+                Copies the portal instance. Through POST /portal-instances/copy/batch the same operation runs asynchronously; poll the returned import task. Document Library files are not included and must be transferred separately.
             operationId: postPortalInstanceCopy
             requestBody:
                 content:
@@ -238,11 +240,12 @@ paths:
                                 $ref: "#/components/schemas/PortalInstance"
                     description:
                         The copied portal instance.
-            tags: ["PortalInstanceCopy"]
+            tags:
+                -   PortalInstanceCopy
     /portal-instances/export:
         post:
             description:
-                Exports the portal instance. Through POST /portal-instances/export/batch the same operation runs asynchronously; poll the returned import task.
+                Exports the portal instance. Through POST /portal-instances/export/batch the same operation runs asynchronously; poll the returned import task. Document Library files are not included and must be transferred separately.
             operationId: postPortalInstanceExport
             requestBody:
                 content:
@@ -263,11 +266,12 @@ paths:
                                 $ref: "#/components/schemas/PortalInstanceExport"
                     description:
                         The result of exporting the portal instance.
-            tags: ["PortalInstanceExport"]
+            tags:
+                -   PortalInstanceExport
     /portal-instances/import:
         post:
             description:
-                Imports a DB partition portal instance
+                Imports a DB partition portal instance. Document Library files are not included and must be transferred separately.
             operationId: postPortalInstanceImport
             requestBody:
                 content:
@@ -288,7 +292,8 @@ paths:
                                 $ref: "#/components/schemas/PortalInstance"
                     description:
                         The imported portal instance.
-            tags: ["PortalInstanceImport"]
+            tags:
+                -   PortalInstanceImport
     /portal-instances/{portalInstanceId}:
         delete:
             description:
@@ -306,7 +311,8 @@ paths:
                         application/json: {}
                         application/xml: {}
             # @review
-            tags: ["PortalInstance"]
+            tags:
+                -   PortalInstance
         get:
             description:
                 Retrieves the portal instance
@@ -329,7 +335,8 @@ paths:
                     description:
                         default response
             # @review
-            tags: ["PortalInstance"]
+            tags:
+                -   PortalInstance
         patch:
             # @review
             description:
@@ -362,7 +369,8 @@ paths:
                     description:
                         "Portal instance successfully updated"
             # @review
-            tags: ["PortalInstance"]
+            tags:
+                -   PortalInstance
     /portal-instances/{portalInstanceId}/activate:
         # @review
         put:
@@ -382,7 +390,8 @@ paths:
                         application/xml: {}
                     description:
                         default response
-            tags: ["PortalInstance"]
+            tags:
+                -   PortalInstance
     /portal-instances/{portalInstanceId}/deactivate:
         # @review
         put:
@@ -402,4 +411,5 @@ paths:
                         application/xml: {}
                     description:
                         default response
-            tags: ["PortalInstance"]
+            tags:
+                -   PortalInstance

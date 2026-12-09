@@ -11,6 +11,7 @@ import com.liferay.document.library.kernel.service.DLAppLocalServiceUtil;
 import com.liferay.item.selector.ItemSelectorCriterion;
 import com.liferay.item.selector.ItemSelectorView;
 import com.liferay.item.selector.criteria.file.criterion.FileExtensionItemSelectorCriterion;
+import com.liferay.portal.configuration.test.util.ConfigurationTemporarySwapper;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.model.Group;
@@ -25,12 +26,13 @@ import com.liferay.portal.kernel.test.portlet.MockLiferayPortletURL;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.rule.Sync;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.ArrayUtil;
+import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.JavaConstants;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MimeTypesUtil;
@@ -63,8 +65,7 @@ public class ContentDashboardFileExtensionItemSelectorViewTest {
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@Before
 	public void setUp() throws Exception {
@@ -88,8 +89,6 @@ public class ContentDashboardFileExtensionItemSelectorViewTest {
 
 		JSONArray fileExtensionGroupsJSONArray = (JSONArray)data.get(
 			"fileExtensionGroups");
-
-		Assert.assertEquals(10, fileExtensionGroupsJSONArray.length());
 
 		_assertExtensionGroupJSONObject(
 			"mp3", "document-multimedia", "Audio",
@@ -121,6 +120,8 @@ public class ContentDashboardFileExtensionItemSelectorViewTest {
 		_assertExtensionGroupJSONObject(
 			"liferay", "document-default", "Other",
 			fileExtensionGroupsJSONArray.getJSONObject(9));
+
+		Assert.assertEquals(10, fileExtensionGroupsJSONArray.length());
 
 		Assert.assertNotNull(data.get("itemSelectorSaveEvent"));
 	}
@@ -155,6 +156,44 @@ public class ContentDashboardFileExtensionItemSelectorViewTest {
 		}
 	}
 
+	@Test
+	public void testGetDataWithDuplicatedCodeFileMimeType() throws Exception {
+		_addFileEntry(_group, "html");
+		_addFileEntry(_group, "mp3");
+		_addFileEntry(_group, "ppt");
+		_addFileEntry(_group, "txt");
+
+		try (ConfigurationTemporarySwapper configurationTemporarySwapper =
+				new ConfigurationTemporarySwapper(
+					"com.liferay.document.library.configuration." +
+						"DLConfiguration",
+					HashMapDictionaryBuilder.<String, Object>put(
+						"codeFileMimeTypes",
+						ArrayUtil.append(_CODE_FILE_MIME_TYPES, "text/html")
+					).build())) {
+
+			Map<String, Object> data = _getData(_group);
+
+			JSONArray fileExtensionGroupsJSONArray = (JSONArray)data.get(
+				"fileExtensionGroups");
+
+			_assertExtensionGroupJSONObject(
+				"html", "document-code", "Code",
+				fileExtensionGroupsJSONArray.getJSONObject(1));
+			_assertExtensionGroupJSONObject(
+				"mp3", "document-multimedia", "Audio",
+				fileExtensionGroupsJSONArray.getJSONObject(0));
+			_assertExtensionGroupJSONObject(
+				"ppt", "document-presentation", "Presentation",
+				fileExtensionGroupsJSONArray.getJSONObject(2));
+			_assertExtensionGroupJSONObject(
+				"txt", "document-text", "Text",
+				fileExtensionGroupsJSONArray.getJSONObject(3));
+
+			Assert.assertEquals(4, fileExtensionGroupsJSONArray.length());
+		}
+	}
+
 	private FileEntry _addFileEntry(Group group, String fileExtension)
 		throws Exception {
 
@@ -179,14 +218,14 @@ public class ContentDashboardFileExtensionItemSelectorViewTest {
 		JSONArray fileExtensionsJSONArray =
 			fileExtensionGroupJSONObject.getJSONArray("fileExtensions");
 
-		Assert.assertEquals(1, fileExtensionsJSONArray.length());
-
 		JSONObject fileExtensionJSONObject =
 			fileExtensionsJSONArray.getJSONObject(0);
 
 		Assert.assertEquals(
 			expectedFileExtension,
 			fileExtensionJSONObject.getString("fileExtension"));
+
+		Assert.assertEquals(1, fileExtensionsJSONArray.length());
 	}
 
 	private Map<String, Object> _getData(Group group) throws Exception {
@@ -252,6 +291,13 @@ public class ContentDashboardFileExtensionItemSelectorViewTest {
 
 		return themeDisplay;
 	}
+
+	private static final String[] _CODE_FILE_MIME_TYPES = {
+		"application/javascript", "text/asp", "text/css", "text/ecmascript",
+		"text/html", "text/javascript", "text/x-c", "text/x-fortran",
+		"text/x-java-source", "text/x-jsp", "text/x-pascal",
+		"text/x-script.perl", "text/x-script.perl-module", "text/xml"
+	};
 
 	@Inject(
 		filter = "component.name=com.liferay.content.dashboard.document.library.internal.item.selector.ContentDashboardFileExtensionItemSelectorView",

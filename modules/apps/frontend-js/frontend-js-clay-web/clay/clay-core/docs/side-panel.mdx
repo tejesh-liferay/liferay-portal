@@ -100,6 +100,14 @@ The `<SidePanel.Title />` must always be used as a direct child of Header. It au
 </SidePanel.Header>
 ```
 
+Set the `closeButtonVisibility` property to `keyboard` to keep the close button hidden until it receives keyboard focus, or to `hidden` to leave it out, for example when the content of the Header already holds a control that closes the SidePanel. With `hidden`, make sure the user can still close the SidePanel some other way.
+
+```jsx
+<SidePanel.Header closeButtonVisibility="hidden">
+	<SidePanel.Title>Title</SidePanel.Title>
+</SidePanel.Header>
+```
+
 ### Body and Footer
 
 The `<SidePanel.Body />` and `<SidePanel.Footer />` components are flexible containers that can render any content. However, you should follow design system guidelines and recommendations to ensure consistent layout and behavior across the application.
@@ -162,6 +170,30 @@ The SidePanel is designed to use either `absolute` or `fixed` positioning.
 
 ```jsx
 <SidePanel position="fixed" />
+```
+
+## Backdrop
+
+When the SidePanel covers the page content, for example on small screens, set the `backdrop` property to render a backdrop behind it while it is open. The backdrop is appended to the end of the body element, like the Modal backdrop, and closes the SidePanel when clicked. While the backdrop is shown, the SidePanel behaves like a dialog: it runs the full height above the backdrop, Escape closes it and focus stays inside it. Use `backdropContainerProps` to add a class name or ID to the element that holds the backdrop.
+
+```jsx
+<SidePanel backdrop position="fixed" />
+```
+
+## Floating
+
+By default the open SidePanel pushes the content of its container. Set the `floating` property to show it over the page content instead. It has no effect on small screens or when `backdrop` is set.
+
+```jsx
+<SidePanel floating position="fixed" />
+```
+
+## Full Height
+
+A fixed SidePanel starts below its container and stacks below fixed or sticky navigation, such as a sticky header. Set the `fullHeight` property to run it the full height of the page instead, from the top and above that navigation. It adds the `c-slideout-height-full` class. Because it then stacks above dropdowns, popovers and other portals rendered inside it mount inside the SidePanel instead of the body, like the ones rendered inside a Modal.
+
+```jsx
+<SidePanel fullHeight position="fixed" />
 ```
 
 ## Fluid Width

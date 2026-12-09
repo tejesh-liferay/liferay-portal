@@ -5,6 +5,7 @@
 
 package com.liferay.portal.security.sso.openid.connect.internal;
 
+import com.liferay.oauth.client.persistence.exception.NoSuchOAuthClientEntryException;
 import com.liferay.oauth.client.persistence.model.OAuthClientEntry;
 import com.liferay.oauth.client.persistence.service.OAuthClientEntryLocalService;
 import com.liferay.petra.function.UnsafeConsumer;
@@ -17,14 +18,17 @@ import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextFactory;
+import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.security.key.secret.SecretResolver;
 import com.liferay.portal.security.sso.openid.connect.OpenIdConnectAuthenticationHandler;
 import com.liferay.portal.security.sso.openid.connect.OpenIdConnectServiceException;
 import com.liferay.portal.security.sso.openid.connect.constants.OpenIdConnectConstants;
 import com.liferay.portal.security.sso.openid.connect.constants.OpenIdConnectWebKeys;
 import com.liferay.portal.security.sso.openid.connect.internal.session.manager.OfflineOpenIdConnectSessionManager;
+import com.liferay.portal.security.sso.openid.connect.internal.util.OpenIdConnectClientInformationUtil;
 import com.liferay.portal.security.sso.openid.connect.internal.util.OpenIdConnectHttpUtil;
 import com.liferay.portal.security.sso.openid.connect.internal.util.OpenIdConnectProviderUtil;
 import com.liferay.portal.security.sso.openid.connect.internal.util.OpenIdConnectRequestParametersUtil;
@@ -76,6 +80,7 @@ import java.util.Map;
 
 import net.minidev.json.JSONObject;
 
+import org.osgi.service.cm.ConfigurationAdmin;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
@@ -120,13 +125,14 @@ public class OpenIdConnectAuthenticationHandlerImpl
 			openIdConnectAuthenticationSession.getState(),
 			authenticationSuccessResponse.getState());
 
-		OAuthClientEntry oAuthClientEntry =
-			_oAuthClientEntryLocalService.getOAuthClientEntry(
-				openIdConnectAuthenticationSession.getOAuthClientEntryId());
+		OAuthClientEntry oAuthClientEntry = _getOAuthClientEntry(
+			httpServletRequest,
+			openIdConnectAuthenticationSession.getOAuthClientEntryId());
 
 		OIDCClientInformation oidcClientInformation =
-			OIDCClientInformation.parse(
-				JSONObjectUtils.parse(oAuthClientEntry.getInfoJSON()));
+			OpenIdConnectClientInformationUtil.getOIDCClientInformation(
+				_configurationAdmin, oAuthClientEntry, _secretResolver,
+				_userLocalService);
 
 		OIDCProviderMetadata oidcProviderMetadata =
 			_authorizationServerMetadataResolver.resolveOIDCProviderMetadata(
@@ -169,11 +175,20 @@ public class OpenIdConnectAuthenticationHandlerImpl
 
 		httpSession = httpServletRequest.getSession();
 
-		long openIdConnectSessionId =
-			_offlineOpenIdConnectSessionManager.startOpenIdConnectSession(
-				oAuthClientEntry.getAuthServerWellKnownURI(),
-				String.valueOf(oidcClientInformation.getID()), oidcTokens,
-				userId);
+		long openIdConnectSessionId = 0;
+
+		try {
+			openIdConnectSessionId =
+				_offlineOpenIdConnectSessionManager.startOpenIdConnectSession(
+					oAuthClientEntry.getAuthServerWellKnownURI(),
+					String.valueOf(oidcClientInformation.getID()), oidcTokens,
+					userId);
+		}
+		catch (Exception exception) {
+			httpSession.invalidate();
+
+			throw exception;
+		}
 
 		httpSession.setAttribute(
 			OpenIdConnectWebKeys.OPEN_ID_CONNECT_SESSION,
@@ -204,9 +219,8 @@ public class OpenIdConnectAuthenticationHandlerImpl
 		}
 
 		CodeVerifier codeVerifier = new CodeVerifier();
-		OAuthClientEntry oAuthClientEntry =
-			_oAuthClientEntryLocalService.getOAuthClientEntry(
-				oAuthClientEntryId);
+		OAuthClientEntry oAuthClientEntry = _getOAuthClientEntry(
+			httpServletRequest, oAuthClientEntryId);
 
 		Map<String, Object> runtimeRequestParameters =
 			HashMapBuilder.<String, Object>put(
@@ -408,6 +422,25 @@ public class OpenIdConnectAuthenticationHandlerImpl
 		}
 	}
 
+	private OAuthClientEntry _getOAuthClientEntry(
+			HttpServletRequest httpServletRequest, long oAuthClientEntryId)
+		throws PortalException {
+
+		OAuthClientEntry oAuthClientEntry =
+			_oAuthClientEntryLocalService.getOAuthClientEntry(
+				oAuthClientEntryId);
+
+		if (oAuthClientEntry.getCompanyId() != _portal.getCompanyId(
+				httpServletRequest)) {
+
+			throw new NoSuchOAuthClientEntryException(
+				"No OAuth client entry exists with the primary key " +
+					oAuthClientEntryId);
+		}
+
+		return oAuthClientEntry;
+	}
+
 	private String _requestUserInfoJSON(
 			AccessToken accessToken, OIDCProviderMetadata oidcProviderMetadata)
 		throws OpenIdConnectServiceException.UserInfoException {
@@ -493,6 +526,9 @@ public class OpenIdConnectAuthenticationHandlerImpl
 		_authorizationServerMetadataResolver;
 
 	@Reference
+	private ConfigurationAdmin _configurationAdmin;
+
+	@Reference
 	private Language _language;
 
 	@Reference
@@ -507,5 +543,11 @@ public class OpenIdConnectAuthenticationHandlerImpl
 
 	@Reference
 	private Portal _portal;
+
+	@Reference
+	private SecretResolver _secretResolver;
+
+	@Reference
+	private UserLocalService _userLocalService;
 
 }

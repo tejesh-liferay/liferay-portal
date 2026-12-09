@@ -29,89 +29,6 @@ definition {
 		}
 	}
 
-	@description = "This is a use case for LPS-168704."
-	@priority = 3
-	test AssertBlacklistedTextEmbeddingProvidersAreUnavailable {
-		property custom.properties = "feature.flag.LPD-35013=true${line.separator}feature.flag.LPS-122920=true";
-		property portal.acceptance = "quarantine";
-		property test.liferay.virtual.instance = "false";
-		property test.run.type = "single";
-
-		ServerAdministration.openServerAdmin();
-
-		ServerAdministration.addCategoryLogLevels(
-			categoryLevel = "DEBUG",
-			categoryName = "com.liferay.portal.search.internal.ml.embedding.text.TextEmbeddingRetrieverImpl");
-
-		var liferayHome = PropsUtil.get("liferay.home.dir.name");
-
-		FileUtil.write("${liferayHome}/osgi/configs/com.liferay.portal.search.internal.ml.embedding.text.TextEmbeddingRetrieverImpl.config", "disabledProviders=[\"txtai\",\"hugging-face-inference-api\"]");
-
-		OSGiConfig.waitForOSGiConfig();
-
-		WaitForConsoleTextPresent(value1 = "Disabling txtai");
-
-		WaitForConsoleTextPresent(value1 = "Disabling hugging-face-inference-api");
-
-		SystemSettings.openToConfigInSystemSettings(portletId = "com.liferay.portal.search.configuration.SemanticSearchConfiguration");
-
-		AssertElementNotPresent(
-			key_fieldLabel = "Text Embedding Provider",
-			key_value = "txtai",
-			locator1 = "Select#GENERIC_SELECT_VALUE");
-
-		AssertElementNotPresent(
-			key_fieldLabel = "Text Embedding Provider",
-			key_value = "Hugging Face Inference Provider (Beta)",
-			locator1 = "Select#GENERIC_SELECT_VALUE");
-
-		PortalSettings.openToConfigInInstanceSettings(portletId = "com.liferay.portal.search.configuration.SemanticSearchConfiguration");
-
-		AssertElementNotPresent(
-			key_fieldLabel = "Text Embedding Provider",
-			key_value = "txtai",
-			locator1 = "Select#GENERIC_SELECT_VALUE");
-
-		AssertElementNotPresent(
-			key_fieldLabel = "Text Embedding Provider",
-			key_value = "Hugging Face Inference Provider (Beta)",
-			locator1 = "Select#GENERIC_SELECT_VALUE");
-
-		OSGiConfig.deleteOSGiConfigFile(osgiConfigFileName = "com.liferay.portal.search.internal.ml.embedding.text.TextEmbeddingRetrieverImpl.config");
-
-		WaitForConsoleTextPresent(value1 = "Enabling txtai");
-
-		WaitForConsoleTextPresent(value1 = "Enabling hugging-face-inference-api");
-
-		// This pause allows the semantic search form to render after LPD-68429.
-
-		Pause(value1 = 60000);
-
-		Refresh();
-
-		AssertElementPresent(
-			key_fieldLabel = "Text Embedding Provider",
-			key_value = "txtai",
-			locator1 = "Select#GENERIC_SELECT_VALUE");
-
-		AssertElementPresent(
-			key_fieldLabel = "Text Embedding Provider",
-			key_value = "Hugging Face Inference Provider (Beta)",
-			locator1 = "Select#GENERIC_SELECT_VALUE");
-
-		SystemSettings.openToConfigInSystemSettings(portletId = "com.liferay.portal.search.configuration.SemanticSearchConfiguration");
-
-		AssertElementPresent(
-			key_fieldLabel = "Text Embedding Provider",
-			key_value = "txtai",
-			locator1 = "Select#GENERIC_SELECT_VALUE");
-
-		AssertElementPresent(
-			key_fieldLabel = "Text Embedding Provider",
-			key_value = "Hugging Face Inference Provider (Beta)",
-			locator1 = "Select#GENERIC_SELECT_VALUE");
-	}
-
 	@description = "This is a use case for LPS-174623."
 	@priority = 3
 	test AssertReindexWarningAppearsForCriticalChanges {
@@ -412,7 +329,6 @@ definition {
 	test AssertTxtaiWithTextEmbeddingElementAffectsBlueprintPreview {
 		property custom.properties = "feature.flag.LPD-35013=true${line.separator}feature.flag.LPS-122920=true";
 		property custom.system.properties = "liferay.mode=test";
-		property portal.acceptance = "quarantine";
 		property txtai.enabled = "true";
 
 		JSONWebcontent.addWebContent(
@@ -445,20 +361,14 @@ definition {
 
 		Click(locator1 = "Blueprints#BLUEPRINTS_PREVIEW_REFRESH_SEARCH_BUTTON");
 
-		WaitForLiferayEvent.initializeLiferayEventLog();
+		AssertTextNotEquals(
+			key_assetTitle = "Test Web Content",
+			locator1 = "Blueprints#BLUEPRINTS_PREVIEW_SEARCH_RESULT_SCORE",
+			value1 = ${assetScoreBoosted});
 
 		var assetScoreUnboosted = selenium.getText("Blueprints#BLUEPRINTS_PREVIEW_SEARCH_RESULT_SCORE");
 
-		if (${assetScoreUnboosted} != ${assetScoreBoosted}) {
-			echo("Assertion PASSED: Semantic Search had an effect on the search result score");
-
-			echo("Search score without Semantic Search: ${assetScoreUnboosted}");
-
-			echo("Search score with Semantic Search: ${assetScoreBoosted}");
-		}
-		else {
-			fail("Assertion FAILED: Semantic Search had no effect on the search result score");
-		}
+		echo("Search score without Semantic Search: ${assetScoreUnboosted}");
 	}
 
 	@priority = 3

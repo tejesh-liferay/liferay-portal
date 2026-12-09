@@ -142,17 +142,6 @@ public class SegmentsEntryRoleLocalServiceImpl
 	}
 
 	@Override
-	public List<SegmentsEntryRole> getSegmentsEntryRolesByRoleId(long roleId) {
-		return segmentsEntryRolePersistence.findByRoleId(roleId);
-	}
-
-	@Override
-	public int getSegmentsEntryRolesCount(long segmentsEntryId) {
-		return segmentsEntryRolePersistence.countBySegmentsEntryId(
-			segmentsEntryId);
-	}
-
-	@Override
 	public int getSegmentsEntryRolesCountByRoleId(long roleId) {
 		return segmentsEntryRolePersistence.countByRoleId(roleId);
 	}
@@ -247,9 +236,11 @@ public class SegmentsEntryRoleLocalServiceImpl
 			Role role = _roleLocalService.fetchRole(
 				segmentsEntryRole.getRoleId());
 
-			if (Objects.equals(role.getType(), RoleConstants.TYPE_SITE)) {
-				roleIds.add(role.getRoleId());
+			if (!Objects.equals(role.getType(), RoleConstants.TYPE_SITE)) {
+				continue;
 			}
+
+			roleIds.add(role.getRoleId());
 		}
 
 		return roleIds;

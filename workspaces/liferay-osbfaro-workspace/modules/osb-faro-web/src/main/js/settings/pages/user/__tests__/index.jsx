@@ -1,31 +1,42 @@
-import * as data from 'test/data';
+import BundleRouter from 'route-middleware/BundleRouter';
 import mockStore from 'test/mock-store';
-import React from 'react';
-import {BrowserRouter} from 'react-router-dom';
-import {cleanup, render} from '@testing-library/react';
+import React, {lazy} from 'react';
+import {cleanup, render, screen} from '@testing-library/react';
 import {Provider} from 'react-redux';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
-import {User} from 'shared/util/records';
 import {User as UserRoutes} from '../index';
+import {WorkspacePage} from 'test/mock-page-context';
+import {mockCurrentUser} from 'test/mock-page-context';
+import {UserRoleNames} from 'shared/util/constants';
 
-jest.unmock('react-dom');
-
-jest.mock('shared/hooks/useCurrentUser', () => ({
-	useCurrentUser: jest.fn()
-}));
-
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useParams: () => ({
-		groupId: '23'
-	})
-}));
+const UserList = lazy(() => import('../UserList'));
 
 const DefaultComponent = props => (
 	<Provider store={mockStore()}>
-		<BrowserRouter>
-			<UserRoutes {...props} />
-		</BrowserRouter>
+		<WorkspacePage
+			navigationItems={[
+			{
+				active: true,
+				href: '/users',
+				label: 'Manage Users'
+			},
+			{
+				active: false,
+				data: {id: 'requests'},
+				href: '/access-requests',
+				label: 'Requests'
+			}
+		]}
+		>
+			<UserRoutes
+				renderContent={({currentUser}) => (
+					<BundleRouter
+						componentProps={{currentUser}}
+						data={UserList}
+					/>
+				)}
+				{...props}
+			/>
+		</WorkspacePage>
 	</Provider>
 );
 
@@ -33,9 +44,7 @@ describe('UserRoutes', () => {
 	afterEach(cleanup);
 
 	it('should render', () => {
-		useCurrentUser.mockImplementation(() => ({
-			isAdmin: () => true
-		}));
+		mockCurrentUser();
 
 		const {container} = render(<DefaultComponent />);
 
@@ -43,28 +52,25 @@ describe('UserRoutes', () => {
 	});
 
 	it('if the user is AC Admin, then the tabs for toggling between users and user requests should render', () => {
-		useCurrentUser.mockImplementation(() => ({
-			isAdmin: () => true
-		}));
+		mockCurrentUser();
 
-		const {queryAllByText, queryByText} = render(<DefaultComponent />);
+		render(<DefaultComponent />);
 
-		expect(queryAllByText('Manage Users')).toBeTruthy();
-		expect(queryByText('Requests')).toBeTruthy();
+		expect(
+			screen.getByRole('link', {name: /^manage users$/i})
+		).toHaveAttribute('href', '/users');
+		expect(screen.getByRole('link', {name: /^requests$/i})).toHaveAttribute(
+			'href',
+			'/access-requests'
+		);
 	});
 
 	it('if the user is NOT an AC Admin, then the tabs for toggling between users and user requests should NOT render', () => {
-		useCurrentUser.mockImplementation(() => ({
-			isAdmin: () => false
-		}));
+		mockCurrentUser({roleName: UserRoleNames.Member});
 
-		const {queryByText} = render(
-			<DefaultComponent
-				currentUser={data.getImmutableMock(User, data.mockMemberUser)}
-			/>
-		);
+		render(<DefaultComponent />);
 
-		expect(queryByText('Manager Users')).toBeNull();
-		expect(queryByText('Requests')).toBeNull();
+		expect(screen.queryByRole('link', {name: /^manage users$/i})).toBeNull();
+		expect(screen.queryByRole('link', {name: /^requests$/i})).toBeNull();
 	});
 });

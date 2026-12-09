@@ -6,7 +6,7 @@
 package com.liferay.data.engine.rest.resource.v2_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
-import com.liferay.data.engine.nativeobject.tracker.DataEngineNativeObjectRegistry;
+import com.liferay.data.engine.content.type.DataDefinitionContentType;
 import com.liferay.data.engine.rest.client.dto.v2_0.DataDefinition;
 import com.liferay.data.engine.rest.client.dto.v2_0.DataDefinitionField;
 import com.liferay.data.engine.rest.client.dto.v2_0.DataLayout;
@@ -30,27 +30,30 @@ import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
-import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
-import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.ResourceActions;
+import com.liferay.portal.kernel.security.permission.ResourceActionsUtil;
 import com.liferay.portal.kernel.service.CompanyLocalService;
-import com.liferay.portal.kernel.service.CompanyLocalServiceUtil;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceWrapper;
 import com.liferay.portal.kernel.test.rule.DataGuard;
+import com.liferay.portal.kernel.test.util.BundleContextTestUtil;
+import com.liferay.portal.kernel.test.util.CompanyTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
-import com.liferay.portal.kernel.test.util.HTTPTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
-import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MapUtil;
@@ -255,6 +258,9 @@ public class DataDefinitionResourceTest
 			richTextDataDefinitionField.getCustomProperties();
 
 		Assert.assertTrue(customProperties.containsKey("editorConfig"));
+
+		_testGetSiteDataDefinitionByContentTypeContentTypePageWithoutViewPermission();
+		_testGetSiteDataDefinitionByContentTypeContentTypePageWithViewPermission();
 	}
 
 	@Override
@@ -630,37 +636,21 @@ public class DataDefinitionResourceTest
 				problem.getType());
 		}
 
-		// Provide default data layout name when no name is provided
+		// Provide an empty default value when no default value is provided
 
-		DataDefinition dataDefinition =
-			dataDefinitionResource.postSiteDataDefinitionByContentType(
-				testGroup.getGroupId(), _CONTENT_TYPE,
-				DataDefinition.toDTO(
-					DataDefinitionTestUtil.read(
-						"data-definition-empty-data-layout-name.json")));
-
-		DataLayout dataLayout = dataDefinition.getDefaultDataLayout();
-
-		Assert.assertEquals(dataDefinition.getName(), dataLayout.getName());
-
-		dataDefinitionResource.deleteDataDefinition(dataDefinition.getId());
-
-		// Provide empty string as the data definition field default value when
-		// no default value is provided
-
-		dataDefinition = DataDefinition.toDTO(
+		DataDefinition dataDefinition = DataDefinition.toDTO(
 			DataDefinitionTestUtil.read("data-definition-basic.json"));
 
 		DataDefinitionField[] dataDefinitionFields =
 			dataDefinition.getDataDefinitionFields();
 
-		Assert.assertEquals(
-			Arrays.toString(dataDefinitionFields), 1,
-			dataDefinitionFields.length);
-
 		DataDefinitionField dataDefinitionField = dataDefinitionFields[0];
 
 		Assert.assertNull(dataDefinitionField.getDefaultValue());
+
+		Assert.assertEquals(
+			Arrays.toString(dataDefinitionFields), 1,
+			dataDefinitionFields.length);
 
 		dataDefinition =
 			dataDefinitionResource.postSiteDataDefinitionByContentType(
@@ -671,10 +661,22 @@ public class DataDefinitionResourceTest
 		dataDefinitionField = dataDefinitionFields[0];
 
 		Assert.assertEquals(
-			HashMapBuilder.<String, Object>put(
-				"en_US", StringPool.BLANK
-			).build(),
-			dataDefinitionField.getDefaultValue());
+			Collections.emptyMap(), dataDefinitionField.getDefaultValue());
+
+		dataDefinitionResource.deleteDataDefinition(dataDefinition.getId());
+
+		// Provide default data layout name when no name is provided
+
+		dataDefinition =
+			dataDefinitionResource.postSiteDataDefinitionByContentType(
+				testGroup.getGroupId(), _CONTENT_TYPE,
+				DataDefinition.toDTO(
+					DataDefinitionTestUtil.read(
+						"data-definition-empty-data-layout-name.json")));
+
+		DataLayout dataLayout = dataDefinition.getDefaultDataLayout();
+
+		Assert.assertEquals(dataDefinition.getName(), dataLayout.getName());
 
 		dataDefinitionResource.deleteDataDefinition(dataDefinition.getId());
 	}
@@ -774,13 +776,15 @@ public class DataDefinitionResourceTest
 			for (DataDefinitionField dataDefinitionField :
 					dataDefinition.getDataDefinitionFields()) {
 
-				if (Validator.isNull(dataDefinitionField.getFieldType()) ||
-					Validator.isNull(dataDefinitionField.getLabel()) ||
-					Validator.isNull(dataDefinitionField.getName()) ||
-					Validator.isNull(dataDefinitionField.getTip())) {
+				if (Validator.isNotNull(dataDefinitionField.getFieldType()) &&
+					Validator.isNotNull(dataDefinitionField.getLabel()) &&
+					Validator.isNotNull(dataDefinitionField.getName()) &&
+					Validator.isNotNull(dataDefinitionField.getTip())) {
 
-					valid = false;
+					continue;
 				}
+
+				valid = false;
 			}
 		}
 		else {
@@ -1000,10 +1004,12 @@ public class DataDefinitionResourceTest
 			DataDefinitionField[] nestedDataDefinitionFields =
 				dataDefinitionField.getNestedDataDefinitionFields();
 
-			if (nestedDataDefinitionFields != null) {
-				allDataDefinitionFields.addAll(
-					_getAllDataDefinitionFields(nestedDataDefinitionFields));
+			if (nestedDataDefinitionFields == null) {
+				continue;
 			}
+
+			allDataDefinitionFields.addAll(
+				_getAllDataDefinitionFields(nestedDataDefinitionFields));
 		}
 
 		return allDataDefinitionFields;
@@ -1044,6 +1050,20 @@ public class DataDefinitionResourceTest
 		return dataLayoutColumnFieldNames;
 	}
 
+	private DataDefinitionResource _getUserDataDefinitionResource(User user)
+		throws Exception {
+
+		return DataDefinitionResource.builder(
+		).authentication(
+			user.getEmailAddress(), user.getPasswordUnencrypted()
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+	}
+
 	private void _testCopiedDataDefinitionDataLayout(
 		DataLayout dataLayout1, DataLayout dataLayout2) {
 
@@ -1053,25 +1073,21 @@ public class DataDefinitionResourceTest
 		List<String> dataLayoutColumnFieldNames2 =
 			_getDataLayoutColumnFieldNames(dataLayout2);
 
-		Assert.assertEquals(
-			dataLayoutColumnFieldNames2.toString(),
-			dataLayoutColumnFieldNames1.size(),
-			dataLayoutColumnFieldNames2.size());
-
 		for (int i = 0; i < dataLayoutColumnFieldNames1.size(); i++) {
 			Assert.assertEquals(
 				"CopyOf" + dataLayoutColumnFieldNames1.get(i),
 				dataLayoutColumnFieldNames2.get(i));
 		}
+
+		Assert.assertEquals(
+			dataLayoutColumnFieldNames2.toString(),
+			dataLayoutColumnFieldNames1.size(),
+			dataLayoutColumnFieldNames2.size());
 	}
 
 	private void _testCopiedDataDefinitionFields(
 		DataDefinitionField[] dataDefinitionFields1,
 		DataDefinitionField[] dataDefinitionFields2) {
-
-		Assert.assertEquals(
-			Arrays.toString(dataDefinitionFields2),
-			dataDefinitionFields1.length, dataDefinitionFields2.length);
 
 		for (int i = 0; i < dataDefinitionFields1.length; i++) {
 			Assert.assertEquals(
@@ -1095,15 +1111,105 @@ public class DataDefinitionResourceTest
 					customProperties2.get("fieldReference"));
 			}
 
-			if (!customProperties1.containsKey("structureId") &&
-				!Objects.equals(
+			if (customProperties1.containsKey("structureId") ||
+				Objects.equals(
 					dataDefinitionFields1[i].getFieldType(), "fieldset")) {
 
-				_testCopiedDataDefinitionFields(
-					dataDefinitionFields1[i].getNestedDataDefinitionFields(),
-					dataDefinitionFields2[i].getNestedDataDefinitionFields());
+				continue;
 			}
+
+			_testCopiedDataDefinitionFields(
+				dataDefinitionFields1[i].getNestedDataDefinitionFields(),
+				dataDefinitionFields2[i].getNestedDataDefinitionFields());
 		}
+
+		Assert.assertEquals(
+			Arrays.toString(dataDefinitionFields2),
+			dataDefinitionFields1.length, dataDefinitionFields2.length);
+	}
+
+	private void _testGetSiteDataDefinitionByContentTypeContentTypePageWithViewPermission()
+		throws Exception {
+
+		dataDefinitionResource.postSiteDataDefinitionByContentType(
+			testGroup.getGroupId(), "journal", randomDataDefinition());
+
+		DataDefinition dataDefinition =
+			dataDefinitionResource.postSiteDataDefinitionByContentType(
+				testGroup.getGroupId(), "journal", randomDataDefinition());
+
+		DDMStructure ddmStructure = _ddmStructureLocalService.getStructure(
+			dataDefinition.getId());
+
+		Role role = _roleLocalService.getRole(
+			testCompany.getCompanyId(), RoleConstants.USER);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			testCompany.getCompanyId(),
+			ResourceActionsUtil.getCompositeModelName(
+				_portal.getClassName(ddmStructure.getClassNameId()),
+				DDMStructure.class.getName()),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(dataDefinition.getId()), role.getRoleId(),
+			new String[] {ActionKeys.VIEW});
+
+		DataDefinitionResource userDataDefinitionResource =
+			_getUserDataDefinitionResource(
+				UserTestUtil.addUser(
+					testCompany, RandomTestUtil.randomString()));
+
+		Page<DataDefinition> page =
+			userDataDefinitionResource.
+				getSiteDataDefinitionByContentTypeContentTypePage(
+					testGroup.getGroupId(), "journal", null,
+					Pagination.of(1, 10), null);
+
+		assertEqualsIgnoringOrder(
+			Arrays.asList(dataDefinition),
+			(List<DataDefinition>)page.getItems());
+
+		page =
+			userDataDefinitionResource.
+				getSiteDataDefinitionByContentTypeContentTypePage(
+					testGroup.getGroupId(), "journal",
+					MapUtil.getString(dataDefinition.getName(), "en_US"),
+					Pagination.of(1, 10), null);
+
+		assertEqualsIgnoringOrder(
+			Arrays.asList(dataDefinition),
+			(List<DataDefinition>)page.getItems());
+
+		dataDefinitionResource.deleteDataDefinition(dataDefinition.getId());
+	}
+
+	private void _testGetSiteDataDefinitionByContentTypeContentTypePageWithoutViewPermission()
+		throws Exception {
+
+		DataDefinition dataDefinition =
+			dataDefinitionResource.postSiteDataDefinitionByContentType(
+				testGroup.getGroupId(), "journal", randomDataDefinition());
+
+		DataDefinitionResource userDataDefinitionResource =
+			_getUserDataDefinitionResource(
+				UserTestUtil.addUser(
+					testCompany, RandomTestUtil.randomString()));
+
+		Page<DataDefinition> page =
+			userDataDefinitionResource.
+				getSiteDataDefinitionByContentTypeContentTypePage(
+					testGroup.getGroupId(), "journal", null,
+					Pagination.of(1, 10), null);
+
+		Assert.assertEquals(0, page.getTotalCount());
+
+		page =
+			userDataDefinitionResource.
+				getSiteDataDefinitionByContentTypeContentTypePage(
+					testGroup.getGroupId(), "journal",
+					MapUtil.getString(dataDefinition.getName(), "en_US"),
+					Pagination.of(1, 10), null);
+
+		Assert.assertEquals(0, page.getTotalCount());
 	}
 
 	private void _testGetSiteDataDefinitionsPage(
@@ -1195,7 +1301,8 @@ public class DataDefinitionResourceTest
 
 		Queue<Long> queue = new LinkedList<>();
 
-		BundleContext bundleContext = SystemBundleUtil.getBundleContext();
+		BundleContext bundleContext = BundleContextTestUtil.getBundleContext(
+			DataDefinitionResourceTest.class);
 
 		ServiceRegistration<?> serviceRegistration =
 			bundleContext.registerService(
@@ -1262,24 +1369,14 @@ public class DataDefinitionResourceTest
 
 			queue.clear();
 
-			JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
-				JSONUtil.put(
-					"domain", "able.com"
-				).put(
-					"portalInstanceId", "able.com"
-				).put(
-					"virtualHost", "www.able.com"
-				).toString(),
-				"headless-portal-instances/v1.0/portal-instances",
-				Http.Method.POST);
+			Company company = CompanyTestUtil.addCompanyWithWebId(
+				"www.able.com");
 
-			long companyId = jsonObject.getLong("companyId");
+			long companyId = company.getCompanyId();
 
 			try (SafeCloseable safeCloseable =
 					CompanyThreadLocal.setCompanyIdWithSafeCloseable(
 						companyId)) {
-
-				Company company = CompanyLocalServiceUtil.getCompany(companyId);
 
 				User user = UserTestUtil.getAdminUser(companyId);
 
@@ -1398,9 +1495,6 @@ public class DataDefinitionResourceTest
 	@Inject
 	private CompanyLocalService _companyLocalService;
 
-	@Inject(type = DataEngineNativeObjectRegistry.class)
-	private DataEngineNativeObjectRegistry _dataEngineNativeObjectRegistry;
-
 	@Inject
 	private DDMStructureLocalService _ddmStructureLocalService;
 
@@ -1408,6 +1502,14 @@ public class DataDefinitionResourceTest
 	private Portal _portal;
 
 	@Inject
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
+
+	@Inject(
+		filter = "content.type=test", type = DataDefinitionContentType.class
+	)
 	private TestDataDefinitionContentType _testDataDefinitionContentType;
 
 }

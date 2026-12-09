@@ -13,6 +13,7 @@ import com.liferay.expando.kernel.util.ExpandoUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.exportimport.kernel.staging.StagingUtil;
 import com.liferay.fragment.processor.FragmentEntryProcessorRegistry;
+import com.liferay.headless.admin.site.dto.v1_0.AdvancedStylingConfig;
 import com.liferay.headless.admin.site.dto.v1_0.BasicWidgetPageWidgetInstance;
 import com.liferay.headless.admin.site.dto.v1_0.ClientExtension;
 import com.liferay.headless.admin.site.dto.v1_0.ContentPageSpecification;
@@ -44,11 +45,14 @@ import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalServiceUtil;
 import com.liferay.layout.util.LayoutServiceContextHelperUtil;
 import com.liferay.layout.util.UpdateLayoutModifiedDateThreadLocal;
+import com.liferay.layout.util.UpdateLayoutStatusThreadLocal;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
+import com.liferay.portal.kernel.json.JSONObject;
+import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -219,7 +223,7 @@ public class LayoutUtil {
 			(ContentPageSpecification)sortedContentPageSpecifications[0];
 
 		ServiceContextUtil.setContentPageSpecificationsAttributes(
-			draftContentPageSpecification, groupId,
+			draftContentPageSpecification, groupId, privateLayout,
 			publishedContentPageSpecification, serviceContext);
 
 		if (GetterUtil.getBoolean(serviceContext.getAttribute("published"))) {
@@ -405,18 +409,26 @@ public class LayoutUtil {
 		return null;
 	}
 
-	public static boolean isPublished(Layout layout) {
-		if (!layout.isTypeAssetDisplay() && !layout.isTypeContent()) {
+	public static boolean isDraft(Layout layout) {
+		Layout draftLayout = _fetchDraftLayout(layout);
+
+		if (draftLayout == null) {
+			return false;
+		}
+
+		if (!isPublished(draftLayout)) {
 			return true;
 		}
 
-		if (layout.isDraftLayout()) {
-			return GetterUtil.getBoolean(
-				layout.getTypeSettingsProperty(
-					LayoutTypeSettingsConstants.KEY_PUBLISHED));
-		}
+		return draftLayout.isDraft();
+	}
 
-		Layout draftLayout = layout.fetchDraftLayout();
+	public static boolean isPublished(Layout layout) {
+		Layout draftLayout = _fetchDraftLayout(layout);
+
+		if (draftLayout == null) {
+			return true;
+		}
 
 		return GetterUtil.getBoolean(
 			draftLayout.getTypeSettingsProperty(
@@ -537,7 +549,11 @@ public class LayoutUtil {
 				contentPageSpecification.getPageExperiences(), serviceContext);
 		}
 
-		if (status == layout.getStatus()) {
+		if ((status == layout.getStatus()) &&
+			!(layout.isDraftLayout() &&
+			  (status == WorkflowConstants.STATUS_APPROVED) &&
+			  !isPublished(layout))) {
+
 			return layout;
 		}
 
@@ -559,18 +575,33 @@ public class LayoutUtil {
 		typeSettingsUnicodeProperties.putAll(
 			_getLastImportSettingsMap(serviceContext.getUserId()));
 
-		if (!Objects.equals(
-				typeSettingsUnicodeProperties,
-				layout.getTypeSettingsProperties())) {
-
-			layout = LayoutServiceUtil.updateTypeSettings(
-				layout.getGroupId(), layout.isPrivateLayout(),
-				layout.getLayoutId(), typeSettingsUnicodeProperties.toString());
-		}
-
-		return _updateLayout(
+		layout = _updateLayout(
 			layout, nameMap, null, null, null, null, null, null, null, null,
 			null, friendlyURLMap, serviceContext);
+
+		UnicodeProperties layoutTypeSettingsUnicodeProperties =
+			layout.getTypeSettingsProperties();
+
+		for (String key : new String[] {"layoutUpdateable", "privateLayout"}) {
+			String value = layoutTypeSettingsUnicodeProperties.getProperty(key);
+
+			if (value == null) {
+				continue;
+			}
+
+			typeSettingsUnicodeProperties.setProperty(key, value);
+		}
+
+		if (Objects.equals(
+				typeSettingsUnicodeProperties,
+				layoutTypeSettingsUnicodeProperties)) {
+
+			return layout;
+		}
+
+		return LayoutServiceUtil.updateTypeSettings(
+			layout.getGroupId(), layout.isPrivateLayout(), layout.getLayoutId(),
+			typeSettingsUnicodeProperties.toString());
 	}
 
 	public static Layout updatePortletLayout(
@@ -635,14 +666,33 @@ public class LayoutUtil {
 		long groupId, Map<String, Object> map,
 		WidgetLookAndFeelConfig widgetLookAndFeelConfig) {
 
-		if ((widgetLookAndFeelConfig == null) ||
-			(widgetLookAndFeelConfig.getGeneralConfig() == null)) {
-
+		if (widgetLookAndFeelConfig == null) {
 			return;
+		}
+
+		AdvancedStylingConfig advancedStylingConfig =
+			widgetLookAndFeelConfig.getAdvancedStylingConfig();
+
+		if (advancedStylingConfig != null) {
+			JSONObject advancedDataJSONObject = JSONUtil.put(
+				"customCSS", advancedStylingConfig.getCustomCSS());
+
+			advancedDataJSONObject.put(
+				"customCSSClassName",
+				advancedStylingConfig.getCustomCSSClassNames());
+
+			JSONObject portletSetupCssJSONObject = JSONUtil.put(
+				"advancedData", advancedDataJSONObject);
+
+			map.put("portletSetupCss", portletSetupCssJSONObject.toString());
 		}
 
 		GeneralConfig generalConfig =
 			widgetLookAndFeelConfig.getGeneralConfig();
+
+		if (generalConfig == null) {
+			return;
+		}
 
 		String portletSetupPortletDecoratorId =
 			generalConfig.getCustomApplicationDecorator();
@@ -680,6 +730,18 @@ public class LayoutUtil {
 				"portletSetupUseCustomTitle",
 				Boolean.toString(generalConfig.getUseCustomTitle()));
 		}
+	}
+
+	private static Layout _fetchDraftLayout(Layout layout) {
+		if (!layout.isTypeAssetDisplay() && !layout.isTypeContent()) {
+			return null;
+		}
+
+		if (layout.isDraftLayout()) {
+			return layout;
+		}
+
+		return layout.fetchDraftLayout();
 	}
 
 	private static byte[] _getIconImageByteArray(Settings settings)
@@ -750,8 +812,8 @@ public class LayoutUtil {
 
 		if (itemExternalReference.getScope() != null) {
 			throw new IllegalArgumentException(
-				"The master page references do not belong to the same scope " +
-					"as the current page");
+				"The master page reference does not belong to the same scope " +
+					"as the target page");
 		}
 
 		LayoutPageTemplateEntry layoutPageTemplateEntry =
@@ -778,7 +840,10 @@ public class LayoutUtil {
 				layoutPageTemplateEntry.getType())) {
 
 			throw new IllegalArgumentException(
-				"The master page reference does not point to a master page");
+				StringBundler.concat(
+					"The external reference code \"",
+					itemExternalReference.getExternalReferenceCode(),
+					"\" does not point to a master page"));
 		}
 
 		if (layoutPageTemplateEntry == null) {
@@ -1114,6 +1179,8 @@ public class LayoutUtil {
 
 		Settings settings = SettingsUtil.getSettings(pageSpecification);
 
+		_validateThemeSettings(settings);
+
 		_updateClientExtensions(cetManager, layout, settings, serviceContext);
 
 		_setExpandoBridgeAttributes(pageSpecification, serviceContext);
@@ -1208,9 +1275,11 @@ public class LayoutUtil {
 		}
 
 		for (String key : ListUtil.fromCollection(unicodeProperties.keySet())) {
-			if (key.startsWith("lfr-theme:")) {
-				unicodeProperties.remove(key);
+			if (!key.startsWith("lfr-theme:")) {
+				continue;
 			}
+
+			unicodeProperties.remove(key);
 		}
 
 		if ((settings != null) &&
@@ -1256,7 +1325,10 @@ public class LayoutUtil {
 		try (AutoCloseable autoCloseable =
 				LayoutServiceContextHelperUtil.getServiceContextAutoCloseable(
 					layout,
-					UserLocalServiceUtil.getUser(serviceContext.getUserId()))) {
+					UserLocalServiceUtil.getUser(serviceContext.getUserId()));
+			SafeCloseable safeCloseable =
+				UpdateLayoutStatusThreadLocal.
+					setUpdateLayoutStatusWithSafeCloseable(false)) {
 
 			Map<String, SegmentsExperience> actualSegmentsExperiencesMap =
 				new HashMap<>();
@@ -1436,6 +1508,25 @@ public class LayoutUtil {
 		return LayoutServiceUtil.updateTypeSettings(
 			layout.getGroupId(), layout.isPrivateLayout(), layout.getLayoutId(),
 			unicodeProperties.toString());
+	}
+
+	private static void _validateThemeSettings(Settings settings) {
+		if ((settings == null) ||
+			MapUtil.isEmpty(settings.getThemeSettings())) {
+
+			return;
+		}
+
+		Map<String, String> themeSettings = settings.getThemeSettings();
+
+		for (String key : themeSettings.keySet()) {
+			if (!key.startsWith("lfr-theme:")) {
+				throw new IllegalArgumentException(
+					StringBundler.concat(
+						"The theme setting \"", key,
+						"\" must start with \"lfr-theme:\""));
+			}
+		}
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(LayoutUtil.class);

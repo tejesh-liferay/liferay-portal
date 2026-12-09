@@ -14,7 +14,7 @@ import com.liferay.exportimport.kernel.lar.PortletDataHandlerBoolean;
 import com.liferay.exportimport.kernel.lar.StagedModelDataHandlerUtil;
 import com.liferay.exportimport.kernel.lar.StagedModelType;
 import com.liferay.exportimport.kernel.staging.Staging;
-import com.liferay.exportimport.portlet.data.handler.helper.PortletDataHandlerHelper;
+import com.liferay.exportimport.portlet.data.handler.util.PortletDataHandlerUtil;
 import com.liferay.exportimport.staged.model.repository.StagedModelRepository;
 import com.liferay.fragment.constants.FragmentConstants;
 import com.liferay.fragment.constants.FragmentPortletKeys;
@@ -23,7 +23,7 @@ import com.liferay.fragment.model.FragmentEntry;
 import com.liferay.layout.util.LayoutServiceContextHelper;
 import com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery;
 import com.liferay.portal.kernel.module.framework.ModuleServiceLifecycle;
-import com.liferay.portal.kernel.service.CompanyLocalService;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.xml.Element;
 
@@ -70,7 +70,7 @@ public class FragmentPortletDataHandler extends BasePortletDataHandler {
 
 	@Override
 	public boolean validateSchemaVersion(String schemaVersion) {
-		return _portletDataHandlerHelper.validateSchemaVersion(
+		return PortletDataHandlerUtil.validateSchemaVersion(
 			schemaVersion, getSchemaVersion());
 	}
 
@@ -177,8 +177,8 @@ public class FragmentPortletDataHandler extends BasePortletDataHandler {
 
 		try (AutoCloseable autoCloseable =
 				_layoutServiceContextHelper.getServiceContextAutoCloseable(
-					_companyLocalService.getCompany(
-						portletDataContext.getCompanyId()))) {
+					_groupLocalService.getGroup(
+						portletDataContext.getScopeGroupId()))) {
 
 			for (Element fragmentEntryElement : fragmentEntryElements) {
 				StagedModelDataHandlerUtil.importStagedModel(
@@ -221,9 +221,6 @@ public class FragmentPortletDataHandler extends BasePortletDataHandler {
 		fragmentEntryExportActionableDynamicQuery.performCount();
 	}
 
-	@Reference
-	private CompanyLocalService _companyLocalService;
-
 	@Reference(
 		target = "(model.class.name=com.liferay.fragment.model.FragmentCollection)",
 		unbind = "-"
@@ -239,13 +236,13 @@ public class FragmentPortletDataHandler extends BasePortletDataHandler {
 		_fragmentEntryStagedModelRepository;
 
 	@Reference
+	private GroupLocalService _groupLocalService;
+
+	@Reference
 	private LayoutServiceContextHelper _layoutServiceContextHelper;
 
 	@Reference(target = ModuleServiceLifecycle.PORTAL_INITIALIZED)
 	private ModuleServiceLifecycle _moduleServiceLifecycle;
-
-	@Reference
-	private PortletDataHandlerHelper _portletDataHandlerHelper;
 
 	@Reference
 	private Staging _staging;

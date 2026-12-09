@@ -390,16 +390,6 @@ public class WorkflowDefinitionLinkLocalServiceWrapper
 	}
 
 	@Override
-	public WorkflowDefinitionLink getWorkflowDefinitionLink(
-			long companyId, long groupId, String className, long classPK,
-			long typePK, boolean strict)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _workflowDefinitionLinkLocalService.getWorkflowDefinitionLink(
-			companyId, groupId, className, classPK, typePK, strict);
-	}
-
-	@Override
 	public WorkflowDefinitionLink
 			getWorkflowDefinitionLinkByExternalReferenceCode(
 				String externalReferenceCode, long groupId)
@@ -448,20 +438,10 @@ public class WorkflowDefinitionLinkLocalServiceWrapper
 
 	@Override
 	public java.util.List<WorkflowDefinitionLink> getWorkflowDefinitionLinks(
-			long companyId, long groupId, long classPK)
-		throws com.liferay.portal.kernel.exception.PortalException {
+		long companyId, long groupId, long classPK) {
 
 		return _workflowDefinitionLinkLocalService.getWorkflowDefinitionLinks(
 			companyId, groupId, classPK);
-	}
-
-	@Override
-	public java.util.List<WorkflowDefinitionLink> getWorkflowDefinitionLinks(
-			long companyId, long groupId, String className, long classPK)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _workflowDefinitionLinkLocalService.getWorkflowDefinitionLinks(
-			companyId, groupId, className, classPK);
 	}
 
 	@Override
@@ -474,9 +454,8 @@ public class WorkflowDefinitionLinkLocalServiceWrapper
 
 	@Override
 	public java.util.List<WorkflowDefinitionLink> getWorkflowDefinitionLinks(
-			long companyId, String workflowDefinitionName,
-			int workflowDefinitionVersion)
-		throws com.liferay.portal.kernel.exception.PortalException {
+		long companyId, String workflowDefinitionName,
+		int workflowDefinitionVersion) {
 
 		return _workflowDefinitionLinkLocalService.getWorkflowDefinitionLinks(
 			companyId, workflowDefinitionName, workflowDefinitionVersion);
@@ -683,4 +662,4 @@ public class WorkflowDefinitionLinkLocalServiceWrapper
 		_workflowDefinitionLinkLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1883201204
+// LIFERAY-SERVICE-BUILDER-HASH:1606927542

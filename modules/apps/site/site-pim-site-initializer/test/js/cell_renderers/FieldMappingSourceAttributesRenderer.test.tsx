@@ -32,11 +32,36 @@ describe('FieldMappingSourceAttributesRenderer', () => {
 		expect(screen.getByText('+2')).toBeInTheDocument();
 	});
 
+	it('shows only the first source attribute when the first nonempty source is used', () => {
+		render(
+			<FieldMappingSourceAttributesRenderer
+				itemData={{useFirstNonemptySource: true}}
+				value={['a', 'b', 'c']}
+			/>
+		);
+
+		expect(screen.getByText('a')).toBeInTheDocument();
+		expect(screen.queryByText('b')).not.toBeInTheDocument();
+		expect(screen.getByText('+2')).toBeInTheDocument();
+	});
+
 	it('shows nothing when the channel field is not mapped', () => {
 		const {container} = render(
 			<FieldMappingSourceAttributesRenderer value={[]} />
 		);
 
 		expect(container).toBeEmptyDOMElement();
+	});
+
+	it('shows the full source attribute in a tooltip', () => {
+		render(
+			<FieldMappingSourceAttributesRenderer
+				value={['PIM Shirt \u203A Images \u203A Caption']}
+			/>
+		);
+
+		expect(
+			screen.getByTitle('PIM Shirt \u203A Images \u203A Caption')
+		).toBeInTheDocument();
 	});
 });

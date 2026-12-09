@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Locale;
 
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.ConfigurationPolicy;
 import org.osgi.service.component.annotations.Reference;
 
 /**
@@ -32,6 +33,7 @@ import org.osgi.service.component.annotations.Reference;
  */
 @Component(
 	configurationPid = "com.liferay.commerce.machine.learning.internal.recommendation.configuration.CommerceMLRecommendationsCollectionProviderConfiguration",
+	configurationPolicy = ConfigurationPolicy.REQUIRE,
 	service = RelatedInfoItemCollectionProvider.class
 )
 public class
@@ -55,6 +57,10 @@ public class
 		CPDefinition cpDefinition = (CPDefinition)relatedItem;
 
 		try {
+			if (!isGuestBrowsingEnabled()) {
+				return InfoPage.of(Collections.emptyList(), pagination, 0);
+			}
+
 			List<FrequentPatternCommerceMLRecommendation>
 				frequentPatternCommerceMLRecommendations =
 					_frequentPatternCommerceMLRecommendationManager.

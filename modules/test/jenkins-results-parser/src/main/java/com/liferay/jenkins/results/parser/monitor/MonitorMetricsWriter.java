@@ -13,17 +13,20 @@ import io.prometheus.metrics.model.snapshots.GaugeSnapshot;
 import io.prometheus.metrics.model.snapshots.Labels;
 import io.prometheus.metrics.model.snapshots.MetricSnapshots;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * @author Brittney Nguyen
@@ -31,52 +34,48 @@ import java.util.Locale;
 public class MonitorMetricsWriter {
 
 	public MonitorMetricsWriter(
-		File metricsFile, MonitorResultStore monitorResultStore,
-		List<Monitor> monitors) {
+		File metricsFile, Map<Monitor, MonitorResult> monitorResultsMap) {
 
-		MonitorIdValidator.validate(monitors);
+		MonitorIdValidator.validate(
+			new ArrayList<>(monitorResultsMap.keySet()));
 
 		_metricsFile = metricsFile;
-		_monitorResultStore = monitorResultStore;
-		_monitors = Collections.unmodifiableList(new ArrayList<>(monitors));
+		_monitorResultsMap = Collections.unmodifiableMap(
+			new LinkedHashMap<>(monitorResultsMap));
 	}
 
 	public void write() throws IOException {
-		File temporaryFile = new File(
-			_metricsFile.getParentFile(), _metricsFile.getName() + ".tmp");
+		File parentFile = _metricsFile.getParentFile();
 
-		JenkinsResultsParserUtil.write(temporaryFile, _getContent());
+		if (parentFile != null) {
+			parentFile.mkdirs();
+		}
+
+		File temporaryFile = new File(
+			parentFile, _metricsFile.getName() + ".tmp");
+
+		try (OutputStream outputStream = Files.newOutputStream(
+				temporaryFile.toPath())) {
+
+			PrometheusTextFormatWriter prometheusTextFormatWriter =
+				PrometheusTextFormatWriter.create();
+
+			prometheusTextFormatWriter.write(
+				outputStream,
+				MetricSnapshots.of(
+					_newDurationGaugeSnapshot(),
+					_newHeartbeatTimestampSnapshot(),
+					_newLastRunTimestampSnapshot(), _newMessageInfoSnapshot(),
+					_newStatusSnapshot()),
+				EscapingScheme.DEFAULT);
+		}
 
 		Files.move(
 			temporaryFile.toPath(), _metricsFile.toPath(),
 			StandardCopyOption.ATOMIC_MOVE);
 	}
 
-	private String _getContent() throws IOException {
-		ByteArrayOutputStream byteArrayOutputStream =
-			new ByteArrayOutputStream();
-
-		PrometheusTextFormatWriter prometheusTextFormatWriter =
-			PrometheusTextFormatWriter.create();
-
-		prometheusTextFormatWriter.write(
-			byteArrayOutputStream,
-			MetricSnapshots.of(
-				_newDurationGaugeSnapshot(), _newHeartbeatTimestampSnapshot(),
-				_newLastRunTimestampSnapshot(), _newStatusSnapshot()),
-			EscapingScheme.DEFAULT);
-
-		return byteArrayOutputStream.toString("UTF-8");
-	}
-
-	private double _getDurationSeconds(Monitor monitor) {
-		MonitorResult monitorResult =
-			_monitorResultStore.getLatestMonitorResult(monitor.getId());
-
-		if (monitorResult == null) {
-			return 0;
-		}
-
+	private double _getDurationSeconds(MonitorResult monitorResult) {
 		long durationMillis = monitorResult.getDurationMillis();
 
 		if (durationMillis < 0) {
@@ -103,34 +102,74 @@ public class MonitorMetricsWriter {
 			type = "unknown";
 		}
 
-		return Labels.of(
+		Labels labels = Labels.of(
 			"monitor", monitor.getId(), "severity",
 			severityName.toLowerCase(Locale.ENGLISH), "type", type);
-	}
 
-	private long _getLastRunTimestampSeconds(Monitor monitor) {
-		MonitorResult monitorResult =
-			_monitorResultStore.getLatestMonitorResult(monitor.getId());
+		Map<String, String> parameters = monitorConfig.getParameters();
 
-		if (monitorResult == null) {
-			return 0;
+		for (Map.Entry<String, String> entry : _labelNames.entrySet()) {
+			String parameterValue = parameters.get(entry.getKey());
+
+			if (JenkinsResultsParserUtil.isNullOrEmpty(parameterValue)) {
+				continue;
+			}
+
+			labels = labels.add(entry.getValue(), parameterValue);
 		}
 
-		return monitorResult.getTimestamp() / 1000;
+		return labels;
 	}
 
-	private int _getSeverityRank(Monitor monitor) {
-		MonitorResult monitorResult =
-			_monitorResultStore.getLatestMonitorResult(monitor.getId());
+	private List<String> _getLinkURLs(
+		Monitor monitor, MonitorResult monitorResult) {
 
-		if (monitorResult == null) {
-			return MonitorResult.Status.UNKNOWN.getSeverityRank();
+		List<String> linkURLs = monitorResult.getLinkURLs();
+
+		if (linkURLs != null) {
+			return linkURLs;
 		}
 
+		return monitor.getLinkURLs();
+	}
+
+	private String _getMessage(Monitor monitor, MonitorResult monitorResult) {
+		if (monitorResult.getStatus() == MonitorResult.Status.OK) {
+			return null;
+		}
+
+		String message = monitorResult.getMessage();
+
+		if (JenkinsResultsParserUtil.isNullOrEmpty(message)) {
+			return null;
+		}
+
+		if (message.length() <= _MESSAGE_LENGTH_MAXIMUM) {
+			return message;
+		}
+
+		int endIndex = _MESSAGE_LENGTH_MAXIMUM - 3;
+
+		if (Character.isHighSurrogate(message.charAt(endIndex - 1))) {
+			endIndex--;
+		}
+
+		String truncatedMessage = message.substring(0, endIndex) + "...";
+
+		System.out.println(
+			JenkinsResultsParserUtil.combine(
+				"WARNING: Truncated the message for monitor ", monitor.getId(),
+				" from ", String.valueOf(message.length()), " to ",
+				String.valueOf(truncatedMessage.length()), " characters"));
+
+		return truncatedMessage;
+	}
+
+	private int _getSeverityRank(MonitorResult monitorResult) {
 		MonitorResult.Status status = monitorResult.getStatus();
 
 		if (status == null) {
-			return MonitorResult.Status.UNKNOWN.getSeverityRank();
+			return MonitorResult.Status.CRITICAL.getSeverityRank();
 		}
 
 		return status.getSeverityRank();
@@ -139,15 +178,16 @@ public class MonitorMetricsWriter {
 	private GaugeSnapshot _newDurationGaugeSnapshot() {
 		GaugeSnapshot.Builder gaugeSnapshotBuilder = GaugeSnapshot.builder();
 
-		for (Monitor monitor : _monitors) {
+		for (Map.Entry<Monitor, MonitorResult> entry :
+				_monitorResultsMap.entrySet()) {
+
 			gaugeSnapshotBuilder.dataPoint(
 				_newGaugeDataPointSnapshot(
-					monitor, _getDurationSeconds(monitor)));
+					entry.getKey(), _getDurationSeconds(entry.getValue())));
 		}
 
 		gaugeSnapshotBuilder.help(
-			"Seconds the last monitor run took, 0 if never run or not " +
-				"measured");
+			"Seconds the last monitor run took, 0 if not measured");
 		gaugeSnapshotBuilder.name("monitor_duration_seconds");
 
 		return gaugeSnapshotBuilder.build();
@@ -187,15 +227,62 @@ public class MonitorMetricsWriter {
 	private GaugeSnapshot _newLastRunTimestampSnapshot() {
 		GaugeSnapshot.Builder gaugeSnapshotBuilder = GaugeSnapshot.builder();
 
-		for (Monitor monitor : _monitors) {
+		for (Map.Entry<Monitor, MonitorResult> entry :
+				_monitorResultsMap.entrySet()) {
+
+			MonitorResult monitorResult = entry.getValue();
+
 			gaugeSnapshotBuilder.dataPoint(
 				_newGaugeDataPointSnapshot(
-					monitor, _getLastRunTimestampSeconds(monitor)));
+					entry.getKey(), monitorResult.getTimestamp() / 1000));
 		}
 
-		gaugeSnapshotBuilder.help(
-			"Unix timestamp of the last monitor run, 0 if never run");
+		gaugeSnapshotBuilder.help("Unix timestamp of the last monitor run");
 		gaugeSnapshotBuilder.name("monitor_last_run_timestamp_seconds");
+
+		return gaugeSnapshotBuilder.build();
+	}
+
+	private GaugeSnapshot _newMessageInfoSnapshot() {
+		GaugeSnapshot.Builder gaugeSnapshotBuilder = GaugeSnapshot.builder();
+
+		gaugeSnapshotBuilder.help(
+			"Message of the last monitor run, for each monitor that is not OK");
+		gaugeSnapshotBuilder.name("monitor_message_info");
+
+		for (Map.Entry<Monitor, MonitorResult> entry :
+				_monitorResultsMap.entrySet()) {
+
+			Monitor monitor = entry.getKey();
+			MonitorResult monitorResult = entry.getValue();
+
+			String message = _getMessage(monitor, monitorResult);
+
+			if (message == null) {
+				continue;
+			}
+
+			GaugeSnapshot.GaugeDataPointSnapshot.Builder
+				gaugeDataPointSnapshotBuilder =
+					GaugeSnapshot.GaugeDataPointSnapshot.builder();
+
+			Labels labels = Labels.of(
+				"message", message, "monitor", monitor.getId());
+
+			List<String> linkURLs = _getLinkURLs(monitor, monitorResult);
+
+			if (!linkURLs.isEmpty()) {
+				labels = labels.add(
+					"links", JenkinsResultsParserUtil.join("\n", linkURLs));
+			}
+
+			gaugeDataPointSnapshotBuilder.labels(labels);
+
+			gaugeDataPointSnapshotBuilder.value(1);
+
+			gaugeSnapshotBuilder.dataPoint(
+				gaugeDataPointSnapshotBuilder.build());
+		}
 
 		return gaugeSnapshotBuilder.build();
 	}
@@ -204,20 +291,39 @@ public class MonitorMetricsWriter {
 		GaugeSnapshot.Builder gaugeSnapshotBuilder = GaugeSnapshot.builder();
 
 		gaugeSnapshotBuilder.help(
-			"Monitor status severity rank, 0 OK, 1 UNKNOWN, 2 WARN, 3 " +
-				"CRITICAL");
+			"Monitor status severity rank, 0 OK, 2 WARN, 3 CRITICAL");
 		gaugeSnapshotBuilder.name("monitor_status");
 
-		for (Monitor monitor : _monitors) {
+		for (Map.Entry<Monitor, MonitorResult> entry :
+				_monitorResultsMap.entrySet()) {
+
 			gaugeSnapshotBuilder.dataPoint(
-				_newGaugeDataPointSnapshot(monitor, _getSeverityRank(monitor)));
+				_newGaugeDataPointSnapshot(
+					entry.getKey(), _getSeverityRank(entry.getValue())));
 		}
 
 		return gaugeSnapshotBuilder.build();
 	}
 
+	private static final int _MESSAGE_LENGTH_MAXIMUM = 1024;
+
+	private static final Map<String, String> _labelNames =
+		new HashMap<String, String>() {
+			{
+				put("branch", "branch");
+				put("controller.job.name", "controller_job_name");
+				put("device", "device");
+				put("job.name", "job_name");
+				put("label", "node_label");
+				put("master.name", "master_name");
+				put("metric", "metric");
+				put("mount", "mount");
+				put("report.name", "report_name");
+				put("url", "url");
+			}
+		};
+
 	private final File _metricsFile;
-	private final MonitorResultStore _monitorResultStore;
-	private final List<Monitor> _monitors;
+	private final Map<Monitor, MonitorResult> _monitorResultsMap;
 
 }

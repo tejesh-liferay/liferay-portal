@@ -372,6 +372,14 @@ public class CTCollectionLocalServiceUtil {
 			companyId, statuses, start, end, orderByComparator);
 	}
 
+	public static List<CTCollection> getCTCollections(
+		long companyId, long userId, int[] statuses, int start, int end,
+		OrderByComparator<CTCollection> orderByComparator) {
+
+		return getService().getCTCollections(
+			companyId, userId, statuses, start, end, orderByComparator);
+	}
+
 	/**
 	 * Returns the number of ct collections.
 	 *
@@ -466,13 +474,6 @@ public class CTCollectionLocalServiceUtil {
 		return getService().hasUnapprovedChanges(ctCollectionId);
 	}
 
-	public static boolean isCTEntryEnclosed(
-		long ctCollectionId, long modelClassNameId, long modelClassPK) {
-
-		return getService().isCTEntryEnclosed(
-			ctCollectionId, modelClassNameId, modelClassPK);
-	}
-
 	public static void moveCTEntries(
 			long fromCTCollectionId, long toCTCollectionId,
 			List<com.liferay.change.tracking.model.CTEntry> ctEntries)
@@ -531,4 +532,4 @@ public class CTCollectionLocalServiceUtil {
 			CTCollectionLocalServiceUtil.class, CTCollectionLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:294435277
+// LIFERAY-SERVICE-BUILDER-HASH:-2104559129

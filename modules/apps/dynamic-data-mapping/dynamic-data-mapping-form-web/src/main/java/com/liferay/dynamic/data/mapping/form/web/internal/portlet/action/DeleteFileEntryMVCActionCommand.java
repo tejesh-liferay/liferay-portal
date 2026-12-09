@@ -36,9 +36,10 @@ public class DeleteFileEntryMVCActionCommand extends BaseMVCActionCommand {
 			ActionRequest actionRequest, ActionResponse actionResponse)
 		throws Exception {
 
-		FileEntryMVCActionCommandUtil.deleteFileEntry(
-			ParamUtil.getLong(actionRequest, "oldFileEntryId"),
-			(ThemeDisplay)actionRequest.getAttribute(WebKeys.THEME_DISPLAY));
+		FileEntryMVCActionCommandUtil.deleteTempFileEntry(
+			ParamUtil.getLong(actionRequest, "groupId"),
+			(ThemeDisplay)actionRequest.getAttribute(WebKeys.THEME_DISPLAY),
+			ParamUtil.getString(actionRequest, "uuid"));
 	}
 
 }

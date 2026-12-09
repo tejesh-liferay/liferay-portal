@@ -28,14 +28,16 @@ import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
-import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 
 /**
  * @author Iván Zaera Avellón
  */
 @Component(
-	property = "service.ranking:Integer=" + (Integer.MAX_VALUE - 2),
+	property = {
+		"dynamic.include.key=/html/common/themes/top_js.jspf#resources",
+		"service.ranking:Integer=" + (Integer.MAX_VALUE - 2)
+	},
 	service = DynamicInclude.class
 )
 public class LiferayGlobalObjectPostAUIDynamicInclude
@@ -78,14 +80,7 @@ public class LiferayGlobalObjectPostAUIDynamicInclude
 		}
 	}
 
-	@Override
-	public void register(DynamicIncludeRegistry dynamicIncludeRegistry) {
-		dynamicIncludeRegistry.register(
-			"/html/common/themes/top_js.jspf#resources");
-	}
-
 	@Activate
-	@Modified
 	protected void activate(BundleContext bundleContext) {
 		_bundle = bundleContext.getBundle();
 	}

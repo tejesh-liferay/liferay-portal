@@ -11,6 +11,10 @@ export {default as Advanced} from './Advanced';
 
 // @ts-ignore
 
+export {default as CopySitemapURL} from './CopySitemapURL';
+
+// @ts-ignore
+
 export {default as CustomizationButtonPropsTransformer} from './CustomizationButtonPropsTransformer';
 
 // @ts-ignore
@@ -57,6 +61,8 @@ export {default as OrphanPortletsManagementToolbarPropsTransformer} from './Orph
 
 export {default as SelectLayoutUtilityPageEntryMasterLayoutVerticalCardPropsTransformer} from './SelectLayoutUtilityPageEntryMasterLayoutVerticalCardPropsTransformer';
 export {default as ThemeCSSReplacementSelector} from './ThemeCSSReplacementSelector';
+
+export {default as LayoutAIAssistantTriggerButton} from './ai_assistant/LayoutAIAssistantTriggerButton';
 
 // @ts-ignore
 

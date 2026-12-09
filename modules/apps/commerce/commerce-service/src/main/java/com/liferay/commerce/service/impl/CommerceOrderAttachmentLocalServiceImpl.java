@@ -145,51 +145,12 @@ public class CommerceOrderAttachmentLocalServiceImpl
 	}
 
 	@Override
-	public void deleteCommerceOrderAttachments(long commerceOrderId)
-		throws PortalException {
-
-		List<CommerceOrderAttachment> commerceOrderAttachments =
-			commerceOrderAttachmentPersistence.findByCommerceOrderId(
-				commerceOrderId);
-
-		for (CommerceOrderAttachment commerceOrderAttachment :
-				commerceOrderAttachments) {
-
-			commerceOrderAttachmentLocalService.deleteCommerceOrderAttachment(
-				commerceOrderAttachment);
-		}
-	}
-
-	@Override
-	public List<CommerceOrderAttachment> getCommerceOrderAttachments(
-		long commerceOrderId, boolean restricted, int start, int end,
-		OrderByComparator<CommerceOrderAttachment> orderByComparator) {
-
-		return commerceOrderAttachmentPersistence.findByC_R(
-			commerceOrderId, restricted, start, end, orderByComparator);
-	}
-
-	@Override
 	public List<CommerceOrderAttachment> getCommerceOrderAttachments(
 		long commerceOrderId, int start, int end,
 		OrderByComparator<CommerceOrderAttachment> orderByComparator) {
 
 		return commerceOrderAttachmentPersistence.findByCommerceOrderId(
 			commerceOrderId, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getCommerceOrderAttachmentsCount(long commerceOrderId) {
-		return commerceOrderAttachmentPersistence.countByCommerceOrderId(
-			commerceOrderId);
-	}
-
-	@Override
-	public int getCommerceOrderAttachmentsCount(
-		long commerceOrderId, boolean restricted) {
-
-		return commerceOrderAttachmentPersistence.countByC_R(
-			commerceOrderId, restricted);
 	}
 
 	@Indexable(type = IndexableType.REINDEX)

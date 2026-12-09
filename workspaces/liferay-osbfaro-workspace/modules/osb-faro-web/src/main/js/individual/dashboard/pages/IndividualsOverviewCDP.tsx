@@ -1,7 +1,8 @@
 import * as API from 'shared/api';
 import BasePage from 'shared/components/base-page';
+import CampaignDropdown from 'shared/components/CampaignDropdown';
 import Card from 'shared/components/Card';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLayout from '@clayui/layout';
 import ClayLink from '@clayui/link';
 import IndividualMetricsQuery from 'shared/queries/IndividualMetricsQuery';
@@ -16,21 +17,19 @@ import {CSVType} from 'shared/components/download-report/utils';
 import {DownloadStaticCSVReport} from 'shared/components/download-report/DownloadStaticCSVReport';
 import {INTERVAL_KEY_MAP} from 'shared/util/time';
 import {isNil} from 'lodash';
-import {Routes, toRoute} from 'shared/util/router';
 import {SectionHeader} from 'shared/components/SectionHeader';
 import {Sizes} from 'shared/util/constants';
 import {sub} from 'shared/util/lang';
 import {toThousands} from 'shared/util/numbers';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
+import {useCampaignFilter} from 'shared/hooks/useCampaignFilter';
 import {useDataSources} from 'shared/context/dataSources';
-import {useParams} from 'react-router-dom';
 import {useQuery} from '@apollo/client';
 import {useRequest} from 'shared/hooks/useRequest';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 interface IIndividualsOverviewEmptyStateProps {
 	authorized: boolean;
 	data: {total?: number} | null;
-	groupId: string;
 	loading: boolean;
 }
 
@@ -50,7 +49,9 @@ const renderTrendLabel = (percentageNode: React.ReactNode) =>
 
 const IndividualsOverviewEmptyState: React.FC<
 	IIndividualsOverviewEmptyStateProps
-> = ({authorized, data, groupId, loading}) => {
+> = ({authorized, data, loading}) => {
+	const {dataSourcesURL} = usePageConfig();
+
 	if (loading) {
 		return <Loading key="LOADING" />;
 	}
@@ -98,16 +99,16 @@ const IndividualsOverviewEmptyState: React.FC<
 						symbol: 'ac_satellite',
 					}}
 					primary
-					title={Liferay.Language.get('no-data-source-synced')}
+					title={Liferay.Language.get(
+						'no-data-source-has-been-synced'
+					)}
 				>
 					{authorized ? (
 						<ClayLink
 							button
 							className="button-root"
 							displayType="primary"
-							href={toRoute(Routes.SETTINGS_DATA_SOURCE_LIST, {
-								groupId,
-							})}
+							href={dataSourcesURL}
 						>
 							{Liferay.Language.get('connect-data-source')}
 						</ClayLink>
@@ -121,12 +122,9 @@ const IndividualsOverviewEmptyState: React.FC<
 };
 
 const IndividualsOverviewCDP = () => {
-	const {channelId = '', groupId = ''} = useParams<{
-		channelId: string;
-		groupId: string;
-	}>();
+	const {channelId = '', currentUser, groupId = ''} = usePageConfig();
 
-	const currentUser = useCurrentUser();
+	const {campaignId, campaignName, setCampaign} = useCampaignFilter();
 
 	const dataSourceStates = useDataSources();
 
@@ -142,6 +140,7 @@ const IndividualsOverviewCDP = () => {
 	const {data, loading} = useQuery(IndividualMetricsQuery, {
 		fetchPolicy: 'network-only',
 		variables: {
+			campaignId,
 			channelId,
 			interval: INTERVAL_KEY_MAP.week,
 			rangeKey: 30,
@@ -151,6 +150,14 @@ const IndividualsOverviewCDP = () => {
 	return (
 		<>
 			<BasePage.SubHeader>
+				{dataSourceData?.total > 0 && (
+					<CampaignDropdown
+						initialCampaignId={campaignId}
+						initialCampaignName={campaignName}
+						onFilterChange={setCampaign}
+					/>
+				)}
+
 				<div className="d-flex justify-content-end w-100">
 					<DownloadStaticCSVReport
 						disabled={!!dataSourceStates.empty}
@@ -164,7 +171,6 @@ const IndividualsOverviewCDP = () => {
 				<IndividualsOverviewEmptyState
 					authorized={authorized}
 					data={dataSourceData}
-					groupId={groupId}
 					loading={dataSourceLoading}
 				/>
 
@@ -238,7 +244,10 @@ const IndividualsOverviewCDP = () => {
 							title={Liferay.Language.get('individuals')}
 						/>
 
-						<IndividualsList />
+						<IndividualsList
+							campaignId={campaignId}
+							onClearFilters={() => setCampaign(null)}
+						/>
 					</>
 				)}
 			</BasePage.Body>

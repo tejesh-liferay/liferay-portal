@@ -121,10 +121,11 @@ public class ServletContextHelperRegistrationImpl
 
 		_customServletContextHelper = new CustomServletContextHelper(
 			_bundle, _webXMLDefinition.getWebResourceCollectionDefinitions());
+		_customServletContextListener = new CustomServletContextListener(
+			_bundle);
 
 		_servletContextHelperServiceRegistration = _createServletContextHelper(
 			contextPath);
-
 		_servletContextListenerServiceRegistration =
 			_createServletContextListener();
 
@@ -232,7 +233,7 @@ public class ServletContextHelperRegistrationImpl
 
 	@Override
 	public ServletContext getServletContext() {
-		return _customServletContextHelper.getServletContext();
+		return _customServletContextListener.getServletContext();
 	}
 
 	@Override
@@ -431,7 +432,7 @@ public class ServletContextHelperRegistrationImpl
 			Boolean.TRUE.toString());
 
 		return _bundleContext.registerService(
-			ServletContextListener.class, _customServletContextHelper,
+			ServletContextListener.class, _customServletContextListener,
 			properties);
 	}
 
@@ -527,13 +528,13 @@ public class ServletContextHelperRegistrationImpl
 		while (iterator.hasNext()) {
 			String classResource = iterator.next();
 
-			if (_contains(_WHITELIST, classResource)) {
+			if (_contains(_WHITELIST, classResource) ||
+				!_contains(_BLACKLIST, classResource)) {
+
 				continue;
 			}
 
-			if (_contains(_BLACKLIST, classResource)) {
-				iterator.remove();
-			}
+			iterator.remove();
 		}
 
 		if (classResources == null) {
@@ -572,7 +573,7 @@ public class ServletContextHelperRegistrationImpl
 
 	private void _registerServletContext() {
 		ServletContext servletContext =
-			_customServletContextHelper.getServletContext();
+			_customServletContextListener.getServletContext();
 
 		Dictionary<String, Object> properties =
 			HashMapDictionaryBuilder.<String, Object>put(
@@ -629,6 +630,7 @@ public class ServletContextHelperRegistrationImpl
 	private final BundleContext _bundleContext;
 	private final Set<Class<?>> _classes;
 	private final CustomServletContextHelper _customServletContextHelper;
+	private final CustomServletContextListener _customServletContextListener;
 	private final ServiceRegistration<?> _defaultServletServiceRegistration;
 	private final ExecutorService _executorService;
 	private final JSPServletFactory _jspServletFactory;

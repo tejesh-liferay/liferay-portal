@@ -14,6 +14,10 @@ import {IAssetObjectEntry} from '../../../../src/main/resources/META-INF/resourc
 import AssetNavigationModalContent from '../../../../src/main/resources/META-INF/resources/js/main_view/modal/asset_navigation_view/AssetNavigationModalContent';
 import {addParams} from '../../__mocks__/frontend-js-web';
 
+jest.mock('@ckeditor/ckeditor5-react', () => ({
+	CKEditor: () => <div />,
+}));
+
 const ACTIONS = {
 	get: {href: '/link-to-get-action', method: 'GET'},
 	update: {href: '/link-to-update-action', method: 'PATCH'},
@@ -250,21 +254,23 @@ describe('AssetNavigationModalContent', () => {
 			expect(screen.getByText('add-comment')).toBeInTheDocument();
 		});
 
-		it('comment panel is hidden if sharing item has no permission', () => {
+		it('comments panel is read-only if sharing item has no comment permission', () => {
+			addParams.mockReturnValue('/my-random-add-url?someParams');
+
 			const {getByLabelText, queryByText} = renderComponentInSharing({
 				...DEFAULT_PROPS,
 				items: [item1, item2, sharingItem],
 			});
 
-			expect(getByLabelText('show-comments')).toBeInTheDocument();
+			fireEvent.click(getByLabelText('previous'));
+
+			fireEvent.click(getByLabelText('show-comments'));
+
+			expect(queryByText('add-comment')).not.toBeInTheDocument();
 
 			fireEvent.click(getByLabelText('previous'));
 
-			expect(queryByText('show-comments')).not.toBeInTheDocument();
-
-			fireEvent.click(getByLabelText('previous'));
-
-			expect(getByLabelText('show-comments')).toBeInTheDocument();
+			expect(screen.getByText('add-comment')).toBeInTheDocument();
 		});
 	});
 });

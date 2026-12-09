@@ -6,7 +6,9 @@ import React from 'react';
 import {cleanup, render, screen} from '@testing-library/react';
 import {DndProvider} from 'react-dnd';
 import {FieldOwnerTypes} from 'shared/util/constants';
+import {createCampaignProperty} from '../../utils/utils';
 import {
+	getCampaignIds,
 	getIndexFromPropertyName,
 	getIndexFromPropertyNamePrefix
 } from '../../utils/custom-inputs';
@@ -14,14 +16,9 @@ import {HTML5Backend} from 'react-dnd-html5-backend';
 import {List} from 'immutable';
 import {Property, PropertyGroup, PropertySubgroup} from 'shared/util/records';
 import {PropertyTypes} from '../../utils/constants';
+import {mockCurrentUser, WorkspacePage} from 'test/mock-page-context';
 
-jest.mock('shared/hooks/useCurrentUser', () => ({
-	useCurrentUser: () => ({isAdmin: () => true})
-}));
-
-jest.mock('react-router-dom', () => ({
-	useParams: () => ({groupId: '12345'})
-}));
+beforeEach(() => mockCurrentUser());
 
 const mockLiferayLanguage = key => {
 	const messages = {
@@ -29,8 +26,7 @@ const mockLiferayLanguage = key => {
 			'connect-a-data-source-containing-account-data',
 		'connect-data-source': 'connect-data-source',
 		'learn-more-about-data-sources': 'learn-more-about-data-sources',
-		'no-account-data-synced': 'no-account-data-synced',
-		'no-results-found': 'no-results-found',
+		'no-account-data-has-been-synced': 'no-account-data-has-been-synced',
 		'no-results-were-found': 'no-results-were-found',
 		'review-your-search-and-try-again': 'review-your-search-and-try-again'
 	};
@@ -42,8 +38,6 @@ global.Liferay = {
 		get: mockLiferayLanguage
 	}
 };
-
-jest.unmock('react-dom');
 
 describe('CriteriaSidebarCollapse', () => {
 	const ACCOUNT_KEY = FieldOwnerTypes.Account;
@@ -115,31 +109,31 @@ describe('CriteriaSidebarCollapse', () => {
 
 	it('should render correctly', () => {
 		render(
-			<DndProvider backend={HTML5Backend}>
+			<WorkspacePage><DndProvider backend={HTML5Backend}>
 				<CriteriaSidebarCollapse
 					propertyGroupsIList={propertyGroupsIList}
 					propertyKey='interests'
 					searchValue=''
 				/>
-			</DndProvider>
+			</DndProvider></WorkspacePage>
 		);
 
-		expect(screen.getByText('Page Views')).toBeInTheDocument();
-		expect(screen.getByText('DXP Custom Fields')).toBeInTheDocument();
+		expect(screen.getByText(/^page views$/i)).toBeInTheDocument();
+		expect(screen.getByText(/^dxp custom fields$/i)).toBeInTheDocument();
 	});
 
 	it('should filter properties and show "no-results-were-found" for the empty subgroup', () => {
 		const {queryByText} = render(
-			<DndProvider backend={HTML5Backend}>
+			<WorkspacePage><DndProvider backend={HTML5Backend}>
 				<CriteriaSidebarCollapse
 					propertyGroupsIList={propertyGroupsIList}
 					propertyKey='interests'
 					searchValue='Views'
 				/>
-			</DndProvider>
+			</DndProvider></WorkspacePage>
 		);
 
-		expect(queryByText('Page Views')).toBeInTheDocument();
+		expect(queryByText(/^page views$/i)).toBeInTheDocument();
 
 		expect(queryByText('Page Actions')).toBeNull();
 
@@ -148,42 +142,41 @@ describe('CriteriaSidebarCollapse', () => {
 		);
 		expect(secondListItem).toHaveTextContent('no-results-were-found');
 
-		expect(queryByText('no-results-found')).toBeNull();
+		expect(queryByText('review-your-search-and-try-again')).toBeNull();
 	});
 
-	it('should render w/ global EmptyState "no-results-found" when no properties match the search', () => {
+	it('should render w/ global EmptyState "no-results-were-found" when no properties match the search', () => {
 		const {queryByText} = render(
-			<DndProvider backend={HTML5Backend}>
+			<WorkspacePage><DndProvider backend={HTML5Backend}>
 				<CriteriaSidebarCollapse
 					propertyGroupsIList={propertyGroupsIList}
 					propertyKey='interests'
 					searchValue='should not exist'
 				/>
-			</DndProvider>
+			</DndProvider></WorkspacePage>
 		);
 
-		expect(queryByText('no-results-found')).toBeInTheDocument();
+		expect(queryByText('no-results-were-found')).toBeInTheDocument();
 		expect(
 			queryByText('review-your-search-and-try-again')
 		).toBeInTheDocument();
 
-		expect(queryByText('Page Views')).toBeNull();
+		expect(queryByText(/^page views$/i)).toBeNull();
 		expect(queryByText('Page Actions')).toBeNull();
-		expect(queryByText('no-results-were-found')).toBeNull();
 	});
 
 	it('should render custom events in the sidebar', () => {
 		const {queryByText} = render(
-			<DndProvider backend={HTML5Backend}>
+			<WorkspacePage><DndProvider backend={HTML5Backend}>
 				<CriteriaSidebarCollapse
 					propertyGroupsIList={propertyGroupsIListCustomEvents}
 					propertyKey='events'
 					searchValue=''
 				/>
-			</DndProvider>
+			</DndProvider></WorkspacePage>
 		);
 
-		expect(queryByText('Custom Events')).toBeInTheDocument();
+		expect(queryByText(/^custom events$/i)).toBeInTheDocument();
 		expect(queryByText('Custom Event 1')).toBeInTheDocument();
 		expect(queryByText('Custom Event 2')).toBeInTheDocument();
 		expect(queryByText('Custom Event 3')).toBeInTheDocument();
@@ -191,16 +184,16 @@ describe('CriteriaSidebarCollapse', () => {
 
 	it('should render the Account EmptyState when propertyKey is Account and there are no properties', () => {
 		const {getByRole, queryByText} = render(
-			<DndProvider backend={HTML5Backend}>
+			<WorkspacePage><DndProvider backend={HTML5Backend}>
 				<CriteriaSidebarCollapse
 					propertyGroupsIList={propertyGroupsIList}
 					propertyKey={ACCOUNT_KEY}
 					searchValue=''
 				/>
-			</DndProvider>
+			</DndProvider></WorkspacePage>
 		);
 
-		expect(queryByText('no-account-data-synced')).toBeInTheDocument();
+		expect(queryByText('no-account-data-has-been-synced')).toBeInTheDocument();
 		expect(
 			queryByText('connect-a-data-source-containing-account-data')
 		).toBeInTheDocument();
@@ -212,10 +205,7 @@ describe('CriteriaSidebarCollapse', () => {
 		const connectLink = getByRole('link', {
 			name: /connect-data-source/i
 		});
-		expect(connectLink).toHaveAttribute(
-			'href',
-			'/workspace/12345/settings/data-source'
-		);
+		expect(connectLink).toHaveAttribute('href', '/data-sources');
 	});
 
 	it('should not render Account EmptyState when there are properties, even if propertyKey is Account', () => {
@@ -243,22 +233,30 @@ describe('CriteriaSidebarCollapse', () => {
 		]);
 
 		const {queryByText} = render(
-			<DndProvider backend={HTML5Backend}>
+			<WorkspacePage><DndProvider backend={HTML5Backend}>
 				<CriteriaSidebarCollapse
 					propertyGroupsIList={propertyGroupsWithAccountData}
 					propertyKey={ACCOUNT_KEY}
 					searchValue=''
 				/>
-			</DndProvider>
+			</DndProvider></WorkspacePage>
 		);
 
-		expect(queryByText('Account Name')).toBeInTheDocument();
+		expect(queryByText(/^account name$/i)).toBeInTheDocument();
 
-		expect(queryByText('no-account-data-synced')).toBeNull();
+		expect(queryByText('no-account-data-has-been-synced')).toBeNull();
 	});
 });
 
 describe('getDefaultValue', () => {
+	it('should set a Campaign criterion to the dragged campaign', () => {
+		const result = getDefaultValue(
+			createCampaignProperty({id: 'c1', name: 'Spring Sale'})
+		);
+
+		expect(getCampaignIds(result)).toEqual(['c1']);
+	});
+
 	it('should return a YYYY-MM-DD string for PropertyTypes.Date', () => {
 		const result = getDefaultValue(
 			new Property({name: 'myDate', type: PropertyTypes.Date})

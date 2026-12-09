@@ -162,6 +162,7 @@ export interface Config {
 	getCollectionSupportedFiltersURL: string;
 	getCollectionVariationsURL: string;
 	getCollectionWarningMessageURL: string;
+	getDropZoneAllowedFragmentEntryKeysURL: string;
 	getEditCollectionConfigurationURL: string;
 	getExperienceDataURL: string;
 	getFileEntryURL: string;
@@ -174,6 +175,7 @@ export interface Config {
 	getInfoItemActionErrorMessageURL: string;
 	getInfoItemFieldValueURL: string;
 	getInfoItemOneToManyRelationshipsURL: string;
+	getLayoutDataURL: string;
 	getLayoutFriendlyURL: string;
 	getLayoutPageTemplateCollectionsURL: string;
 	getPageContentsURL: string;
@@ -188,8 +190,11 @@ export interface Config {
 	isCMS: boolean;
 	isConversionDraft: boolean;
 	isPrivateLayoutsEnabled: boolean;
+	launchSetId: number;
 	layoutConversionWarningMessages: string[] | null;
+	layoutExternalReferenceCode: string;
 	layoutItemSelectorURL: String;
+	layoutName: string;
 	layoutType: LayoutType;
 	lookAndFeelURL: string;
 	mappingFieldsURL: string;
@@ -197,7 +202,9 @@ export interface Config {
 	masterLayouts: Array<{
 		imagePreviewURL: string;
 		masterLayoutPageTemplateEntryERC: string;
+		masterLayoutPageTemplateEntryScopeERC?: string;
 		name: string;
+		subtitle?: string;
 	}>;
 	masterUsed: boolean;
 	moveItemsURL: string;
@@ -214,6 +221,7 @@ export interface Config {
 	regenerateDisplayPageURL: string;
 	renderFragmentEntriesURL: string;
 	restoreCollectionDisplayConfigURL: string;
+	saveVariantSegmentsExperienceURL?: string;
 	searchContainerPageMaxDelta: number;
 
 	selectedMappingTypes?: {
@@ -234,6 +242,7 @@ export interface Config {
 	sidebarPanelsMap: Record<string, SidebarPanel>;
 
 	singleSegmentsExperienceMode: boolean;
+	siteExternalReferenceCode: string;
 	siteNavigationMenuItemSelectorURL: string;
 	styleBookEnabled: boolean;
 	styleBookEntryERC: string;
@@ -244,6 +253,7 @@ export interface Config {
 	}>;
 	swapFragmentEntryLinkURL: string;
 	themeColorsCssClasses: string[];
+	themeName: string;
 	toolbarId: string;
 
 	undoUpdateFormConfigURL: string;

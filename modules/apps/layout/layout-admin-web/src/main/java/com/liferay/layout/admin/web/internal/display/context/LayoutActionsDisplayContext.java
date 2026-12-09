@@ -7,6 +7,8 @@ package com.liferay.layout.admin.web.internal.display.context;
 
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItem;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItemListBuilder;
+import com.liferay.launch.set.details.LaunchSetDetails;
+import com.liferay.launch.set.details.provider.LaunchSetDetailsProvider;
 import com.liferay.layout.admin.constants.LayoutAdminPortletKeys;
 import com.liferay.layout.admin.web.internal.helper.LayoutActionsHelper;
 import com.liferay.layout.admin.web.internal.security.permission.resource.LayoutPageTemplatePermission;
@@ -20,6 +22,7 @@ import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.portlet.LiferayWindowState;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.service.LayoutLocalServiceUtil;
 import com.liferay.portal.kernel.service.permission.LayoutPermissionUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
@@ -52,10 +55,12 @@ public class LayoutActionsDisplayContext {
 
 	public LayoutActionsDisplayContext(
 		HttpServletRequest httpServletRequest,
+		LaunchSetDetailsProvider launchSetDetailsProvider,
 		LayoutActionsHelper layoutActionsHelper,
 		SegmentsExperienceLocalService segmentsExperienceLocalService) {
 
 		_httpServletRequest = httpServletRequest;
+		_launchSetDetailsProvider = launchSetDetailsProvider;
 		_layoutActionsHelper = layoutActionsHelper;
 		_segmentsExperienceLocalService = segmentsExperienceLocalService;
 
@@ -64,6 +69,10 @@ public class LayoutActionsDisplayContext {
 	}
 
 	public List<DropdownItem> getDropdownItems() {
+		if (_isLaunchSetDraftLayout()) {
+			return _getLaunchSetDraftLayoutDropdownItems();
+		}
+
 		Layout layout = _getLayout();
 
 		return DropdownItemListBuilder.addGroup(
@@ -243,6 +252,91 @@ public class LayoutActionsDisplayContext {
 		).buildString();
 	}
 
+	private List<DropdownItem> _getLaunchSetDraftLayoutDropdownItems() {
+		Layout launchSetDraftLayout = _themeDisplay.getLayout();
+
+		return DropdownItemListBuilder.addGroup(
+			dropdownGroupItem -> {
+				dropdownGroupItem.setDropdownItems(
+					DropdownItemListBuilder.add(
+						() ->
+							LayoutPermissionUtil.
+								containsLayoutPreviewDraftPermission(
+									_themeDisplay.getPermissionChecker(),
+									launchSetDraftLayout),
+						dropdownItem -> {
+							String previewLaunchURL =
+								HttpComponentsUtil.addParameters(
+									PortalUtil.getLayoutFullURL(
+										launchSetDraftLayout, _themeDisplay),
+									"p_l_mode", Constants.PREVIEW,
+									"previewLaunchSetId",
+									launchSetDraftLayout.getLaunchSetId());
+
+							dropdownItem.setData(
+								HashMapBuilder.<String, Object>put(
+									"page-editor-layout-preview-base-url",
+									previewLaunchURL
+								).build());
+							dropdownItem.setHref(previewLaunchURL);
+
+							dropdownItem.setIcon("shortcut");
+							dropdownItem.setLabel(
+								LanguageUtil.get(
+									_httpServletRequest, "preview-launch"));
+							dropdownItem.setTarget("_blank");
+						}
+					).build());
+				dropdownGroupItem.setSeparator(true);
+			}
+		).addGroup(
+			dropdownGroupItem -> {
+				dropdownGroupItem.setDropdownItems(
+					DropdownItemListBuilder.add(
+						() -> LayoutPermissionUtil.contains(
+							_themeDisplay.getPermissionChecker(),
+							launchSetDraftLayout, ActionKeys.DELETE),
+						dropdownItem -> {
+							LaunchSetDetails launchSetDetails =
+								_launchSetDetailsProvider.fetchLaunchSetDetails(
+									launchSetDraftLayout.getLaunchSetId());
+
+							String launchSetName = StringPool.BLANK;
+
+							if (launchSetDetails != null) {
+								launchSetName = launchSetDetails.getName();
+							}
+
+							dropdownItem.putData("action", "deleteLayout");
+							dropdownItem.putData(
+								"deleteLayoutURL",
+								_getDeleteLayoutURL(launchSetDraftLayout));
+							dropdownItem.putData(
+								"message",
+								LanguageUtil.format(
+									_httpServletRequest,
+									StringBundler.concat(
+										"deleting-the-page-x-from-the-x-",
+										"launch-discards-the-draft-the-launch-",
+										"holds.-the-live-version-of-the-page-",
+										"is-not-affected"),
+									new String[] {
+										HtmlUtil.escape(
+											launchSetDraftLayout.getName(
+												_themeDisplay.getLocale())),
+										HtmlUtil.escape(launchSetName)
+									}));
+							dropdownItem.setIcon("trash");
+							dropdownItem.setLabel(
+								LanguageUtil.get(
+									_httpServletRequest, "delete-from-launch"));
+						}
+					).build());
+				dropdownGroupItem.setSeparator(true);
+			}
+		).build();
+	}
+
 	private Layout _getLayout() {
 		Layout layout = _themeDisplay.getLayout();
 
@@ -367,6 +461,16 @@ public class LayoutActionsDisplayContext {
 		return _contentLayout;
 	}
 
+	private boolean _isLaunchSetDraftLayout() {
+		Layout layout = _themeDisplay.getLayout();
+
+		if (layout.isDraftLayout() && (layout.getLaunchSetId() > 0)) {
+			return true;
+		}
+
+		return false;
+	}
+
 	private boolean _isShowConvertToPageTemplateAction(Layout layout)
 		throws PortalException {
 
@@ -387,6 +491,7 @@ public class LayoutActionsDisplayContext {
 
 	private Boolean _contentLayout;
 	private final HttpServletRequest _httpServletRequest;
+	private final LaunchSetDetailsProvider _launchSetDetailsProvider;
 	private final LayoutActionsHelper _layoutActionsHelper;
 	private final SegmentsExperienceLocalService
 		_segmentsExperienceLocalService;

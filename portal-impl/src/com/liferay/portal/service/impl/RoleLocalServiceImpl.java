@@ -40,7 +40,6 @@ import com.liferay.portal.kernel.model.Groups_UserGroupsTable;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.Organization;
 import com.liferay.portal.kernel.model.ResourceAction;
-import com.liferay.portal.kernel.model.ResourceActionTable;
 import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.ResourcePermission;
 import com.liferay.portal.kernel.model.ResourcePermissionTable;
@@ -294,16 +293,6 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 
 	/**
 	 * Checks to ensure that the system roles map has appropriate default roles
-	 * in each company.
-	 */
-	@Override
-	public void checkSystemRoles() throws PortalException {
-		_companyLocalService.forEachCompanyId(
-			companyId -> checkSystemRoles(companyId));
-	}
-
-	/**
-	 * Checks to ensure that the system roles map has appropriate default roles
 	 * in the company.
 	 *
 	 * @param companyId the primary key of the company
@@ -463,9 +452,11 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 				long bitwiseValue =
 					actionIds & resourceAction.getBitwiseValue();
 
-				if (bitwiseValue == resourceAction.getBitwiseValue()) {
-					actionIdsSet.add(resourceAction.getActionId());
+				if (bitwiseValue != resourceAction.getBitwiseValue()) {
+					continue;
 				}
+
+				actionIdsSet.add(resourceAction.getActionId());
 			}
 
 			for (String actionId : actionIdsSet) {
@@ -544,16 +535,17 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 							"defaultSiteRoleIds"),
 						0L));
 
-				if (defaultSiteRoleIds.remove(role.getRoleId())) {
-					typeSettingsUnicodeProperties.setProperty(
-						"defaultSiteRoleIds",
-						ListUtil.toString(
-							defaultSiteRoleIds, StringPool.BLANK));
-
-					_groupLocalService.updateGroup(
-						group.getGroupId(),
-						typeSettingsUnicodeProperties.toString());
+				if (!defaultSiteRoleIds.remove(role.getRoleId())) {
+					continue;
 				}
+
+				typeSettingsUnicodeProperties.setProperty(
+					"defaultSiteRoleIds",
+					ListUtil.toString(defaultSiteRoleIds, StringPool.BLANK));
+
+				_groupLocalService.updateGroup(
+					group.getGroupId(),
+					typeSettingsUnicodeProperties.toString());
 			}
 
 			_userGroupRoleLocalService.deleteUserGroupRolesByRoleId(
@@ -565,11 +557,20 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 
 		// Role
 
+		List<User> users = rolePersistence.getUsers(role.getRoleId());
+
 		rolePersistence.remove(role);
 
 		// Expando
 
 		_expandoRowLocalService.deleteRows(role.getRoleId());
+
+		// Indexer
+
+		Indexer<User> indexer = IndexerRegistryUtil.nullSafeGetIndexer(
+			User.class);
+
+		indexer.reindex(users);
 
 		return role;
 	}
@@ -862,67 +863,6 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 	}
 
 	/**
-	 * Returns a map of role names to associated action IDs for the named
-	 * resource in the company within the permission scope.
-	 *
-	 * @param  companyId the primary key of the company
-	 * @param  name the resource name
-	 * @param  scope the permission scope
-	 * @param  primKey the primary key of the resource's class
-	 * @return the role names and action IDs
-	 */
-	@Override
-	public Map<String, List<String>> getResourceRoles(
-		long companyId, String name, int scope, String primKey) {
-
-		Map<String, List<String>> rolesMap = new HashMap<>();
-
-		for (Object[] array :
-				rolePersistence.<List<Object[]>>dslQuery(
-					DSLQueryFactoryUtil.select(
-						RoleTable.INSTANCE.name.as("roleName"),
-						ResourceActionTable.INSTANCE.actionId.as("actionId")
-					).from(
-						ResourcePermissionTable.INSTANCE
-					).innerJoinON(
-						RoleTable.INSTANCE,
-						RoleTable.INSTANCE.roleId.eq(
-							ResourcePermissionTable.INSTANCE.roleId)
-					).innerJoinON(
-						ResourceActionTable.INSTANCE,
-						ResourceActionTable.INSTANCE.name.eq(
-							ResourcePermissionTable.INSTANCE.name
-						).and(
-							ResourceActionTable.INSTANCE.bitwiseValue.eq(
-								DSLFunctionFactoryUtil.bitAnd(
-									ResourcePermissionTable.INSTANCE.actionIds,
-									ResourceActionTable.INSTANCE.bitwiseValue))
-						)
-					).where(
-						ResourcePermissionTable.INSTANCE.companyId.eq(
-							companyId
-						).and(
-							ResourcePermissionTable.INSTANCE.name.eq(name)
-						).and(
-							ResourcePermissionTable.INSTANCE.scope.eq(scope)
-						).and(
-							ResourcePermissionTable.INSTANCE.primKey.eq(primKey)
-						)
-					))) {
-
-			String roleName = (String)array[0];
-			String actionId = (String)array[1];
-
-			List<String> roles = rolesMap.computeIfAbsent(
-				roleName, key -> new ArrayList<>());
-
-			roles.add(actionId);
-		}
-
-		return rolesMap;
-	}
-
-	/**
 	 * Returns all the roles associated with the action ID in the company within
 	 * the permission scope.
 	 *
@@ -1058,28 +998,6 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 	}
 
 	/**
-	 * Returns all the roles of the subtype.
-	 *
-	 * @param  subtype the role's subtype (optionally <code>null</code>)
-	 * @return the roles of the subtype
-	 */
-	@Override
-	public List<Role> getSubtypeRoles(String subtype) {
-		return rolePersistence.findBySubtype(subtype);
-	}
-
-	/**
-	 * Returns the number of roles of the subtype.
-	 *
-	 * @param  subtype the role's subtype (optionally <code>null</code>)
-	 * @return the number of roles of the subtype
-	 */
-	@Override
-	public int getSubtypeRolesCount(String subtype) {
-		return rolePersistence.countBySubtype(subtype);
-	}
-
-	/**
 	 * Returns the team role in the company.
 	 *
 	 * @param  companyId the primary key of the company
@@ -1144,9 +1062,7 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 	 * @return the team roles in the company
 	 */
 	@Override
-	public List<Role> getTeamsRoles(long companyId, long[] teamIds)
-		throws PortalException {
-
+	public List<Role> getTeamsRoles(long companyId, long[] teamIds) {
 		return rolePersistence.findByC_C_C(
 			companyId, _classNameLocalService.getClassNameId(Team.class),
 			teamIds);
@@ -1161,31 +1077,6 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 	@Override
 	public List<Role> getTypeRoles(int type) {
 		return rolePersistence.findByType(type);
-	}
-
-	/**
-	 * Returns a range of all the roles of the type.
-	 *
-	 * @param  type the role's type (optionally <code>0</code>)
-	 * @param  start the lower bound of the range of roles to return
-	 * @param  end the upper bound of the range of roles to return (not
-	 *         inclusive)
-	 * @return the range of the roles of the type
-	 */
-	@Override
-	public List<Role> getTypeRoles(int type, int start, int end) {
-		return rolePersistence.findByType(type, start, end);
-	}
-
-	/**
-	 * Returns the number of roles of the type.
-	 *
-	 * @param  type the role's type (optionally <code>0</code>)
-	 * @return the number of roles of the type
-	 */
-	@Override
-	public int getTypeRolesCount(int type) {
-		return rolePersistence.countByType(type);
 	}
 
 	/**
@@ -1226,29 +1117,6 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 				)
 			).limit(
 				start, end
-			));
-	}
-
-	@Override
-	public int getUserGroupGroupRolesCount(long userId, long groupId) {
-		return rolePersistence.dslQueryCount(
-			DSLQueryFactoryUtil.count(
-			).from(
-				RoleTable.INSTANCE
-			).innerJoinON(
-				UserGroupGroupRoleTable.INSTANCE,
-				UserGroupGroupRoleTable.INSTANCE.roleId.eq(
-					RoleTable.INSTANCE.roleId)
-			).innerJoinON(
-				Users_UserGroupsTable.INSTANCE,
-				Users_UserGroupsTable.INSTANCE.userGroupId.eq(
-					UserGroupGroupRoleTable.INSTANCE.userGroupId)
-			).where(
-				Users_UserGroupsTable.INSTANCE.userId.eq(
-					userId
-				).and(
-					UserGroupGroupRoleTable.INSTANCE.groupId.eq(groupId)
-				)
 			));
 	}
 
@@ -1368,10 +1236,12 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 					Groups_RolesTable.INSTANCE.groupId.eq(curGroupId));
 			}
 
-			if (predicate != null) {
-				groupRoles.addAll(
-					dslQuery(joinStep.where(predicate.withParentheses())));
+			if (predicate == null) {
+				continue;
 			}
+
+			groupRoles.addAll(
+				dslQuery(joinStep.where(predicate.withParentheses())));
 		}
 
 		if (!groupRoles.isEmpty()) {
@@ -1949,8 +1819,7 @@ public class RoleLocalServiceImpl extends RoleLocalServiceBaseImpl {
 
 	@Override
 	public Role updateExternalReferenceCode(
-			Role role, String externalReferenceCode)
-		throws PortalException {
+		Role role, String externalReferenceCode) {
 
 		role.setExternalReferenceCode(externalReferenceCode);
 

@@ -44,7 +44,6 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
-import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.LinkedHashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
@@ -123,8 +122,6 @@ public class AccountRoleLocalServiceTest {
 			_accountRoleLocalService.getAccountRolesByAccountEntryIds(
 				new long[] {_accountEntry1.getAccountEntryId()});
 
-		Assert.assertEquals(accountRoles.toString(), 1, accountRoles.size());
-
 		accountRole = accountRoles.get(0);
 
 		Assert.assertEquals(name, accountRole.getRoleName());
@@ -133,6 +130,8 @@ public class AccountRoleLocalServiceTest {
 
 		Assert.assertEquals(AccountRole.class.getName(), role.getClassName());
 		Assert.assertEquals(accountRole.getAccountRoleId(), role.getClassPK());
+
+		Assert.assertEquals(accountRoles.toString(), 1, accountRoles.size());
 	}
 
 	@Test
@@ -292,7 +291,7 @@ public class AccountRoleLocalServiceTest {
 					}
 
 				},
-				new HashMapDictionary<>());
+				null);
 
 		try {
 			_testDeleteAccountRole(_accountRoleLocalService::deleteAccountRole);

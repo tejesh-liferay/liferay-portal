@@ -74,7 +74,7 @@ const getThumbnailProps = (item: any) => {
 	}
 
 	if (item.embedded?.file) {
-		const {alternativeText, name, thumbnailURL} = item.embedded?.file;
+		const {alternativeText, name, thumbnailURL} = item.embedded.file;
 
 		if (thumbnailURL) {
 			return {
@@ -102,6 +102,19 @@ const getThumbnailProps = (item: any) => {
 		}
 
 		return {symbol: 'video'};
+	}
+
+	const imageURL = item.embedded?.images?.find(
+		(image: any) => image.image?.link?.href
+	)?.image.link.href;
+
+	if (imageURL) {
+		return {
+			imgProps: {
+				alt: getAssetTitle(item),
+				src: imageURL,
+			},
+		};
 	}
 
 	return {symbol: 'web-content'};

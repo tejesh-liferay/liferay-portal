@@ -86,11 +86,6 @@ public class RememberMeTokenLocalServiceWrapper
 			expirationDate);
 	}
 
-	@Override
-	public void deleteExpiredRememberMeTokens(long userId) {
-		_rememberMeTokenLocalService.deleteExpiredRememberMeTokens(userId);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -140,6 +135,11 @@ public class RememberMeTokenLocalServiceWrapper
 
 		return _rememberMeTokenLocalService.deleteRememberMeToken(
 			rememberMeToken);
+	}
+
+	@Override
+	public void deleteUserRememberMeTokens(long userId) {
+		_rememberMeTokenLocalService.deleteUserRememberMeTokens(userId);
 	}
 
 	@Override
@@ -381,4 +381,4 @@ public class RememberMeTokenLocalServiceWrapper
 	private RememberMeTokenLocalService _rememberMeTokenLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1288977252
+// LIFERAY-SERVICE-BUILDER-HASH:314721270

@@ -119,11 +119,6 @@ public interface WikiPageLocalService
 		throws PortalException;
 
 	public void addPageResources(
-			long nodeId, String title, boolean addGroupPermissions,
-			boolean addGuestPermissions)
-		throws PortalException;
-
-	public void addPageResources(
 			WikiPage page, boolean addGroupPermissions,
 			boolean addGuestPermissions)
 		throws PortalException;
@@ -231,9 +226,6 @@ public interface WikiPageLocalService
 	 */
 	@Indexable(type = IndexableType.DELETE)
 	public WikiPage deleteWikiPage(WikiPage wikiPage);
-
-	public void discardDraft(long nodeId, String title, double version)
-		throws PortalException;
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public <T> T dslQuery(DSLQuery dslQuery);
@@ -429,20 +421,6 @@ public interface WikiPageLocalService
 			long nodeId, String title, int status, boolean preferApproved)
 		throws PortalException;
 
-	/**
-	 * Returns the latest wiki page matching the group and the external
-	 * reference code
-	 *
-	 * @param groupId the primary key of the group
-	 * @param externalReferenceCode the wiki page's external reference code
-	 * @return the latest matching wiki page
-	 * @throws PortalException if a portal exception occurred
-	 */
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public WikiPage getLatestPageByExternalReferenceCode(
-			long groupId, String externalReferenceCode)
-		throws PortalException;
-
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public List<WikiPage> getOrphans(List<WikiPage> pages)
 		throws PortalException;
@@ -539,10 +517,6 @@ public interface WikiPageLocalService
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public List<WikiPage> getPages(
-		long userId, long nodeId, int status, int start, int end);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<WikiPage> getPages(
 		long groupId, long nodeId, int status, long statusByUserId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
@@ -559,9 +533,6 @@ public interface WikiPageLocalService
 		OrderByComparator<WikiPage> orderByComparator);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<WikiPage> getPages(String format);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getPagesCount(long nodeId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
@@ -571,19 +542,10 @@ public interface WikiPageLocalService
 	public int getPagesCount(long nodeId, boolean head, int status);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getPagesCount(long nodeId, int status);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getPagesCount(long userId, long nodeId, int status);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getPagesCount(long nodeId, String title);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getPagesCount(long nodeId, String title, boolean head);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getPagesCount(String format);
 
 	@Override
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
@@ -602,13 +564,6 @@ public interface WikiPageLocalService
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public WikiPage getPreviousVersionPage(WikiPage page)
 		throws PortalException;
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<WikiPage> getRecentChanges(
-		long groupId, long nodeId, int start, int end);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getRecentChangesCount(long groupId, long nodeId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public List<WikiPage> getRedirectorPages(
@@ -692,9 +647,6 @@ public interface WikiPageLocalService
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getWikiPagesCount();
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public boolean hasDraftPage(long nodeId, String title);
-
 	public void moveDependentToTrash(WikiPage page, long trashEntryId)
 		throws PortalException;
 
@@ -708,10 +660,6 @@ public interface WikiPageLocalService
 		throws PortalException;
 
 	public WikiPage movePageToTrash(long userId, long nodeId, String title)
-		throws PortalException;
-
-	public WikiPage movePageToTrash(
-			long userId, long nodeId, String title, double version)
 		throws PortalException;
 
 	public WikiPage movePageToTrash(long userId, WikiPage page)
@@ -737,12 +685,6 @@ public interface WikiPageLocalService
 	public WikiPage revertPage(
 			long userId, long nodeId, String title, double version,
 			ServiceContext serviceContext)
-		throws PortalException;
-
-	public void subscribePage(long userId, long nodeId, String title)
-		throws PortalException;
-
-	public void unsubscribePage(long userId, long nodeId, String title)
 		throws PortalException;
 
 	public void updateAsset(
@@ -804,4 +746,4 @@ public interface WikiPageLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1469070703
+// LIFERAY-SERVICE-BUILDER-HASH:-1340877178

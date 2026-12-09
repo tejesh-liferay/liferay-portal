@@ -6,6 +6,7 @@
 package com.liferay.layout.page.template.admin.web.internal.portlet.action.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.layout.admin.constants.LayoutAdminPortletKeys;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateCollectionTypeConstants;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateConstants;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateEntryTypeConstants;
@@ -125,12 +126,14 @@ public class ExportLayoutPageTemplateEntriesMVCResourceCommandTest {
 			while (enumeration.hasMoreElements()) {
 				ZipEntry zipEntry = enumeration.nextElement();
 
-				if (!zipEntry.isDirectory()) {
-					_validateZipEntry(
-						new String[] {name1, name2}, zipEntry, zipFile);
-
-					count++;
+				if (zipEntry.isDirectory()) {
+					continue;
 				}
+
+				_validateZipEntry(
+					new String[] {name1, name2}, zipEntry, zipFile);
+
+				count++;
 			}
 
 			Assert.assertEquals(7, count);
@@ -219,11 +222,13 @@ public class ExportLayoutPageTemplateEntriesMVCResourceCommandTest {
 			while (enumeration.hasMoreElements()) {
 				ZipEntry zipEntry = enumeration.nextElement();
 
-				if (!zipEntry.isDirectory()) {
-					_validateZipEntry(new String[] {name}, zipEntry, zipFile);
-
-					count++;
+				if (zipEntry.isDirectory()) {
+					continue;
 				}
+
+				_validateZipEntry(new String[] {name}, zipEntry, zipFile);
+
+				count++;
 			}
 
 			Assert.assertEquals(4, count);
@@ -270,11 +275,12 @@ public class ExportLayoutPageTemplateEntriesMVCResourceCommandTest {
 			_getMockLiferayResourceRequest(expectedLayoutPageTemplateEntryId));
 
 		Assert.assertEquals(
-			Arrays.toString(actualLayoutPageTemplateEntryIds), 1,
-			actualLayoutPageTemplateEntryIds.length);
-		Assert.assertEquals(
 			expectedLayoutPageTemplateEntryId,
 			actualLayoutPageTemplateEntryIds[0]);
+
+		Assert.assertEquals(
+			Arrays.toString(actualLayoutPageTemplateEntryIds), 1,
+			actualLayoutPageTemplateEntryIds.length);
 	}
 
 	private LayoutPageTemplateEntry _addLayoutPageTemplateEntry(
@@ -308,7 +314,7 @@ public class ExportLayoutPageTemplateEntriesMVCResourceCommandTest {
 				_read("layout_data.json"));
 
 		Repository repository = PortletFileRepositoryUtil.addPortletRepository(
-			_group.getGroupId(), RandomTestUtil.randomString(),
+			_group.getGroupId(), LayoutAdminPortletKeys.GROUP_PAGES,
 			_serviceContext);
 
 		Class<?> clazz = getClass();
@@ -317,7 +323,7 @@ public class ExportLayoutPageTemplateEntriesMVCResourceCommandTest {
 			null, _group.getGroupId(), TestPropsValues.getUserId(),
 			LayoutPageTemplateEntry.class.getName(),
 			layoutPageTemplateEntry.getLayoutPageTemplateEntryId(),
-			RandomTestUtil.randomString(), repository.getDlFolderId(),
+			LayoutAdminPortletKeys.GROUP_PAGES, repository.getDlFolderId(),
 			clazz.getResourceAsStream("dependencies/thumbnail.png"),
 			RandomTestUtil.randomString(), ContentTypes.IMAGE_PNG, false);
 

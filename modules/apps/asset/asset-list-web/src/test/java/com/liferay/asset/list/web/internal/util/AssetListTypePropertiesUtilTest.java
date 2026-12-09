@@ -97,12 +97,12 @@ public class AssetListTypePropertiesUtilTest {
 		);
 
 		_setUpObjectDefinition(
-			_CLASS_NAME_ID_1, _LABEL_1, Collections.singletonList(objectField));
+			_CLASS_NAME_ID_1, _EXTERNAL_REFERENCE_CODE_1, _LABEL_1,
+			Collections.singletonList(objectField));
 
 		JSONArray typePropertiesJSONArray =
 			AssetListTypePropertiesUtil.getTypePropertiesJSONArray(
-				new long[] {_CLASS_NAME_ID_1}, new long[] {_CLASS_TYPE_ID_1},
-				_COMPANY_ID, LocaleUtil.US);
+				new long[] {_CLASS_NAME_ID_1}, _COMPANY_ID, LocaleUtil.US);
 
 		JSONObject groupJSONObject = typePropertiesJSONArray.getJSONObject(0);
 
@@ -115,9 +115,11 @@ public class AssetListTypePropertiesUtilTest {
 
 			String name = itemJSONObject.getString("name");
 
-			if (name.equals("externalReferenceCode")) {
-				type = itemJSONObject.getString("type");
+			if (!name.equals("externalReferenceCode")) {
+				continue;
 			}
+
+			type = itemJSONObject.getString("type");
 		}
 
 		Assert.assertEquals(itemsJSONArray.toString(), "keyword", type);
@@ -128,26 +130,26 @@ public class AssetListTypePropertiesUtilTest {
 
 		itemsJSONArray = groupJSONObject.getJSONArray("items");
 
-		Assert.assertEquals(
-			itemsJSONArray.toString(), 1, itemsJSONArray.length());
-
 		JSONObject itemJSONObject = itemsJSONArray.getJSONObject(0);
 
 		Assert.assertEquals("keyword_field", itemJSONObject.getString("name"));
 		Assert.assertEquals(
 			itemJSONObject.toString(), "keyword",
 			itemJSONObject.getString("type"));
+
+		Assert.assertEquals(
+			itemsJSONArray.toString(), 1, itemsJSONArray.length());
 	}
 
 	@Test
 	public void testGetTypePropertiesJSONArrayEmitsOneGroupPerPair() {
 		_setUpObjectDefinition(
-			_CLASS_NAME_ID_1, _LABEL_1,
+			_CLASS_NAME_ID_1, _EXTERNAL_REFERENCE_CODE_1, _LABEL_1,
 			Collections.singletonList(
 				_mockObjectField(
 					ObjectFieldConstants.BUSINESS_TYPE_TEXT, "title")));
 		_setUpObjectDefinition(
-			_CLASS_NAME_ID_2, _LABEL_2,
+			_CLASS_NAME_ID_2, _EXTERNAL_REFERENCE_CODE_2, _LABEL_2,
 			Arrays.asList(
 				_mockObjectField(
 					ObjectFieldConstants.BUSINESS_TYPE_TEXT, "title"),
@@ -156,11 +158,8 @@ public class AssetListTypePropertiesUtilTest {
 
 		JSONArray jsonArray =
 			AssetListTypePropertiesUtil.getTypePropertiesJSONArray(
-				new long[] {_CLASS_NAME_ID_1, _CLASS_NAME_ID_2},
-				new long[] {_CLASS_TYPE_ID_1, _CLASS_TYPE_ID_2}, _COMPANY_ID,
+				new long[] {_CLASS_NAME_ID_1, _CLASS_NAME_ID_2}, _COMPANY_ID,
 				LocaleUtil.US);
-
-		Assert.assertEquals(jsonArray.toString(), 3, jsonArray.length());
 
 		JSONObject groupJSONObject1 = jsonArray.getJSONObject(1);
 
@@ -168,16 +167,15 @@ public class AssetListTypePropertiesUtilTest {
 
 		JSONArray itemsJSONArray1 = groupJSONObject1.getJSONArray("items");
 
-		Assert.assertEquals(
-			itemsJSONArray1.toString(), 1, itemsJSONArray1.length());
-
 		JSONObject itemJSONObject1 = itemsJSONArray1.getJSONObject(0);
 
 		Assert.assertEquals(
-			_CLASS_NAME_ID_1, itemJSONObject1.getLong("classNameId"));
-		Assert.assertEquals(
-			_CLASS_TYPE_ID_1, itemJSONObject1.getLong("classTypeId"));
+			_EXTERNAL_REFERENCE_CODE_1,
+			itemJSONObject1.getString("objectDefinitionExternalReferenceCode"));
 		Assert.assertEquals("title", itemJSONObject1.getString("name"));
+
+		Assert.assertEquals(
+			itemsJSONArray1.toString(), 1, itemsJSONArray1.length());
 
 		JSONObject groupJSONObject2 = jsonArray.getJSONObject(2);
 
@@ -185,32 +183,32 @@ public class AssetListTypePropertiesUtilTest {
 
 		JSONArray itemsJSONArray2 = groupJSONObject2.getJSONArray("items");
 
-		Assert.assertEquals(
-			itemsJSONArray2.toString(), 2, itemsJSONArray2.length());
-
 		JSONObject itemJSONObject2 = itemsJSONArray2.getJSONObject(0);
 
 		Assert.assertEquals(
-			_CLASS_NAME_ID_2, itemJSONObject2.getLong("classNameId"));
-		Assert.assertEquals(
-			_CLASS_TYPE_ID_2, itemJSONObject2.getLong("classTypeId"));
+			_EXTERNAL_REFERENCE_CODE_2,
+			itemJSONObject2.getString("objectDefinitionExternalReferenceCode"));
 		Assert.assertEquals("title", itemJSONObject2.getString("name"));
 
 		JSONObject itemJSONObject3 = itemsJSONArray2.getJSONObject(1);
 
 		Assert.assertEquals(
-			_CLASS_NAME_ID_2, itemJSONObject3.getLong("classNameId"));
-		Assert.assertEquals(
-			_CLASS_TYPE_ID_2, itemJSONObject3.getLong("classTypeId"));
+			_EXTERNAL_REFERENCE_CODE_2,
+			itemJSONObject3.getString("objectDefinitionExternalReferenceCode"));
 		Assert.assertEquals("priority", itemJSONObject3.getString("name"));
 		Assert.assertEquals("integer", itemJSONObject3.getString("type"));
+
+		Assert.assertEquals(
+			itemsJSONArray2.toString(), 2, itemsJSONArray2.length());
+
+		Assert.assertEquals(jsonArray.toString(), 3, jsonArray.length());
 	}
 
 	@Test
 	public void testGetTypePropertiesJSONArrayEmitsSortableFlagsForCommonFields() {
 		JSONArray jsonArray =
 			AssetListTypePropertiesUtil.getTypePropertiesJSONArray(
-				new long[0], new long[0], _COMPANY_ID, LocaleUtil.US);
+				new long[0], _COMPANY_ID, LocaleUtil.US);
 
 		JSONObject groupJSONObject = jsonArray.getJSONObject(0);
 
@@ -236,7 +234,7 @@ public class AssetListTypePropertiesUtilTest {
 	@Test
 	public void testGetTypePropertiesJSONArrayEmitsSortableFlagsForObjectFields() {
 		_setUpObjectDefinition(
-			_CLASS_NAME_ID_1, _LABEL_1,
+			_CLASS_NAME_ID_1, _EXTERNAL_REFERENCE_CODE_1, _LABEL_1,
 			Arrays.asList(
 				_mockObjectField(
 					ObjectFieldConstants.BUSINESS_TYPE_BOOLEAN, "active"),
@@ -258,14 +256,10 @@ public class AssetListTypePropertiesUtilTest {
 
 		JSONArray jsonArray =
 			AssetListTypePropertiesUtil.getTypePropertiesJSONArray(
-				new long[] {_CLASS_NAME_ID_1}, new long[] {_CLASS_TYPE_ID_1},
-				_COMPANY_ID, LocaleUtil.US);
+				new long[] {_CLASS_NAME_ID_1}, _COMPANY_ID, LocaleUtil.US);
 
 		JSONArray itemsJSONArray = JSONUtil.getValueAsJSONArray(
 			jsonArray, "JSONObject/1", "JSONArray/items");
-
-		Assert.assertEquals(
-			itemsJSONArray.toString(), 8, itemsJSONArray.length());
 
 		for (int i = 0; i < itemsJSONArray.length(); i++) {
 			JSONObject itemJSONObject = itemsJSONArray.getJSONObject(i);
@@ -284,12 +278,15 @@ public class AssetListTypePropertiesUtilTest {
 				itemJSONObject.toString(), expectedSortable,
 				itemJSONObject.getBoolean("sortable"));
 		}
+
+		Assert.assertEquals(
+			itemsJSONArray.toString(), 8, itemsJSONArray.length());
 	}
 
 	@Test
 	public void testGetTypePropertiesJSONArrayEmitsTypeGroupWithEmptyItemsWhenNoFieldsFilterable() {
 		_setUpObjectDefinition(
-			_CLASS_NAME_ID_1, _LABEL_1,
+			_CLASS_NAME_ID_1, _EXTERNAL_REFERENCE_CODE_1, _LABEL_1,
 			Collections.singletonList(
 				_mockObjectField(
 					ObjectFieldConstants.BUSINESS_TYPE_ATTACHMENT,
@@ -297,10 +294,7 @@ public class AssetListTypePropertiesUtilTest {
 
 		JSONArray jsonArray =
 			AssetListTypePropertiesUtil.getTypePropertiesJSONArray(
-				new long[] {_CLASS_NAME_ID_1}, new long[] {_CLASS_TYPE_ID_1},
-				_COMPANY_ID, LocaleUtil.US);
-
-		Assert.assertEquals(jsonArray.toString(), 2, jsonArray.length());
+				new long[] {_CLASS_NAME_ID_1}, _COMPANY_ID, LocaleUtil.US);
 
 		JSONObject groupJSONObject = jsonArray.getJSONObject(1);
 
@@ -310,22 +304,21 @@ public class AssetListTypePropertiesUtilTest {
 
 		Assert.assertEquals(
 			itemsJSONArray.toString(), 0, itemsJSONArray.length());
+
+		Assert.assertEquals(jsonArray.toString(), 2, jsonArray.length());
 	}
 
 	@Test
 	public void testGetTypePropertiesJSONArrayIncludesOneTypeGroup() {
 		_setUpObjectDefinition(
-			_CLASS_NAME_ID_1, _LABEL_1,
+			_CLASS_NAME_ID_1, _EXTERNAL_REFERENCE_CODE_1, _LABEL_1,
 			Collections.singletonList(
 				_mockObjectField(
 					ObjectFieldConstants.BUSINESS_TYPE_TEXT, "title")));
 
 		JSONArray jsonArray =
 			AssetListTypePropertiesUtil.getTypePropertiesJSONArray(
-				new long[] {_CLASS_NAME_ID_1}, new long[] {_CLASS_TYPE_ID_1},
-				_COMPANY_ID, LocaleUtil.US);
-
-		Assert.assertEquals(jsonArray.toString(), 2, jsonArray.length());
+				new long[] {_CLASS_NAME_ID_1}, _COMPANY_ID, LocaleUtil.US);
 
 		JSONObject groupJSONObject = jsonArray.getJSONObject(1);
 
@@ -333,17 +326,18 @@ public class AssetListTypePropertiesUtilTest {
 
 		JSONArray itemsJSONArray = groupJSONObject.getJSONArray("items");
 
-		Assert.assertEquals(
-			itemsJSONArray.toString(), 1, itemsJSONArray.length());
-
 		JSONObject itemJSONObject = itemsJSONArray.getJSONObject(0);
 
 		Assert.assertEquals(
-			_CLASS_NAME_ID_1, itemJSONObject.getLong("classNameId"));
-		Assert.assertEquals(
-			_CLASS_TYPE_ID_1, itemJSONObject.getLong("classTypeId"));
+			_EXTERNAL_REFERENCE_CODE_1,
+			itemJSONObject.getString("objectDefinitionExternalReferenceCode"));
 		Assert.assertEquals("title", itemJSONObject.getString("name"));
 		Assert.assertEquals("text", itemJSONObject.getString("type"));
+
+		Assert.assertEquals(
+			itemsJSONArray.toString(), 1, itemsJSONArray.length());
+
+		Assert.assertEquals(jsonArray.toString(), 2, jsonArray.length());
 	}
 
 	@Test
@@ -361,7 +355,8 @@ public class AssetListTypePropertiesUtilTest {
 		);
 
 		_setUpObjectDefinition(
-			_CLASS_NAME_ID_1, _LABEL_1, Collections.singletonList(objectField));
+			_CLASS_NAME_ID_1, _EXTERNAL_REFERENCE_CODE_1, _LABEL_1,
+			Collections.singletonList(objectField));
 
 		ListTypeEntry approvedListTypeEntry = Mockito.mock(ListTypeEntry.class);
 
@@ -400,10 +395,7 @@ public class AssetListTypePropertiesUtilTest {
 
 		JSONArray jsonArray =
 			AssetListTypePropertiesUtil.getTypePropertiesJSONArray(
-				new long[] {_CLASS_NAME_ID_1}, new long[] {_CLASS_TYPE_ID_1},
-				_COMPANY_ID, LocaleUtil.US);
-
-		Assert.assertEquals(jsonArray.toString(), 2, jsonArray.length());
+				new long[] {_CLASS_NAME_ID_1}, _COMPANY_ID, LocaleUtil.US);
 
 		JSONObject itemJSONObject = jsonArray.getJSONObject(
 			1
@@ -418,8 +410,6 @@ public class AssetListTypePropertiesUtilTest {
 		JSONArray optionsJSONArray = itemJSONObject.getJSONArray("options");
 
 		Assert.assertEquals(
-			optionsJSONArray.toString(), 2, optionsJSONArray.length());
-		Assert.assertEquals(
 			"Approved",
 			optionsJSONArray.getJSONObject(
 				0
@@ -433,15 +423,18 @@ public class AssetListTypePropertiesUtilTest {
 			).getString(
 				"value"
 			));
+
+		Assert.assertEquals(
+			optionsJSONArray.toString(), 2, optionsJSONArray.length());
+
+		Assert.assertEquals(jsonArray.toString(), 2, jsonArray.length());
 	}
 
 	@Test
 	public void testGetTypePropertiesJSONArrayReturnsOnlyCommonFieldsGroupWhenNoClassNameIds() {
 		JSONArray jsonArray =
 			AssetListTypePropertiesUtil.getTypePropertiesJSONArray(
-				new long[0], new long[0], _COMPANY_ID, LocaleUtil.US);
-
-		Assert.assertEquals(jsonArray.toString(), 1, jsonArray.length());
+				new long[0], _COMPANY_ID, LocaleUtil.US);
 
 		JSONObject groupJSONObject = jsonArray.getJSONObject(0);
 
@@ -454,6 +447,8 @@ public class AssetListTypePropertiesUtilTest {
 			itemsJSONArray.toString(), 11, itemsJSONArray.length());
 
 		Set<String> actualNames = JSONUtil.toStringSet(itemsJSONArray, "name");
+
+		Assert.assertEquals(jsonArray.toString(), 1, jsonArray.length());
 
 		String[] expectedNames = {
 			Field.CREATE_DATE, Field.DISPLAY_DATE, Field.EXPIRATION_DATE,
@@ -470,7 +465,7 @@ public class AssetListTypePropertiesUtilTest {
 	@Test
 	public void testGetTypePropertiesJSONArraySkipsNonexistentClassNameId() {
 		_setUpObjectDefinition(
-			_CLASS_NAME_ID_1, _LABEL_1,
+			_CLASS_NAME_ID_1, _EXTERNAL_REFERENCE_CODE_1, _LABEL_1,
 			Collections.singletonList(
 				_mockObjectField(
 					ObjectFieldConstants.BUSINESS_TYPE_TEXT, "title")));
@@ -478,13 +473,13 @@ public class AssetListTypePropertiesUtilTest {
 		JSONArray jsonArray =
 			AssetListTypePropertiesUtil.getTypePropertiesJSONArray(
 				new long[] {_CLASS_NAME_ID_1, RandomTestUtil.randomLong()},
-				new long[] {_CLASS_TYPE_ID_1, 0}, _COMPANY_ID, LocaleUtil.US);
-
-		Assert.assertEquals(jsonArray.toString(), 2, jsonArray.length());
+				_COMPANY_ID, LocaleUtil.US);
 
 		JSONObject groupJSONObject = jsonArray.getJSONObject(1);
 
 		Assert.assertEquals(_LABEL_1, groupJSONObject.getString("label"));
+
+		Assert.assertEquals(jsonArray.toString(), 2, jsonArray.length());
 	}
 
 	private static void _setUpJSONFactoryUtil() {
@@ -532,10 +527,17 @@ public class AssetListTypePropertiesUtilTest {
 	}
 
 	private void _setUpObjectDefinition(
-		long classNameId, String label, List<ObjectField> objectFields) {
+		long classNameId, String externalReferenceCode, String label,
+		List<ObjectField> objectFields) {
 
 		ObjectDefinition objectDefinition = Mockito.mock(
 			ObjectDefinition.class);
+
+		Mockito.when(
+			objectDefinition.getExternalReferenceCode()
+		).thenReturn(
+			externalReferenceCode
+		);
 
 		Mockito.when(
 			objectDefinition.getLabel(LocaleUtil.US, true)
@@ -577,11 +579,13 @@ public class AssetListTypePropertiesUtilTest {
 
 	private static final long _CLASS_NAME_ID_2 = RandomTestUtil.randomLong();
 
-	private static final long _CLASS_TYPE_ID_1 = RandomTestUtil.randomLong();
-
-	private static final long _CLASS_TYPE_ID_2 = RandomTestUtil.randomLong();
-
 	private static final long _COMPANY_ID = RandomTestUtil.randomLong();
+
+	private static final String _EXTERNAL_REFERENCE_CODE_1 =
+		RandomTestUtil.randomString();
+
+	private static final String _EXTERNAL_REFERENCE_CODE_2 =
+		RandomTestUtil.randomString();
 
 	private static final String _LABEL_1 = RandomTestUtil.randomString();
 

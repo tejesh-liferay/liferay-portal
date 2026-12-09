@@ -7,7 +7,6 @@ package com.liferay.portal.configuration.persistence.internal.upgrade.v2_0_0;
 
 import com.liferay.petra.io.unsync.UnsyncByteArrayInputStream;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.metatype.annotations.ExtendedObjectClassDefinition;
 import com.liferay.portal.db.partition.util.DBPartitionUtil;
 import com.liferay.portal.kernel.instance.PortalInstancePool;
@@ -19,6 +18,8 @@ import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 
 import java.io.Serializable;
+
+import java.nio.charset.StandardCharsets;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -92,20 +93,24 @@ public class ConfigurationDBPartitionUpgradeProcess extends UpgradeProcess {
 		}
 
 		for (ScopeConfiguration scopeConfiguration : _scopeConfigurations) {
-			if (_isApplicable(
+			if (!_isApplicable(
 					scopeConfiguration, CompanyThreadLocal.getCompanyId())) {
 
-				_insertConfiguration(
-					scopeConfiguration.getConfigurationId(),
-					scopeConfiguration.getDictionary());
-
-				if (!Objects.equals(
-						scopeConfiguration.getScope(),
-						ExtendedObjectClassDefinition.Scope.PORTLET_INSTANCE)) {
-
-					_scopeConfigurations.remove(scopeConfiguration);
-				}
+				continue;
 			}
+
+			_insertConfiguration(
+				scopeConfiguration.getConfigurationId(),
+				scopeConfiguration.getDictionary());
+
+			if (Objects.equals(
+					scopeConfiguration.getScope(),
+					ExtendedObjectClassDefinition.Scope.PORTLET_INSTANCE)) {
+
+				continue;
+			}
+
+			_scopeConfigurations.remove(scopeConfiguration);
 		}
 
 		int remainingCompanies = _atomicInteger.decrementAndGet();
@@ -125,18 +130,19 @@ public class ConfigurationDBPartitionUpgradeProcess extends UpgradeProcess {
 							" does not exist"));
 				}
 
-				if (Objects.equals(
+				if (!Objects.equals(
 						scopeConfiguration.getScope(),
 						ExtendedObjectClassDefinition.Scope.GROUP)) {
 
-					_log.warn(
-						StringBundler.concat(
-							"Group scope configuration with ID ",
-							scopeConfiguration.getConfigurationId(),
-							" has been removed because the group ID ",
-							scopeConfiguration.getScopePK(),
-							" does not exist"));
+					continue;
 				}
+
+				_log.warn(
+					StringBundler.concat(
+						"Group scope configuration with ID ",
+						scopeConfiguration.getConfigurationId(),
+						" has been removed because the group ID ",
+						scopeConfiguration.getScopePK(), " does not exist"));
 			}
 		}
 	}
@@ -152,7 +158,7 @@ public class ConfigurationDBPartitionUpgradeProcess extends UpgradeProcess {
 
 		Dictionary<String, String> dictionaryMap = ConfigurationHandler.read(
 			new UnsyncByteArrayInputStream(
-				dictionary.getBytes(StringPool.UTF8)));
+				dictionary.getBytes(StandardCharsets.UTF_8)));
 
 		Object value = dictionaryMap.get(
 			ExtendedObjectClassDefinition.Scope.GROUP.getPropertyKey());

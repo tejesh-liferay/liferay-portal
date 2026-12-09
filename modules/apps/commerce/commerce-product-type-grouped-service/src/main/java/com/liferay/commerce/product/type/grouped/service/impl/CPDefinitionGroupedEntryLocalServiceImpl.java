@@ -55,18 +55,6 @@ import org.osgi.service.component.annotations.Reference;
 public class CPDefinitionGroupedEntryLocalServiceImpl
 	extends CPDefinitionGroupedEntryLocalServiceBaseImpl {
 
-	@Override
-	public void addCPDefinitionGroupedEntries(
-			long cpDefinitionId, long[] entryCProductIds,
-			ServiceContext serviceContext)
-		throws PortalException {
-
-		for (long entryCProductId : entryCProductIds) {
-			cpDefinitionGroupedEntryLocalService.addCPDefinitionGroupedEntry(
-				cpDefinitionId, entryCProductId, 0, 1, serviceContext);
-		}
-	}
-
 	@Indexable(type = IndexableType.REINDEX)
 	@Override
 	public CPDefinitionGroupedEntry addCPDefinitionGroupedEntry(
@@ -121,8 +109,8 @@ public class CPDefinitionGroupedEntryLocalServiceImpl
 		long cpDefinitionId, long newCPDefinitionId) {
 
 		List<CPDefinitionGroupedEntry> cpDefinitionGroupedEntries =
-			cpDefinitionGroupedEntryLocalService.
-				getCPDefinitionGroupedEntriesByCPDefinitionId(cpDefinitionId);
+			cpDefinitionGroupedEntryPersistence.findByCPDefinitionId(
+				cpDefinitionId);
 
 		for (CPDefinitionGroupedEntry cpDefinitionGroupedEntry :
 				cpDefinitionGroupedEntries) {
@@ -154,24 +142,26 @@ public class CPDefinitionGroupedEntryLocalServiceImpl
 			}
 		}
 
-		cpDefinitionGroupedEntryPersistence.removeByCPDefinitionId(
-			cpDefinitionId);
+		for (CPDefinitionGroupedEntry cpDefinitionGroupedEntry :
+				cpDefinitionGroupedEntryPersistence.findByCPDefinitionId(
+					cpDefinitionId)) {
+
+			cpDefinitionGroupedEntryLocalService.deleteCPDefinitionGroupedEntry(
+				cpDefinitionGroupedEntry);
+		}
 	}
 
 	@Override
 	public void deleteCPDefinitionGroupedEntriesByEntryCProductId(
 		long entryCProductId) {
 
-		cpDefinitionGroupedEntryPersistence.removeByEntryCProductId(
-			entryCProductId);
-	}
+		for (CPDefinitionGroupedEntry cpDefinitionGroupedEntry :
+				cpDefinitionGroupedEntryPersistence.findByEntryCProductId(
+					entryCProductId)) {
 
-	@Override
-	public CPDefinitionGroupedEntry fetchCPDefinitionGroupedEntry(
-		long cpDefinitionId, long entryCProductId) {
-
-		return cpDefinitionGroupedEntryPersistence.fetchByC_E(
-			cpDefinitionId, entryCProductId);
+			cpDefinitionGroupedEntryLocalService.deleteCPDefinitionGroupedEntry(
+				cpDefinitionGroupedEntry);
+		}
 	}
 
 	@Override
@@ -205,20 +195,6 @@ public class CPDefinitionGroupedEntryLocalServiceImpl
 				searchCPDefinitionGroupedEntries(searchContext);
 
 		return baseModelSearchResult.getBaseModels();
-	}
-
-	@Override
-	public List<CPDefinitionGroupedEntry>
-		getCPDefinitionGroupedEntriesByCPDefinitionId(long cpDefinitionId) {
-
-		return cpDefinitionGroupedEntryPersistence.findByCPDefinitionId(
-			cpDefinitionId);
-	}
-
-	@Override
-	public int getCPDefinitionGroupedEntriesCount(long cpDefinitionId) {
-		return cpDefinitionGroupedEntryPersistence.countByCPDefinitionId(
-			cpDefinitionId);
 	}
 
 	@Override

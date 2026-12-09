@@ -9,9 +9,13 @@ import com.liferay.application.list.GroupProvider;
 import com.liferay.asset.kernel.exception.AssetCategoryException;
 import com.liferay.asset.kernel.exception.AssetTagException;
 import com.liferay.client.extension.type.manager.CETManager;
+import com.liferay.depot.group.provider.SiteConnectedGroupGroupProvider;
 import com.liferay.dynamic.data.mapping.validator.DDMFormValuesValidationException;
+import com.liferay.fragment.processor.PortletRegistry;
 import com.liferay.friendly.url.exception.DuplicateFriendlyURLEntryException;
 import com.liferay.item.selector.ItemSelector;
+import com.liferay.launch.set.details.provider.LaunchSetDetailsProvider;
+import com.liferay.launch.set.permission.LaunchSetPermission;
 import com.liferay.layout.admin.constants.LayoutAdminPortletKeys;
 import com.liferay.layout.admin.web.internal.configuration.LayoutUtilityPageThumbnailConfiguration;
 import com.liferay.layout.admin.web.internal.constants.LayoutAdminWebKeys;
@@ -26,7 +30,7 @@ import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.layout.seo.provider.LayoutSetSEORobotsProvider;
 import com.liferay.layout.set.prototype.helper.LayoutSetPrototypeHelper;
-import com.liferay.layout.util.template.LayoutConverterRegistry;
+import com.liferay.layout.util.template.LayoutConverter;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
@@ -161,6 +165,9 @@ public class GroupPagesPortlet extends MVCPortlet {
 			include("/error.jsp", renderRequest, renderResponse);
 		}
 		else {
+			ServiceContext serviceContext =
+				ServiceContextThreadLocal.getServiceContext();
+
 			try {
 				List<LayoutPrototype> layoutPrototypes =
 					_layoutPrototypeLocalService.getLayoutPrototypes(
@@ -172,23 +179,22 @@ public class GroupPagesPortlet extends MVCPortlet {
 							fetchFirstLayoutPageTemplateEntry(
 								layoutPrototype.getLayoutPrototypeId());
 
-					if (layoutPageTemplateEntry == null) {
-						try (SafeCloseable safeCloseable =
-								CTCollectionThreadLocal.
-									setCTCollectionIdWithSafeCloseable(
-										group.getCtCollectionId())) {
+					if (layoutPageTemplateEntry != null) {
+						continue;
+					}
 
-							_layoutPageTemplateEntryLocalService.
-								addGlobalLayoutPageTemplateEntry(
-									layoutPrototype);
-						}
+					try (SafeCloseable safeCloseable =
+							CTCollectionThreadLocal.
+								setCTCollectionIdWithSafeCloseable(
+									group.getCtCollectionId())) {
+
+						_layoutPageTemplateEntryLocalService.
+							addGlobalLayoutPageTemplateEntry(layoutPrototype);
 					}
 				}
 
-				ServiceContext serviceContext =
-					ServiceContextFactory.getInstance(renderRequest);
-
-				ServiceContextThreadLocal.pushServiceContext(serviceContext);
+				serviceContext = ServiceContextFactory.getInstance(
+					renderRequest);
 			}
 			catch (Exception exception) {
 				if (_log.isWarnEnabled()) {
@@ -196,56 +202,69 @@ public class GroupPagesPortlet extends MVCPortlet {
 				}
 			}
 
-			renderRequest.setAttribute(CETManager.class.getName(), _cetManager);
-			renderRequest.setAttribute(
-				ItemSelector.class.getName(), _itemSelector);
-			renderRequest.setAttribute(
-				LayoutUtilityPageThumbnailConfiguration.class.getName(),
-				_layoutUtilityPageThumbnailConfiguration);
+			ServiceContextThreadLocal.pushServiceContext(serviceContext);
 
-			ThemeDisplay themeDisplay =
-				(ThemeDisplay)renderRequest.getAttribute(WebKeys.THEME_DISPLAY);
+			try {
+				renderRequest.setAttribute(
+					CETManager.class.getName(), _cetManager);
+				renderRequest.setAttribute(
+					ItemSelector.class.getName(), _itemSelector);
+				renderRequest.setAttribute(
+					LayoutUtilityPageThumbnailConfiguration.class.getName(),
+					_layoutUtilityPageThumbnailConfiguration);
 
-			LayoutActionsHelper layoutActionsHelper = new LayoutActionsHelper(
-				_layoutConverterRegistry, themeDisplay, _translationPermission);
+				ThemeDisplay themeDisplay =
+					(ThemeDisplay)renderRequest.getAttribute(
+						WebKeys.THEME_DISPLAY);
 
-			LayoutsAdminDisplayContext layoutsAdminDisplayContext =
-				new LayoutsAdminDisplayContext(
-					_itemSelector, layoutActionsHelper, _layoutService,
-					_layoutSetPrototypeHelper, _layoutSetSEORobotsProvider,
-					_portal.getLiferayPortletRequest(renderRequest),
-					_portal.getLiferayPortletResponse(renderResponse));
+				LayoutActionsHelper layoutActionsHelper =
+					new LayoutActionsHelper(
+						_layoutConverter, _portletRegistry, themeDisplay,
+						_translationPermission);
 
-			LayoutActionDropdownItemsProvider
-				layoutActionDropdownItemsProvider =
-					new LayoutActionDropdownItemsProvider(
-						_portal.getHttpServletRequest(renderRequest),
-						layoutActionsHelper, layoutsAdminDisplayContext,
+				LayoutsAdminDisplayContext layoutsAdminDisplayContext =
+					new LayoutsAdminDisplayContext(
+						_itemSelector, layoutActionsHelper, _layoutService,
+						_layoutSetPrototypeHelper, _layoutSetSEORobotsProvider,
+						_portal.getLiferayPortletRequest(renderRequest),
 						_portal.getLiferayPortletResponse(renderResponse),
-						_translationURLProvider);
+						_siteConnectedGroupGroupProvider);
 
-			renderRequest.setAttribute(
-				LayoutAdminWebKeys.LAYOUT_ACTION_DROPDOWN_ITEMS_PROVIDER,
-				layoutActionDropdownItemsProvider);
+				LayoutActionDropdownItemsProvider
+					layoutActionDropdownItemsProvider =
+						new LayoutActionDropdownItemsProvider(
+							_portal.getHttpServletRequest(renderRequest),
+							layoutActionsHelper, layoutsAdminDisplayContext,
+							_portal.getLiferayPortletResponse(renderResponse),
+							_translationURLProvider);
 
-			renderRequest.setAttribute(
-				LayoutAdminWebKeys.LAYOUT_PAGE_LAYOUT_ADMIN_DISPLAY_CONTEXT,
-				layoutsAdminDisplayContext);
-			renderRequest.setAttribute(
-				LayoutAdminWebKeys.MILLER_COLUMNS_DISPLAY_CONTEXT,
-				new MillerColumnsDisplayContext(
-					_layoutSetPrototypeHelper, layoutsAdminDisplayContext,
-					_portal.getLiferayPortletRequest(renderRequest),
-					_portal.getLiferayPortletResponse(renderResponse)));
-			renderRequest.setAttribute(
-				LayoutUtilityPageEntryDisplayContext.class.getName(),
-				new LayoutUtilityPageEntryDisplayContext(
-					renderRequest, renderResponse));
-			renderRequest.setAttribute(
-				TranslationURLProvider.class.getName(),
-				_translationURLProvider);
+				renderRequest.setAttribute(
+					LayoutAdminWebKeys.LAYOUT_ACTION_DROPDOWN_ITEMS_PROVIDER,
+					layoutActionDropdownItemsProvider);
 
-			super.doDispatch(renderRequest, renderResponse);
+				renderRequest.setAttribute(
+					LayoutAdminWebKeys.LAYOUT_PAGE_LAYOUT_ADMIN_DISPLAY_CONTEXT,
+					layoutsAdminDisplayContext);
+				renderRequest.setAttribute(
+					LayoutAdminWebKeys.MILLER_COLUMNS_DISPLAY_CONTEXT,
+					new MillerColumnsDisplayContext(
+						_launchSetDetailsProvider, _launchSetPermission,
+						_layoutSetPrototypeHelper, layoutsAdminDisplayContext,
+						_portal.getLiferayPortletRequest(renderRequest),
+						_portal.getLiferayPortletResponse(renderResponse)));
+				renderRequest.setAttribute(
+					LayoutUtilityPageEntryDisplayContext.class.getName(),
+					new LayoutUtilityPageEntryDisplayContext(
+						renderRequest, renderResponse));
+				renderRequest.setAttribute(
+					TranslationURLProvider.class.getName(),
+					_translationURLProvider);
+
+				super.doDispatch(renderRequest, renderResponse);
+			}
+			finally {
+				ServiceContextThreadLocal.popServiceContext();
+			}
 		}
 	}
 
@@ -301,7 +320,13 @@ public class GroupPagesPortlet extends MVCPortlet {
 	private ItemSelector _itemSelector;
 
 	@Reference
-	private LayoutConverterRegistry _layoutConverterRegistry;
+	private LaunchSetDetailsProvider _launchSetDetailsProvider;
+
+	@Reference
+	private LaunchSetPermission _launchSetPermission;
+
+	@Reference
+	private LayoutConverter _layoutConverter;
 
 	@Reference
 	private LayoutPageTemplateEntryLocalService
@@ -324,6 +349,12 @@ public class GroupPagesPortlet extends MVCPortlet {
 
 	@Reference
 	private Portal _portal;
+
+	@Reference
+	private PortletRegistry _portletRegistry;
+
+	@Reference
+	private SiteConnectedGroupGroupProvider _siteConnectedGroupGroupProvider;
 
 	@Reference
 	private TranslationPermission _translationPermission;

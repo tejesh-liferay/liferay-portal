@@ -59,26 +59,6 @@ public class EntryLocalServiceWrapper
 			portletId, pageURL, reportName, reportParameters, serviceContext);
 	}
 
-	@Override
-	public void addEntryResources(
-			com.liferay.portal.reports.engine.console.model.Entry entry,
-			boolean addCommunityPermissions, boolean addGuestPermissions)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_entryLocalService.addEntryResources(
-			entry, addCommunityPermissions, addGuestPermissions);
-	}
-
-	@Override
-	public void addEntryResources(
-			com.liferay.portal.reports.engine.console.model.Entry entry,
-			String[] communityPermissions, String[] guestPermissions)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_entryLocalService.addEntryResources(
-			entry, communityPermissions, guestPermissions);
-	}
-
 	/**
 	 * Creates a new entry with the primary key. Does not add the entry to the database.
 	 *
@@ -268,13 +248,6 @@ public class EntryLocalServiceWrapper
 	}
 
 	@Override
-	public void generateReport(long entryId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_entryLocalService.generateReport(entryId);
-	}
-
-	@Override
 	public void generateReport(long entryId, String reportName)
 		throws com.liferay.portal.kernel.exception.PortalException {
 
@@ -313,21 +286,6 @@ public class EntryLocalServiceWrapper
 		return _entryLocalService.getEntries(start, end);
 	}
 
-	@Override
-	public java.util.List<com.liferay.portal.reports.engine.console.model.Entry>
-		getEntries(
-			long groupId, String definitionName, String userName,
-			java.util.Date createDateGT, java.util.Date createDateLT,
-			boolean andSearch, int start, int end,
-			com.liferay.portal.kernel.util.OrderByComparator
-				<com.liferay.portal.reports.engine.console.model.Entry>
-					orderByComparator) {
-
-		return _entryLocalService.getEntries(
-			groupId, definitionName, userName, createDateGT, createDateLT,
-			andSearch, start, end, orderByComparator);
-	}
-
 	/**
 	 * Returns the number of entries.
 	 *
@@ -336,17 +294,6 @@ public class EntryLocalServiceWrapper
 	@Override
 	public int getEntriesCount() {
 		return _entryLocalService.getEntriesCount();
-	}
-
-	@Override
-	public int getEntriesCount(
-		long groupId, String definitionName, String userName,
-		java.util.Date createDateGT, java.util.Date createDateLT,
-		boolean andSearch) {
-
-		return _entryLocalService.getEntriesCount(
-			groupId, definitionName, userName, createDateGT, createDateLT,
-			andSearch);
 	}
 
 	/**
@@ -463,4 +410,4 @@ public class EntryLocalServiceWrapper
 	private EntryLocalService _entryLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:846713603
+// LIFERAY-SERVICE-BUILDER-HASH:-675549174

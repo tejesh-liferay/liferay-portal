@@ -40,7 +40,7 @@ import com.liferay.dynamic.data.mapping.service.DDMStructureLocalService;
 import com.liferay.dynamic.data.mapping.storage.DDMFormValues;
 import com.liferay.dynamic.data.mapping.storage.DDMStorageAdapter;
 import com.liferay.dynamic.data.mapping.storage.DDMStorageAdapterRegistry;
-import com.liferay.dynamic.data.mapping.util.DDMFormValuesMerger;
+import com.liferay.dynamic.data.mapping.util.DDMFormValuesMergerUtil;
 import com.liferay.frontend.js.loader.modules.extender.npm.NPMResolver;
 import com.liferay.object.dynamic.data.mapping.form.field.type.constants.ObjectDDMFormFieldTypeConstants;
 import com.liferay.object.model.ObjectDefinition;
@@ -64,6 +64,7 @@ import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.model.MVCCModel;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
@@ -124,7 +125,6 @@ public class DDMFormDisplayContext {
 		DDMFormInstanceVersionLocalService ddmFormInstanceVersionLocalService,
 		DDMFormRenderer ddmFormRenderer,
 		DDMFormValuesFactory ddmFormValuesFactory,
-		DDMFormValuesMerger ddmFormValuesMerger,
 		DDMFormWebConfiguration ddmFormWebConfiguration,
 		DDMStorageAdapterRegistry ddmStorageAdapterRegistry,
 		DDMStructureLocalService ddmStructureLocalService,
@@ -150,7 +150,6 @@ public class DDMFormDisplayContext {
 			ddmFormInstanceVersionLocalService;
 		_ddmFormRenderer = ddmFormRenderer;
 		_ddmFormValuesFactory = ddmFormValuesFactory;
-		_ddmFormValuesMerger = ddmFormValuesMerger;
 		_ddmFormWebConfiguration = ddmFormWebConfiguration;
 		_ddmStorageAdapterRegistry = ddmStorageAdapterRegistry;
 		_ddmStructureLocalService = ddmStructureLocalService;
@@ -353,11 +352,13 @@ public class DDMFormDisplayContext {
 		for (String key : SessionErrors.keySet(_renderRequest)) {
 			Object value = SessionErrors.get(_renderRequest, key);
 
-			if (!(value instanceof PortalException) &&
-				(value instanceof Throwable throwable)) {
+			if ((value instanceof PortalException) ||
+				!(value instanceof Throwable throwable)) {
 
-				errorMessages.put(key, HtmlUtil.escape(throwable.getMessage()));
+				continue;
 			}
+
+			errorMessages.put(key, HtmlUtil.escape(throwable.getMessage()));
 		}
 
 		return errorMessages;
@@ -372,24 +373,35 @@ public class DDMFormDisplayContext {
 			_ddmFormInstance = _ddmFormInstanceLocalService.fetchFormInstance(
 				getFormInstanceId());
 
-			if ((_ddmFormInstance != null) && !isPreview()) {
-				DDMFormInstanceVersion latestApprovedDDMFormInstanceVersion =
-					_getLatestApprovedDDMFormInstanceVersion();
-
-				if (Validator.isNotNull(
-						latestApprovedDDMFormInstanceVersion.getSettings())) {
-
-					_ddmFormInstance.setSettings(
-						latestApprovedDDMFormInstanceVersion.getSettings());
-
-					DDMStructureVersion ddmStructureVersion =
-						latestApprovedDDMFormInstanceVersion.
-							getStructureVersion();
-
-					_ddmFormInstance.setStructureId(
-						ddmStructureVersion.getStructureId());
-				}
+			if ((_ddmFormInstance == null) || isPreview()) {
+				return _ddmFormInstance;
 			}
+
+			DDMFormInstanceVersion latestApprovedDDMFormInstanceVersion =
+				_getLatestApprovedDDMFormInstanceVersion();
+
+			String settings =
+				latestApprovedDDMFormInstanceVersion.getSettings();
+
+			if (Validator.isNull(settings)) {
+				return _ddmFormInstance;
+			}
+
+			DDMStructureVersion ddmStructureVersion =
+				latestApprovedDDMFormInstanceVersion.getStructureVersion();
+
+			if (Objects.equals(_ddmFormInstance.getSettings(), settings) &&
+				(_ddmFormInstance.getStructureId() ==
+					ddmStructureVersion.getStructureId())) {
+
+				return _ddmFormInstance;
+			}
+
+			_ddmFormInstance = MVCCModel.scratchClone(_ddmFormInstance);
+
+			_ddmFormInstance.setStructureId(
+				ddmStructureVersion.getStructureId());
+			_ddmFormInstance.setSettings(settings);
 		}
 		catch (PortalException portalException) {
 
@@ -962,7 +974,7 @@ public class DDMFormDisplayContext {
 			_renderRequest, ddmForm);
 
 		if (ddmFormInstanceRecordVersion != null) {
-			ddmFormValues = _ddmFormValuesMerger.merge(
+			ddmFormValues = DDMFormValuesMergerUtil.merge(
 				ddmForm, ddmFormInstanceRecordVersion.getDDMFormValues(),
 				ddmFormValues);
 		}
@@ -1067,14 +1079,21 @@ public class DDMFormDisplayContext {
 		return ddmFormLayout;
 	}
 
-	protected String getFormInstanceVersion() {
+	protected String getFormInstanceVersion() throws PortalException {
 		DDMFormInstance ddmFormInstance = getFormInstance();
 
 		if (ddmFormInstance == null) {
 			return "1.0";
 		}
 
-		return ddmFormInstance.getVersion();
+		if (isPreview()) {
+			return ddmFormInstance.getVersion();
+		}
+
+		DDMFormInstanceVersion latestDDMFormInstanceVersion =
+			_getLatestApprovedDDMFormInstanceVersion();
+
+		return latestDDMFormInstanceVersion.getVersion();
 	}
 
 	protected Locale getLocale(
@@ -1250,7 +1269,6 @@ public class DDMFormDisplayContext {
 		_ddmFormInstanceVersionLocalService;
 	private final DDMFormRenderer _ddmFormRenderer;
 	private final DDMFormValuesFactory _ddmFormValuesFactory;
-	private final DDMFormValuesMerger _ddmFormValuesMerger;
 	private final DDMFormWebConfiguration _ddmFormWebConfiguration;
 	private final DDMStorageAdapterRegistry _ddmStorageAdapterRegistry;
 	private final DDMStructureLocalService _ddmStructureLocalService;

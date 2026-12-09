@@ -12,6 +12,7 @@ import com.liferay.petra.function.UnsafeBiConsumer;
 import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.portal.kernel.exception.NoSuchModelException;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.service.GroupLocalService;
@@ -562,15 +563,52 @@ public abstract class BaseTierPriceResourceImpl
 			"createStrategy", "INSERT");
 
 		if (StringUtil.equalsIgnoreCase(createStrategy, "INSERT")) {
-			if (parameters.containsKey("externalReferenceCode")) {
+			Serializable externalReferenceCode = parameters.get(
+				"externalReferenceCode");
+
+			if (externalReferenceCode != null) {
 				tierPriceUnsafeFunction =
 					tierPrice -> postPriceEntryByExternalReferenceCodeTierPrice(
-						(String)parameters.get("externalReferenceCode"),
-						tierPrice);
+						(String)externalReferenceCode, tierPrice);
 			}
 			else {
 				throw new NotSupportedException(
 					"One of the following parameters must be specified: [externalReferenceCode]");
+			}
+		}
+
+		if (StringUtil.equalsIgnoreCase(createStrategy, "UPSERT")) {
+			String updateStrategy = (String)parameters.getOrDefault(
+				"updateStrategy", "UPDATE");
+
+			if (StringUtil.equalsIgnoreCase(updateStrategy, "PARTIAL_UPDATE")) {
+				Serializable externalReferenceCode = parameters.get(
+					"externalReferenceCode");
+
+				tierPriceUnsafeFunction = tierPrice -> {
+					TierPrice getTierPrice = null;
+					TierPrice persistedTierPrice = null;
+
+					try {
+						getTierPrice = getTierPriceByExternalReferenceCode(
+							tierPrice.getExternalReferenceCode());
+
+						patchTierPrice(getTierPrice.getId(), tierPrice);
+					}
+					catch (NoSuchModelException noSuchModelException) {
+						if (externalReferenceCode != null) {
+							persistedTierPrice =
+								postPriceEntryByExternalReferenceCodeTierPrice(
+									(String)externalReferenceCode, tierPrice);
+						}
+						else {
+							throw new NotSupportedException(
+								"One of the following parameters must be specified: [externalReferenceCode]");
+						}
+					}
+
+					return persistedTierPrice;
+				};
 			}
 		}
 
@@ -616,6 +654,8 @@ public abstract class BaseTierPriceResourceImpl
 
 							return tierPrice;
 						}
+
+						throw exception;
 					}
 				}
 				else if (tierPrice.getExternalReferenceCode() != null) {
@@ -645,7 +685,7 @@ public abstract class BaseTierPriceResourceImpl
 	}
 
 	public Set<String> getAvailableCreateStrategies() {
-		return SetUtil.fromArray("INSERT");
+		return SetUtil.fromArray("INSERT", "UPSERT");
 	}
 
 	public Set<String> getAvailableUpdateStrategies() {
@@ -1317,4 +1357,4 @@ public abstract class BaseTierPriceResourceImpl
 		LogFactoryUtil.getLog(BaseTierPriceResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:774461973
+// LIFERAY-REST-BUILDER-HASH:515519443

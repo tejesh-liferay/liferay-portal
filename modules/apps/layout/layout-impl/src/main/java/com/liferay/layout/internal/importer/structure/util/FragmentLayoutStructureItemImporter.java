@@ -20,7 +20,6 @@ import com.liferay.fragment.model.FragmentCollection;
 import com.liferay.fragment.model.FragmentEntry;
 import com.liferay.fragment.model.FragmentEntryLink;
 import com.liferay.fragment.processor.DefaultFragmentEntryProcessorContext;
-import com.liferay.fragment.processor.FragmentEntryProcessorContext;
 import com.liferay.fragment.processor.FragmentEntryProcessorRegistry;
 import com.liferay.fragment.renderer.DefaultFragmentRendererContext;
 import com.liferay.fragment.renderer.FragmentRenderer;
@@ -206,12 +205,14 @@ public class FragmentLayoutStructureItemImporter
 					layoutStructureItemImporterContext, fragmentConfigMap);
 
 				for (String key : commonStylesJSONObject.keySet()) {
-					if (Validator.isNull(
+					if (Validator.isNotNull(
 							configStylesJSONObject.getString(key))) {
 
-						configStylesJSONObject.put(
-							key, commonStylesJSONObject.get(key));
+						continue;
 					}
+
+					configStylesJSONObject.put(
+						key, commonStylesJSONObject.get(key));
 				}
 
 				JSONObject jsonObject = JSONUtil.put(
@@ -506,9 +507,11 @@ public class FragmentLayoutStructureItemImporter
 			List<String> namespaceKeys = new ArrayList<>();
 
 			for (String key : editableJSONObject.keySet()) {
-				if (key.contains(_NAMESPACE_PLACEHOLDER)) {
-					namespaceKeys.add(key);
+				if (!key.contains(_NAMESPACE_PLACEHOLDER)) {
+					continue;
 				}
+
+				namespaceKeys.add(key);
 			}
 
 			for (String key : namespaceKeys) {
@@ -771,32 +774,34 @@ public class FragmentLayoutStructureItemImporter
 			Map<String, Object> classPKReferenceMap =
 				(Map<String, Object>)entry.getValue();
 
-			if (Objects.equals(
+			if (!Objects.equals(
 					classPKReferenceMap.get("className"),
 					FileEntry.class.getName())) {
 
-				long fileEntryId = GetterUtil.getLong(
-					classPKReferenceMap.get("classPK"));
+				continue;
+			}
 
-				try {
-					FileEntry fileEntry =
-						_portletFileRepository.getPortletFileEntry(fileEntryId);
+			long fileEntryId = GetterUtil.getLong(
+				classPKReferenceMap.get("classPK"));
 
-					jsonObject.put(
-						entry.getKey(),
-						JSONUtil.put(
-							"fileEntryId", fileEntryId
-						).put(
-							"url",
-							DLURLHelperUtil.getDownloadURL(
-								fileEntry, fileEntry.getFileVersion(), null,
-								StringPool.BLANK, false, false)
-						));
-				}
-				catch (PortalException portalException) {
-					if (_log.isWarnEnabled()) {
-						_log.warn("Unable to get file entry", portalException);
-					}
+			try {
+				FileEntry fileEntry =
+					_portletFileRepository.getPortletFileEntry(fileEntryId);
+
+				jsonObject.put(
+					entry.getKey(),
+					JSONUtil.put(
+						"fileEntryId", fileEntryId
+					).put(
+						"url",
+						DLURLHelperUtil.getDownloadURL(
+							fileEntry, fileEntry.getFileVersion(), null,
+							StringPool.BLANK, false, false, false)
+					));
+			}
+			catch (PortalException portalException) {
+				if (_log.isWarnEnabled()) {
+					_log.warn("Unable to get file entry", portalException);
 				}
 			}
 		}
@@ -952,15 +957,19 @@ public class FragmentLayoutStructureItemImporter
 			return processedHTML;
 		}
 
-		FragmentEntryProcessorContext fragmentEntryProcessorContext =
-			new DefaultFragmentEntryProcessorContext(
-				companyId, httpServletRequest, httpServletResponse,
-				LocaleUtil.getMostRelevantLocale(),
-				FragmentEntryLinkConstants.EDIT,
-				serviceContext.getScopeGroupId());
+		DefaultFragmentEntryProcessorContext
+			defaultFragmentEntryProcessorContext =
+				new DefaultFragmentEntryProcessorContext(
+					companyId, httpServletRequest, httpServletResponse,
+					LocaleUtil.getMostRelevantLocale(),
+					FragmentEntryLinkConstants.EDIT,
+					serviceContext.getScopeGroupId());
+
+		defaultFragmentEntryProcessorContext.setDisablePortletRender(true);
+		defaultFragmentEntryProcessorContext.setDisableRESTClient(false);
 
 		return _fragmentEntryProcessorRegistry.processFragmentEntryLinkHTML(
-			fragmentEntryLink, fragmentEntryProcessorContext);
+			fragmentEntryLink, defaultFragmentEntryProcessorContext);
 	}
 
 	private String _getWarningMessage(
@@ -1263,7 +1272,7 @@ public class FragmentLayoutStructureItemImporter
 			if (fileEntry != null) {
 				fileEntryURL = DLURLHelperUtil.getDownloadURL(
 					fileEntry, fileEntry.getFileVersion(), null,
-					StringPool.BLANK, false, false);
+					StringPool.BLANK, false, false, false);
 			}
 
 			html = StringUtil.replace(html, matcher.group(), fileEntryURL);

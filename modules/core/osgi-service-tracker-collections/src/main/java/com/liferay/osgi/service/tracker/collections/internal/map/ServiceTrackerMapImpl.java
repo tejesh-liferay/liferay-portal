@@ -35,7 +35,7 @@ public class ServiceTrackerMapImpl<K, SR, TS, R>
 	implements ServiceTrackerMap<K, R> {
 
 	public ServiceTrackerMapImpl(
-		BundleContext bundleContext, Class<SR> clazz, String filterString,
+		BundleContext bundleContext, Class<?> clazz, String filterString,
 		ServiceReferenceMapper<K, ? super SR> serviceReferenceMapper,
 		ServiceTrackerCustomizer<SR, TS> serviceTrackerCustomizer,
 		ServiceTrackerBucketFactory<SR, TS, R> serviceTrackerMapBucketFactory,
@@ -139,12 +139,14 @@ public class ServiceTrackerMapImpl<K, SR, TS, R>
 				_serviceTrackerBuckets.remove(emittedKey);
 			}
 
-			if (_serviceTrackerMapListener != null) {
-				_serviceTrackerMapListener.keyRemoved(
-					ServiceTrackerMapImpl.this, emittedKey,
-					keyedServiceReferenceServiceTuple.getService(),
-					serviceTrackerBucket.getContent());
+			if (_serviceTrackerMapListener == null) {
+				continue;
 			}
+
+			_serviceTrackerMapListener.keyRemoved(
+				ServiceTrackerMapImpl.this, emittedKey,
+				keyedServiceReferenceServiceTuple.getService(),
+				serviceTrackerBucket.getContent());
 		}
 
 		emittedKeys.clear();

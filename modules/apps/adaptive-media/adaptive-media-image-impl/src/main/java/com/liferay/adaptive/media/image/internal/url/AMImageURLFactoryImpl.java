@@ -6,12 +6,20 @@
 package com.liferay.adaptive.media.image.internal.url;
 
 import com.liferay.adaptive.media.AMURIResolver;
-import com.liferay.adaptive.media.exception.AMRuntimeException;
 import com.liferay.adaptive.media.image.configuration.AMImageConfigurationEntry;
 import com.liferay.adaptive.media.image.url.AMImageURLFactory;
+import com.liferay.adaptive.media.image.util.AMImageAdaptationUtil;
+import com.liferay.document.library.helper.DLURLHelper;
+import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.log.Log;
+import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.repository.model.FileVersion;
-
-import java.io.UnsupportedEncodingException;
+import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.HttpComponentsUtil;
+import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.Validator;
 
 import java.net.URI;
 import java.net.URLEncoder;
@@ -19,12 +27,14 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 
 import java.util.Date;
+import java.util.Map;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
 /**
  * @author Alejandro Tardín
+ * @author Daniel Sanz
  */
 @Component(service = AMImageURLFactory.class)
 public class AMImageURLFactoryImpl implements AMImageURLFactory {
@@ -33,6 +43,13 @@ public class AMImageURLFactoryImpl implements AMImageURLFactory {
 	public URI createFileEntryURL(
 		FileVersion fileVersion,
 		AMImageConfigurationEntry amImageConfigurationEntry) {
+
+		if (AMImageAdaptationUtil.isAdaptationDelegated(
+				amImageConfigurationEntry, fileVersion.getCompanyId())) {
+
+			return _createDelegatedAdaptationURL(
+				amImageConfigurationEntry, fileVersion);
+		}
 
 		Date modifiedDate = fileVersion.getModifiedDate();
 
@@ -49,6 +66,13 @@ public class AMImageURLFactoryImpl implements AMImageURLFactory {
 		FileVersion fileVersion,
 		AMImageConfigurationEntry amImageConfigurationEntry) {
 
+		if (AMImageAdaptationUtil.isAdaptationDelegated(
+				amImageConfigurationEntry, fileVersion.getCompanyId())) {
+
+			return _createDelegatedAdaptationURL(
+				amImageConfigurationEntry, fileVersion);
+		}
+
 		String relativeURI = String.format(
 			"image/%d/%d/%s/%s", fileVersion.getFileEntryId(),
 			fileVersion.getFileVersionId(), amImageConfigurationEntry.getUUID(),
@@ -57,17 +81,80 @@ public class AMImageURLFactoryImpl implements AMImageURLFactory {
 		return _amURIResolver.resolveURI(URI.create(relativeURI));
 	}
 
-	private String _encode(String s) {
+	private URI _createDelegatedAdaptationURL(
+		AMImageConfigurationEntry amImageConfigurationEntry,
+		FileVersion fileVersion) {
+
 		try {
-			return URLEncoder.encode(s, StandardCharsets.UTF_8.name());
+			String previewURL = _dlURLHelper.getPreviewURL(
+				fileVersion.getFileEntry(), fileVersion, (ThemeDisplay)null,
+				StringPool.BLANK, true, false);
+
+			if (Validator.isBlank(previewURL)) {
+				return null;
+			}
+
+			if (!HttpComponentsUtil.hasDomain(previewURL)) {
+				previewURL =
+					_getCDNHost(fileVersion.getCompanyId()) + previewURL;
+			}
+
+			Map<String, String> properties =
+				amImageConfigurationEntry.getProperties();
+
+			Map<String, String[]> parameterMap =
+				HttpComponentsUtil.getParameterMap(
+					GetterUtil.getString(
+						properties.get("adaptation-url-parameters")));
+
+			for (Map.Entry<String, String[]> entry : parameterMap.entrySet()) {
+				String[] values = entry.getValue();
+
+				previewURL = HttpComponentsUtil.setParameter(
+					previewURL, entry.getKey(), values[0]);
+			}
+
+			return URI.create(previewURL);
 		}
-		catch (UnsupportedEncodingException unsupportedEncodingException) {
-			throw new AMRuntimeException.UnsupportedEncodingException(
-				unsupportedEncodingException);
+		catch (PortalException portalException) {
+			_log.error(portalException);
+
+			return null;
 		}
 	}
 
+	private String _encode(String s) {
+		return URLEncoder.encode(s, StandardCharsets.UTF_8);
+	}
+
+	private String _getCDNHost(long companyId) {
+		String cdnHost = _portal.getCDNHostHttps(companyId);
+
+		if (Validator.isBlank(cdnHost)) {
+			cdnHost = _portal.getCDNHostHttp(companyId);
+		}
+
+		if (Validator.isBlank(cdnHost)) {
+			return StringPool.BLANK;
+		}
+
+		if (cdnHost.endsWith(StringPool.SLASH)) {
+			return cdnHost.substring(0, cdnHost.length() - 1);
+		}
+
+		return cdnHost;
+	}
+
+	private static final Log _log = LogFactoryUtil.getLog(
+		AMImageURLFactoryImpl.class);
+
 	@Reference
 	private AMURIResolver _amURIResolver;
+
+	@Reference
+	private DLURLHelper _dlURLHelper;
+
+	@Reference
+	private Portal _portal;
 
 }

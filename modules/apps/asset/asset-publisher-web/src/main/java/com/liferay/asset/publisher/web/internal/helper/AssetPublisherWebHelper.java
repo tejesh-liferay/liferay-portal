@@ -18,7 +18,7 @@ import com.liferay.asset.publisher.web.internal.configuration.AssetPublisherPort
 import com.liferay.asset.publisher.web.internal.configuration.AssetPublisherSelectionStyleConfigurationUtil;
 import com.liferay.asset.publisher.web.internal.constants.AssetPublisherSelectionStyleConstants;
 import com.liferay.asset.util.AssetEntryQueryProcessor;
-import com.liferay.asset.util.AssetRendererFactoryClassProvider;
+import com.liferay.asset.util.AssetRendererFactoryClassProviderUtil;
 import com.liferay.dynamic.data.mapping.util.DDMIndexer;
 import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
 import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerListFactory;
@@ -134,15 +134,14 @@ public class AssetPublisherWebHelper {
 			className, classPK);
 
 		addSelection(
-			portletPreferences, assetEntry.getEntryId(), assetEntryOrder,
-			className);
+			portletPreferences, assetEntry.getEntryId(), assetEntryOrder);
 
 		portletPreferences.store();
 	}
 
 	public void addSelection(
 			PortletPreferences portletPreferences, long assetEntryId,
-			int assetEntryOrder, String assetEntryType)
+			int assetEntryOrder)
 		throws Exception {
 
 		AssetEntry assetEntry = _assetEntryLocalService.fetchEntry(
@@ -152,7 +151,7 @@ public class AssetPublisherWebHelper {
 			"assetEntryXml", new String[0]);
 
 		String assetEntryXml = _getAssetEntryXml(
-			assetEntryType, assetEntry.getClassUuid());
+			assetEntry.getClassName(), assetEntry.getClassUuid());
 
 		if (!ArrayUtil.contains(assetEntryXmls, assetEntryXml)) {
 			if (assetEntryOrder > -1) {
@@ -182,11 +181,8 @@ public class AssetPublisherWebHelper {
 		long assetEntryId = ParamUtil.getLong(portletRequest, "assetEntryId");
 		int assetEntryOrder = ParamUtil.getInteger(
 			portletRequest, "assetEntryOrder");
-		String assetEntryType = ParamUtil.getString(
-			portletRequest, "assetEntryType");
 
-		addSelection(
-			portletPreferences, assetEntryId, assetEntryOrder, assetEntryType);
+		addSelection(portletPreferences, assetEntryId, assetEntryOrder);
 	}
 
 	public String encodeName(
@@ -214,7 +210,8 @@ public class AssetPublisherWebHelper {
 
 	public String getClassName(AssetRendererFactory<?> assetRendererFactory) {
 		Class<? extends AssetRendererFactory> clazz =
-			_assetRendererFactoryClassProvider.getClass(assetRendererFactory);
+			AssetRendererFactoryClassProviderUtil.getClass(
+				assetRendererFactory);
 
 		String className = clazz.getName();
 
@@ -665,10 +662,6 @@ public class AssetPublisherWebHelper {
 			new DCLSingleton<>();
 
 	@Reference
-	private AssetRendererFactoryClassProvider
-		_assetRendererFactoryClassProvider;
-
-	@Reference
 	private AssetTagLocalService _assetTagLocalService;
 
 	@Reference
@@ -695,8 +688,7 @@ public class AssetPublisherWebHelper {
 	@Reference
 	private PortletPreferencesLocalService _portletPreferencesLocalService;
 
-	private volatile ServiceTrackerList<AssetEntryQueryProcessor>
-		_serviceTrackerList;
+	private ServiceTrackerList<AssetEntryQueryProcessor> _serviceTrackerList;
 
 	@Reference
 	private SubscriptionLocalService _subscriptionLocalService;

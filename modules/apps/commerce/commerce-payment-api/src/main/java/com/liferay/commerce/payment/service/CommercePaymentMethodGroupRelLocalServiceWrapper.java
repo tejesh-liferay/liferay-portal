@@ -44,22 +44,6 @@ public class CommercePaymentMethodGroupRelLocalServiceWrapper
 	}
 
 	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	@Override
-	public com.liferay.commerce.model.CommerceAddressRestriction
-			addCommerceAddressRestriction(
-				long commercePaymentMethodGroupRelId, long countryId,
-				com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _commercePaymentMethodGroupRelLocalService.
-			addCommerceAddressRestriction(
-				commercePaymentMethodGroupRelId, countryId, serviceContext);
-	}
-
-	/**
 	 * Adds the commerce payment method group rel to the database. Also notifies the appropriate model listeners.
 	 *
 	 * <p>
@@ -402,15 +386,6 @@ public class CommercePaymentMethodGroupRelLocalServiceWrapper
 	@Override
 	public java.util.List
 		<com.liferay.commerce.payment.model.CommercePaymentMethodGroupRel>
-			getCommercePaymentMethodGroupRels(long groupId) {
-
-		return _commercePaymentMethodGroupRelLocalService.
-			getCommercePaymentMethodGroupRels(groupId);
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.commerce.payment.model.CommercePaymentMethodGroupRel>
 			getCommercePaymentMethodGroupRels(long groupId, boolean active) {
 
 		return _commercePaymentMethodGroupRelLocalService.
@@ -425,20 +400,6 @@ public class CommercePaymentMethodGroupRelLocalServiceWrapper
 
 		return _commercePaymentMethodGroupRelLocalService.
 			getCommercePaymentMethodGroupRels(groupId, active, start, end);
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.commerce.payment.model.CommercePaymentMethodGroupRel>
-			getCommercePaymentMethodGroupRels(
-				long groupId, boolean active, int start, int end,
-				com.liferay.portal.kernel.util.OrderByComparator
-					<com.liferay.commerce.payment.model.
-						CommercePaymentMethodGroupRel> orderByComparator) {
-
-		return _commercePaymentMethodGroupRelLocalService.
-			getCommercePaymentMethodGroupRels(
-				groupId, active, start, end, orderByComparator);
 	}
 
 	@Override
@@ -474,12 +435,6 @@ public class CommercePaymentMethodGroupRelLocalServiceWrapper
 	public int getCommercePaymentMethodGroupRelsCount() {
 		return _commercePaymentMethodGroupRelLocalService.
 			getCommercePaymentMethodGroupRelsCount();
-	}
-
-	@Override
-	public int getCommercePaymentMethodGroupRelsCount(long groupId) {
-		return _commercePaymentMethodGroupRelLocalService.
-			getCommercePaymentMethodGroupRelsCount(groupId);
 	}
 
 	@Override
@@ -588,4 +543,4 @@ public class CommercePaymentMethodGroupRelLocalServiceWrapper
 		_commercePaymentMethodGroupRelLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-866646740
+// LIFERAY-SERVICE-BUILDER-HASH:920232558

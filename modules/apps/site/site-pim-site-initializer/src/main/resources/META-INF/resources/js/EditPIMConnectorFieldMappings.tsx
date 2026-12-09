@@ -4,61 +4,117 @@
  */
 
 import ClayButton from '@clayui/button';
-import {Toolbar} from '@liferay/site-cms-site-initializer';
+import {Toolbar, VerticalNavLayout} from '@liferay/site-cms-site-initializer';
 import {fetch, navigate, sub} from 'frontend-js-web';
 import React, {useEffect, useState} from 'react';
 
-import FieldMappingsSection from './edit_field_mappings/FieldMappingsSection';
-import getObjectFields from './edit_field_mappings/getObjectFields';
+import PIMFieldMappingRulesSection from './edit_field_mappings/PIMFieldMappingRulesSection';
+import PIMFieldMappingsSection from './edit_field_mappings/PIMFieldMappingsSection';
 import newFieldMapping from './edit_field_mappings/newFieldMapping';
 import {
+	SOURCE_FIELD_NAME_MAX_LENGTH,
+	resolveSourceFieldPath,
+} from './edit_field_mappings/sourceFieldPath';
+import {
 	IFieldMapping,
+	IMappingRule,
 	IObjectDefinition,
+	TYPE_DYNAMIC_VALUE,
 	TYPE_FIXED_VALUE,
 } from './edit_field_mappings/types';
+
+const EMPTY_MAPPING_RULE = {
+	id: 0,
+	stripHTMLTags: false,
+	textCase: '',
+	trimWhitespace: false,
+	truncateLength: 0,
+	urlEncode: false,
+	useFirstNonemptySource: false,
+};
 
 interface IProps {
 	apiURL: string;
 	backURL: string;
 	channelField: string;
+	channelFieldAdditionalFieldMappingTypes: string[];
 	channelFieldLabel: string;
 	fieldMappings: IFieldMapping[];
+	mappingRule: IMappingRule | null;
+	mappingRuleAPIURL: string;
+	mappingRuleObjectRelationshipObjectFieldName: string;
 	objectDefinitions: IObjectDefinition[];
 	objectEntryId: number;
 	objectRelationshipObjectFieldName: string;
 	spritemap: string;
 	title: string;
+	useFirstNonemptySourceSupported: boolean;
 }
 
-function isComplete({sourceFieldName, type, value}: IFieldMapping) {
+function isComplete(
+	{sourceClassName, sourceFieldName, type, value}: IFieldMapping,
+	objectDefinitions: IObjectDefinition[]
+) {
+	if (type === TYPE_DYNAMIC_VALUE) {
+		return resolveSourceFieldPath(
+			objectDefinitions,
+			sourceClassName,
+			sourceFieldName
+		).complete;
+	}
+
 	if (type === TYPE_FIXED_VALUE) {
 		return Boolean(value);
 	}
 
-	return Boolean(sourceFieldName);
+	return true;
+}
+
+function isEmpty({
+	stripHTMLTags,
+	textCase,
+	trimWhitespace,
+	truncateLength,
+	urlEncode,
+	useFirstNonemptySource,
+}: IMappingRule) {
+	return (
+		!stripHTMLTags &&
+		!textCase &&
+		!trimWhitespace &&
+		!truncateLength &&
+		!urlEncode &&
+		!useFirstNonemptySource
+	);
 }
 
 export default function EditPIMConnectorFieldMappings({
 	apiURL,
 	backURL,
 	channelField,
+	channelFieldAdditionalFieldMappingTypes = [],
 	channelFieldLabel,
 	fieldMappings: initialFieldMappings = [],
+	mappingRule: initialMappingRule,
+	mappingRuleAPIURL,
+	mappingRuleObjectRelationshipObjectFieldName,
 	objectDefinitions = [],
 	objectEntryId,
 	objectRelationshipObjectFieldName,
 	spritemap,
 	title,
+	useFirstNonemptySourceSupported,
 }: IProps) {
 	const [fieldMappings, setFieldMappings] = useState<IFieldMapping[]>(() => {
 		const currentFieldMappings = initialFieldMappings
 			.filter(
 				(fieldMapping) =>
-					fieldMapping.type === TYPE_FIXED_VALUE ||
-					getObjectFields(
+					fieldMapping.type !== TYPE_DYNAMIC_VALUE ||
+					resolveSourceFieldPath(
 						objectDefinitions,
-						fieldMapping.sourceClassName
-					).some(({name}) => name === fieldMapping.sourceFieldName)
+						fieldMapping.sourceClassName,
+						fieldMapping.sourceFieldName
+					).complete
 			)
 			.map((fieldMapping) => ({
 				...fieldMapping,
@@ -72,14 +128,79 @@ export default function EditPIMConnectorFieldMappings({
 		return [newFieldMapping()];
 	});
 
+	const [mappingRule, setMappingRule] = useState<IMappingRule>(
+		initialMappingRule ?? EMPTY_MAPPING_RULE
+	);
+
 	useEffect(() => {
 		if (!Number(objectEntryId) || !channelField) {
 			navigate(backURL);
 		}
 	}, [backURL, channelField, objectEntryId]);
 
+	const saveMappingRule = () => {
+		const {id, ...values} = mappingRule;
+
+		if (isEmpty(mappingRule)) {
+			if (!id) {
+				return null;
+			}
+
+			return fetch(`${mappingRuleAPIURL}/${id}`, {method: 'DELETE'});
+		}
+
+		const body: {[key: string]: unknown} = {
+			...values,
+			channelFieldName: channelField,
+		};
+
+		if (!id) {
+			body[mappingRuleObjectRelationshipObjectFieldName] = objectEntryId;
+		}
+
+		return fetch(id ? `${mappingRuleAPIURL}/${id}` : mappingRuleAPIURL, {
+			body: JSON.stringify(body),
+			headers: {
+				'Content-Type': 'application/json',
+			},
+			method: id ? 'PATCH' : 'POST',
+		});
+	};
+
 	const handleSave = async () => {
-		const nextFieldMappings = fieldMappings.filter(isComplete);
+		const nextFieldMappings = fieldMappings.filter((fieldMapping) =>
+			isComplete(fieldMapping, objectDefinitions)
+		);
+
+		if (
+			nextFieldMappings.some(
+				({sourceFieldName}) =>
+					sourceFieldName.length > SOURCE_FIELD_NAME_MAX_LENGTH
+			)
+		) {
+			Liferay.Util.openToast({
+				message: sub(
+					Liferay.Language.get(
+						'source-attribute-path-cannot-exceed-x-characters'
+					),
+					SOURCE_FIELD_NAME_MAX_LENGTH
+				),
+				type: 'danger',
+			});
+
+			return;
+		}
+
+		if (!nextFieldMappings.length && !isEmpty(mappingRule)) {
+			Liferay.Util.openToast({
+				message: Liferay.Language.get(
+					'add-at-least-one-source-attribute-to-save-the-mapping-rules-or-turn-the-mapping-rules-off'
+				),
+				type: 'danger',
+			});
+
+			return;
+		}
 
 		const nextIds = new Set(
 			nextFieldMappings.map(({id}) => id).filter(Boolean)
@@ -98,17 +219,19 @@ export default function EditPIMConnectorFieldMappings({
 
 			const saveResponses = await Promise.all(
 				nextFieldMappings.map((fieldMapping, index) => {
-					const fixedValue = fieldMapping.type === TYPE_FIXED_VALUE;
-
 					const body: {[key: string]: unknown} = {
 						channelFieldName: channelField,
 						priority: index,
 						sourceClassName: fieldMapping.sourceClassName,
-						sourceFieldName: fixedValue
-							? ''
-							: fieldMapping.sourceFieldName,
+						sourceFieldName:
+							fieldMapping.type === TYPE_DYNAMIC_VALUE
+								? fieldMapping.sourceFieldName
+								: '',
 						type: fieldMapping.type,
-						value: fixedValue ? fieldMapping.value : '',
+						value:
+							fieldMapping.type === TYPE_FIXED_VALUE
+								? fieldMapping.value
+								: '',
 					};
 
 					if (!fieldMapping.id) {
@@ -131,6 +254,12 @@ export default function EditPIMConnectorFieldMappings({
 			);
 
 			if (saveResponses.some(({ok}) => !ok)) {
+				throw new Error();
+			}
+
+			const mappingRuleResponse = await saveMappingRule();
+
+			if (mappingRuleResponse && !mappingRuleResponse.ok) {
 				throw new Error();
 			}
 
@@ -175,11 +304,38 @@ export default function EditPIMConnectorFieldMappings({
 				</Toolbar.Item>
 			</Toolbar>
 
-			<FieldMappingsSection
-				fieldMappings={fieldMappings}
-				objectDefinitions={objectDefinitions}
-				setFieldMappings={setFieldMappings}
-				spritemap={spritemap}
+			<VerticalNavLayout
+				items={[
+					{
+						component: (
+							<PIMFieldMappingsSection
+								channelFieldAdditionalFieldMappingTypes={
+									channelFieldAdditionalFieldMappingTypes
+								}
+								fieldMappings={fieldMappings}
+								objectDefinitions={objectDefinitions}
+								setFieldMappings={setFieldMappings}
+								spritemap={spritemap}
+							/>
+						),
+						id: 'destination',
+						label: Liferay.Language.get('destination'),
+					},
+					{
+						component: (
+							<PIMFieldMappingRulesSection
+								disabled={!initialMappingRule}
+								mappingRule={mappingRule}
+								onChange={setMappingRule}
+								useFirstNonemptySourceSupported={
+									useFirstNonemptySourceSupported
+								}
+							/>
+						),
+						id: 'mappingRules',
+						label: Liferay.Language.get('mapping-rules'),
+					},
+				]}
 			/>
 		</>
 	);

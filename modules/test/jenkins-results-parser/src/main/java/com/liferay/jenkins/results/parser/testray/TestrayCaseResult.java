@@ -41,6 +41,18 @@ public class TestrayCaseResult {
 		"dueStatus { key name }", "errors", "id", "startDate"
 	};
 
+	public void cacheTestrayCaseResultURL() {
+		try {
+			getTestrayCaseResultURL();
+		}
+		catch (RuntimeException runtimeException) {
+			System.out.println(
+				JenkinsResultsParserUtil.combine(
+					"Unable to create Testray case result '", getName(), "':\n",
+					runtimeException.getMessage()));
+		}
+	}
+
 	public TestrayAttachment getBuildResultTestrayAttachment() {
 		initTestrayAttachments();
 
@@ -268,14 +280,16 @@ public class TestrayCaseResult {
 					TestrayFactory.newJSONObjectTestrayCaseResult(
 						testrayServer, entityJSONObject);
 
-				if (!Objects.equals(
-						testrayCaseResult.getPortalSHA(), getPortalSHA()) &&
-					!Objects.equals(
+				if (Objects.equals(
+						testrayCaseResult.getPortalSHA(), getPortalSHA()) ||
+					Objects.equals(
 						testrayCaseResult.getPullRequestSenderUsername(),
 						getPullRequestSenderUsername())) {
 
-					testrayCaseResults.add(testrayCaseResult);
+					continue;
 				}
+
+				testrayCaseResults.add(testrayCaseResult);
 			}
 		}
 		catch (IOException ioException) {
@@ -425,6 +439,10 @@ public class TestrayCaseResult {
 		_testrayCase = testrayCase;
 	}
 
+	public synchronized void setTestrayCaseResultURL(URL testrayCaseResultURL) {
+		_testrayCaseResultURL = testrayCaseResultURL;
+	}
+
 	public void setTestrayComponent(TestrayComponent testrayComponent) {
 		_testrayComponent = testrayComponent;
 	}
@@ -529,18 +547,6 @@ public class TestrayCaseResult {
 		}
 	}
 
-	protected void cacheTestrayCaseResultURL() {
-		try {
-			getTestrayCaseResultURL();
-		}
-		catch (RuntimeException runtimeException) {
-			System.out.println(
-				JenkinsResultsParserUtil.combine(
-					"Unable to create Testray case result '", getName(), "':\n",
-					runtimeException.getMessage()));
-		}
-	}
-
 	protected synchronized void initTestrayAttachments() {
 		if (testrayAttachments != null) {
 			return;
@@ -548,7 +554,7 @@ public class TestrayCaseResult {
 
 		testrayAttachments = new TreeMap<>();
 
-		String attachments = _jsonObject.getString("attachments");
+		String attachments = _jsonObject.optString("attachments");
 
 		if (JenkinsResultsParserUtil.isNullOrEmpty(attachments)) {
 			return;

@@ -1,5 +1,5 @@
 import * as API from 'shared/api';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import DocumentTitle from 'shared/components/DocumentTitle';
 import getCN from 'classnames';
@@ -7,8 +7,9 @@ import React, {createContext} from 'react';
 import UserDropdown from 'shared/components/user-dropdown';
 import withCurrentUser from 'shared/hoc/WithCurrentUser';
 import {Align} from '@clayui/drop-down';
-import {Routes} from 'shared/util/router';
+import {Config} from 'shared/util/config';
 import {User} from 'shared/util/records';
+import withPageConfig from 'shared/hoc/WithPageConfig';
 
 export const BasePageContext = createContext<{currentUser: User}>({
 	currentUser: new User(),
@@ -23,6 +24,7 @@ interface IWorkspacesBasePageProps {
 	details?: React.ReactNode;
 	ldpEnabled?: boolean;
 	loadingLDPEnabled?: boolean;
+	pageConfig: Config;
 	title: string;
 }
 
@@ -53,7 +55,7 @@ export class WorkspacesBasePage extends React.Component<IWorkspacesBasePageProps
 						{
 							externalLink: true,
 							label: Liferay.Language.get('sign-out'),
-							url: Routes.LOGOUT,
+							url: this.props.pageConfig.signOutURL,
 						},
 					],
 					subheaderLabel: emailAddress,
@@ -154,13 +156,13 @@ export class WorkspacesBasePage extends React.Component<IWorkspacesBasePageProps
 									})}
 								>
 									<ClayIcon
-										className="icon-root logo-icon"
+										className="icon-root logo-icon mr-4"
 										symbol={
 											ldpEnabled ? 'ldp_logo' : 'ac_logo'
 										}
 									/>
 
-									<span className="logo-text">
+									<span className="logo-text text-uppercase">
 										{ldpEnabled
 											? Liferay.Language.get(
 													'liferay-data-platform'
@@ -187,4 +189,4 @@ export class WorkspacesBasePage extends React.Component<IWorkspacesBasePageProps
 	}
 }
 
-export default withCurrentUser(WorkspacesBasePage);
+export default withCurrentUser(withPageConfig(WorkspacesBasePage));

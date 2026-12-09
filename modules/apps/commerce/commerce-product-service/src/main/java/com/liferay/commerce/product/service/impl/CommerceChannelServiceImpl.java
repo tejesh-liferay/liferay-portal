@@ -66,12 +66,31 @@ public class CommerceChannelServiceImpl extends CommerceChannelServiceBaseImpl {
 			String commerceCurrencyCode, ServiceContext serviceContext)
 		throws PortalException {
 
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		CommerceChannel commerceChannel =
+			commerceChannelPersistence.fetchByERC_C(
+				externalReferenceCode, permissionChecker.getCompanyId());
+
 		PortletResourcePermission portletResourcePermission =
 			_commerceChannelModelResourcePermission.
 				getPortletResourcePermission();
 
-		portletResourcePermission.check(
-			getPermissionChecker(), null, CPActionKeys.ADD_COMMERCE_CHANNEL);
+		if (commerceChannel == null) {
+			portletResourcePermission.check(
+				permissionChecker, null, CPActionKeys.ADD_COMMERCE_CHANNEL);
+		}
+		else {
+			_commerceChannelModelResourcePermission.check(
+				permissionChecker, commerceChannel, ActionKeys.UPDATE);
+
+			if (!portletResourcePermission.contains(
+					permissionChecker, null,
+					CPActionKeys.VIEW_COMMERCE_CHANNELS)) {
+
+				accountEntryId = commerceChannel.getAccountEntryId();
+			}
+		}
 
 		return commerceChannelLocalService.addOrUpdateCommerceChannel(
 			getUserId(), externalReferenceCode, accountEntryId, siteGroupId,
@@ -111,9 +130,8 @@ public class CommerceChannelServiceImpl extends CommerceChannelServiceBaseImpl {
 		throws PortalException {
 
 		CommerceChannel commerceChannel =
-			commerceChannelLocalService.
-				fetchCommerceChannelByExternalReferenceCode(
-					externalReferenceCode, companyId);
+			commerceChannelPersistence.fetchByERC_C(
+				externalReferenceCode, companyId);
 
 		if (commerceChannel != null) {
 			_commerceChannelModelResourcePermission.check(
@@ -166,11 +184,13 @@ public class CommerceChannelServiceImpl extends CommerceChannelServiceBaseImpl {
 				commerceChannelLocalService.getEligibleCommerceChannels(
 					accountEntryId, name, start, end)) {
 
-			if (_commerceChannelModelResourcePermission.contains(
+			if (!_commerceChannelModelResourcePermission.contains(
 					getPermissionChecker(), commerceChannel, ActionKeys.VIEW)) {
 
-				commerceChannels.add(commerceChannel);
+				continue;
 			}
+
+			commerceChannels.add(commerceChannel);
 		}
 
 		return commerceChannels;

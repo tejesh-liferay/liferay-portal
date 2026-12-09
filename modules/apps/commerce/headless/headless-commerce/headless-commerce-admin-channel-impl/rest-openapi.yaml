@@ -205,6 +205,21 @@ components:
             required: false
             schema:
                 type: string
+        taxCategoryIdPathParam:
+            in: path
+            description:
+                Identifier of a tax category. Addresses a single tax classification that products reference to drive tax calculation at checkout.
+            explode: false
+            name: taxCategoryId
+            required: true
+            schema:
+                description:
+                    The resource Id
+                example: 30130
+                format: int64
+                minimum: 0
+                type: integer
+            style: simple
     schemas:
         Account:
             description:
@@ -449,6 +464,12 @@ components:
                     format: int64
                     minimum: 0
                     type: integer
+                creator:
+                    allOf:
+                        -   $ref: "#/components/schemas/Creator"
+                    description:
+                        User who created the channel. Read only; embedded through the `creator` nested field.
+                    readOnly: true
                 currencyCode:
                     description:
                         ISO 4217 currency code applied to every monetary amount handled by this channel; required on create and must match a currency configured for the company. On PATCH an unrecognized code is ignored and the channel's current currency is preserved; on PUT the code must resolve to an existing currency or the request fails with 404.
@@ -466,6 +487,20 @@ components:
                     format: int64
                     minimum: 0
                     type: integer
+                dateCreated:
+                    description:
+                        The creation timestamp in ISO 8601 (UTC) of the channel. It is read only and set when the channel is first persisted. Filterable and sortable via the OData query parameter.
+                    example: 2017-07-21T19:30:00Z
+                    format: date-time
+                    readOnly: true
+                    type: string
+                dateModified:
+                    description:
+                        The last modification timestamp in ISO 8601 (UTC) of the channel. It is read only and updated on each save. Filterable and sortable via the OData query parameter.
+                    example: 2017-07-21T19:30:00Z
+                    format: date-time
+                    readOnly: true
+                    type: string
                 externalReferenceCode:
                     description:
                         Idempotency key for create and update; must be unique per channel within the company.
@@ -483,9 +518,13 @@ components:
                         Non-localized display name of the channel; required on create and sanitized server-side.
                     example: EU Storefront
                     type: string
+                permissions:
+                    items:
+                        type: permission
+                    type: array
                 siteGroupId:
                     description:
-                        Reference to the Liferay site that backs this channel (FK identifier); drives content scoping, theme, and language settings.
+                        Reference to the Liferay site that backs this channel (FK identifier); drives content scoping, theme, and language settings. 0 means the channel has no site; any other value must match an existing site of the instance, or the write is rejected with 400.
                     example: 20121
                     format: int64
                     type: integer
@@ -553,6 +592,99 @@ components:
             required:
                 -   accountId
                 -   channelId
+            type: object
+        ChannelSite:
+            description:
+                Site that can be linked to a channel, as a read only summary returned by the available sites endpoints of the channel; full site management lives in the Headless Admin Site API.
+            properties:
+                externalReferenceCode:
+                    description:
+                        External reference code of the site, unique per site within the company; read only.
+                    example: AB-34098-789-N
+                    readOnly: true
+                    type: string
+                friendlyUrlPath:
+                    description:
+                        Friendly URL path of the site, relative to the portal and starting with a slash; read only.
+                    example: /guest
+                    readOnly: true
+                    type: string
+                id:
+                    description:
+                        Internal identifier of the site; send it as the `siteGroupId` of the channel to link the site to the channel; read only.
+                    example: 30130
+                    format: int64
+                    minimum: 0
+                    readOnly: true
+                    type: integer
+                name:
+                    description:
+                        Name of the site in the request locale; matched by the search query parameter; read only.
+                    example: Guest
+                    readOnly: true
+                    type: string
+            type: object
+        Creator:
+            description:
+                User account that created the entity. Properties follow the [creator](https://schema.org/creator) specification; the batch engine uses `externalReferenceCode` and `id` to keep the original creator on import.
+            properties:
+                additionalName:
+                    description:
+                        The user's additional name, which can be used as a middle name. Read only; taken from the user's middle name.
+                    example: Paul
+                    readOnly: true
+                    type: string
+                contentType:
+                    description:
+                        The type of the referenced content. Read only; always UserAccount, because the creator is always a user.
+                    example: UserAccount
+                    readOnly: true
+                    type: string
+                externalReferenceCode:
+                    description:
+                        The user's external reference code. Read only; the batch engine matches the creator by this code on import.
+                    example: AB-34098-789-N
+                    readOnly: true
+                    type: string
+                familyName:
+                    description:
+                        The user's surname (last name).
+                    example: Smith
+                    readOnly: true
+                    type: string
+                givenName:
+                    description:
+                        The user's first name.
+                    example: John
+                    readOnly: true
+                    type: string
+                id:
+                    description:
+                        The user's ID. Read only; the batch engine falls back to this identifier when the external reference code does not match a user on import.
+                    example: 20132
+                    format: int64
+                    readOnly: true
+                    type: integer
+                image:
+                    description:
+                        A relative URL to the user's profile image. Read only; omitted when the user has no portrait.
+                    example: /image/user_portrait?screenName=john.smith
+                    format: uri
+                    readOnly: true
+                    type: string
+                name:
+                    description:
+                        The user's full name.
+                    example: John Smith
+                    readOnly: true
+                    type: string
+                profileURL:
+                    description:
+                        A relative URL to the user's profile. Read only; resolved from the user's personal site.
+                    example: /web/john.smith
+                    format: uri
+                    readOnly: true
+                    type: string
             type: object
         DefaultCategoryDisplayPage:
             description:
@@ -1025,6 +1157,26 @@ components:
             description:
                 Tax classification assigned to products to drive tax calculation at checkout. Readable and writable by external reference code so a vocabulary export can be imported into another environment; the Site Setting admin API remains the full featured management surface.
             properties:
+                creator:
+                    allOf:
+                        -   $ref: "#/components/schemas/Creator"
+                    description:
+                        User who created the tax category. Read only; embedded through the `creator` nested field.
+                    readOnly: true
+                dateCreated:
+                    description:
+                        The creation timestamp in ISO 8601 (UTC) of the tax category. It is read only and set when the tax category is first persisted. Filterable and sortable via the OData query parameter.
+                    example: 2017-07-21T19:30:00Z
+                    format: date-time
+                    readOnly: true
+                    type: string
+                dateModified:
+                    description:
+                        The last modification timestamp in ISO 8601 (UTC) of the tax category. It is read only and updated on each save. Filterable and sortable via the OData query parameter.
+                    example: 2017-07-21T19:30:00Z
+                    format: date-time
+                    readOnly: true
+                    type: string
                 description:
                     additionalProperties:
                         type: string
@@ -1066,6 +1218,10 @@ components:
                         hr_HR: Hrvatska
                         hu_HU: Horvatorszag
                     type: object
+                permissions:
+                    items:
+                        type: permission
+                    type: array
             required:
                 -   name
             type: object
@@ -1090,7 +1246,7 @@ components:
             type: object
 info:
     description:
-        "Configure commerce channels (storefronts) bound to Liferay sites. Each channel pins a currency, an account-visibility set, fulfilment rules, and SEO display pages. Enables multi-currency / multi-region storefronts on a single product catalog. Primary entities: Channel, ChannelAccount, AccountAddressChannel, OrderType, CategoryDisplayPage, DefaultProductDisplayPage, DefaultCategoryDisplayPage. Operates admin-side (merchandiser or system administrator configuring storefront topology); the buyer-facing surfaces of these entities are served by the headless-commerce-delivery-* module family. Cross-references to sibling admin modules: full account and address management lives in headless-commerce-admin-account-impl; shipping-method configuration in headless-commerce-admin-shipment-impl; OrderType definitions and order lifecycle in headless-commerce-admin-order-impl; payment-method groups and term entries in headless-commerce-admin-payment-impl; tax-category administration in headless-commerce-admin-site-setting-impl. Common workflows: Launch a regional storefront by posting to /channels with currencyCode (for example EUR), siteGroupId, and type (for example site, the channel-taxonomy key registered by the default deployment); then post to /channels/<id>/channel-accounts (or by-externalReferenceCode) for each eligible Account; then post to /channels/<id>/default-product-display-pages (or by-externalReferenceCode) with the SEO template pageUuid, and repeat with /default-category-display-pages for categories. -- OrderType entries (e.g. Quote-to-Order or Direct Purchase), created via the order admin API, are referenced by Channel-bound bindings such as PaymentMethodGroupRelOrderType and ShippingFixedOptionOrderType to govern downstream processing. A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.commerce.admin.channel.client', and version '4.0.49'."
+        "Configure commerce channels (storefronts) bound to Liferay sites. Each channel pins a currency, an account-visibility set, fulfilment rules, and SEO display pages. Enables multi-currency / multi-region storefronts on a single product catalog. Primary entities: Channel, ChannelAccount, AccountAddressChannel, OrderType, CategoryDisplayPage, DefaultProductDisplayPage, DefaultCategoryDisplayPage. Operates admin-side (merchandiser or system administrator configuring storefront topology); the buyer-facing surfaces of these entities are served by the headless-commerce-delivery-* module family. Cross-references to sibling admin modules: full account and address management lives in headless-commerce-admin-account-impl; shipping-method configuration in headless-commerce-admin-shipment-impl; OrderType definitions and order lifecycle in headless-commerce-admin-order-impl; payment-method groups and term entries in headless-commerce-admin-payment-impl; tax-category administration in headless-commerce-admin-site-setting-impl. Common workflows: Launch a regional storefront by posting to /channels with currencyCode (for example EUR), siteGroupId, and type (for example site, the channel-taxonomy key registered by the default deployment); then post to /channels/<id>/channel-accounts (or by-externalReferenceCode) for each eligible Account; then post to /channels/<id>/default-product-display-pages (or by-externalReferenceCode) with the SEO template pageUuid, and repeat with /default-category-display-pages for categories. -- OrderType entries (e.g. Quote-to-Order or Direct Purchase), created via the order admin API, are referenced by Channel-bound bindings such as PaymentMethodGroupRelOrderType and ShippingFixedOptionOrderType to govern downstream processing. A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.commerce.admin.channel.client', and version '4.0.50'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -2183,7 +2339,7 @@ paths:
     /channels:
         get:
             description:
-                Lists every commerce channel visible to the caller. Calls SearchUtil.search (index CommerceChannel). Validation -- None (returns empty page when no matches). List query support — filterable fields -- name, siteGroupId; sortable fields -- name, siteGroupId.
+                Lists every commerce channel visible to the caller. Calls SearchUtil.search (index CommerceChannel). Validation -- None (returns empty page when no matches). List query support — filterable fields -- dateCreated, dateModified, externalReferenceCode, name, siteGroupId; sortable fields -- dateCreated, dateModified, externalReferenceCode, name, siteGroupId.
             parameters:
                 -   $ref: "#/components/parameters/filterQueryParam"
                 -   $ref: "#/components/parameters/pageQueryParam"
@@ -2240,7 +2396,7 @@ paths:
                 -   Channel
         post:
             description:
-                Creates a new commerce channel and allocates a fresh internal ID via the portal counter. Calls CommerceCurrencyUtil.getCommerceCurrency + AccountEntryService.fetchAccountEntryByExternalReferenceCode + CommerceChannelService.addCommerceChannel. Validation -- NoSuchCurrencyException -> 404 when currency not resolvable; DuplicateCommerceChannelException -> 409 when channel already exists; CommerceChannelNameException -> 400 when invalid name; DuplicateExternalReferenceCodeException -> 400 when duplicate ERC. Side effects -- provisions the channel site group and reindexes the channel.
+                Creates a new commerce channel and allocates a fresh internal ID via the portal counter. Calls CommerceCurrencyUtil.getCommerceCurrency + AccountEntryService.fetchAccountEntryByExternalReferenceCode + CommerceChannelService.addCommerceChannel. Validation -- NoSuchCurrencyException -> 404 when currency not resolvable; DuplicateCommerceChannelException -> 409 when channel already exists; CommerceChannelNameException -> 400 when invalid name; DuplicateExternalReferenceCodeException -> 400 when duplicate ERC; CommerceChannelSiteGroupIdException -> 400 when siteGroupId matches no site of the instance. Side effects -- provisions the channel site group and reindexes the channel.
             requestBody:
                 content:
                     application/json:
@@ -2427,7 +2583,7 @@ paths:
                 -   Channel
         patch:
             description:
-                Partially updates the commerce channel by its external reference code (ERC) — only the fields supplied in the body are replaced; omitted fields are left unchanged. A resolvable currencyCode (or matching currencyId / currencyExternalReferenceCode) is applied; an unresolved code is silently ignored and the channel's current currency is preserved. Calls CommerceChannelService.fetchCommerceChannelByExternalReferenceCode + CommerceCurrencyUtil.getCommerceCurrency + CommerceChannelService.updateCommerceChannel. Validation -- NoSuchChannelException -> 404 when channel ERC not found; CommerceChannelNameException -> 400 when invalid name; CommerceChannelTypeException -> 400 when invalid type. Side effects -- an unresolvable currency code is swallowed and the existing currency kept; the channel is reindexed on update.
+                Partially updates the commerce channel by its external reference code (ERC) — only the fields supplied in the body are replaced; omitted fields are left unchanged. A resolvable currencyCode (or matching currencyId / currencyExternalReferenceCode) is applied; an unresolved code is silently ignored and the channel's current currency is preserved. Calls CommerceChannelService.fetchCommerceChannelByExternalReferenceCode + CommerceCurrencyUtil.getCommerceCurrency + CommerceChannelService.updateCommerceChannel. Validation -- NoSuchChannelException -> 404 when channel ERC not found; CommerceChannelNameException -> 400 when invalid name; CommerceChannelTypeException -> 400 when invalid type; CommerceChannelSiteGroupIdException -> 400 when siteGroupId matches no site of the instance. Side effects -- an unresolvable currency code is swallowed and the existing currency kept; the channel is reindexed on update.
             parameters:
                 -   $ref: "#/components/parameters/externalReferenceCodePathParam"
             requestBody:
@@ -2515,7 +2671,7 @@ paths:
                 -   Channel
         put:
             description:
-                Fully replaces the commerce channel by its external reference code (ERC) — every mutable field is set from the body, and omitted optional fields are reset to their default. Upserts when the ERC does not match an existing channel. The supplied currencyCode (or matching currencyId / currencyExternalReferenceCode) must resolve to an existing CommerceCurrency; an unresolved code returns 404. Calls CommerceCurrencyUtil.getCommerceCurrency + AccountEntryService.fetchAccountEntryByExternalReferenceCode + CommerceChannelService.addOrUpdateCommerceChannel. Validation -- NoSuchCurrencyException -> 404 when currency not resolvable; CommerceChannelNameException -> 400 when invalid name; CommerceChannelTypeException -> 400 when invalid type. Side effects -- creates the channel and provisions its site group when the ERC is unknown; reindexes on write.
+                Fully replaces the commerce channel by its external reference code (ERC) — every mutable field is set from the body, and omitted optional fields are reset to their default. Upserts when the ERC does not match an existing channel. The supplied currencyCode (or matching currencyId / currencyExternalReferenceCode) must resolve to an existing CommerceCurrency; an unresolved code returns 404. Calls CommerceCurrencyUtil.getCommerceCurrency + AccountEntryService.fetchAccountEntryByExternalReferenceCode + CommerceChannelService.addOrUpdateCommerceChannel. Validation -- NoSuchCurrencyException -> 404 when currency not resolvable; CommerceChannelNameException -> 400 when invalid name; CommerceChannelTypeException -> 400 when invalid type; CommerceChannelSiteGroupIdException -> 400 when siteGroupId matches no site of the instance. Side effects -- creates the channel and provisions its site group when the ERC is unknown; reindexes on write.
             parameters:
                 -   $ref: "#/components/parameters/externalReferenceCodePathParam"
             requestBody:
@@ -2611,6 +2767,73 @@ paths:
             summary: Updates a Channel.
             tags:
                 -   Channel
+    /channels/by-externalReferenceCode/{externalReferenceCode}/available-sites:
+        get:
+            description:
+                Lists the sites that can be linked to the Channel, addressed by external reference code (ERC). Includes active regular and organization sites and the Channel's own site; excludes the global site and the sites linked to another channel.
+            parameters:
+                -   $ref: "#/components/parameters/externalReferenceCodePathParam"
+                -   $ref: "#/components/parameters/searchQueryParam"
+                -   $ref: "#/components/parameters/pageQueryParam"
+                -   $ref: "#/components/parameters/pageSizeQueryParam"
+            responses:
+                200:
+                    content:
+                        application/json:
+                            schema:
+                                items:
+                                    $ref: "#/components/schemas/ChannelSite"
+                                type: array
+                        application/xml:
+                            schema:
+                                items:
+                                    $ref: "#/components/schemas/ChannelSite"
+                                type: array
+                    description:
+                        Successful operation
+                401:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                        application/xml:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                    description:
+                        Authentication information is missing or invalid
+                403:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                        application/xml:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                    description:
+                        The authenticated user lacks permission for the requested action on this resource.
+                404:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                        application/xml:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                    description:
+                        The specified resource was not found
+                500:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                        application/xml:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                    description:
+                        Unexpected error
+            summary: Gets a list of the sites that can be linked to the channel.
+            tags:
+                -   ChannelSite
     /channels/by-externalReferenceCode/{externalReferenceCode}/category-display-pages:
         get:
             description:
@@ -3446,7 +3669,7 @@ paths:
                 -   Channel
         patch:
             description:
-                Partially updates the commerce channel by its internal ID — only the fields supplied in the body are replaced; omitted fields are left unchanged. A resolvable currencyCode (or matching currencyId / currencyExternalReferenceCode) is applied; an unresolved code is silently ignored and the channel's current currency is preserved. Calls CommerceChannelService.getCommerceChannel + CommerceCurrencyUtil.getCommerceCurrency + CommerceChannelService.updateCommerceChannel. Validation -- NoSuchChannelException -> 404 when channel ID not found; CommerceChannelNameException -> 400 when invalid name; CommerceChannelTypeException -> 400 when invalid type. Side effects -- an unresolvable currency code is swallowed and the existing currency kept; the channel is reindexed on update.
+                Partially updates the commerce channel by its internal ID — only the fields supplied in the body are replaced; omitted fields are left unchanged. A resolvable currencyCode (or matching currencyId / currencyExternalReferenceCode) is applied; an unresolved code is silently ignored and the channel's current currency is preserved. Calls CommerceChannelService.getCommerceChannel + CommerceCurrencyUtil.getCommerceCurrency + CommerceChannelService.updateCommerceChannel. Validation -- NoSuchChannelException -> 404 when channel ID not found; CommerceChannelNameException -> 400 when invalid name; CommerceChannelTypeException -> 400 when invalid type; CommerceChannelSiteGroupIdException -> 400 when siteGroupId matches no site of the instance. Side effects -- an unresolvable currency code is swallowed and the existing currency kept; the channel is reindexed on update.
             parameters:
                 -   $ref: "#/components/parameters/channelIdPathParam"
             requestBody:
@@ -3534,7 +3757,7 @@ paths:
                 -   Channel
         put:
             description:
-                Fully replaces the commerce channel by its internal ID — every mutable field is set from the body, and omitted optional fields are reset to their default. Falls back to a new-channel create when the supplied ID does not match an existing channel. The supplied currencyCode (or matching currencyId / currencyExternalReferenceCode) must resolve to an existing CommerceCurrency; an unresolved code returns 404. Calls CommerceChannelService.fetchCommerceChannel + CommerceCurrencyUtil.getCommerceCurrency + CommerceChannelService.updateCommerceChannel | addCommerceChannel. Validation -- NoSuchCurrencyException -> 404 when currency not resolvable; CommerceChannelNameException -> 400 when invalid name; CommerceChannelTypeException -> 400 when invalid type. Side effects -- creates the channel and provisions its site group when the ID is unknown; reindexes on write.
+                Fully replaces the commerce channel by its internal ID — every mutable field is set from the body, and omitted optional fields are reset to their default. Falls back to a new-channel create when the supplied ID does not match an existing channel. The supplied currencyCode (or matching currencyId / currencyExternalReferenceCode) must resolve to an existing CommerceCurrency; an unresolved code returns 404. Calls CommerceChannelService.fetchCommerceChannel + CommerceCurrencyUtil.getCommerceCurrency + CommerceChannelService.updateCommerceChannel | addCommerceChannel. Validation -- NoSuchCurrencyException -> 404 when currency not resolvable; CommerceChannelNameException -> 400 when invalid name; CommerceChannelTypeException -> 400 when invalid type; CommerceChannelSiteGroupIdException -> 400 when siteGroupId matches no site of the instance. Side effects -- creates the channel and provisions its site group when the ID is unknown; reindexes on write.
             parameters:
                 -   $ref: "#/components/parameters/channelIdPathParam"
             requestBody:
@@ -3628,6 +3851,122 @@ paths:
                     description:
                         Unexpected error
             summary: Updates a Channel.
+            tags:
+                -   Channel
+    /channels/{channelId}/available-sites:
+        get:
+            description:
+                Lists the sites that can be linked to the Channel, addressed by internal ID. Includes active regular and organization sites and the Channel's own site; excludes the global site and the sites linked to another channel.
+            parameters:
+                -   $ref: "#/components/parameters/channelIdPathParam"
+                -   $ref: "#/components/parameters/searchQueryParam"
+                -   $ref: "#/components/parameters/pageQueryParam"
+                -   $ref: "#/components/parameters/pageSizeQueryParam"
+            responses:
+                200:
+                    content:
+                        application/json:
+                            schema:
+                                items:
+                                    $ref: "#/components/schemas/ChannelSite"
+                                type: array
+                        application/xml:
+                            schema:
+                                items:
+                                    $ref: "#/components/schemas/ChannelSite"
+                                type: array
+                    description:
+                        Successful operation
+                401:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                        application/xml:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                    description:
+                        Authentication information is missing or invalid
+                403:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                        application/xml:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                    description:
+                        The authenticated user lacks permission for the requested action on this resource.
+                404:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                        application/xml:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                    description:
+                        The specified resource was not found
+                500:
+                    content:
+                        application/json:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                        application/xml:
+                            schema:
+                                $ref: "#/components/schemas/Error"
+                    description:
+                        Unexpected error
+            summary: Gets a list of the sites that can be linked to the channel.
+            tags:
+                -   ChannelSite
+    /channels/{channelId}/permissions:
+        get:
+            description:
+                Lists the role permissions granted on the channel identified by ID. Requires the PERMISSIONS action on the channel.
+            operationId: getChannelPermissionsPage
+            parameters:
+                -   $ref: "#/components/parameters/channelIdPathParam"
+                -   in: query
+                    name: fields
+                    schema:
+                        type: string
+                -   in: query
+                    name: restrictFields
+                    schema:
+                        type: string
+                -   in: query
+                    name: roleNames
+                    schema:
+                        type: string
+            responses:
+                204:
+                    content:
+                        application/json: {}
+                        application/xml: {}
+                    description:
+                        The role permissions of the channel.
+            summary: Lists the permissions of a channel by ID.
+            tags:
+                -   Channel
+        put:
+            description:
+                Replaces the role permissions granted on the channel identified by ID. Roles missing from the request lose their individual permissions. Requires the PERMISSIONS action on the channel.
+            operationId: putChannelPermissionsPage
+            parameters:
+                -   $ref: "#/components/parameters/channelIdPathParam"
+            requestBody:
+                content:
+                    application/json: {}
+                    application/xml: {}
+            responses:
+                204:
+                    content:
+                        application/json: {}
+                        application/xml: {}
+                    description:
+                        The updated role permissions of the channel.
+            summary: Replaces the permissions of a channel by ID.
             tags:
                 -   Channel
     /channels/{channelId}/shipping-methods:
@@ -5719,11 +6058,13 @@ paths:
     /tax-categories:
         get:
             description:
-                Lists every tax category visible to the caller. Calls CPTaxCategoryService.findCPTaxCategoriesByCompanyId + CPTaxCategoryService.countCPTaxCategoriesByCompanyId. Validation -- None (returns empty page when no matches). List query support — page and pageSize paginate the related entries.
+                Lists every tax category visible to the caller. Calls SearchUtil.search (index CPTaxCategory). Validation -- None (returns empty page when no matches). List query support — filterable fields -- dateCreated, dateModified, externalReferenceCode; sortable fields -- dateCreated, dateModified, externalReferenceCode.
             parameters:
+                -   $ref: "#/components/parameters/filterQueryParam"
                 -   $ref: "#/components/parameters/pageQueryParam"
                 -   $ref: "#/components/parameters/pageSizeQueryParam"
                 -   $ref: "#/components/parameters/searchQueryParam"
+                -   $ref: "#/components/parameters/sortQueryParam"
             responses:
                 200:
                     content:
@@ -6147,6 +6488,55 @@ paths:
             summary: Updates a Tax Category by ID.
             tags:
                 -   TaxCategory
+    /tax-categories/{taxCategoryId}/permissions:
+        get:
+            description:
+                Lists the role permissions granted on the tax category identified by ID. Requires the PERMISSIONS action on the tax category.
+            operationId: getTaxCategoryPermissionsPage
+            parameters:
+                -   $ref: "#/components/parameters/taxCategoryIdPathParam"
+                -   in: query
+                    name: fields
+                    schema:
+                        type: string
+                -   in: query
+                    name: restrictFields
+                    schema:
+                        type: string
+                -   in: query
+                    name: roleNames
+                    schema:
+                        type: string
+            responses:
+                204:
+                    content:
+                        application/json: {}
+                        application/xml: {}
+                    description:
+                        The role permissions of the tax category.
+            summary: Lists the permissions of a tax category by ID.
+            tags:
+                -   TaxCategory
+        put:
+            description:
+                Replaces the role permissions granted on the tax category identified by ID. Roles missing from the request lose their individual permissions. Requires the PERMISSIONS action on the tax category.
+            operationId: putTaxCategoryPermissionsPage
+            parameters:
+                -   $ref: "#/components/parameters/taxCategoryIdPathParam"
+            requestBody:
+                content:
+                    application/json: {}
+                    application/xml: {}
+            responses:
+                204:
+                    content:
+                        application/json: {}
+                        application/xml: {}
+                    description:
+                        The updated role permissions of the tax category.
+            summary: Replaces the permissions of a tax category by ID.
+            tags:
+                -   TaxCategory
 tags:
     -   description:
             Read-only references to Liferay Commerce accounts reachable via channel-relationship endpoints; full account management lives in the Account admin API.
@@ -6163,6 +6553,9 @@ tags:
     -   description:
             Links between accounts and channels controlling which accounts can purchase or browse a given storefront.
         name: ChannelAccount
+    -   description:
+            Read only references to the sites that can be linked to a channel; full site management lives in the Headless Admin Site API.
+        name: ChannelSite
     -   description:
             Channel-level default display page used for categories when no explicit CategoryDisplayPage mapping exists.
         name: DefaultCategoryDisplayPage

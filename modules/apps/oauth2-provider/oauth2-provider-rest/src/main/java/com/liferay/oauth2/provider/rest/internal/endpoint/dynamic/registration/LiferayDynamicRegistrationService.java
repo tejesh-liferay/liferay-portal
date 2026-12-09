@@ -164,6 +164,10 @@ public class LiferayDynamicRegistrationService
 
 	@Override
 	protected String createRegAccessToken(Client client) {
+		if (_isOpenRegistration(client)) {
+			return null;
+		}
+
 		String registrationAccessToken = OAuthUtils.generateRandomTokenKey();
 
 		Map<String, String> properties = client.getProperties();
@@ -367,6 +371,17 @@ public class LiferayDynamicRegistrationService
 	}
 
 	@Override
+	protected boolean isPasswordRequired(
+		List<String> grantTypes, String tokenEndpointAuthMethod) {
+
+		if (Objects.equals(tokenEndpointAuthMethod, "client_secret_jwt")) {
+			return true;
+		}
+
+		return super.isPasswordRequired(grantTypes, tokenEndpointAuthMethod);
+	}
+
+	@Override
 	protected void validateRequestUri(
 		String redirectURI, String applicationType,
 		List<String> allowedGrantTypes) {
@@ -469,13 +484,15 @@ public class LiferayDynamicRegistrationService
 		);
 
 		return new AuditMessage(
-			0, _getCompanyId(), 0, StringPool.BLANK, null,
+			_getCompanyId(), 0, StringPool.BLANK,
+			OAuth2ProviderRESTEndpointConstants.
+				ACTION_DYNAMIC_REGISTRATION_REGISTER,
 			additionalInfoJSONObject, OAuth2Application.class.getName(),
 			GetterUtil.getString(
 				liferayClientRegistrationResponse.getClientId()),
 			OAuth2ProviderRESTEndpointConstants.
 				EVENT_TYPE_DYNAMIC_REGISTRATION_ADD,
-			StringPool.BLANK);
+			StringPool.BLANK, null);
 	}
 
 	private String _getApplicationType(ClientRegistration clientRegistration) {
@@ -599,12 +616,14 @@ public class LiferayDynamicRegistrationService
 		);
 
 		return new AuditMessage(
-			0, _getCompanyId(), 0, StringPool.BLANK, null,
+			_getCompanyId(), 0, StringPool.BLANK,
+			OAuth2ProviderRESTEndpointConstants.
+				ACTION_DYNAMIC_REGISTRATION_REGISTER_REJECT,
 			additionalInfoJSONObject, OAuth2Application.class.getName(),
 			StringPool.BLANK,
 			OAuth2ProviderRESTEndpointConstants.
 				EVENT_TYPE_DYNAMIC_REGISTRATION_REJECT,
-			StringPool.BLANK);
+			StringPool.BLANK, null);
 	}
 
 	private boolean _isOpenRegistration(Client client) {
@@ -711,9 +730,11 @@ public class LiferayDynamicRegistrationService
 				responseGrantType = OAuthConstants.AUTHORIZATION_CODE_GRANT;
 			}
 
-			if (!responseGrantTypes.contains(responseGrantType)) {
-				responseGrantTypes.add(responseGrantType);
+			if (responseGrantTypes.contains(responseGrantType)) {
+				continue;
 			}
+
+			responseGrantTypes.add(responseGrantType);
 		}
 
 		return responseGrantTypes;
@@ -726,6 +747,22 @@ public class LiferayDynamicRegistrationService
 
 		if (allowedGrantTypes == null) {
 			return;
+		}
+
+		for (String allowedGrantType : allowedGrantTypes) {
+			if (!StringUtil.equalsIgnoreCase(
+					allowedGrantType,
+					OAuthConstants.CLIENT_CREDENTIALS_GRANT)) {
+
+				continue;
+			}
+
+			OAuth2ErrorUtil.reportInvalidRequestError(
+				"Grant type client_credentials is not allowed for dynamic " +
+					"registration",
+				OAuth2ProviderRESTEndpointConstants.
+					ERROR_INVALID_CLIENT_METADATA,
+				Response.Status.BAD_REQUEST);
 		}
 
 		List<String> redirectURIs = clientRegistration.getRedirectUris();
@@ -770,13 +807,15 @@ public class LiferayDynamicRegistrationService
 
 		if (responseTypes != null) {
 			for (String responseType : responseTypes) {
-				if (!allowedResponseTypes.contains(responseType)) {
-					OAuth2ErrorUtil.reportInvalidRequestError(
-						"Invalid response type " + responseType,
-						OAuth2ProviderRESTEndpointConstants.
-							ERROR_INVALID_CLIENT_METADATA,
-						Response.Status.BAD_REQUEST);
+				if (allowedResponseTypes.contains(responseType)) {
+					continue;
 				}
+
+				OAuth2ErrorUtil.reportInvalidRequestError(
+					"Invalid response type " + responseType,
+					OAuth2ProviderRESTEndpointConstants.
+						ERROR_INVALID_CLIENT_METADATA,
+					Response.Status.BAD_REQUEST);
 			}
 		}
 
@@ -802,13 +841,15 @@ public class LiferayDynamicRegistrationService
 		}
 
 		for (String requestedValue : requestedValues) {
-			if (!allowedValuesSet.contains(requestedValue)) {
-				OAuth2ErrorUtil.reportInvalidRequestError(
-					StringBundler.concat(
-						label, StringPool.SPACE, requestedValue,
-						" is not allowed for open registration"),
-					error, Response.Status.BAD_REQUEST);
+			if (allowedValuesSet.contains(requestedValue)) {
+				continue;
 			}
+
+			OAuth2ErrorUtil.reportInvalidRequestError(
+				StringBundler.concat(
+					label, StringPool.SPACE, requestedValue,
+					" is not allowed for open registration"),
+				error, Response.Status.BAD_REQUEST);
 		}
 	}
 
@@ -900,11 +941,13 @@ public class LiferayDynamicRegistrationService
 				}
 			}
 
-			if (!matched) {
-				_reportInvalidRedirectURIError(
-					"Redirect URI " + redirectURI +
-						" is not allowed for open registration");
+			if (matched) {
+				continue;
 			}
+
+			_reportInvalidRedirectURIError(
+				"Redirect URI " + redirectURI +
+					" is not allowed for open registration");
 		}
 	}
 

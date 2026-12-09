@@ -31,7 +31,6 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.servlet.ServletResponseUtil;
 import com.liferay.portal.kernel.util.ContentTypes;
-import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.Portal;
@@ -63,9 +62,11 @@ import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.osgi.service.component.annotations.Component;
@@ -92,19 +93,21 @@ public class MCPServerServlet extends HttpServlet {
 			String companyIdString = String.valueOf(companyId);
 
 			for (String servletKey : new ArrayList<>(_servlets.keySet())) {
-				if (servletKey.equals(companyIdString) ||
-					servletKey.startsWith(
+				if (!servletKey.equals(companyIdString) &&
+					!servletKey.startsWith(
 						companyIdString + StringPool.UNDERLINE)) {
 
-					_destroy(servletKey);
+					continue;
 				}
+
+				_destroy(servletKey);
 			}
 		}
 	}
 
-	public void clearServletCache(long companyId, String mcpServerProfileName) {
+	public void clearServletCache(long companyId, String mcpServerProfilePath) {
 		synchronized (this) {
-			_destroy(_getServletKey(companyId, mcpServerProfileName));
+			_destroy(_getServletKey(companyId, mcpServerProfilePath));
 		}
 	}
 
@@ -169,10 +172,7 @@ public class MCPServerServlet extends HttpServlet {
 		Map<String, Serializable> values =
 			mcpServerProfileObjectEntry.getValues();
 
-		String mcpServerProfileName = (String)values.get("name");
-
-		String mcpServerProfileExternalReferenceCode =
-			mcpServerProfileObjectEntry.getExternalReferenceCode();
+		String mcpServerProfilePath = (String)values.get("profilePath");
 
 		HttpServletStatelessServerTransport
 			httpServletStatelessServerTransport =
@@ -183,13 +183,15 @@ public class MCPServerServlet extends HttpServlet {
 							"httpServletRequest", request
 						).build())
 				).messageEndpoint(
-					(!Objects.equals(mcpServerProfileName, "default")) ?
-						"/mcp/" + mcpServerProfileName : "/mcp"
+					Validator.isNotNull(mcpServerProfilePath) ?
+						"/mcp/" + mcpServerProfilePath : "/mcp"
 				).build();
 
 		List<ObjectEntry> mcpServerProfileToolObjectEntries =
 			_getMCPServerProfileToolObjectEntries(mcpServerProfileObjectEntry);
 
+		Set<String> allowedToolKeys = _getAllowedToolKeys(
+			mcpServerProfileToolObjectEntries);
 		Map<String, String> restrictFieldsMap = _getRestrictFieldsMap(
 			mcpServerProfileToolObjectEntries);
 
@@ -213,8 +215,10 @@ public class MCPServerServlet extends HttpServlet {
 									toolName, toolSetName),
 								(mcpTransportContext, callToolRequest) -> _call(
 									mcpTransportContext,
-									callToolRequest.arguments(), companyId,
-									mcpServerProfileExternalReferenceCode,
+									callToolRequest.arguments(),
+									allowedToolKeys, companyId,
+									mcpServerProfileObjectEntry.
+										getExternalReferenceCode(),
 									restrictFieldsMap, toolName, toolSetName));
 					}
 					catch (Exception exception) {
@@ -240,7 +244,7 @@ public class MCPServerServlet extends HttpServlet {
 		).immediateExecution(
 			true
 		).instructions(
-			(String)values.get("instructions")
+			MapUtil.getString(values, "instructions", null)
 		).prompts(
 			_getSyncPromptSpecifications(companyId)
 		).tools(
@@ -267,11 +271,9 @@ public class MCPServerServlet extends HttpServlet {
 					HttpServletResponse httpServletResponse =
 						(HttpServletResponse)servletResponse;
 
-					httpServletResponse.setContentType("text/event-stream");
-					httpServletResponse.setHeader("Cache-Control", "no-cache");
-					httpServletResponse.setStatus(HttpServletResponse.SC_OK);
-
-					httpServletResponse.flushBuffer();
+					httpServletResponse.setHeader("Allow", "POST");
+					httpServletResponse.setStatus(
+						HttpServletResponse.SC_METHOD_NOT_ALLOWED);
 
 					return;
 				}
@@ -285,7 +287,8 @@ public class MCPServerServlet extends HttpServlet {
 
 	private McpSchema.CallToolResult _call(
 		McpTransportContext mcpTransportContext, Object inputObject,
-		long companyId, String mcpServerProfileExternalReferenceCode,
+		Set<String> allowedToolKeys, long companyId,
+		String mcpServerProfileExternalReferenceCode,
 		Map<String, String> restrictFieldsMap, String toolName,
 		String toolSetName) {
 
@@ -294,6 +297,7 @@ public class MCPServerServlet extends HttpServlet {
 
 		try {
 			Response response = ToolSetUtil.invokeTool(
+				allowedToolKeys,
 				_getDataMaskExternalReferenceCodes(
 					companyId, mcpServerProfileExternalReferenceCode),
 				httpServletRequest, inputObject, restrictFieldsMap, toolName,
@@ -319,7 +323,9 @@ public class MCPServerServlet extends HttpServlet {
 				StringBundler.concat(
 					"Status code: ", responseCode, ", Content:\n", content));
 		}
-		catch (InvalidFilterException | InvalidSortException exception) {
+		catch (IllegalArgumentException | InvalidFilterException |
+			   InvalidSortException exception) {
+
 			if (_log.isDebugEnabled()) {
 				_log.debug(exception);
 			}
@@ -339,6 +345,40 @@ public class MCPServerServlet extends HttpServlet {
 		if (servlet != null) {
 			servlet.destroy();
 		}
+	}
+
+	private Set<String> _getAllowedToolKeys(
+		List<ObjectEntry> mcpServerProfileToolObjectEntries) {
+
+		Set<String> allowedToolKeys = new HashSet<>();
+
+		for (ObjectEntry mcpServerProfileToolObjectEntry :
+				mcpServerProfileToolObjectEntries) {
+
+			Map<String, Serializable> values =
+				mcpServerProfileToolObjectEntry.getValues();
+
+			String toolName = MapUtil.getString(values, "toolName");
+			String toolSetName = MapUtil.getString(values, "toolSetName");
+
+			if (Objects.equals(toolSetName, ToolSetUtil.TOOL_SET_NAME)) {
+				if (Objects.equals(
+						toolName, "postToolSetToolSetNameToolInvoke")) {
+
+					return null;
+				}
+
+				continue;
+			}
+
+			allowedToolKeys.add(ToolSetUtil.getToolKey(toolName, toolSetName));
+		}
+
+		if (allowedToolKeys.isEmpty()) {
+			return null;
+		}
+
+		return allowedToolKeys;
 	}
 
 	private List<String> _getDataMaskExternalReferenceCodes(
@@ -379,30 +419,6 @@ public class MCPServerServlet extends HttpServlet {
 		).build();
 	}
 
-	private String _getMCPServerProfileName(
-		HttpServletRequest httpServletRequest) {
-
-		String pathInfo = httpServletRequest.getPathInfo();
-
-		if (Validator.isNull(pathInfo) || pathInfo.equals("/")) {
-			return null;
-		}
-
-		String mcpServerProfileName = pathInfo.substring(1);
-
-		int index = mcpServerProfileName.indexOf('/');
-
-		if (index > 0) {
-			mcpServerProfileName = mcpServerProfileName.substring(0, index);
-		}
-
-		if (mcpServerProfileName.isEmpty()) {
-			return null;
-		}
-
-		return mcpServerProfileName;
-	}
-
 	private ObjectEntry _getMCPServerProfileObjectEntry(
 		long companyId, HttpServletRequest httpServletRequest) {
 
@@ -417,8 +433,15 @@ public class MCPServerServlet extends HttpServlet {
 			return null;
 		}
 
-		String mcpServerProfileName = GetterUtil.getString(
-			_getMCPServerProfileName(httpServletRequest), "default");
+		String mcpServerProfilePath = _getMCPServerProfilePath(
+			httpServletRequest);
+
+		if (mcpServerProfilePath == null) {
+			return _objectEntryLocalService.fetchObjectEntry(
+				MCPServerConstants.
+					EXTERNAL_REFERENCE_CODE_MCP_SERVER_DEFAULT_PROFILE,
+				0, objectDefinition.getObjectDefinitionId());
+		}
 
 		for (ObjectEntry objectEntry :
 				_objectEntryLocalService.getObjectEntries(
@@ -427,12 +450,36 @@ public class MCPServerServlet extends HttpServlet {
 
 			Map<String, Serializable> values = objectEntry.getValues();
 
-			if (mcpServerProfileName.equals(values.get("name"))) {
+			if (mcpServerProfilePath.equals(values.get("profilePath"))) {
 				return objectEntry;
 			}
 		}
 
 		return null;
+	}
+
+	private String _getMCPServerProfilePath(
+		HttpServletRequest httpServletRequest) {
+
+		String pathInfo = httpServletRequest.getPathInfo();
+
+		if (Validator.isNull(pathInfo) || pathInfo.equals("/")) {
+			return null;
+		}
+
+		String mcpServerProfilePath = pathInfo.substring(1);
+
+		int index = mcpServerProfilePath.indexOf('/');
+
+		if (index > 0) {
+			mcpServerProfilePath = mcpServerProfilePath.substring(0, index);
+		}
+
+		if (mcpServerProfilePath.isEmpty()) {
+			return null;
+		}
+
+		return mcpServerProfilePath;
 	}
 
 	private List<ObjectEntry> _getMCPServerProfileToolObjectEntries(
@@ -444,7 +491,7 @@ public class MCPServerServlet extends HttpServlet {
 					mcpServerProfileObjectEntry.getObjectDefinitionId(),
 					"mcpServerProfileToTools");
 
-			return _objectEntryLocalService.getOneToManyObjectEntries(
+			return _objectEntryLocalService.getRelatedObjectEntries(
 				0, objectRelationship.getObjectRelationshipId(), null, false,
 				mcpServerProfileObjectEntry.getObjectEntryId(), true, null,
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
@@ -485,20 +532,20 @@ public class MCPServerServlet extends HttpServlet {
 		HttpServletRequest httpServletRequest, long companyId,
 		ObjectEntry mcpServerProfileObjectEntry) {
 
-		String mcpServerProfileName = MapUtil.getString(
-			mcpServerProfileObjectEntry.getValues(), "name");
+		String mcpServerProfilePath = MapUtil.getString(
+			mcpServerProfileObjectEntry.getValues(), "profilePath");
 
 		synchronized (this) {
 			return _servlets.computeIfAbsent(
-				_getServletKey(companyId, mcpServerProfileName),
+				_getServletKey(companyId, mcpServerProfilePath),
 				servletKey -> _buildServlet(
 					httpServletRequest, companyId,
 					mcpServerProfileObjectEntry));
 		}
 	}
 
-	private String _getServletKey(long companyId, String mcpServerProfileName) {
-		return companyId + StringPool.UNDERLINE + mcpServerProfileName;
+	private String _getServletKey(long companyId, String mcpServerProfilePath) {
+		return companyId + StringPool.UNDERLINE + mcpServerProfilePath;
 	}
 
 	private List<McpStatelessServerFeatures.SyncPromptSpecification>

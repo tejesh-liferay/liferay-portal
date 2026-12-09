@@ -13,8 +13,11 @@ import com.liferay.exportimport.kernel.lar.PortletDataContextFactoryUtil;
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.exportimport.kernel.service.ExportImportConfigurationLocalServiceUtil;
 import com.liferay.exportimport.kernel.service.ExportImportLocalServiceUtil;
+import com.liferay.exportimport.kernel.service.StagingLocalServiceUtil;
 import com.liferay.exportimport.kernel.staging.StagingUtil;
+import com.liferay.petra.function.UnsafeBiConsumer;
 import com.liferay.petra.function.UnsafeRunnable;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.background.task.model.BackgroundTask;
@@ -25,20 +28,38 @@ import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.service.GroupLocalServiceUtil;
+import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.servlet.HttpHeaders;
+import com.liferay.portal.kernel.servlet.HttpMethods;
+import com.liferay.portal.kernel.test.util.GroupTestUtil;
+import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.util.Base64;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.TimeZoneUtil;
+import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.xml.Document;
 import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.SAXReaderUtil;
+import com.liferay.portal.kernel.zip.ZipReader;
+import com.liferay.portal.kernel.zip.ZipWriter;
 
 import java.io.File;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.Serializable;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
+
+import java.nio.charset.StandardCharsets;
 
 import java.util.Date;
 import java.util.HashMap;
@@ -170,7 +191,7 @@ public class ExportImportTestUtil {
 			Date startDate, Date endDate)
 		throws Exception {
 
-		TestReaderWriter testReaderWriter = new TestReaderWriter();
+		ZipWriter zipWriter = new ZipWriter();
 
 		Document document = SAXReaderUtil.createDocument();
 
@@ -178,12 +199,12 @@ public class ExportImportTestUtil {
 
 		manifestRootElement.addElement("header");
 
-		testReaderWriter.addEntry("/manifest.xml", document.asXML());
+		zipWriter.addEntry("/manifest.xml", document.asXML());
 
 		PortletDataContext portletDataContext =
 			PortletDataContextFactoryUtil.createExportPortletDataContext(
 				companyId, groupId, parameterMap, startDate, endDate,
-				testReaderWriter);
+				zipWriter);
 
 		Element rootElement = SAXReaderUtil.createElement("root");
 
@@ -234,20 +255,35 @@ public class ExportImportTestUtil {
 			long companyId, long groupId, Map<String, String[]> parameterMap)
 		throws Exception {
 
-		TestReaderWriter testReaderWriter = new TestReaderWriter();
+		return getImportPortletDataContext(
+			companyId, groupId, parameterMap, null);
+	}
+
+	public static PortletDataContext getImportPortletDataContext(
+			long companyId, long groupId, Map<String, String[]> parameterMap,
+			String sourceCompanyGroupExternalReferenceCode)
+		throws Exception {
+
+		ZipWriter zipWriter = new ZipWriter();
 
 		Document document = SAXReaderUtil.createDocument();
 
 		Element manifestRootElement = document.addElement("root");
 
-		manifestRootElement.addElement("header");
+		Element headerElement = manifestRootElement.addElement("header");
 
-		testReaderWriter.addEntry("/manifest.xml", document.asXML());
+		if (Validator.isNotNull(sourceCompanyGroupExternalReferenceCode)) {
+			headerElement.addAttribute(
+				"company-group-external-reference-code",
+				sourceCompanyGroupExternalReferenceCode);
+		}
+
+		zipWriter.addEntry("/manifest.xml", document.asXML());
 
 		PortletDataContext portletDataContext =
 			PortletDataContextFactoryUtil.createImportPortletDataContext(
 				companyId, groupId, parameterMap, new TestUserIdStrategy(),
-				testReaderWriter);
+				new ZipReader(zipWriter.getFile()));
 
 		Element rootElement = SAXReaderUtil.createElement("root");
 
@@ -316,6 +352,41 @@ public class ExportImportTestUtil {
 			liveGroup.getGroupId(), false, parameterMap);
 	}
 
+	public static int putImportUploadChunk(
+			byte[] bytes, String emailAddress, String password,
+			String urlString)
+		throws Exception {
+
+		URL url = new URL(urlString);
+
+		HttpURLConnection httpURLConnection =
+			(HttpURLConnection)url.openConnection();
+
+		httpURLConnection.setDoOutput(true);
+		httpURLConnection.setFixedLengthStreamingMode(bytes.length);
+		httpURLConnection.setRequestMethod(HttpMethods.PUT);
+
+		String credentials = emailAddress + ":" + password;
+
+		httpURLConnection.setRequestProperty(
+			HttpHeaders.AUTHORIZATION,
+			"Basic " +
+				Base64.encode(credentials.getBytes(StandardCharsets.UTF_8)));
+
+		httpURLConnection.setRequestProperty(
+			HttpHeaders.CONTENT_TYPE, ContentTypes.APPLICATION_OCTET_STREAM);
+
+		try (OutputStream outputStream = httpURLConnection.getOutputStream()) {
+			outputStream.write(bytes);
+		}
+
+		int responseCode = httpURLConnection.getResponseCode();
+
+		httpURLConnection.disconnect();
+
+		return responseCode;
+	}
+
 	public static void retryAssert(
 			long pause, TimeUnit pauseTimeUnit, long timeout,
 			TimeUnit timeoutTimeUnit, UnsafeRunnable<Exception> unsafeRunnable)
@@ -338,6 +409,47 @@ public class ExportImportTestUtil {
 
 			Thread.sleep(pauseTimeUnit.toMillis(pause));
 		}
+	}
+
+	public static void withRemoteStaging(
+			UnsafeBiConsumer<Group, Group, Exception> unsafeBiConsumer)
+		throws Exception {
+
+		Group remoteLiveGroup = GroupTestUtil.addGroup();
+		Group stagingGroup = GroupTestUtil.addGroup();
+
+		try (SafeCloseable safeCloseable1 =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"TUNNELING_SERVLET_SHARED_SECRET",
+					"F0E1D2C3B4A5968778695A4B3C2D1E0F");
+			SafeCloseable safeCloseable2 =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"TUNNELING_SERVLET_SHARED_SECRET_HEX", true)) {
+
+			ServiceContext serviceContext =
+				ServiceContextTestUtil.getServiceContext(
+					stagingGroup.getGroupId());
+
+			Map<String, Serializable> attributes =
+				serviceContext.getAttributes();
+
+			attributes.putAll(
+				ExportImportConfigurationParameterMapFactoryUtil.
+					buildParameterMap());
+
+			StagingLocalServiceUtil.enableRemoteStaging(
+				TestPropsValues.getUserId(), stagingGroup, false, false,
+				"localhost", PortalUtil.getPortalServerPort(false),
+				PortalUtil.getPathContext(), false,
+				remoteLiveGroup.getGroupId(), serviceContext);
+
+			unsafeBiConsumer.accept(
+				GroupLocalServiceUtil.getGroup(stagingGroup.getGroupId()),
+				remoteLiveGroup);
+		}
+
+		GroupTestUtil.deleteGroup(remoteLiveGroup);
+		GroupTestUtil.deleteGroup(stagingGroup);
 	}
 
 	private static ExportImportConfiguration _addExportImportConfiguration(

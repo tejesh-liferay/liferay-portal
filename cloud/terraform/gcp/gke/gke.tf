@@ -17,7 +17,7 @@ resource "google_container_cluster" "primary" {
 		evaluation_mode="PROJECT_SINGLETON_POLICY_ENFORCE"
 	}
 	datapath_provider="ADVANCED_DATAPATH"
-	deletion_protection=var.deletion_protection
+	deletion_protection=false
 	depends_on=[google_compute_subnetwork.subnet]
 	dynamic "authenticator_groups_config" {
 		content {
@@ -27,12 +27,23 @@ resource "google_container_cluster" "primary" {
 	}
 	enable_intranode_visibility=true
 	enable_shielded_nodes=true
-	initial_node_count=1
 	ip_allocation_policy {
 		cluster_secondary_range_name="${var.deployment_name}-pods"
 		services_secondary_range_name="${var.deployment_name}-services"
 	}
-	location=var.regional_cluster ? var.region : local.first_zone
+	location=var.region
+	logging_config {
+		enable_components=var.control_plane_logging_config.enabled ? [
+			"APISERVER",
+			"CONTROLLER_MANAGER",
+			"SCHEDULER",
+			"SYSTEM_COMPONENTS",
+			"WORKLOADS",
+		] : [
+			"SYSTEM_COMPONENTS",
+			"WORKLOADS",
+		]
+	}
 	master_auth {
 		client_certificate_config {
 			issue_client_certificate=false
@@ -72,7 +83,6 @@ resource "google_container_cluster" "primary" {
 	release_channel {
 		channel="REGULAR"
 	}
-	remove_default_node_pool=true
 	resource_labels={
 		deployment_name=var.deployment_name
 		managed_by="terraform"
@@ -88,11 +98,11 @@ resource "google_container_cluster" "primary" {
 }
 resource "google_container_node_pool" "general_purpose" {
 	autoscaling {
-		max_node_count=var.max_node_count
-		min_node_count=var.min_node_count
+		total_max_node_count=var.max_node_count
+		total_min_node_count=var.min_node_count
 	}
 	cluster=google_container_cluster.primary.name
-	location=var.regional_cluster ? var.region : local.first_zone
+	location=google_container_cluster.primary.location
 	management {
 		auto_repair=true
 		auto_upgrade=true
@@ -124,8 +134,8 @@ resource "google_container_node_pool" "general_purpose" {
 }
 resource "google_gke_hub_membership" "membership" {
 	authority {
-    	issuer = "https://container.googleapis.com/v1/${google_container_cluster.primary.id}"
-  	}
+		issuer="https://container.googleapis.com/v1/${google_container_cluster.primary.id}"
+	}
 	depends_on=[
 		google_container_cluster.primary,
 		google_container_node_pool.general_purpose,
@@ -146,4 +156,20 @@ resource "google_project_iam_member" "node_permissions" {
 resource "google_service_account" "node_sa" {
 	account_id="${var.deployment_name}-node-sa"
 	project=var.project_id
+}
+resource "null_resource" "wait_for_connect_gateway" {
+	depends_on=[
+		google_container_cluster.primary,
+		google_gke_hub_membership.membership,
+	]
+	provisioner "local-exec" {
+		command="${path.module}/scripts/wait_for_connect_gateway.sh"
+		environment={
+			GATEWAY_TOKEN="Bearer ${data.google_client_config.default.access_token}"
+			GATEWAY_URL="https://connectgateway.googleapis.com/v1/projects/${data.google_project.project.number}/locations/global/gkeMemberships/${var.deployment_name}-membership/api/v1/namespaces"
+		}
+	}
+	triggers={
+		membership_id=google_gke_hub_membership.membership.id
+	}
 }

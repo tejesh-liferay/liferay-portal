@@ -10,7 +10,6 @@ import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.asset.link.constants.AssetLinkConstants;
 import com.liferay.asset.link.model.AssetLink;
 import com.liferay.asset.link.service.AssetLinkLocalService;
-import com.liferay.diff.DiffHtml;
 import com.liferay.document.library.helper.DLURLHelper;
 import com.liferay.document.library.kernel.exception.NoSuchFileEntryException;
 import com.liferay.expando.kernel.model.ExpandoBridge;
@@ -35,7 +34,6 @@ import com.liferay.knowledge.base.exception.KBArticleUrlTitleException;
 import com.liferay.knowledge.base.exception.LockedKBArticleException;
 import com.liferay.knowledge.base.exception.NoSuchArticleException;
 import com.liferay.knowledge.base.internal.configuration.KBServiceConfiguration;
-import com.liferay.knowledge.base.internal.helper.KBArticleLocalSiblingNavigationHelper;
 import com.liferay.knowledge.base.internal.importer.KBArticleImporter;
 import com.liferay.knowledge.base.internal.util.AdminSubscriptionSenderFactory;
 import com.liferay.knowledge.base.internal.util.KBArticleDiffUtil;
@@ -46,6 +44,7 @@ import com.liferay.knowledge.base.markdown.converter.factory.MarkdownConverterFa
 import com.liferay.knowledge.base.model.KBArticle;
 import com.liferay.knowledge.base.model.KBArticleTable;
 import com.liferay.knowledge.base.model.KBFolder;
+import com.liferay.knowledge.base.model.KBFolderTable;
 import com.liferay.knowledge.base.service.base.KBArticleLocalServiceBaseImpl;
 import com.liferay.knowledge.base.service.persistence.KBCommentPersistence;
 import com.liferay.knowledge.base.service.persistence.KBFolderPersistence;
@@ -59,7 +58,6 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
-import com.liferay.portal.kernel.bean.BeanProperties;
 import com.liferay.portal.kernel.dao.orm.Conjunction;
 import com.liferay.portal.kernel.dao.orm.Criterion;
 import com.liferay.portal.kernel.dao.orm.Disjunction;
@@ -118,6 +116,7 @@ import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.GroupThreadLocal;
+import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HtmlParser;
 import com.liferay.portal.kernel.util.HttpComponentsUtil;
 import com.liferay.portal.kernel.util.ListUtil;
@@ -133,7 +132,6 @@ import com.liferay.portal.kernel.view.count.ViewCountManager;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.workflow.WorkflowHandlerRegistryUtil;
 import com.liferay.portal.kernel.workflow.WorkflowThreadLocal;
-import com.liferay.portal.kernel.zip.ZipReaderFactory;
 import com.liferay.ratings.kernel.service.RatingsStatsLocalService;
 import com.liferay.social.kernel.model.SocialActivityConstants;
 import com.liferay.social.kernel.service.SocialActivityLocalService;
@@ -160,9 +158,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Function;
 
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Modified;
 import org.osgi.service.component.annotations.Reference;
 
 /**
@@ -348,7 +348,7 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 
 			KBArticleImporter kbArticleImporter = new KBArticleImporter(
 				_configurationProvider, _markdownConverterFactory.create(),
-				this, _portal, _dlURLHelper, _zipReaderFactory);
+				this, _portal, _dlURLHelper);
 
 			return kbArticleImporter.processZipFile(
 				userId, groupId, parentKbFolderId, prioritizeByNumericalPrefix,
@@ -569,11 +569,13 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 					WorkflowConstants.STATUS_ANY, QueryUtil.ALL_POS,
 					QueryUtil.ALL_POS, null)) {
 
-			if (includeTrashedEntries ||
-				!_trashHelper.isInTrashExplicitly(kbArticle)) {
+			if (!includeTrashedEntries &&
+				_trashHelper.isInTrashExplicitly(kbArticle)) {
 
-				kbArticleLocalService.deleteKBArticle(kbArticle);
+				continue;
 			}
+
+			kbArticleLocalService.deleteKBArticle(kbArticle);
 		}
 
 		for (KBArticle kbArticle :
@@ -582,11 +584,13 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 					WorkflowConstants.STATUS_IN_TRASH, QueryUtil.ALL_POS,
 					QueryUtil.ALL_POS, null)) {
 
-			if (includeTrashedEntries ||
-				!_trashHelper.isInTrashExplicitly(kbArticle)) {
+			if (!includeTrashedEntries &&
+				_trashHelper.isInTrashExplicitly(kbArticle)) {
 
-				kbArticleLocalService.deleteKBArticle(kbArticle);
+				continue;
 			}
+
+			kbArticleLocalService.deleteKBArticle(kbArticle);
 		}
 	}
 
@@ -641,16 +645,6 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 		finally {
 			unlockKBArticle(userId, resourcePrimKey);
 		}
-	}
-
-	@Override
-	public KBArticle fetchFirstChildKBArticle(
-		long groupId, long parentResourcePrimKey) {
-
-		return kbArticlePersistence.fetchByG_P_L_NotS_First(
-			groupId, parentResourcePrimKey, true,
-			WorkflowConstants.STATUS_IN_TRASH,
-			KBArticlePriorityComparator.getInstance(true));
 	}
 
 	@Override
@@ -729,7 +723,7 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 
 		return kbArticlePersistence.fetchByG_ERC_First(
 			groupId, externalReferenceCode,
-			KBArticleVersionComparator.getInstance(true));
+			KBArticleVersionComparator.getInstance(false));
 	}
 
 	@Override
@@ -738,7 +732,7 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 
 		KBArticle latestKBArticle = kbArticlePersistence.fetchByG_ERC_First(
 			groupId, externalReferenceCode,
-			KBArticleVersionComparator.getInstance(true));
+			KBArticleVersionComparator.getInstance(false));
 
 		if ((latestKBArticle == null) ||
 			(status == WorkflowConstants.STATUS_ANY) ||
@@ -802,60 +796,6 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 
 		return _getAllDescendantKBArticles(
 			resourcePrimKey, status, orderByComparator, false);
-	}
-
-	@Override
-	public List<KBArticle> getCompanyKBArticles(
-		long companyId, int status, int start, int end,
-		OrderByComparator<KBArticle> orderByComparator) {
-
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.findByC_L_NotS(
-				companyId, true, WorkflowConstants.STATUS_IN_TRASH, start, end,
-				orderByComparator);
-		}
-		else if (status == WorkflowConstants.STATUS_APPROVED) {
-			return kbArticlePersistence.findByC_M_NotS(
-				companyId, true, WorkflowConstants.STATUS_IN_TRASH, start, end,
-				orderByComparator);
-		}
-
-		return kbArticlePersistence.findByC_S(
-			companyId, status, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getCompanyKBArticlesCount(long companyId, int status) {
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.countByC_L_NotS(
-				companyId, true, WorkflowConstants.STATUS_IN_TRASH);
-		}
-		else if (status == WorkflowConstants.STATUS_APPROVED) {
-			return kbArticlePersistence.countByC_M_NotS(
-				companyId, true, WorkflowConstants.STATUS_IN_TRASH);
-		}
-
-		return kbArticlePersistence.countByC_S(companyId, status);
-	}
-
-	@Override
-	public List<KBArticle> getGroupKBArticles(
-		long groupId, int status, int start, int end,
-		OrderByComparator<KBArticle> orderByComparator) {
-
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.findByG_L_NotS(
-				groupId, true, WorkflowConstants.STATUS_IN_TRASH, start, end,
-				orderByComparator);
-		}
-		else if (status == WorkflowConstants.STATUS_APPROVED) {
-			return kbArticlePersistence.findByG_M_NotS(
-				groupId, true, WorkflowConstants.STATUS_IN_TRASH, start, end,
-				orderByComparator);
-		}
-
-		return kbArticlePersistence.findByG_S(
-			groupId, status, start, end, orderByComparator);
 	}
 
 	@Override
@@ -1040,22 +980,6 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 	}
 
 	@Override
-	public List<KBArticle> getKBFolderKBArticles(
-		long groupId, long kbFolderId) {
-
-		return kbArticlePersistence.findByG_KBFI_L_NotS(
-			groupId, kbFolderId, true, WorkflowConstants.STATUS_IN_TRASH);
-	}
-
-	@Override
-	public int getKBFolderKBArticlesCount(
-		long groupId, long kbFolderId, int status) {
-
-		return kbArticlePersistence.countByG_KBFI_S(
-			groupId, kbFolderId, status);
-	}
-
-	@Override
 	public KBArticle getLatestKBArticle(long resourcePrimKey)
 		throws PortalException {
 
@@ -1105,88 +1029,6 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 		return kbArticlePersistence.findByG_ERC_First(
 			groupId, externalReferenceCode,
 			KBArticleVersionComparator.getInstance(false));
-	}
-
-	@Override
-	public KBArticle getLatestKBArticleByUrlTitle(
-			long groupId, long kbFolderId, String urlTitle, int status)
-		throws PortalException {
-
-		urlTitle = StringUtil.replaceFirst(
-			urlTitle, CharPool.SLASH, StringPool.BLANK);
-
-		KBArticle latestKBArticle = fetchLatestKBArticleByUrlTitle(
-			groupId, kbFolderId, urlTitle, status);
-
-		if (latestKBArticle == null) {
-			throw new NoSuchArticleException(
-				StringBundler.concat(
-					"No KBArticle exists with the key {groupId=", groupId,
-					", kbFolderId=", kbFolderId, ", urlTitle=", urlTitle,
-					", status=", status, "}"));
-		}
-
-		return latestKBArticle;
-	}
-
-	@Override
-	public KBArticle[] getPreviousAndNextKBArticles(long kbArticleId)
-		throws PortalException {
-
-		KBArticleLocalSiblingNavigationHelper
-			kbArticleLocalSiblingNavigationHelper =
-				new KBArticleLocalSiblingNavigationHelper(kbArticlePersistence);
-
-		return kbArticleLocalSiblingNavigationHelper.
-			getPreviousAndNextKBArticles(kbArticleId);
-	}
-
-	@Override
-	public List<KBArticle> getSectionsKBArticles(
-		long groupId, String[] sections, int status, int start, int end,
-		OrderByComparator<KBArticle> orderByComparator) {
-
-		String[] array = KBSectionEscapeUtil.escapeSections(sections);
-
-		for (int i = 0; i < array.length; i++) {
-			array[i] = StringUtil.quote(array[i], StringPool.PERCENT);
-		}
-
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.findByG_LikeS_L_NotS(
-				groupId, array, true, WorkflowConstants.STATUS_IN_TRASH, start,
-				end, orderByComparator);
-		}
-		else if (status == WorkflowConstants.STATUS_APPROVED) {
-			return kbArticlePersistence.findByG_LikeS_M_NotS(
-				groupId, array, true, WorkflowConstants.STATUS_IN_TRASH, start,
-				end, orderByComparator);
-		}
-
-		return kbArticlePersistence.findByG_LikeS_S(
-			groupId, array, status, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getSectionsKBArticlesCount(
-		long groupId, String[] sections, int status) {
-
-		String[] array = KBSectionEscapeUtil.escapeSections(sections);
-
-		for (int i = 0; i < array.length; i++) {
-			array[i] = StringUtil.quote(array[i], StringPool.PERCENT);
-		}
-
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.countByG_LikeS_L_NotS(
-				groupId, array, true, WorkflowConstants.STATUS_IN_TRASH);
-		}
-		else if (status == WorkflowConstants.STATUS_APPROVED) {
-			return kbArticlePersistence.countByG_LikeS_M_NotS(
-				groupId, array, true, WorkflowConstants.STATUS_IN_TRASH);
-		}
-
-		return kbArticlePersistence.countByG_LikeS_S(groupId, array, status);
 	}
 
 	@Override
@@ -1813,18 +1655,6 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 	}
 
 	@Override
-	public void updateKBArticleResources(
-			KBArticle kbArticle, String[] groupPermissions,
-			String[] guestPermissions)
-		throws PortalException {
-
-		_resourceLocalService.updateResources(
-			kbArticle.getCompanyId(), kbArticle.getGroupId(),
-			KBArticle.class.getName(), kbArticle.getResourcePrimKey(),
-			groupPermissions, guestPermissions);
-	}
-
-	@Override
 	public void updateKBArticlesPriorities(
 			Map<Long, Double> resourcePrimKeyToPriorityMap)
 		throws PortalException {
@@ -1996,6 +1826,7 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 	}
 
 	@Activate
+	@Modified
 	protected void activate(Map<String, Object> properties) {
 		_kbServiceConfiguration = ConfigurableUtil.createConfigurable(
 			KBServiceConfiguration.class, properties);
@@ -2148,10 +1979,20 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 						kbArticle.getDisplayDate()));
 			}
 
-			updateStatus(
-				userId, kbArticle.getResourcePrimKey(),
-				WorkflowConstants.STATUS_APPROVED,
-				_getServiceContext(company, kbArticle));
+			try {
+				updateStatus(
+					userId, kbArticle.getResourcePrimKey(),
+					WorkflowConstants.STATUS_APPROVED,
+					_getServiceContext(company, kbArticle));
+			}
+			catch (Exception exception) {
+				if (_log.isWarnEnabled()) {
+					_log.warn(
+						"Unable to publish knowledge base article " +
+							kbArticle.getKbArticleId(),
+						exception);
+				}
+			}
 		}
 	}
 
@@ -2179,10 +2020,20 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 						kbArticle.getExpirationDate()));
 			}
 
-			updateStatus(
-				userId, kbArticle.getResourcePrimKey(),
-				WorkflowConstants.STATUS_EXPIRED,
-				_getServiceContext(company, kbArticle));
+			try {
+				updateStatus(
+					userId, kbArticle.getResourcePrimKey(),
+					WorkflowConstants.STATUS_EXPIRED,
+					_getServiceContext(company, kbArticle));
+			}
+			catch (Exception exception) {
+				if (_log.isWarnEnabled()) {
+					_log.warn(
+						"Unable to expire knowledge base article " +
+							kbArticle.getKbArticleId(),
+						exception);
+				}
+			}
 		}
 	}
 
@@ -2212,12 +2063,24 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 						" with reviewDate ", kbArticle.getReviewDate()));
 			}
 
-			_notify(
-				SetUtil.fromArray(
-					_NOTIFICATION_RECEIVER_OWNER,
-					_NOTIFICATION_RECEIVER_SUBSCRIBER),
-				userId, kbArticle, _NOTIFICATION_ACTION_REVIEW,
-				_getServiceContext(company, kbArticle));
+			try {
+				_notify(
+					SetUtil.fromArray(
+						_NOTIFICATION_RECEIVER_OWNER,
+						_NOTIFICATION_RECEIVER_SUBSCRIBER),
+					userId, kbArticle, _NOTIFICATION_ACTION_REVIEW,
+					_getServiceContext(company, kbArticle));
+			}
+			catch (Exception exception) {
+				if (_log.isWarnEnabled()) {
+					_log.warn(
+						StringBundler.concat(
+							"Unable to send the review notification for ",
+							"knowledge base article ",
+							kbArticle.getKbArticleId()),
+						exception);
+				}
+			}
 		}
 	}
 
@@ -2337,31 +2200,38 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 		return kbGroupServiceConfiguration.emailKBArticleUpdatedBody();
 	}
 
-	private Map<String, String> _getEmailKBArticleDiffs(KBArticle kbArticle) {
-		Map<String, String> emailKBArticleDiffs = new HashMap<>();
+	private String _getEmailKBArticleDiff(
+		KBArticle kbArticle,
+		Function<KBArticle, String> kbArticleAttributeGetterFunction) {
 
-		for (String param : new String[] {"content", "title"}) {
-			String value = _beanProperties.getString(kbArticle, param);
-
-			try {
-				value = KBArticleDiffUtil.getKBArticleDiff(
-					version -> getKBArticle(
-						kbArticle.getResourcePrimKey(), version),
-					kbArticle.getVersion() - 1, kbArticle.getVersion(), param,
-					_diffHtml);
-			}
-			catch (Exception exception) {
-				_log.error(exception);
-			}
-
-			emailKBArticleDiffs.put(param, value);
+		try {
+			return KBArticleDiffUtil.getKBArticleDiff(
+				version -> getKBArticle(
+					kbArticle.getResourcePrimKey(), version),
+				kbArticle.getVersion() - 1, kbArticle.getVersion(),
+				kbArticleAttributeGetterFunction);
+		}
+		catch (Exception exception) {
+			_log.error(exception);
 		}
 
-		return emailKBArticleDiffs;
+		return kbArticleAttributeGetterFunction.apply(kbArticle);
+	}
+
+	private Map<String, String> _getEmailKBArticleDiffs(KBArticle kbArticle) {
+		return HashMapBuilder.put(
+			"content", _getEmailKBArticleDiff(kbArticle, KBArticle::getContent)
+		).put(
+			"title", _getEmailKBArticleDiff(kbArticle, KBArticle::getTitle)
+		).build();
 	}
 
 	private long _getKBArticleCheckInterval() {
 		return _kbServiceConfiguration.checkInterval();
+	}
+
+	private int _getKBArticleCheckLimit() {
+		return _kbServiceConfiguration.kbArticleCheckLimit();
 	}
 
 	private String _getKBArticleURL(KBArticle kbArticle)
@@ -2421,6 +2291,8 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 				)
 			).orderBy(
 				KBArticleTable.INSTANCE.createDate.ascending()
+			).limit(
+				0, _getKBArticleCheckLimit()
 			));
 	}
 
@@ -2447,11 +2319,18 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 						WorkflowConstants.STATUS_EXPIRED)
 				).and(
 					KBArticleTable.INSTANCE.status.neq(
+						WorkflowConstants.STATUS_IN_TRASH)
+				).and(
+					KBArticleTable.INSTANCE.status.neq(
 						WorkflowConstants.STATUS_PENDING)
 				).and(
 					KBArticleTable.INSTANCE.status.neq(
 						WorkflowConstants.STATUS_SCHEDULED)
 				)
+			).orderBy(
+				KBArticleTable.INSTANCE.expirationDate.ascending()
+			).limit(
+				0, _getKBArticleCheckLimit()
 			));
 	}
 
@@ -2472,6 +2351,38 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 					KBArticleTable.INSTANCE.reviewDate.gt(reviewDateGT)
 				).and(
 					KBArticleTable.INSTANCE.reviewDate.lte(reviewDateLTE)
+				).and(
+					KBArticleTable.INSTANCE.status.neq(
+						WorkflowConstants.STATUS_IN_TRASH)
+				)
+			));
+	}
+
+	private int _getKBArticlesCount(
+		long groupId, String kbFolderUrlTitle, String urlTitle) {
+
+		return kbArticlePersistence.dslQueryCount(
+			DSLQueryFactoryUtil.count(
+			).from(
+				KBArticleTable.INSTANCE
+			).innerJoinON(
+				KBFolderTable.INSTANCE,
+				KBFolderTable.INSTANCE.kbFolderId.eq(
+					KBArticleTable.INSTANCE.kbFolderId
+				).and(
+					KBFolderTable.INSTANCE.groupId.eq(
+						KBArticleTable.INSTANCE.groupId)
+				)
+			).where(
+				KBArticleTable.INSTANCE.groupId.eq(
+					groupId
+				).and(
+					KBArticleTable.INSTANCE.urlTitle.eq(urlTitle)
+				).and(
+					KBArticleTable.INSTANCE.status.neq(
+						WorkflowConstants.STATUS_IN_TRASH)
+				).and(
+					KBFolderTable.INSTANCE.urlTitle.eq(kbFolderUrlTitle)
 				)
 			));
 	}
@@ -2591,14 +2502,16 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 		String uniqueUrlTitle = urlTitle;
 
 		if (kbFolderId == KBFolderConstants.DEFAULT_PARENT_FOLDER_ID) {
-			int kbArticlesCount = kbArticlePersistence.countByG_KBFI_UT_S(
-				groupId, kbFolderId, uniqueUrlTitle, _STATUSES);
+			int kbArticlesCount = kbArticlePersistence.countByG_KBFI_UT_NotS(
+				groupId, kbFolderId, uniqueUrlTitle,
+				WorkflowConstants.STATUS_IN_TRASH);
 
 			for (int i = 1; kbArticlesCount > 0; i++) {
 				uniqueUrlTitle = _getUniqueUrlTitle(urlTitle, i);
 
-				kbArticlesCount = kbArticlePersistence.countByG_KBFI_UT_S(
-					groupId, kbFolderId, uniqueUrlTitle, _STATUSES);
+				kbArticlesCount = kbArticlePersistence.countByG_KBFI_UT_NotS(
+					groupId, kbFolderId, uniqueUrlTitle,
+					WorkflowConstants.STATUS_IN_TRASH);
 			}
 
 			return uniqueUrlTitle;
@@ -2606,14 +2519,14 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 
 		KBFolder kbFolder = _kbFolderPersistence.findByPrimaryKey(kbFolderId);
 
-		int kbArticlesCount = kbArticleFinder.countByUrlTitle(
-			groupId, kbFolder.getUrlTitle(), uniqueUrlTitle, _STATUSES);
+		int kbArticlesCount = _getKBArticlesCount(
+			groupId, kbFolder.getUrlTitle(), uniqueUrlTitle);
 
 		for (int i = 1; kbArticlesCount > 0; i++) {
 			uniqueUrlTitle = _getUniqueUrlTitle(urlTitle, i);
 
-			kbArticlesCount = kbArticleFinder.countByUrlTitle(
-				groupId, kbFolder.getUrlTitle(), uniqueUrlTitle, _STATUSES);
+			kbArticlesCount = _getKBArticlesCount(
+				groupId, kbFolder.getUrlTitle(), uniqueUrlTitle);
 		}
 
 		return uniqueUrlTitle;
@@ -3210,9 +3123,6 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 	private AssetLinkLocalService _assetLinkLocalService;
 
 	@Reference
-	private BeanProperties _beanProperties;
-
-	@Reference
 	private ClassNameLocalService _classNameLocalService;
 
 	@Reference
@@ -3222,9 +3132,6 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 	private ConfigurationProvider _configurationProvider;
 
 	private final Map<Long, Date> _dates = new ConcurrentHashMap<>();
-
-	@Reference
-	private DiffHtml _diffHtml;
 
 	@Reference
 	private DLURLHelper _dlURLHelper;
@@ -3250,7 +3157,7 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 	@Reference
 	private KBFolderPersistence _kbFolderPersistence;
 
-	private KBServiceConfiguration _kbServiceConfiguration;
+	private volatile KBServiceConfiguration _kbServiceConfiguration;
 
 	@Reference
 	private LockManager _lockManager;
@@ -3293,8 +3200,5 @@ public class KBArticleLocalServiceImpl extends KBArticleLocalServiceBaseImpl {
 
 	@Reference
 	private WorkflowInstanceLinkLocalService _workflowInstanceLinkLocalService;
-
-	@Reference
-	private ZipReaderFactory _zipReaderFactory;
 
 }

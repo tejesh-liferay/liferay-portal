@@ -84,6 +84,7 @@ import {
 	IBaseFilterState,
 	IConfigInURL,
 	IDataSetData,
+	IDataSetPageData,
 	IFDSState,
 	IField,
 	IFrontendDataSetProps,
@@ -98,16 +99,58 @@ import {
 	VisibleFieldNames,
 } from './utils/types';
 import useConfigInURL, {useUpdateConfig} from './utils/useConfigInURL';
+import ViewErrorAlert from './views/ViewErrorAlert';
+import ViewErrorBoundary from './views/ViewErrorBoundary';
 import ViewsContext, {
 	ISnapshot,
 	ISnapshots,
 	IUserConfiguration,
 } from './views/ViewsContext';
+import {getClientExtensionViewComponent} from './views/client_extension/ClientExtensionView';
 import getViewComponent from './views/getViewComponent';
 import viewsReducer, {EViewsActionTypes} from './views/viewsReducer';
 
+import type {FDSVisualizationMode} from '@liferay/js-api/data-set';
+
 const DEFAULT_PAGINATION_DELTA = 20;
 const DEFAULT_PAGINATION_PAGE_NUMBER = 1;
+
+const getTableFields = (
+	views: Array<IView>
+): Array<IField & {fieldName: string}> | undefined => {
+	const view = views.find(
+		({name}) => name && name.toLowerCase().includes('table')
+	);
+
+	if (!view) {
+		return undefined;
+	}
+
+	const fields = (view.schema as ITableSchema | undefined)?.fields ?? [];
+
+	return fields.map((field: IField) => ({
+		...field,
+		fieldName: String(field.fieldName).replaceAll('.', ','),
+	}));
+};
+
+const getDefaultVisibleFieldNames = (
+	views: Array<IView>
+): VisibleFieldNames => {
+	const defaultVisibleFieldNames: VisibleFieldNames = {};
+
+	const fields = getTableFields(views) ?? [];
+
+	if (!fields.some(({hidden}) => hidden)) {
+		return defaultVisibleFieldNames;
+	}
+
+	fields.forEach(({fieldName, hidden}) => {
+		defaultVisibleFieldNames[fieldName] = !hidden;
+	});
+
+	return defaultVisibleFieldNames;
+};
 
 const getSnapshotByERC = (
 	snapshots: Array<ISnapshots> | undefined,
@@ -165,6 +208,7 @@ const FrontendDataSetContent = ({
 	selectionType,
 	showBulkActionsManagementBar = true,
 	showBulkActionsManagementBarActions = true,
+	showColumnsVisibility = true,
 	showManagementBar = true,
 	showNavBarWhenSelected = false,
 	showPagination = true,
@@ -343,28 +387,18 @@ const FrontendDataSetContent = ({
 	const [getVisibleFields, updateVisibleFields] = useConfigInURL({
 		configInURLBehavior,
 		configReader: (visibleFieldNames: VisibleFieldNames | undefined) => {
-			const view = views.find(
-				({name}) => name && name.toLowerCase().includes('table')
-			);
+			const fields = getTableFields(views);
 
-			if (view && visibleFieldNames) {
-				const tableSchema = view.schema as ITableSchema;
-
+			if (fields && visibleFieldNames) {
 				const updatedVisibleFieldNames: VisibleFieldNames = {};
 
-				tableSchema.fields.forEach((field: IField) => {
-					let fieldName: string = String(field.fieldName);
-
-					if (fieldName.includes('.')) {
-						fieldName = fieldName.replaceAll('.', ',');
-					}
-
+				fields.forEach(({fieldName, hidden}) => {
 					if (visibleFieldNames[fieldName] !== undefined) {
 						updatedVisibleFieldNames[fieldName] =
 							visibleFieldNames[fieldName];
 					}
 					else {
-						updatedVisibleFieldNames[fieldName] = true;
+						updatedVisibleFieldNames[fieldName] = !hidden;
 					}
 				});
 
@@ -550,7 +584,7 @@ const FrontendDataSetContent = ({
 		const remainingNewSorts = [...newSorts];
 
 		return [
-			...oldSorts?.map((sort: TSort) => {
+			...oldSorts.map((sort: TSort) => {
 				const activeSortIndex = remainingNewSorts?.findIndex(
 					(activeSort: TSort) => {
 						return activeSort.key === sort.key;
@@ -590,11 +624,12 @@ const FrontendDataSetContent = ({
 		);
 
 	const getInitialViewsState = () => {
+		const initialDelta = pagination?.initialDelta;
+
 		const defaultSnapshot: any = {
 			modifiedFields: {},
 			paginationDelta:
-				showPagination &&
-				(pagination?.initialDelta || DEFAULT_PAGINATION_DELTA),
+				initialDelta || (showPagination && DEFAULT_PAGINATION_DELTA),
 		};
 
 		let initialActiveView =
@@ -605,15 +640,12 @@ const FrontendDataSetContent = ({
 			...initialActiveView,
 		};
 
-		let initialVisibleFieldNames = {};
+		const defaultVisibleFieldNames = getDefaultVisibleFieldNames(views);
 
-		const visibleFieldNames = getVisibleFields();
+		defaultSnapshot.visibleFieldNames = defaultVisibleFieldNames;
 
-		defaultSnapshot.visibleFieldNames = initialVisibleFieldNames;
-
-		if (visibleFieldNames) {
-			initialVisibleFieldNames = visibleFieldNames;
-		}
+		const initialVisibleFieldNames =
+			getVisibleFields() || defaultVisibleFieldNames;
 
 		const view = getView();
 
@@ -705,7 +737,12 @@ const FrontendDataSetContent = ({
 		useReducer(viewsReducer, getInitialViewsState())
 	);
 
-	const {activeView, pageNumber, paginationDelta, sorts} = viewsState;
+	const {
+		activeView,
+		pageNumber: statePageNumber,
+		paginationDelta: statePaginationDelta,
+		sorts,
+	} = viewsState;
 
 	const handleDeltaChange = useCallback(
 		(delta: number) => {
@@ -716,21 +753,42 @@ const FrontendDataSetContent = ({
 
 	const {
 		component: View,
+		contentRendererClientExtension,
 		contentRendererModuleURL,
 		name: activeViewName,
 		...currentViewProps
 	} = activeView;
 
+	// The Data Set setting has the last word: a view can hide the pagination,
+	// but it cannot show it again when the Data Set hides it.
+
+	const paginationHidden =
+		!showPagination || activeView.showPagination === false;
+
+	// With hidden pagination, the Data Set always shows its first page with
+	// the configured size, whatever the URL or a saved view say.
+
+	const pageNumber = paginationHidden
+		? DEFAULT_PAGINATION_PAGE_NUMBER
+		: statePageNumber;
+	const paginationDelta: number = paginationHidden
+		? activeView.initialPaginationDelta ||
+			pagination?.initialDelta ||
+			DEFAULT_PAGINATION_DELTA
+		: statePaginationDelta;
+
 	const paginationEnabled =
-		(activeView.showPagination ?? showPagination) &&
-		!!pagination &&
-		!!items?.length &&
-		!!total;
+		!paginationHidden && !!pagination && !!items?.length && !!total;
 
 	const requestIdRef = useRef(0);
+	const requestPageIdRef = useRef(0);
 
 	const requestData = useCallback(
-		(signal?: AbortSignal) => {
+		(
+			signal?: AbortSignal,
+			page = pageNumber,
+			trackedIdRef = requestIdRef
+		) => {
 			if (!apiURL) {
 				return;
 			}
@@ -752,12 +810,17 @@ const FrontendDataSetContent = ({
 				currentURL,
 				delta: paginationDelta,
 				odataFiltersStrings: activeFiltersOdataStrings,
-				page: pageNumber,
+				page,
 				searchParam: unfrozenGlobalFDSState.search.query,
 				sorts: activeSorts,
 			};
 
-			const requestId = ++requestIdRef.current;
+			// Requests are tracked in two categories, so a page requested by a
+			// view does not make a reload stale. A reload does make a page
+			// stale, since the page was requested with the previous state.
+
+			const requestId = ++trackedIdRef.current;
+			const reloadId = requestIdRef.current;
 
 			return loadData({
 				...loadDataArgs,
@@ -768,7 +831,9 @@ const FrontendDataSetContent = ({
 				signal,
 			}).then((response) => ({
 				...response,
-				stale: requestId !== requestIdRef.current,
+				stale:
+					requestId !== trackedIdRef.current ||
+					reloadId !== requestIdRef.current,
 			}));
 		},
 		[
@@ -1059,28 +1124,27 @@ const FrontendDataSetContent = ({
 				>,
 				view: IView
 			) => {
-				if (view.schema && 'fields' in view.schema) {
-					if (!view.schema.fields.length) {
-						return clientExtensionDefinitions;
-					}
+				const fields =
+					view.schema && 'fields' in view.schema
+						? view.schema.fields
+						: undefined;
 
-					const clientExtensionFields = view.schema.fields.filter(
-						(field: IField) =>
-							!!field.contentRendererClientExtension
-					);
-
-					for (const field of clientExtensionFields) {
-						clientExtensionDefinitions.push({
-							context: field,
-							importDeclaration: field.contentRendererModuleURL,
-						});
-					}
-
+				if (!Array.isArray(fields)) {
 					return clientExtensionDefinitions;
 				}
-				else {
-					return [];
+
+				const clientExtensionFields = fields.filter(
+					(field: IField) => !!field.contentRendererClientExtension
+				);
+
+				for (const field of clientExtensionFields) {
+					clientExtensionDefinitions.push({
+						context: field,
+						importDeclaration: field.contentRendererModuleURL,
+					});
 				}
+
+				return clientExtensionDefinitions;
 			},
 			[]
 		);
@@ -1251,8 +1315,17 @@ const FrontendDataSetContent = ({
 		setSelectedItems(newSelectedItems);
 	}
 
-	function selectItems(value: any, forceSingleSelection = false) {
+	function selectItems(
+		value: any,
+		forceSingleSelection = false,
+		selectedItem?: any
+	) {
 		const values = Array.isArray(value) ? value : [value];
+
+		// A view can render rows that are not in the items, like the ones it
+		// loaded by itself, so the clicked row is part of the lookup.
+
+		const knownItems = selectedItem ? [...items, selectedItem] : items;
 
 		if (forceSingleSelection) {
 			setSelectedItems(
@@ -1260,7 +1333,7 @@ const FrontendDataSetContent = ({
 					selectedItemsValue.includes(value)
 					? []
 					: [
-							items.find(
+							knownItems.find(
 								(item) =>
 									getObjectValueFromPath({
 										object: item,
@@ -1289,7 +1362,7 @@ const FrontendDataSetContent = ({
 
 		const nextSelectedItems = nextSelectedValues
 			.map((val) =>
-				[...selectedItems, ...items].find(
+				[...selectedItems, ...knownItems].find(
 					(item) =>
 						getObjectValueFromPath({
 							object: item,
@@ -1407,7 +1480,7 @@ const FrontendDataSetContent = ({
 
 		const delta = getDelta();
 
-		if (delta && delta !== paginationDelta) {
+		if (!paginationHidden && delta && delta !== statePaginationDelta) {
 			stateUpdates.push({
 				type: EViewsActionTypes.UPDATE_PAGINATION_DELTA,
 				value: delta,
@@ -1455,17 +1528,44 @@ const FrontendDataSetContent = ({
 		getVisibleFields,
 		globalFDSState,
 		mappedInitialFilters,
-		paginationDelta,
+		paginationHidden,
 		setGlobalFDSState,
 		sorts,
+		statePaginationDelta,
 		viewsDispatch,
 	]);
 
+	// Fetches a page with the current search, filters and sorts, and changes
+	// nothing in the Data Set: what to do with the page is up to the view,
+	// which can also abort the request with its own signal, and knows from
+	// stale whether a newer page request or a reload superseded the page.
+
+	const requestPage = useCallback(
+		(page: number, signal?: AbortSignal): Promise<IDataSetPageData> => {
+			const request = requestData(signal, page, requestPageIdRef);
+
+			return request
+				? request.then(({data, stale}) => ({
+						...data,
+						items: transformDataSetItems(data.items),
+						stale,
+					}))
+				: Promise.reject(new Error('The Data Set has no API URL'));
+		},
+		[requestData]
+	);
+
 	const refreshData = useCallback(
 		(successNotification?: ISuccessNotification) => {
+			const request = requestData();
+
+			if (!request) {
+				return Promise.resolve();
+			}
+
 			setDataLoading(true);
 
-			return requestData()!
+			return request
 				.then(({data, stale}) => {
 					if (successNotification?.showSuccessNotification) {
 						openToast({
@@ -1526,25 +1626,57 @@ const FrontendDataSetContent = ({
 		setComponentLoading(true);
 
 		loadModule(contentRendererModuleURL)
-			.then((view: IView) => {
+			.then((binding: FDSVisualizationMode | IView['component']) => {
 				if (isMounted()) {
 					viewsDispatch({
 						type: EViewsActionTypes.UPDATE_VIEW_COMPONENT,
-						value: {component: view, name: activeViewName},
+						value: {
+							component: contentRendererClientExtension
+								? getClientExtensionViewComponent(
+										binding as FDSVisualizationMode,
+										contentRendererModuleURL
+									)
+								: binding,
+							name: activeViewName,
+						},
 					});
 
 					setComponentLoading(false);
 				}
 			})
-			.catch(() => {
-				openToast({
-					message: Liferay.Language.get('unexpected-error'),
-					type: 'danger',
-				});
+			.catch((error: unknown) => {
+				if (!contentRendererClientExtension) {
+					openToast({
+						message: Liferay.Language.get('unexpected-error'),
+						type: 'danger',
+					});
+
+					return;
+				}
+
+				console.error(
+					'The visualization mode client extension module',
+					contentRendererModuleURL,
+					'could not be loaded.',
+					error
+				);
+
+				if (isMounted()) {
+					viewsDispatch({
+						type: EViewsActionTypes.UPDATE_VIEW_COMPONENT,
+						value: {
+							component: ViewErrorAlert,
+							name: activeViewName,
+						},
+					});
+
+					setComponentLoading(false);
+				}
 			});
 	}, [
 		View,
 		activeViewName,
+		contentRendererClientExtension,
 		contentRendererModuleURL,
 		viewsDispatch,
 		isMounted,
@@ -1773,7 +1905,7 @@ const FrontendDataSetContent = ({
 	};
 
 	const view =
-		!dataLoading && !componentLoading ? (
+		!dataLoading && !componentLoading && View ? (
 			<div className="data-set-content-wrapper">
 				<input
 					name={`${namespace || id + '_'}${
@@ -1787,45 +1919,48 @@ const FrontendDataSetContent = ({
 				{items?.length ||
 				overrideEmptyResultView ||
 				inlineAddingSettings ? (
-					<View
-						frontendDataSetContext={FrontendDataSetContext}
-						header={header}
-						items={items}
-						itemsActions={itemsActions}
-						onItemSelectionChange={(
-							selectedItem: ISelectionFilterStateItem,
-							forceSingleSelection: boolean
-						) => {
-							if (allItemsSelectedActive) {
-								setSelectedItems(
-									items.filter(
-										(item) =>
-											getObjectValueFromPath({
-												object: item,
-												path: selectedItemsKey,
-											}) !==
-											getObjectValueFromPath({
-												object: selectedItem,
-												path: selectedItemsKey,
-											})
-									)
-								);
+					<ViewErrorBoundary key={activeViewName} resetKey={items}>
+						<View
+							frontendDataSetContext={FrontendDataSetContext}
+							header={header}
+							items={items}
+							itemsActions={itemsActions}
+							onItemSelectionChange={(
+								selectedItem: ISelectionFilterStateItem,
+								forceSingleSelection: boolean
+							) => {
+								if (allItemsSelectedActive) {
+									setSelectedItems(
+										items.filter(
+											(item) =>
+												getObjectValueFromPath({
+													object: item,
+													path: selectedItemsKey,
+												}) !==
+												getObjectValueFromPath({
+													object: selectedItem,
+													path: selectedItemsKey,
+												})
+										)
+									);
 
-								setAllItemsSelectedActive(false);
-							}
-							else {
-								selectItems(
-									getObjectValueFromPath({
-										object: selectedItem,
-										path: selectedItemsKey,
-									}),
-									forceSingleSelection
-								);
-							}
-						}}
-						style={style}
-						{...currentViewProps}
-					/>
+									setAllItemsSelectedActive(false);
+								}
+								else {
+									selectItems(
+										getObjectValueFromPath({
+											object: selectedItem,
+											path: selectedItemsKey,
+										}),
+										forceSingleSelection,
+										selectedItem
+									);
+								}
+							}}
+							style={style}
+							{...currentViewProps}
+						/>
+					</ViewErrorBoundary>
 				) : (
 					<EmptyState
 						creationMenu={creationMenu}
@@ -2429,6 +2564,7 @@ const FrontendDataSetContent = ({
 				openModal,
 				openSidePanel,
 				portletId,
+				requestPage,
 				saveDataSetUserConfigurationURL,
 				searchAsYouType,
 				searchParam: unfrozenGlobalFDSState.search.query,
@@ -2441,11 +2577,13 @@ const FrontendDataSetContent = ({
 				selectionType,
 				showBulkActionsManagementBar,
 				showBulkActionsManagementBarActions,
+				showColumnsVisibility,
 				showInfoPanel: infoPanelComponent ? true : false,
 				sidePanelId: dataSetSupportSidePanelIdRef.current,
 				sorts,
 				style,
 				toggleItemInlineEdit,
+				total,
 				uniformActionsDisplay,
 				updateActiveSorts,
 				updateAdditionalAPIURLParameters,
@@ -2581,6 +2719,10 @@ const FrontendDataSet = ({
 		fileDropSettings,
 		selectedItemsKey,
 	});
+
+	if (!otherProps.views?.length) {
+		return null;
+	}
 
 	return (
 		<DnDContext.Provider

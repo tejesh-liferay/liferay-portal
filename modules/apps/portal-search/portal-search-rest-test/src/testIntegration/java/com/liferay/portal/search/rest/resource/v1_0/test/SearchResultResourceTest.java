@@ -42,19 +42,18 @@ import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
-import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.search.Field;
+import com.liferay.portal.kernel.search.Indexer;
+import com.liferay.portal.kernel.search.IndexerRegistryUtil;
 import com.liferay.portal.kernel.search.SearchEngine;
 import com.liferay.portal.kernel.search.SearchEngineHelper;
-import com.liferay.portal.kernel.search.highlight.HighlightUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.TestInfo;
-import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
@@ -64,10 +63,12 @@ import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.odata.entity.EntityField;
 import com.liferay.portal.search.rest.client.pagination.Page;
@@ -75,20 +76,20 @@ import com.liferay.portal.search.rest.dto.v1_0.FacetConfiguration;
 import com.liferay.portal.search.rest.dto.v1_0.SearchRequestBody;
 import com.liferay.portal.search.rest.dto.v1_0.SearchResult;
 import com.liferay.portal.search.rest.pagination.SearchPage;
+import com.liferay.portal.search.spi.model.index.contributor.ModelDocumentContributor;
 import com.liferay.portal.test.rule.Inject;
-import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.vulcan.dto.converter.DTOConverterContext;
 import com.liferay.portal.vulcan.dto.converter.DTOConverterRegistry;
 import com.liferay.portal.vulcan.dto.converter.DefaultDTOConverterContext;
 import com.liferay.portal.vulcan.pagination.Pagination;
 import com.liferay.portal.vulcan.util.LocalizedMapUtil;
-import com.liferay.search.experiences.model.SXPBlueprint;
-import com.liferay.search.experiences.service.SXPBlueprintLocalService;
 
 import java.io.Serializable;
 
 import java.net.URLEncoder;
+
+import java.nio.charset.StandardCharsets;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -112,10 +113,14 @@ import org.apache.commons.lang3.time.DateFormatUtils;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.ClassRule;
-import org.junit.Ignore;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import org.osgi.framework.Bundle;
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.FrameworkUtil;
+import org.osgi.framework.ServiceRegistration;
 
 import org.skyscreamer.jsonassert.JSONAssert;
 import org.skyscreamer.jsonassert.JSONCompareMode;
@@ -130,10 +135,9 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 
 	@ClassRule
 	@Rule
-	public static final AggregateTestRule aggregateTestRule =
-		new AggregateTestRule(
-			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE);
+	public static final PermissionCheckerMethodTestRule
+		permissionCheckerMethodTestRule =
+			PermissionCheckerMethodTestRule.INSTANCE;
 
 	@Before
 	@Override
@@ -208,6 +212,7 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			LayoutPageTemplateEntryTypeConstants.MASTER_LAYOUT,
 			WorkflowConstants.STATUS_APPROVED);
 
+		_testGetSearchPageSLABreached();
 		_testGetSearchPageType();
 		_testGetSearchPageTypeFilter();
 		_testGetSearchPageTypeNotIndexed();
@@ -384,7 +389,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 	public void testGetSearchPageWithSortInteger() throws Exception {
 	}
 
-	@Ignore
 	@Override
 	@Test
 	@TestInfo("LPD-57341")
@@ -401,7 +405,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 		_testPostSearchPageWithGroupERCAndGroupIdScope();
 		_testPostSearchPageWithGroupERCScope();
 		_testPostSearchPageWithGroupIdScope();
-		_testPostSearchPageWithHighlightConfiguration();
 		_testPostSearchPageWithLocalizedTextObjectField();
 		_testPostSearchPageWithKeywords();
 		_testPostSearchPageWithMultipleGroupIdsScope();
@@ -411,11 +414,9 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 		_testPostSearchPageWithTagFacetConfiguration();
 		_testPostSearchPageWithTypeFacetConfiguration();
 		_testPostSearchPageWithUserFacetConfiguration();
-		_testPostSearchPageWithoutHighlightConfiguration();
 		_testPostSearchPageZeroResults();
 	}
 
-	@Ignore
 	@Test
 	public void testSearchEndpointRedirect() throws Exception {
 		_baseURI = "portal-search-rest";
@@ -435,9 +436,12 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 					searchResult)
 		throws Exception {
 
-		JournalTestUtil.addArticle(
+		JournalArticle journalArticle = JournalTestUtil.addArticle(
 			testGroup.getGroupId(), searchResult.getTitle(),
 			searchResult.getDescription());
+
+		searchResult.setDateCreated(journalArticle.getCreateDate());
+		searchResult.setDateModified(journalArticle.getModifiedDate());
 
 		return searchResult;
 	}
@@ -612,45 +616,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			_ddmStructure.getStructureId(), null, _serviceContext);
 	}
 
-	private SXPBlueprint _addSXPBlueprint(boolean highlightingEnabled)
-		throws Exception {
-
-		JSONObject configurationJSONObject = JSONUtil.put(
-			"advancedConfiguration",
-			JSONUtil.put(
-				"source",
-				JSONUtil.put(
-					"fetchSource", true
-				).put(
-					"includes",
-					JSONFactoryUtil.createJSONArray(
-					).put(
-						"fullName"
-					)
-				))
-		).put(
-			"generalConfiguration",
-			JSONUtil.put(
-				"searchableAssetTypes",
-				JSONUtil.put("com.liferay.portal.kernel.model.User"))
-		).put(
-			"queryConfiguration", JSONUtil.put("applyIndexerClauses", true)
-		);
-
-		if (highlightingEnabled) {
-			configurationJSONObject.put(
-				"highlightConfiguration",
-				_createSXPBlueprintHighlightConfigurationJSON());
-		}
-
-		return _sxpBlueprintLocalService.addSXPBlueprint(
-			null, _user.getUserId(), configurationJSONObject.toString(),
-			Collections.singletonMap(_locale, StringPool.BLANK), null,
-			StringPool.BLANK,
-			Collections.singletonMap(_locale, RandomTestUtil.randomString()),
-			_serviceContext);
-	}
-
 	private void _assertEmbeddedJSONObject(
 		JSONObject expectedJSONObject, JSONObject jsonObject,
 		LayoutPageTemplateEntry layoutPageTemplateEntry) {
@@ -741,33 +706,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			Arrays.toString(expectedValues), String.valueOf(titles));
 	}
 
-	private JSONObject _createSXPBlueprintHighlightConfigurationJSON() {
-		return JSONUtil.put(
-			"fields",
-			JSONUtil.put(
-				"fullName",
-				JSONUtil.put(
-					"fragment_size", 100
-				).put(
-					"number_of_fragments", 10
-				))
-		).put(
-			"post_tags",
-			JSONFactoryUtil.createJSONArray(
-			).put(
-				"</liferay-hl>"
-			)
-		).put(
-			"pre_tags",
-			JSONFactoryUtil.createJSONArray(
-			).put(
-				"<liferay-hl>"
-			)
-		).put(
-			"require_field_match", true
-		);
-	}
-
 	private String _getEndpoint(Map<String, String> parameters)
 		throws Exception {
 
@@ -782,7 +720,8 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			sb.append("=");
 			sb.append(
 				URLEncoder.encode(
-					GetterUtil.getString(entry.getValue()), StringPool.UTF8));
+					GetterUtil.getString(entry.getValue()),
+					StandardCharsets.UTF_8));
 		}
 
 		return sb.toString();
@@ -807,14 +746,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 		}
 
 		return map;
-	}
-
-	private String _getUserHighlightedFullName() {
-		return StringBundler.concat(
-			HighlightUtil.HIGHLIGHT_TAG_OPEN, _user.getFirstName(),
-			HighlightUtil.HIGHLIGHT_TAG_CLOSE, StringPool.SPACE,
-			HighlightUtil.HIGHLIGHT_TAG_OPEN, _user.getLastName(),
-			HighlightUtil.HIGHLIGHT_TAG_CLOSE);
 	}
 
 	private SearchPage<SearchResult> _postSearchPage(
@@ -852,28 +783,84 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			searchRequestBody);
 	}
 
-	private SearchPage<SearchResult>
-			_postSearchPageWithSXPBlueprintConfiguration(
-				String entryClassNames, String keywords,
-				SXPBlueprint sxpBlueprint)
-		throws Exception {
+	private void _testGetSearchPageSLABreached() throws Exception {
+		Bundle bundle = FrameworkUtil.getBundle(SearchResultResourceTest.class);
 
-		SearchRequestBody searchRequestBody = new SearchRequestBody() {
-			{
-				attributes = HashMapBuilder.<String, Object>put(
-					"search.experiences.blueprint.external.reference.code",
-					sxpBlueprint.getExternalReferenceCode()
-				).build();
-			}
-		};
+		BundleContext bundleContext = bundle.getBundleContext();
 
-		return _postSearchPage(
-			HashMapBuilder.put(
-				"entryClassNames", entryClassNames
-			).put(
-				"search", keywords
-			).build(),
-			searchRequestBody);
+		JournalArticle journalArticle1 = JournalTestUtil.addArticle(
+			testGroup.getGroupId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString());
+		JournalArticle journalArticle2 = JournalTestUtil.addArticle(
+			testGroup.getGroupId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString());
+		JournalArticle journalArticle3 = JournalTestUtil.addArticle(
+			testGroup.getGroupId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString());
+
+		long time = System.currentTimeMillis();
+
+		Map<Long, Date> slaOverdueDates = HashMapBuilder.<Long, Date>put(
+			journalArticle1.getResourcePrimKey(), new Date(time - Time.HOUR)
+		).put(
+			journalArticle2.getResourcePrimKey(), new Date(time - Time.DAY)
+		).build();
+
+		ServiceRegistration<ModelDocumentContributor<?>> serviceRegistration =
+			bundleContext.registerService(
+				(Class<ModelDocumentContributor<?>>)
+					(Class<?>)ModelDocumentContributor.class,
+				(ModelDocumentContributor<JournalArticle>)
+					(document, journalArticle) -> {
+						Date slaOverdueDate = slaOverdueDates.get(
+							journalArticle.getResourcePrimKey());
+
+						document.addKeyword(
+							"slaBreached", slaOverdueDate != null);
+
+						if (slaOverdueDate != null) {
+							document.addDate("slaOverdueDate", slaOverdueDate);
+						}
+					},
+				new HashMapDictionary<>(
+					Collections.singletonMap(
+						"indexer.class.name", JournalArticle.class.getName())));
+
+		try {
+			Indexer<JournalArticle> indexer =
+				IndexerRegistryUtil.nullSafeGetIndexer(JournalArticle.class);
+
+			indexer.reindex(journalArticle1);
+			indexer.reindex(journalArticle2);
+			indexer.reindex(journalArticle3);
+
+			Page<com.liferay.portal.search.rest.client.dto.v1_0.SearchResult>
+				page = searchResultResource.getSearchPage(
+					null, true, JournalArticle.class.getName(),
+					String.valueOf(testGroup.getGroupId()), null,
+					"slaBreached eq true", null, "slaOverdueDate:asc");
+
+			Assert.assertEquals(
+				Arrays.asList(
+					journalArticle2.getTitle(), journalArticle1.getTitle()),
+				TransformUtil.transform(
+					page.getItems(), searchResult -> searchResult.getTitle()));
+
+			page = searchResultResource.getSearchPage(
+				null, true, JournalArticle.class.getName(),
+				String.valueOf(testGroup.getGroupId()), null,
+				"slaBreached eq false", null, null);
+
+			List<String> titles = TransformUtil.transform(
+				page.getItems(), searchResult -> searchResult.getTitle());
+
+			Assert.assertFalse(titles.contains(journalArticle1.getTitle()));
+			Assert.assertFalse(titles.contains(journalArticle2.getTitle()));
+			Assert.assertTrue(titles.contains(journalArticle3.getTitle()));
+		}
+		finally {
+			serviceRegistration.unregister();
+		}
 	}
 
 	private void _testGetSearchPageType() throws Exception {
@@ -910,14 +897,14 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 		List<com.liferay.portal.search.rest.client.dto.v1_0.SearchResult>
 			searchResults = ListUtil.fromCollection(page.getItems());
 
-		Assert.assertEquals(searchResults.toString(), 1, searchResults.size());
-
 		com.liferay.portal.search.rest.client.dto.v1_0.SearchResult
 			searchResult = searchResults.get(0);
 
 		Assert.assertEquals(
 			String.valueOf(LayoutPageTemplateEntryTypeConstants.DISPLAY_PAGE),
 			searchResult.getType());
+
+		Assert.assertEquals(searchResults.toString(), 1, searchResults.size());
 	}
 
 	private void _testGetSearchPageTypeNotIndexed() throws Exception {
@@ -1140,9 +1127,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 					"JSONObject/embedded")),
 			"key");
 
-		Assert.assertEquals(
-			embeddedJSONObjects.toString(), 4, embeddedJSONObjects.size());
-
 		_assertEmbeddedJSONObject(
 			JSONUtil.put("type", "ContentPageTemplate"),
 			embeddedJSONObjects.get(
@@ -1168,6 +1152,9 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			embeddedJSONObjects.get(
 				layoutPageTemplateEntry4.getLayoutPageTemplateEntryKey()),
 			layoutPageTemplateEntry4);
+
+		Assert.assertEquals(
+			embeddedJSONObjects.toString(), 4, embeddedJSONObjects.size());
 	}
 
 	private void _testPostSearchPageWithEmbeddedNestedFieldsInObjectEntry()
@@ -1256,8 +1243,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 		List<SearchResult> searchResults = ListUtil.fromCollection(
 			searchPage.getItems());
 
-		Assert.assertEquals(searchResults.toString(), 1, searchResults.size());
-
 		SearchResult searchResult = searchResults.get(0);
 
 		JSONObject searchResultJSONObject = _jsonFactory.createJSONObject(
@@ -1274,6 +1259,8 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 				searchResultJSONObject, "JSONObject/embedded",
 				"JSONArray/" + objectRelationship.getName()));
 
+		Assert.assertEquals(searchResults.toString(), 1, searchResults.size());
+
 		searchPage = _postSearchPage(
 			HashMapBuilder.put(
 				"entryClassNames", objectDefinition1.getClassName()
@@ -1286,8 +1273,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 
 		searchResults = ListUtil.fromCollection(searchPage.getItems());
 
-		Assert.assertEquals(searchResults.toString(), 1, searchResults.size());
-
 		searchResult = searchResults.get(0);
 
 		searchResultJSONObject = _jsonFactory.createJSONObject(
@@ -1295,6 +1280,8 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 
 		Assert.assertNull(
 			JSONUtil.getValue(searchResultJSONObject, "JSONObject/embedded"));
+
+		Assert.assertEquals(searchResults.toString(), 1, searchResults.size());
 
 		searchPage = _postSearchPage(
 			HashMapBuilder.put(
@@ -1308,8 +1295,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			new SearchRequestBody());
 
 		searchResults = ListUtil.fromCollection(searchPage.getItems());
-
-		Assert.assertEquals(searchResults.toString(), 1, searchResults.size());
 
 		searchResult = searchResults.get(0);
 
@@ -1327,6 +1312,8 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 				searchResultJSONObject, "JSONObject/embedded",
 				"JSONArray/" + objectRelationship.getName()));
 
+		Assert.assertEquals(searchResults.toString(), 1, searchResults.size());
+
 		searchPage = _postSearchPage(
 			HashMapBuilder.put(
 				"entryClassNames", objectDefinition1.getClassName()
@@ -1341,8 +1328,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			new SearchRequestBody());
 
 		searchResults = ListUtil.fromCollection(searchPage.getItems());
-
-		Assert.assertEquals(searchResults.toString(), 1, searchResults.size());
 
 		searchResult = searchResults.get(0);
 
@@ -1361,6 +1346,8 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 				searchResultJSONObject, "JSONObject/embedded",
 				"JSONArray/" + objectRelationship.getName(), "JSONObject/0",
 				"Object/testField2"));
+
+		Assert.assertEquals(searchResults.toString(), 1, searchResults.size());
 
 		_objectEntryManager.deleteObjectEntry(
 			testCompany.getCompanyId(), dtoConverterContext,
@@ -1483,31 +1470,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			searchPage, _journalArticle.getTitle(_locale));
 	}
 
-	private void _testPostSearchPageWithHighlightConfiguration()
-		throws Exception {
-
-		if (Objects.equals(_searchEngine.getVendor(), "Solr")) {
-			return;
-		}
-
-		SearchPage<SearchResult> searchPage =
-			_postSearchPageWithSXPBlueprintConfiguration(
-				_user.getModelClassName(), _user.getFullName(),
-				_addSXPBlueprint(true));
-
-		List<SearchResult> searchResults = ListUtil.fromCollection(
-			searchPage.getItems());
-
-		Assert.assertFalse(searchResults.isEmpty());
-
-		int count = ListUtil.count(
-			searchResults,
-			searchResult -> Objects.equals(
-				searchResult.getTitle(), _getUserHighlightedFullName()));
-
-		Assert.assertTrue(count >= 1);
-	}
-
 	private void _testPostSearchPageWithKeywords() throws Exception {
 		SearchPage<SearchResult> searchPage = _postSearchPage(
 			HashMapBuilder.put(
@@ -1583,7 +1545,7 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			).put(
 				"scope", "0"
 			).put(
-				"search", "Paulo"
+				"search", "Paul"
 			).build(),
 			new SearchRequestBody());
 
@@ -1786,38 +1748,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 			String.valueOf(_user.getUserId()));
 	}
 
-	private void _testPostSearchPageWithoutHighlightConfiguration()
-		throws Exception {
-
-		if (Objects.equals(_searchEngine.getVendor(), "Solr")) {
-			return;
-		}
-
-		SearchPage<SearchResult> searchPage =
-			_postSearchPageWithSXPBlueprintConfiguration(
-				_user.getModelClassName(), _user.getFullName(),
-				_addSXPBlueprint(false));
-
-		List<SearchResult> searchResults = ListUtil.fromCollection(
-			searchPage.getItems());
-
-		Assert.assertFalse(searchResults.isEmpty());
-
-		int count = ListUtil.count(
-			searchResults,
-			searchResult -> Objects.equals(
-				searchResult.getTitle(), _user.getFullName()));
-
-		Assert.assertTrue(count >= 1);
-
-		Assert.assertEquals(
-			0,
-			ListUtil.count(
-				searchResults,
-				searchResult -> Objects.equals(
-					searchResult.getTitle(), _getUserHighlightedFullName())));
-	}
-
 	private void _testPostSearchPageZeroResults() throws Exception {
 		SearchPage<SearchResult> searchPage = _postSearchPage(
 			HashMapBuilder.put(
@@ -1849,8 +1779,8 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 		"extension", "dateDisplay", "dateExpiration", "datePublish",
 		"dateReview", "dueDate", "folderId",
 		"objectDefinitionExternalReferenceCode",
-		"objectFolderExternalReferenceCode", "rootDescendantNode", "treePath",
-		"type"
+		"objectFolderExternalReferenceCode", "rootDescendantNode",
+		"slaBreached", "slaOverdueDate", "treePath", "type"
 	};
 
 	private AssetCategory _assetCategory;
@@ -1908,10 +1838,6 @@ public class SearchResultResourceTest extends BaseSearchResultResourceTestCase {
 	private SearchEngineHelper _searchEngineHelper;
 
 	private ServiceContext _serviceContext;
-
-	@Inject
-	private SXPBlueprintLocalService _sxpBlueprintLocalService;
-
 	private User _user;
 
 }

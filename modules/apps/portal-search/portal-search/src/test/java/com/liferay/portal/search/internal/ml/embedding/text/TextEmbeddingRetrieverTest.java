@@ -6,10 +6,12 @@
 package com.liferay.portal.search.internal.ml.embedding.text;
 
 import com.liferay.blogs.model.BlogsEntry;
-import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.ServiceTrackerListTestUtil;
+import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.search.configuration.SemanticSearchConfiguration;
 import com.liferay.portal.search.configuration.SemanticSearchConfigurationProvider;
@@ -19,6 +21,7 @@ import com.liferay.portal.search.rest.text.embeddings.configuration.TextEmbeddin
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.Assert;
@@ -27,6 +30,9 @@ import org.junit.ClassRule;
 import org.junit.Test;
 
 import org.mockito.Mockito;
+
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.ServiceRegistration;
 
 /**
  * @author Petteri Karttunen
@@ -43,8 +49,75 @@ public class TextEmbeddingRetrieverTest {
 			new String[] {LocaleUtil.toLanguageId(LocaleUtil.US)},
 			new String[] {BlogsEntry.class.getName()});
 		_setUpTextEmbeddingProvider();
-		_setUpTextEmbeddingProviderServiceTrackerList();
 		_setUpTextEmbeddingRetrieverImpl();
+	}
+
+	@Test
+	public void testGetAvailableProviderNames() {
+		String disabledProviderName = RandomTestUtil.randomString();
+
+		TextEmbeddingProvider disabledTextEmbeddingProvider = Mockito.mock(
+			TextEmbeddingProvider.class);
+
+		Mockito.when(
+			disabledTextEmbeddingProvider.getProviderName()
+		).thenReturn(
+			disabledProviderName
+		);
+
+		BundleContext bundleContext = SystemBundleUtil.getBundleContext();
+
+		ServiceRegistration<TextEmbeddingProvider>
+			disabledTextEmbeddingProviderServiceRegistration =
+				bundleContext.registerService(
+					TextEmbeddingProvider.class, disabledTextEmbeddingProvider,
+					null);
+
+		ServiceRegistration<TextEmbeddingProvider>
+			textEmbeddingProviderServiceRegistration =
+				bundleContext.registerService(
+					TextEmbeddingProvider.class, _textEmbeddingProvider, null);
+
+		try {
+			_textEmbeddingRetrieverImpl.activate(
+				HashMapBuilder.<String, Object>put(
+					"disabledProviders", new String[] {disabledProviderName}
+				).build(),
+				bundleContext);
+
+			Assert.assertEquals(
+				List.of(_TEST_PROVIDER_NAME),
+				_textEmbeddingRetrieverImpl.getAvailableProviderNames());
+
+			EmbeddingProviderStatus embeddingProviderStatus =
+				_textEmbeddingRetrieverImpl.getEmbeddingProviderStatus(
+					new EmbeddingProviderConfiguration(
+					) {
+
+						{
+							providerName = disabledProviderName;
+						}
+					}.toString());
+
+			Assert.assertEquals(
+				"Embedding provider " + disabledProviderName + " was not found",
+				embeddingProviderStatus.getErrorMessage());
+
+			_textEmbeddingRetrieverImpl.deactivate();
+
+			_textEmbeddingRetrieverImpl.activate(
+				Collections.emptyMap(), bundleContext);
+
+			Assert.assertEquals(
+				List.of(disabledProviderName, _TEST_PROVIDER_NAME),
+				_textEmbeddingRetrieverImpl.getAvailableProviderNames());
+		}
+		finally {
+			_textEmbeddingRetrieverImpl.deactivate();
+
+			disabledTextEmbeddingProviderServiceRegistration.unregister();
+			textEmbeddingProviderServiceRegistration.unregister();
+		}
 	}
 
 	@Test
@@ -139,11 +212,12 @@ public class TextEmbeddingRetrieverTest {
 
 		Assert.assertNotNull(embeddingProviderStatuses);
 		Assert.assertEquals(
-			Arrays.toString(embeddingProviderStatuses), 1,
-			embeddingProviderStatuses.length);
-		Assert.assertEquals(
 			Arrays.toString(embeddingProviderStatuses), _TEST_PROVIDER_NAME,
 			embeddingProviderStatuses[0].getProviderName());
+
+		Assert.assertEquals(
+			Arrays.toString(embeddingProviderStatuses), 1,
+			embeddingProviderStatuses.length);
 	}
 
 	@Test
@@ -162,12 +236,13 @@ public class TextEmbeddingRetrieverTest {
 				getTextEmbeddingProviderConfigurationJSONs();
 
 		Assert.assertNotNull(textEmbeddingProviderConfigurationJSONs);
-		Assert.assertEquals(
-			Arrays.toString(textEmbeddingProviderConfigurationJSONs), 1,
-			textEmbeddingProviderConfigurationJSONs.length);
 		Assert.assertTrue(
 			textEmbeddingProviderConfigurationJSONs[0].contains(
 				_TEST_PROVIDER_NAME));
+
+		Assert.assertEquals(
+			Arrays.toString(textEmbeddingProviderConfigurationJSONs), 1,
+			textEmbeddingProviderConfigurationJSONs.length);
 	}
 
 	@Test
@@ -254,14 +329,6 @@ public class TextEmbeddingRetrieverTest {
 		);
 	}
 
-	private void _setUpTextEmbeddingProviderServiceTrackerList() {
-		Mockito.when(
-			_textEmbeddingProviderServiceTrackerList.toList()
-		).thenReturn(
-			List.of(_textEmbeddingProvider)
-		);
-	}
-
 	private void _setUpTextEmbeddingRetrieverImpl() {
 		_textEmbeddingRetrieverImpl = new TextEmbeddingRetrieverImpl();
 
@@ -273,7 +340,7 @@ public class TextEmbeddingRetrieverTest {
 		ReflectionTestUtil.setFieldValue(
 			_textEmbeddingRetrieverImpl,
 			"_textEmbeddingProviderServiceTrackerList",
-			_textEmbeddingProviderServiceTrackerList);
+			ServiceTrackerListTestUtil.create(List.of(_textEmbeddingProvider)));
 	}
 
 	private static final String _TEST_PROVIDER_NAME =
@@ -284,9 +351,6 @@ public class TextEmbeddingRetrieverTest {
 			SemanticSearchConfigurationProvider.class);
 	private final TextEmbeddingProvider _textEmbeddingProvider = Mockito.mock(
 		TextEmbeddingProvider.class);
-	private final ServiceTrackerList<TextEmbeddingProvider>
-		_textEmbeddingProviderServiceTrackerList = Mockito.mock(
-			ServiceTrackerList.class);
 	private TextEmbeddingRetrieverImpl _textEmbeddingRetrieverImpl;
 
 }

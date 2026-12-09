@@ -5,44 +5,24 @@
 
 package com.liferay.exportimport.rest.internal.resource.v1_0;
 
-import com.liferay.exportimport.kernel.configuration.ExportImportConfigurationSettingsMapFactoryUtil;
-import com.liferay.exportimport.kernel.configuration.constants.ExportImportConfigurationConstants;
-import com.liferay.exportimport.kernel.lar.ExportImportHelper;
-import com.liferay.exportimport.kernel.lar.ManifestSummary;
-import com.liferay.exportimport.kernel.lar.PortletDataHandler;
-import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
-import com.liferay.exportimport.kernel.service.ExportImportConfigurationLocalService;
-import com.liferay.exportimport.kernel.service.ExportImportLocalService;
-import com.liferay.exportimport.kernel.staging.Staging;
 import com.liferay.exportimport.rest.dto.v1_0.ImportPreview;
-import com.liferay.exportimport.rest.dto.v1_0.PreviewPortletDataHandler;
-import com.liferay.exportimport.rest.dto.v1_0.PreviewSite;
 import com.liferay.exportimport.rest.internal.util.GroupUtil;
+import com.liferay.exportimport.rest.internal.util.ImportPreviewUtil;
+import com.liferay.exportimport.rest.internal.util.ImportTempFileEntryUtil;
+import com.liferay.exportimport.rest.internal.util.LayoutUtil;
 import com.liferay.exportimport.rest.internal.util.PermissionUtil;
-import com.liferay.exportimport.rest.internal.util.PreviewPortletDataHandlerUtil;
 import com.liferay.exportimport.rest.resource.v1_0.ImportPreviewResource;
-import com.liferay.portal.kernel.exception.PortalException;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
-import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.model.Group;
-import com.liferay.portal.kernel.model.Portlet;
+import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.repository.model.FileEntry;
-import com.liferay.portal.kernel.service.LayoutService;
-import com.liferay.portal.kernel.service.PortletLocalService;
-import com.liferay.portal.kernel.service.ServiceContext;
-import com.liferay.portal.kernel.util.GetterUtil;
-import com.liferay.portal.kernel.util.ListUtil;
-import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.kernel.upload.UploadServletRequest;
+import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.vulcan.multipart.BinaryFile;
 import com.liferay.portal.vulcan.multipart.MultipartBody;
 
 import jakarta.ws.rs.BadRequestException;
 
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.io.File;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -50,6 +30,7 @@ import org.osgi.service.component.annotations.ServiceScope;
 
 /**
  * @author Daniel Raposo
+ * @author Jaime León
  */
 @Component(
 	properties = "OSGI-INF/liferay/rest/v1_0/import-preview.properties",
@@ -59,265 +40,96 @@ public class ImportPreviewResourceImpl extends BaseImportPreviewResourceImpl {
 
 	@Override
 	public ImportPreview postAssetLibraryImportPreview(
-			String assetLibraryExternalReferenceCode, Long plid,
-			String portletId, MultipartBody multipartBody)
+			String assetLibraryExternalReferenceCode, String portletId,
+			MultipartBody multipartBody)
 		throws Exception {
 
 		return _getImportPreview(
 			GroupUtil.getAssetLibraryGroup(
 				contextCompany.getCompanyId(),
 				assetLibraryExternalReferenceCode),
-			multipartBody, GetterUtil.getLong(plid), portletId);
+			multipartBody, portletId, null);
 	}
 
 	@Override
 	public ImportPreview postImportPreview(
-			Long plid, String portletId, MultipartBody multipartBody)
+			String portletId, MultipartBody multipartBody)
 		throws Exception {
 
 		return _getImportPreview(
 			GroupUtil.getCompanyGroup(contextCompany.getCompanyId()),
-			multipartBody, GetterUtil.getLong(plid), portletId);
+			multipartBody, portletId, null);
 	}
 
 	@Override
 	public ImportPreview postSiteImportPreview(
-			String siteExternalReferenceCode, Long plid, String portletId,
-			MultipartBody multipartBody)
+			String siteExternalReferenceCode, String portletId,
+			String sitePageExternalReferenceCode, MultipartBody multipartBody)
 		throws Exception {
 
 		return _getImportPreview(
 			GroupUtil.getSiteGroup(
-				contextCompany.getCompanyId(), siteExternalReferenceCode),
-			multipartBody, GetterUtil.getLong(plid), portletId);
-	}
-
-	private ExportImportConfiguration _addExportImportConfiguration(
-			long groupId, long plid, String portletId)
-		throws Exception {
-
-		if (Validator.isBlank(portletId)) {
-			return _exportImportConfigurationLocalService.
-				addExportImportConfiguration(
-					contextUser.getUserId(), groupId, null, null,
-					ExportImportConfigurationConstants.TYPE_IMPORT_LAYOUT,
-					ExportImportConfigurationSettingsMapFactoryUtil.
-						buildImportLayoutSettingsMap(
-							contextUser.getUserId(), groupId, false, null,
-							new HashMap<>(),
-							contextAcceptLanguage.getPreferredLocale(),
-							contextUser.getTimeZone()),
-					new ServiceContext());
-		}
-
-		return _exportImportConfigurationLocalService.
-			addExportImportConfiguration(
-				contextUser.getUserId(), groupId, null, null,
-				ExportImportConfigurationConstants.TYPE_IMPORT_PORTLET,
-				ExportImportConfigurationSettingsMapFactoryUtil.
-					buildImportPortletSettingsMap(
-						contextUser.getUserId(), plid, groupId, portletId,
-						new HashMap<>(),
-						contextAcceptLanguage.getPreferredLocale(),
-						contextUser.getTimeZone()),
-				new ServiceContext());
-	}
-
-	private FileEntry _addTempFileEntry(
-			long groupId, MultipartBody multipartBody)
-		throws Exception {
-
-		BinaryFile binaryFile = multipartBody.getBinaryFile("file");
-
-		String folderName = ImportPreviewResource.class.getName();
-
-		String[] tempFileNames = _layoutService.getTempFileNames(
-			groupId, folderName);
-
-		for (String tempFileEntryName : tempFileNames) {
-			_layoutService.deleteTempFileEntry(
-				groupId, folderName, tempFileEntryName);
-		}
-
-		return _layoutService.addTempFileEntry(
-			groupId, folderName, binaryFile.getFileName(),
-			binaryFile.getInputStream(), binaryFile.getContentType());
+				contextCompany.getCompanyId(), siteExternalReferenceCode,
+				portletId),
+			multipartBody, portletId, sitePageExternalReferenceCode);
 	}
 
 	private ImportPreview _getImportPreview(
-			Group group, MultipartBody multipartBody, long plid,
-			String portletId)
+			BinaryFile binaryFile, File file, Layout layout, String portletId,
+			Group scopeGroup)
 		throws Exception {
 
-		long groupId = group.getGroupId();
+		long groupId = scopeGroup.getGroupId();
+
+		ImportPreviewUtil.validateImportFile(
+			file, groupId, contextAcceptLanguage.getPreferredLocale(),
+			(layout == null) ? 0 : layout.getPlid(), portletId,
+			contextUser.getTimeZone(), contextUser.getUserId());
+
+		FileEntry fileEntry = ImportTempFileEntryUtil.addTempFileEntry(
+			file, binaryFile.getFileName(), groupId,
+			binaryFile.getContentType());
+
+		ImportPreview importPreview = ImportPreviewUtil.getImportPreview(
+			fileEntry.getUserName(), file,
+			contextAcceptLanguage.getPreferredLocale(), portletId, scopeGroup,
+			ImportTempFileEntryUtil.getFileName(fileEntry), fileEntry.getSize(),
+			contextUser.getUserId());
+
+		importPreview.setId(fileEntry::getFileEntryId);
+
+		return importPreview;
+	}
+
+	private ImportPreview _getImportPreview(
+			Group group, MultipartBody multipartBody, String portletId,
+			String sitePageExternalReferenceCode)
+		throws Exception {
+
+		Layout layout = LayoutUtil.getPortletLayout(
+			group, portletId, sitePageExternalReferenceCode);
+
+		Group scopeGroup = GroupUtil.getScopeGroup(group, layout, portletId);
 
 		PermissionUtil.checkImportPermission(
-			contextCompany.getCompanyId(), groupId,
+			contextCompany.getCompanyId(), scopeGroup.getGroupId(),
 			PermissionUtil.getGroupActionId(portletId));
 
-		FileEntry fileEntry = _addTempFileEntry(groupId, multipartBody);
+		UploadServletRequest uploadServletRequest =
+			_portal.getUploadServletRequest(contextHttpServletRequest);
 
-		_validateImportFile(fileEntry, groupId, plid, portletId);
+		File file = uploadServletRequest.getFile("file", true);
 
-		Map<String, List<PreviewPortletDataHandler>>
-			previewPortletDataHandlersMap = new LinkedHashMap<>();
-
-		Locale locale = contextAcceptLanguage.getPreferredLocale();
-
-		ManifestSummary manifestSummary =
-			_exportImportHelper.getManifestSummary(
-				contextUser.getUserId(), groupId, new HashMap<>(), fileEntry);
-
-		boolean portletScoped = !Validator.isBlank(portletId);
-
-		List<Portlet> portlets = manifestSummary.getDataPortlets();
-
-		if (portletScoped) {
-			portlets = ListUtil.fromArray(
-				_portletLocalService.getPortletById(
-					contextCompany.getCompanyId(), portletId));
+		if (file == null) {
+			throw new BadRequestException("The request has no \"file\" part");
 		}
 
-		for (Portlet portlet : portlets) {
-			PortletDataHandler portletDataHandler =
-				portlet.getPortletDataHandlerInstance();
-
-			if ((portletDataHandler == null) || portletDataHandler.isHidden()) {
-				continue;
-			}
-
-			PreviewPortletDataHandlerUtil.addPreviewPortletDataHandler(
-				contextCompany.getCompanyId(), locale, manifestSummary, portlet,
-				portletDataHandler,
-				PortletDataHandler::getImportPortletDataHandlerControls,
-				portletScoped, previewPortletDataHandlersMap);
-		}
-
-		if (portletScoped) {
-			Portlet portlet = _portletLocalService.getPortletById(
-				contextCompany.getCompanyId(), portletId);
-
-			PortletDataHandler portletDataHandler =
-				portlet.getPortletDataHandlerInstance();
-
-			if (portletDataHandler != null) {
-				PreviewPortletDataHandlerUtil.
-					addConfigurationPreviewPortletDataHandler(
-						locale, portlet,
-						portletDataHandler.
-							getImportConfigurationPortletDataHandlerControls(
-								portlet, manifestSummary),
-						previewPortletDataHandlersMap);
-			}
-		}
-
-		return new ImportPreview() {
-			{
-				setAdditionCount(
-					() -> PreviewPortletDataHandlerUtil.getAdditionCount(
-						previewPortletDataHandlersMap));
-				setAuthor(fileEntry::getUserName);
-				setDeletionCount(
-					() -> PreviewPortletDataHandlerUtil.getDeletionCount(
-						previewPortletDataHandlersMap));
-				setExportDate(manifestSummary::getExportDate);
-				setFileName(fileEntry::getFileName);
-				setFileSize(fileEntry::getSize);
-				setPreviewPortletDataHandlerSections(
-					() ->
-						PreviewPortletDataHandlerUtil.
-							toPreviewPortletDataHandlerSections(
-								locale, previewPortletDataHandlersMap));
-				setPreviewSites(() -> _getPreviewSites(fileEntry));
-			}
-		};
-	}
-
-	private PreviewSite[] _getPreviewSites(FileEntry fileEntry)
-		throws Exception {
-
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-85946")) {
-
-			return new PreviewSite[0];
-		}
-
-		return transformToArray(
-			_exportImportHelper.getExportImportGroups(fileEntry),
-			exportImportGroup -> new PreviewSite() {
-				{
-					setChildSitesCount(exportImportGroup::getChildGroupsCount);
-					setDescriptiveName(exportImportGroup::getDescriptiveName);
-					setExistsInInstance(
-						() -> {
-							Group group =
-								groupLocalService.
-									fetchGroupByExternalReferenceCode(
-										exportImportGroup.
-											getExternalReferenceCode(),
-										contextCompany.getCompanyId());
-
-							return group != null;
-						});
-					setExternalReferenceCode(
-						exportImportGroup::getExternalReferenceCode);
-					setPath(exportImportGroup::getPath);
-				}
-			},
-			PreviewSite.class);
-	}
-
-	private void _validateImportFile(
-			FileEntry fileEntry, long groupId, long plid, String portletId)
-		throws Exception {
-
-		ExportImportConfiguration exportImportConfiguration =
-			_addExportImportConfiguration(groupId, plid, portletId);
-
-		try {
-			if (Validator.isBlank(portletId)) {
-				_exportImportLocalService.validateImportLayoutsFile(
-					exportImportConfiguration, fileEntry.getContentStream());
-			}
-			else {
-				_exportImportLocalService.validateImportPortletInfo(
-					exportImportConfiguration, fileEntry.getContentStream());
-			}
-		}
-		catch (PortalException portalException) {
-			_layoutService.deleteTempFileEntry(
-				groupId, ImportPreviewResource.class.getName(),
-				fileEntry.getFileName());
-
-			JSONObject jsonObject = _staging.getExceptionMessagesJSONObject(
-				contextAcceptLanguage.getPreferredLocale(), portalException,
-				exportImportConfiguration);
-
-			throw new BadRequestException(jsonObject.getString("message"));
-		}
-		finally {
-			_exportImportConfigurationLocalService.
-				deleteExportImportConfiguration(exportImportConfiguration);
-		}
+		return _getImportPreview(
+			multipartBody.getBinaryFile("file"), file, layout, portletId,
+			scopeGroup);
 	}
 
 	@Reference
-	private ExportImportConfigurationLocalService
-		_exportImportConfigurationLocalService;
-
-	@Reference
-	private ExportImportHelper _exportImportHelper;
-
-	@Reference
-	private ExportImportLocalService _exportImportLocalService;
-
-	@Reference
-	private LayoutService _layoutService;
-
-	@Reference
-	private PortletLocalService _portletLocalService;
-
-	@Reference
-	private Staging _staging;
+	private Portal _portal;
 
 }

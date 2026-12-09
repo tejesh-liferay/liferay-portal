@@ -17,9 +17,6 @@ import com.liferay.portal.kernel.portlet.PortletBagPool;
 import com.liferay.portal.kernel.portlet.PortletIdCodec;
 import com.liferay.portal.kernel.servlet.DirectRequestDispatcherFactoryUtil;
 import com.liferay.portal.kernel.servlet.FileAvailabilityUtil;
-import com.liferay.portal.kernel.servlet.taglib.TagDynamicIdFactory;
-import com.liferay.portal.kernel.servlet.taglib.TagDynamicIdFactoryRegistry;
-import com.liferay.portal.kernel.servlet.taglib.TagDynamicIncludeUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.CustomJspRegistryUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
@@ -76,7 +73,7 @@ public class IncludeTag extends AttributesTagSupport {
 				return processEndTag();
 			}
 
-			doInclude(page, false);
+			doInclude(page);
 
 			return EVAL_PAGE;
 		}
@@ -107,7 +104,7 @@ public class IncludeTag extends AttributesTagSupport {
 				return processStartTag();
 			}
 
-			doInclude(page, true);
+			doInclude(page);
 
 			return EVAL_BODY_INCLUDE;
 		}
@@ -200,12 +197,9 @@ public class IncludeTag extends AttributesTagSupport {
 		cleanUp();
 	}
 
-	protected void doInclude(
-			String page, boolean dynamicIncludeAscendingPriority)
-		throws JspException {
-
+	protected void doInclude(String page) throws JspException {
 		try {
-			include(page, dynamicIncludeAscendingPriority);
+			include(page);
 		}
 		catch (Exception exception) {
 			HttpServletRequest httpServletRequest = getRequest();
@@ -322,41 +316,8 @@ public class IncludeTag extends AttributesTagSupport {
 		return null;
 	}
 
-	protected void include(String page, boolean doStartTag) throws Exception {
-		HttpServletResponse httpServletResponse = null;
-
-		Class<?> clazz = getClass();
-
-		String tagClassName = clazz.getName();
-
-		String tagDynamicId = null;
-
-		String tagPointPrefix = null;
-
-		if (doStartTag) {
-			tagPointPrefix = "doStartTag#";
-		}
-		else {
-			tagPointPrefix = "doEndTag#";
-		}
-
-		TagDynamicIdFactory tagDynamicIdFactory =
-			TagDynamicIdFactoryRegistry.getTagDynamicIdFactory(tagClassName);
-
+	protected void include(String page) throws Exception {
 		HttpServletRequest httpServletRequest = getRequest();
-
-		if (tagDynamicIdFactory != null) {
-			httpServletResponse =
-				PipingServletResponseFactory.createPipingServletResponse(
-					pageContext);
-
-			tagDynamicId = tagDynamicIdFactory.getTagDynamicId(
-				httpServletRequest, httpServletResponse, this);
-
-			TagDynamicIncludeUtil.include(
-				httpServletRequest, httpServletResponse, tagClassName,
-				tagDynamicId, tagPointPrefix + "before", doStartTag);
-		}
 
 		if (_useCustomPage) {
 			String customPage = getCustomPage(
@@ -380,12 +341,6 @@ public class IncludeTag extends AttributesTagSupport {
 		if (_THEME_JSP_OVERRIDE_ENABLED) {
 			httpServletRequest.removeAttribute(
 				WebKeys.SERVLET_CONTEXT_INCLUDE_FILTER_STRICT);
-		}
-
-		if (tagDynamicIdFactory != null) {
-			TagDynamicIncludeUtil.include(
-				httpServletRequest, httpServletResponse, tagClassName,
-				tagDynamicId, tagPointPrefix + "after", doStartTag);
 		}
 	}
 

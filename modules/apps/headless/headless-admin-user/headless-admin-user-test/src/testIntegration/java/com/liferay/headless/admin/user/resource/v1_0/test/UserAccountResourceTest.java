@@ -5,6 +5,7 @@
 
 package com.liferay.headless.admin.user.resource.v1_0.test;
 
+import com.liferay.account.constants.AccountActionKeys;
 import com.liferay.account.constants.AccountConstants;
 import com.liferay.account.model.AccountEntry;
 import com.liferay.account.model.AccountRole;
@@ -894,6 +895,9 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 			userAccountResource.patchSiteAccountUserAccountSelectedHttpResponse(
 				testGroup.getGroupId(), accountEntry2.getAccountEntryId(),
 				user.getUserId()));
+
+		_testPatchSiteAccountUserAccountSelectedWithRegularRole(
+			accountEntry1, user);
 	}
 
 	@Override
@@ -1249,7 +1253,8 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 			_regularUserAccount.getId(),
 			_randomUserAccount(
 				userAccount -> {
-					userAccount.setCurrentPassword(() -> null);
+					userAccount.setCurrentPassword(
+						() -> _regularUserAccountCurrentPassword);
 					userAccount.setPassword(() -> null);
 				}));
 
@@ -1312,7 +1317,8 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 			_regularUserAccount.getExternalReferenceCode(),
 			_randomUserAccount(
 				userAccount -> {
-					userAccount.setCurrentPassword(() -> null);
+					userAccount.setCurrentPassword(
+						() -> _regularUserAccountCurrentPassword);
 					userAccount.setPassword(() -> null);
 				}));
 
@@ -2022,8 +2028,6 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 	private void _assertListEntries(
 		JSONArray jsonArray, String... listTypeEntryKeys) {
 
-		Assert.assertEquals(listTypeEntryKeys.length, jsonArray.length());
-
 		for (int i = 0; i < listTypeEntryKeys.length; i++) {
 			JSONObject jsonObject = jsonArray.getJSONObject(i);
 
@@ -2032,6 +2036,8 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 			Assert.assertEquals(
 				listTypeEntryKeys[i], jsonObject.getString("name"));
 		}
+
+		Assert.assertEquals(listTypeEntryKeys.length, jsonArray.length());
 	}
 
 	private <T extends Exception> void _assertProblem(
@@ -2943,6 +2949,38 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 		assertEquals(userAccounts, (List<UserAccount>)page.getItems());
 	}
 
+	private void _testPatchSiteAccountUserAccountSelectedWithRegularRole(
+			AccountEntry accountEntry, User user)
+		throws Exception {
+
+		_setUpTestUserAccountResource();
+
+		_accountEntryUserRelLocalService.addAccountEntryUserRel(
+			accountEntry.getAccountEntryId(), _regularUserAccount.getId());
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_resourcePermissionLocalService.addResourcePermission(
+			TestPropsValues.getCompanyId(), AccountEntry.class.getName(),
+			ResourceConstants.SCOPE_COMPANY,
+			String.valueOf(TestPropsValues.getCompanyId()), role.getRoleId(),
+			AccountActionKeys.VIEW_USERS);
+
+		_userLocalService.addRoleUser(
+			role.getRoleId(), _regularUserAccount.getId());
+
+		assertHttpResponseStatusCode(
+			404,
+			_regularUserAccountResource.
+				patchSiteAccountUserAccountSelectedHttpResponse(
+					testGroup.getGroupId(), accountEntry.getAccountEntryId(),
+					user.getUserId()));
+
+		_regularUserAccountResource.patchSiteAccountUserAccountSelected(
+			testGroup.getGroupId(), accountEntry.getAccountEntryId(),
+			_regularUserAccount.getId());
+	}
+
 	private void _testPatchUserAccountWithGender() throws Exception {
 		PortletPreferences portletPreferences = PrefsPropsUtil.getPreferences(
 			testCompany.getCompanyId());
@@ -3014,7 +3052,7 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 				_regularUserAccount.getId(), userAccount);
 
 		Assert.assertEquals(
-			Response.Status.FORBIDDEN.getStatusCode(),
+			Response.Status.NOT_FOUND.getStatusCode(),
 			httpResponse.getStatusCode());
 
 		userAccount = new UserAccount() {
@@ -3027,7 +3065,7 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 			_regularUserAccount.getId(), userAccount);
 
 		Assert.assertEquals(
-			Response.Status.FORBIDDEN.getStatusCode(),
+			Response.Status.NOT_FOUND.getStatusCode(),
 			httpResponse.getStatusCode());
 
 		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);

@@ -31,7 +31,12 @@ import {
 	XAxis,
 	YAxis
 } from 'recharts';
-import {compose, withSelectedPoint, withStatefulPagination} from 'shared/hoc';
+import {
+	compose,
+	withPageConfig,
+	withSelectedPoint,
+	withStatefulPagination,
+} from 'shared/hoc';
 import {
 	Conjunctions,
 	RelationalOperators
@@ -47,7 +52,7 @@ import {List, Map} from 'immutable';
 import {noop, omit, pickBy, truncate} from 'lodash';
 import {paginationConfig, paginationDefaults} from 'shared/util/pagination';
 import {PropTypes} from 'prop-types';
-import {setUriQueryValues} from 'shared/util/router';
+import {setUriQueryValues} from 'shared/util/url';
 import {sub} from 'shared/util/lang';
 
 const SearchableEntityTableHOC = withStatefulPagination(
@@ -62,10 +67,6 @@ export const CONTEXT_OPTIONS = [
 	{
 		label: Liferay.Language.get('individuals'),
 		value: FieldContexts.Demographics
-	},
-	{
-		label: Liferay.Language.get('accounts'),
-		value: FieldContexts.Organization
 	}
 ];
 
@@ -121,7 +122,6 @@ export function getChartSizeConfig(dataLength, histogram) {
 export class Distribution extends React.Component {
 	static defaultProps = {
 		...paginationDefaults,
-		contextOptions: CONTEXT_OPTIONS,
 		delta: 10,
 		id: '',
 		numberOfBins: DEFAULT_NUMBER_OF_BINS,
@@ -132,9 +132,6 @@ export class Distribution extends React.Component {
 
 	static propTypes = {
 		...paginationConfig,
-		contextOptions: PropTypes.arrayOf(
-			PropTypes.shape({label: PropTypes.string, value: PropTypes.string})
-		),
 		distributionsKey: PropTypes.string.isRequired,
 		error: PropTypes.bool,
 		fetchDistribution: PropTypes.func.isRequired,
@@ -142,13 +139,13 @@ export class Distribution extends React.Component {
 		fieldMappingFieldName: PropTypes.string,
 		groupId: PropTypes.string.isRequired,
 		hasSelectedPoint: PropTypes.bool,
-		history: PropTypes.object.isRequired,
 		id: PropTypes.string,
 		knownIndividualCount: PropTypes.number,
 		loading: PropTypes.bool,
 		noResultsRenderer: PropTypes.func,
 		numberOfBins: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
 		onPointSelect: PropTypes.func.isRequired,
+		pageConfig: PropTypes.object.isRequired,
 		pageContainer: PropTypes.bool,
 		selectedContext: PropTypes.string,
 		selectedPoint: PropTypes.number,
@@ -248,23 +245,15 @@ export class Distribution extends React.Component {
 	@autoCancel
 	handleFetchDistributionData() {
 		const {
-			props: {
-				channelId,
-				fetchDistribution,
-				fieldMappingFieldName,
-				groupId,
-				id,
-				numberOfBins
-			},
-			state: {selectedContext}
+			props: {channelId, fetchDistribution, groupId, id, numberOfBins},
+			state: {fieldMappingSelected}
 		} = this;
 
 		return fetchDistribution(
 			pickBy({
 				channelId,
-				context: selectedContext,
 				count: MAX_ROWS,
-				fieldMappingFieldName,
+				fieldMappingFieldName: fieldMappingSelected.id,
 				groupId,
 				id,
 				individualSegmentId: id,
@@ -275,7 +264,7 @@ export class Distribution extends React.Component {
 
 	@autoCancel
 	fetchFieldMappings() {
-		const {fieldMappingFieldName, groupId, history} = this.props;
+		const {fieldMappingFieldName, groupId} = this.props;
 
 		const fieldMappingFn = fieldMappingFieldName
 			? () =>
@@ -288,7 +277,7 @@ export class Distribution extends React.Component {
 		return fieldMappingFn()
 			.then(fieldMapping => {
 				if (!fieldMappingFieldName) {
-					history.replace(
+					window.location.replace(
 						setUriQueryValues({
 							fieldMappingFieldName: fieldMapping.id
 						})
@@ -389,8 +378,6 @@ export class Distribution extends React.Component {
 	handleNumberOfBinsChange(event) {
 		const {name, value} = event.target;
 
-		const {history} = this.props;
-
 		const {errors} = this._formRef.current;
 
 		const numberOfBins = Number(value);
@@ -398,7 +385,7 @@ export class Distribution extends React.Component {
 		const curNumberOfBins = this.getNumberOfBins();
 
 		if (value && curNumberOfBins !== numberOfBins && !errors[name]) {
-			history.replace(setUriQueryValues({numberOfBins}));
+			window.location.replace(setUriQueryValues({numberOfBins}));
 		}
 	}
 
@@ -406,7 +393,7 @@ export class Distribution extends React.Component {
 	handleBreakdownSelect(fieldMapping) {
 		const {id, rawType} = fieldMapping;
 
-		const {fieldMappingFieldName, history} = this.props;
+		const {fieldMappingFieldName} = this.props;
 
 		const histogram = rawType === FieldTypes.Number;
 
@@ -418,11 +405,11 @@ export class Distribution extends React.Component {
 		});
 
 		if (fieldMappingFieldName !== id) {
-			history.replace(setUriQueryValues({fieldMappingFieldName: id}));
+			window.location.replace(setUriQueryValues({fieldMappingFieldName: id}));
 		}
 
 		if (histogram) {
-			history.replace(
+			window.location.replace(
 				setUriQueryValues({numberOfBins: DEFAULT_NUMBER_OF_BINS})
 			);
 		}
@@ -439,19 +426,6 @@ export class Distribution extends React.Component {
 		});
 
 		onPointSelect({index: alreadySelected ? null : index});
-	}
-
-	@autobind
-	handleContextSelect(event) {
-		const {value} = event.target;
-
-		this.setState({selectedContext: value}, () => {
-			const {setTouched, validateField} = this._formRef.current;
-
-			setTouched({breakdown: false});
-
-			validateField('breakdown');
-		});
 	}
 
 	@autobind
@@ -486,7 +460,6 @@ export class Distribution extends React.Component {
 	render() {
 		const {
 			props: {
-				channelId,
 				delta,
 				error,
 				fieldDistributionIList,
@@ -497,6 +470,7 @@ export class Distribution extends React.Component {
 				noResultsRenderer,
 				orderIOMap,
 				page,
+				pageConfig,
 				pageContainer,
 				query,
 				selectedPoint
@@ -819,14 +793,8 @@ export class Distribution extends React.Component {
 							columns={[
 								fieldMappingSelected.context ===
 								FieldContexts.Demographics
-									? individualsListColumns.getName({
-											channelId,
-											groupId
-									  })
-									: accountsListColumns.getName({
-											channelId,
-											groupId
-									  }),
+									? individualsListColumns.getName()
+									: accountsListColumns.getName(pageConfig),
 								{
 									accessor: `properties.${fieldMappingSelected.name}`,
 									label: fieldMappingSelected.name,
@@ -859,6 +827,7 @@ export class Distribution extends React.Component {
 }
 
 export default compose(
+	withPageConfig,
 	withSelectedPoint,
 	connect(
 		(

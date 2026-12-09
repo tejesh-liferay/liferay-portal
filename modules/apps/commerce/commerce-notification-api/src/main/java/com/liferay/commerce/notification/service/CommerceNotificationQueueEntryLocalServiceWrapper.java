@@ -135,8 +135,8 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 	}
 
 	@Override
-	public void deleteCommerceNotificationQueueEntries(
-		java.util.Date sentDate) {
+	public void deleteCommerceNotificationQueueEntries(java.util.Date sentDate)
+		throws com.liferay.portal.kernel.exception.PortalException {
 
 		_commerceNotificationQueueEntryLocalService.
 			deleteCommerceNotificationQueueEntries(sentDate);
@@ -333,15 +333,6 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 			getActionableDynamicQuery();
 	}
 
-	@Override
-	public java.util.List
-		<com.liferay.commerce.notification.model.CommerceNotificationQueueEntry>
-			getCommerceNotificationQueueEntries(boolean sent) {
-
-		return _commerceNotificationQueueEntryLocalService.
-			getCommerceNotificationQueueEntries(sent);
-	}
-
 	/**
 	 * Returns a range of all the commerce notification queue entries.
 	 *
@@ -360,20 +351,6 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 
 		return _commerceNotificationQueueEntryLocalService.
 			getCommerceNotificationQueueEntries(start, end);
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.commerce.notification.model.CommerceNotificationQueueEntry>
-			getCommerceNotificationQueueEntries(
-				long groupId, int start, int end,
-				com.liferay.portal.kernel.util.OrderByComparator
-					<com.liferay.commerce.notification.model.
-						CommerceNotificationQueueEntry> orderByComparator) {
-
-		return _commerceNotificationQueueEntryLocalService.
-			getCommerceNotificationQueueEntries(
-				groupId, start, end, orderByComparator);
 	}
 
 	@Override
@@ -401,12 +378,6 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 	public int getCommerceNotificationQueueEntriesCount() {
 		return _commerceNotificationQueueEntryLocalService.
 			getCommerceNotificationQueueEntriesCount();
-	}
-
-	@Override
-	public int getCommerceNotificationQueueEntriesCount(long groupId) {
-		return _commerceNotificationQueueEntryLocalService.
-			getCommerceNotificationQueueEntriesCount(groupId);
 	}
 
 	@Override
@@ -550,4 +521,4 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 		_commerceNotificationQueueEntryLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1347826454
+// LIFERAY-SERVICE-BUILDER-HASH:-1556976238

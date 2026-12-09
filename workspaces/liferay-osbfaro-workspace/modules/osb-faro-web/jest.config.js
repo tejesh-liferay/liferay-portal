@@ -1,7 +1,7 @@
+const {availableParallelism} = require('node:os');
 const {TextEncoder} = require('node:util');
 
 module.exports = {
-	collectCoverage: true,
 	collectCoverageFrom: [
 		'!<rootDir>/src/main/js/(api-docs|ui-kit)/**/*.{js,jsx,tsx}',
 		'!<rootDir>/src/main/js/shared/api/*.{js,ts}',
@@ -128,33 +128,6 @@ module.exports = {
 					labels: ['value'],
 					name: 'not-equals',
 					supportedTypes: [],
-				},
-			},
-			contactsCardTemplateTypes: {
-				cardTypes: {
-					associatedSegments: 10,
-					conversionHealth: 9,
-					coworkers: 11,
-					info: 1,
-					interests: 12,
-					profile: 0,
-					segmentDistribution: 3,
-					segmentGrowth: 4,
-					segmentMembership: 2,
-					similar: 13,
-				},
-				graphTypes: {
-					bar: 1,
-					pie: 2,
-				},
-				profileCardLayoutTypes: {
-					horizontal: 0,
-					noAvatar: 1,
-					vertical: 2,
-				},
-				segmentsMembershipCardOrders: {
-					alphabetical: 0,
-					numberOfMembers: 1,
 				},
 			},
 			credentialTypes: {
@@ -636,13 +609,24 @@ module.exports = {
 			},
 		},
 	},
+	globalSetup: '<rootDir>/src/main/js/test/global-setup.js',
+	globalTeardown: '<rootDir>/src/main/js/test/global-teardown.js',
+
+	// One worker per CPU, up to 4. CI machines have 2 to 8 CPUs, and running
+	// more workers than CPUs slows every test down until some time out. This
+	// counts the machine's CPUs and ignores Docker CPU limits, so revisit it
+	// if CI ever starts setting one.
+
+	maxWorkers: Math.min(4, availableParallelism()),
 	moduleNameMapper: {
+		'^(.+\\.svg)\\?url$': '$1',
 		'^@clayui/icon-runtime$': '@clayui/icon',
 		'^@liferay/frontend-data-set-web$':
 			'<rootDir>/src/main/js/test/__mocks__/@liferay/frontend-data-set-web.js',
 		'^@react-dnd/invariant$':
 			'<rootDir>/src/main/js/test/__mocks__/@react-dnd/invariant.js',
 		'^assets(.*)$': '<rootDir>/src/main/js/assets$1',
+		'^campaigns(.*)$': '<rootDir>/src/main/js/campaigns$1',
 		'^cerebro-shared(.*)$': '<rootDir>/src/main/js/cerebro-shared$1',
 		'^contacts(.*)$': '<rootDir>/src/main/js/contacts$1',
 		'^dnd-core$': 'dnd-core/dist/cjs',
@@ -676,6 +660,7 @@ module.exports = {
 			},
 		],
 	],
+	setupFiles: ['<rootDir>/src/main/js/test/liferay.js'],
 	setupFilesAfterEnv: ['<rootDir>/src/main/js/test/setup.js'],
 	testEnvironment: 'jsdom',
 	testEnvironmentOptions: {
@@ -684,7 +669,20 @@ module.exports = {
 	transform: {
 		'^.+\\.jsx?$': 'babel-jest',
 		'^.+\\.svg$': '<rootDir>/src/main/js/test/svgTransformer.js',
-		'^.+\\.tsx?$': ['ts-jest', {tsconfig: 'tsconfig.test.json'}],
+		'^.+\\.tsx?$': [
+			'@swc/jest',
+			{
+				jsc: {
+					parser: {decorators: true, syntax: 'typescript', tsx: true},
+					target: 'es2020',
+					transform: {
+						legacyDecorator: true,
+						react: {runtime: 'automatic'},
+					},
+				},
+				module: {type: 'commonjs'},
+			},
+		],
 	},
-	transformIgnorePatterns: ['/node_modules/'],
+	transformIgnorePatterns: ['/node_modules/(?!.+\\.svg$)'],
 };

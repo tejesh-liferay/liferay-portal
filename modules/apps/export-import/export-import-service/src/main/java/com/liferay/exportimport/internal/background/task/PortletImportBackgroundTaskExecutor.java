@@ -6,6 +6,8 @@
 package com.liferay.exportimport.internal.background.task;
 
 import com.liferay.exportimport.internal.background.task.display.PortletExportImportBackgroundTaskDisplay;
+import com.liferay.exportimport.internal.upload.ImportFileSource;
+import com.liferay.exportimport.internal.upload.ImportFileSourceUtil;
 import com.liferay.exportimport.kernel.exception.ExportImportIOException;
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.exportimport.kernel.service.ExportImportLocalService;
@@ -17,8 +19,6 @@ import com.liferay.portal.kernel.backgroundtask.constants.BackgroundTaskConstant
 import com.liferay.portal.kernel.backgroundtask.display.BackgroundTaskDisplay;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.SystemException;
-import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
-import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.transaction.TransactionInvokerUtil;
 import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.Validator;
@@ -26,7 +26,6 @@ import com.liferay.portal.kernel.util.Validator;
 import java.io.File;
 import java.io.IOException;
 
-import java.util.List;
 import java.util.concurrent.Callable;
 
 import org.osgi.service.component.annotations.Component;
@@ -64,16 +63,16 @@ public class PortletImportBackgroundTaskExecutor
 		ExportImportConfiguration exportImportConfiguration =
 			getExportImportConfiguration(backgroundTask);
 
-		List<FileEntry> attachmentsFileEntries =
-			backgroundTask.getAttachmentsFileEntries();
+		for (ImportFileSource importFileSource :
+				ImportFileSourceUtil.getImportFileSources(
+					backgroundTask, getLocale(backgroundTask))) {
 
-		File file = null;
+			File file = null;
 
-		for (FileEntry attachmentsFileEntry : attachmentsFileEntries) {
 			try {
 				file = FileUtil.createTempFile("lar");
 
-				FileUtil.write(file, attachmentsFileEntry.getContentStream());
+				importFileSource.write(file);
 
 				TransactionInvokerUtil.invoke(
 					transactionConfig,
@@ -85,9 +84,9 @@ public class PortletImportBackgroundTaskExecutor
 						LayoutImportBackgroundTaskExecutor.class.getName(),
 						ioException);
 
-				if (Validator.isNotNull(attachmentsFileEntry.getFileName())) {
+				if (Validator.isNotNull(importFileSource.getFileName())) {
 					exportImportIOException.setFileName(
-						attachmentsFileEntry.getFileName());
+						importFileSource.getFileName());
 					exportImportIOException.setType(
 						ExportImportIOException.PORTLET_IMPORT_FILE);
 				}
@@ -104,8 +103,7 @@ public class PortletImportBackgroundTaskExecutor
 			finally {
 				FileUtil.delete(file);
 
-				PortletFileRepositoryUtil.deletePortletFileEntry(
-					attachmentsFileEntry.getFileEntryId());
+				importFileSource.delete();
 			}
 		}
 

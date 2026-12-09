@@ -5,9 +5,11 @@
 
 package com.liferay.portal.search.opensearch2.internal.index;
 
+import com.liferay.osgi.service.tracker.collections.ActivationScope;
 import com.liferay.osgi.service.tracker.collections.EagerServiceTrackerCustomizer;
 import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
 import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerListFactory;
+import com.liferay.petra.io.unsync.UnsyncStringReader;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONFactory;
@@ -16,7 +18,7 @@ import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.service.CompanyLocalService;
-import com.liferay.portal.kernel.util.PortalRunMode;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.search.engine.SearchEngineInformation;
@@ -25,20 +27,21 @@ import com.liferay.portal.search.opensearch2.internal.configuration.OpenSearchCo
 import com.liferay.portal.search.opensearch2.internal.connection.OpenSearchConnectionManager;
 import com.liferay.portal.search.opensearch2.internal.connection.OpenSearchConnectionNotInitializedException;
 import com.liferay.portal.search.opensearch2.internal.index.constants.IndexSettingsConstants;
-import com.liferay.portal.search.opensearch2.internal.index.util.IndexFactoryCompanyIdRegistryUtil;
-import com.liferay.portal.search.opensearch2.internal.settings.SettingsHelperImpl;
+import com.liferay.portal.search.opensearch2.internal.settings.SettingsHelper;
 import com.liferay.portal.search.opensearch2.internal.util.JsonpUtil;
 import com.liferay.portal.search.opensearch2.internal.util.ResourceUtil;
-import com.liferay.portal.search.spi.index.configuration.contributor.CompanyIndexConfigurationContributor;
+import com.liferay.portal.search.spi.index.configuration.contributor.CompanyIndexMappingsContributor;
+import com.liferay.portal.search.spi.index.configuration.contributor.CompanyIndexSettingsContributor;
 import com.liferay.portal.search.spi.index.listener.CompanyIndexListener;
 
 import jakarta.json.spi.JsonProvider;
 
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 
-import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import org.opensearch.client.json.JsonpMapper;
 import org.opensearch.client.opensearch.OpenSearchClient;
@@ -47,6 +50,8 @@ import org.opensearch.client.opensearch.indices.CreateIndexRequest;
 import org.opensearch.client.opensearch.indices.CreateIndexResponse;
 import org.opensearch.client.opensearch.indices.DeleteIndexRequest;
 import org.opensearch.client.opensearch.indices.ExistsRequest;
+import org.opensearch.client.opensearch.indices.GetAliasRequest;
+import org.opensearch.client.opensearch.indices.GetAliasResponse;
 import org.opensearch.client.opensearch.indices.IndexSettings;
 import org.opensearch.client.opensearch.indices.OpenRequest;
 import org.opensearch.client.opensearch.indices.OpenSearchIndicesClient;
@@ -55,17 +60,42 @@ import org.opensearch.client.transport.endpoints.BooleanResponse;
 
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceReference;
-import org.osgi.service.component.annotations.Activate;
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Deactivate;
-import org.osgi.service.component.annotations.Reference;
 
 /**
  * @author João Victor Alves
  * @author Petteri Karttunen
  */
-@Component(service = CompanyIndexHelper.class)
 public class CompanyIndexHelper {
+
+	public CompanyIndexHelper(
+		ActivationScope activationScope, BundleContext bundleContext,
+		CompanyLocalService companyLocalService,
+		IndexNameBuilder indexNameBuilder, JSONFactory jsonFactory,
+		OpenSearchConfigurationWrapper openSearchConfigurationWrapper,
+		OpenSearchConnectionManager openSearchConnectionManager,
+		SearchEngineInformation searchEngineInformation) {
+
+		_companyLocalService = companyLocalService;
+		_indexNameBuilder = indexNameBuilder;
+		_jsonFactory = jsonFactory;
+		_openSearchConfigurationWrapper = openSearchConfigurationWrapper;
+		_openSearchConnectionManager = openSearchConnectionManager;
+		_searchEngineInformation = searchEngineInformation;
+
+		_companyIndexListenerServiceTrackerList = activationScope.add(
+			ServiceTrackerListFactory.open(
+				bundleContext, CompanyIndexListener.class));
+		_companyIndexMappingsContributorServiceTrackerList =
+			activationScope.add(
+				_openServiceTrackerList(
+					bundleContext, CompanyIndexMappingsContributor.class,
+					this::_processCompanyIndexMappingsContributor));
+		_companyIndexSettingsContributorServiceTrackerList =
+			activationScope.add(
+				_openServiceTrackerList(
+					bundleContext, CompanyIndexSettingsContributor.class,
+					this::_processCompanyIndexSettingsContributor));
+	}
 
 	public void createIndex(
 		long companyId, String indexName,
@@ -78,12 +108,12 @@ public class CompanyIndexHelper {
 
 		_setSettings(companyId, builder);
 
-		MappingsHelperImpl mappingsHelperImpl = new MappingsHelperImpl(
+		MappingsHelper mappingsHelper = new MappingsHelper(
 			indexName, _jsonFactory, openSearchIndicesClient,
 			_openSearchConfigurationWrapper.overrideTypeMappings(),
 			_searchEngineInformation);
 
-		mappingsHelperImpl.setDefaultOrOverrideMappings(
+		mappingsHelper.setDefaultOrOverrideMappings(
 			builder, _openSearchConnectionManager.getJsonpMapper(null));
 
 		try {
@@ -96,7 +126,7 @@ public class CompanyIndexHelper {
 			throw new RuntimeException(ioException);
 		}
 
-		_putNondefaultMappings(companyId, mappingsHelperImpl);
+		_putNondefaultMappings(mappingsHelper);
 
 		_executeCompanyIndexListenersAfterCreate(indexName);
 	}
@@ -137,6 +167,32 @@ public class CompanyIndexHelper {
 		}
 	}
 
+	public String fetchIndexName(
+			long companyId, OpenSearchIndicesClient openSearchIndicesClient)
+		throws IOException {
+
+		GetAliasResponse getAliasResponse = openSearchIndicesClient.getAlias(
+			GetAliasRequest.of(
+				getAliasRequest -> getAliasRequest.ignoreUnavailable(
+					true
+				).index(
+					getIndexName(companyId)
+				)));
+
+		List<String> indexNames = ListUtil.fromMapKeys(
+			getAliasResponse.result());
+
+		if (indexNames.isEmpty()) {
+			return null;
+		}
+
+		return indexNames.get(0);
+	}
+
+	public Set<Long> getCompanyIds() {
+		return _companyIds;
+	}
+
 	public String getIndexName(long companyId) {
 		return _indexNameBuilder.getIndexName(companyId);
 	}
@@ -156,80 +212,28 @@ public class CompanyIndexHelper {
 		}
 	}
 
+	public void registerCompanyId(long companyId) {
+		_companyIds.add(companyId);
+	}
+
+	public void unregisterCompanyId(long companyId) {
+		_companyIds.remove(companyId);
+	}
+
 	public void updateIndex(
 		long companyId, String indexName,
 		OpenSearchIndicesClient openSearchIndicesClient) {
 
 		_updateSettings(companyId, indexName, openSearchIndicesClient);
 
-		MappingsHelperImpl mappingsHelperImpl = new MappingsHelperImpl(
+		MappingsHelper mappingsHelper = new MappingsHelper(
 			indexName, _jsonFactory, openSearchIndicesClient,
 			_openSearchConfigurationWrapper.overrideTypeMappings(),
 			_searchEngineInformation);
 
-		mappingsHelperImpl.putDefaultOrOverrideMappings();
+		mappingsHelper.putDefaultOrOverrideMappings();
 
-		_putNondefaultMappings(companyId, mappingsHelperImpl);
-	}
-
-	@Activate
-	protected void activate(BundleContext bundleContext) {
-		_companyIndexListenerServiceTrackerList =
-			ServiceTrackerListFactory.open(
-				bundleContext, CompanyIndexListener.class);
-
-		_companyIndexConfigurationContributorServiceTrackerList =
-			ServiceTrackerListFactory.open(
-				bundleContext, CompanyIndexConfigurationContributor.class, null,
-				new EagerServiceTrackerCustomizer
-					<CompanyIndexConfigurationContributor,
-					 CompanyIndexConfigurationContributor>() {
-
-					@Override
-					public CompanyIndexConfigurationContributor addingService(
-						ServiceReference<CompanyIndexConfigurationContributor>
-							serviceReference) {
-
-						CompanyIndexConfigurationContributor
-							companyIndexConfigurationContributor =
-								bundleContext.getService(serviceReference);
-
-						_processCompanyIndexConfigurationContributor(
-							companyIndexConfigurationContributor);
-
-						return companyIndexConfigurationContributor;
-					}
-
-					@Override
-					public void modifiedService(
-						ServiceReference<CompanyIndexConfigurationContributor>
-							serviceReference,
-						CompanyIndexConfigurationContributor
-							companyIndexConfigurationContributor) {
-					}
-
-					@Override
-					public void removedService(
-						ServiceReference<CompanyIndexConfigurationContributor>
-							serviceReference,
-						CompanyIndexConfigurationContributor
-							companyIndexConfigurationContributor) {
-
-						bundleContext.ungetService(serviceReference);
-					}
-
-				});
-	}
-
-	@Deactivate
-	protected void deactivate() {
-		if (_companyIndexListenerServiceTrackerList != null) {
-			_companyIndexListenerServiceTrackerList.close();
-		}
-
-		if (_companyIndexConfigurationContributorServiceTrackerList != null) {
-			_companyIndexConfigurationContributorServiceTrackerList.close();
-		}
+		_putNondefaultMappings(mappingsHelper);
 	}
 
 	private PutIndicesSettingsRequest _buildPutIndicesSettingsRequest(
@@ -241,21 +245,7 @@ public class CompanyIndexHelper {
 				indexName
 			);
 
-		JsonpMapper jsonpMapper = _openSearchConnectionManager.getJsonpMapper(
-			null);
-
-		JsonProvider jsonProvider = jsonpMapper.jsonProvider();
-
-		try (InputStream inputStream = new ByteArrayInputStream(
-				settings.getBytes(StandardCharsets.UTF_8))) {
-
-			builder.settings(
-				IndexSettings._DESERIALIZER.deserialize(
-					jsonProvider.createParser(inputStream), jsonpMapper));
-		}
-		catch (IOException ioException) {
-			throw new RuntimeException(ioException);
-		}
+		builder.settings(_getIndexSettings(settings));
 
 		return builder.build();
 	}
@@ -308,227 +298,256 @@ public class CompanyIndexHelper {
 		}
 	}
 
-	private void _loadAdditionalSettings(
-		long companyId, SettingsHelperImpl settingsHelperImpl,
-		boolean includeStaticProperties) {
+	private IndexSettings _getIndexSettings(String settingsJSON) {
+		JsonpMapper jsonpMapper = _openSearchConnectionManager.getJsonpMapper(
+			null);
 
-		_loadContributedSettings(companyId, settingsHelperImpl);
+		JsonProvider jsonProvider = jsonpMapper.jsonProvider();
 
-		_loadConfigurationSettings(settingsHelperImpl, includeStaticProperties);
-
-		if (Validator.isNotNull(
-				settingsHelperImpl.get("index.number_of_replicas"))) {
-
-			settingsHelperImpl.put("index.auto_expand_replicas", false);
-		}
+		return IndexSettings._DESERIALIZER.deserialize(
+			jsonProvider.createParser(new UnsyncStringReader(settingsJSON)),
+			jsonpMapper);
 	}
 
-	private void _loadConfigurationSettings(
-		SettingsHelperImpl settingsHelperImpl,
-		boolean includeStaticProperties) {
-
-		settingsHelperImpl.put(
-			"index.max_result_window",
-			String.valueOf(
-				_openSearchConfigurationWrapper.indexMaxResultWindow()));
-		settingsHelperImpl.put(
-			"index.number_of_replicas",
-			_openSearchConfigurationWrapper.indexNumberOfReplicas());
-
-		if (includeStaticProperties) {
-			settingsHelperImpl.put(
-				"index.number_of_shards",
-				_openSearchConfigurationWrapper.indexNumberOfShards());
-		}
-
-		settingsHelperImpl.loadFromSource(
-			_openSearchConfigurationWrapper.additionalIndexConfigurations());
-	}
-
-	private void _loadContributedSettings(
-		long companyId, SettingsHelperImpl settingsHelperImpl) {
-
-		for (CompanyIndexConfigurationContributor
-				companyIndexConfigurationContributor :
-					_companyIndexConfigurationContributorServiceTrackerList) {
-
-			companyIndexConfigurationContributor.contributeSettings(
-				companyId, settingsHelperImpl);
-		}
-	}
-
-	private void _loadDefaultSettings(SettingsHelperImpl settingsHelperImpl) {
-		settingsHelperImpl.loadFromSource(
-			ResourceUtil.getResourceAsString(
-				getClass(), IndexSettingsConstants.INDEX_SETTINGS_FILE_NAME));
-	}
-
-	private void _loadTestModeSettings(SettingsHelperImpl settingsHelperImpl) {
-		if (!PortalRunMode.isTestMode()) {
-			return;
-		}
-
-		settingsHelperImpl.put("index.refresh_interval", "1ms");
-		settingsHelperImpl.put(
-			"index.search.slowlog.threshold.fetch.warn", "-1");
-		settingsHelperImpl.put(
-			"index.search.slowlog.threshold.query.warn", "-1");
-		settingsHelperImpl.put("index.translog.sync_interval", "100ms");
-	}
-
-	private void _processCompanyIndexConfigurationContributor(
-		CompanyIndexConfigurationContributor
-			companyIndexConfigurationContributor) {
-
-		OpenSearchClient openSearchClient = null;
-
+	private OpenSearchIndicesClient _getOpenSearchIndicesClient() {
 		try {
-			openSearchClient =
+			OpenSearchClient openSearchClient =
 				_openSearchConnectionManager.getOpenSearchClient();
+
+			return openSearchClient.indices();
 		}
 		catch (OpenSearchConnectionNotInitializedException
 					openSearchConnectionNotInitializedException) {
 
 			_log.error(openSearchConnectionNotInitializedException);
-
-			return;
 		}
 
-		OpenSearchIndicesClient openSearchIndicesClient =
-			openSearchClient.indices();
+		return null;
+	}
 
-		for (long companyId :
-				IndexFactoryCompanyIdRegistryUtil.getCompanyIds()) {
+	private void _loadAdditionalSettings(
+		long companyId, SettingsHelper settingsHelper,
+		boolean includeStaticProperties) {
 
-			String indexName = getIndexName(companyId);
+		_loadContributedSettings(companyId, settingsHelper);
 
-			SettingsHelperImpl settingsHelperImpl = new SettingsHelperImpl();
+		_loadConfigurationSettings(settingsHelper, includeStaticProperties);
 
-			companyIndexConfigurationContributor.contributeSettings(
-				companyId, settingsHelperImpl);
+		if (Validator.isNotNull(
+				settingsHelper.get("index.number_of_replicas"))) {
 
-			JSONObject settingsJSONObject =
-				settingsHelperImpl.getSettingsJSONObject();
-
-			if (SetUtil.isNotEmpty(settingsJSONObject.keySet())) {
-				try {
-					openSearchIndicesClient.close(
-						CloseIndexRequest.of(
-							closeIndexRequest -> closeIndexRequest.index(
-								indexName)));
-
-					openSearchIndicesClient.putSettings(
-						_buildPutIndicesSettingsRequest(
-							indexName, settingsJSONObject.toString()));
-
-					openSearchIndicesClient.open(
-						OpenRequest.of(
-							openRequest -> openRequest.index(indexName)));
-				}
-				catch (Exception exception) {
-					_log.error(
-						StringBundler.concat(
-							"Unable to put settings for index ", indexName,
-							" with contributor ",
-							companyIndexConfigurationContributor),
-						exception);
-				}
-			}
-
-			companyIndexConfigurationContributor.contributeMappings(
-				companyId,
-				new MappingsHelperImpl(
-					indexName, _jsonFactory, openSearchIndicesClient,
-					_openSearchConfigurationWrapper.overrideTypeMappings(),
-					_searchEngineInformation));
+			settingsHelper.put("index.auto_expand_replicas", false);
 		}
 	}
 
-	private void _putAdditionalMappings(MappingsHelperImpl mappingsHelperImpl) {
+	private void _loadConfigurationSettings(
+		SettingsHelper settingsHelper, boolean includeStaticProperties) {
+
+		settingsHelper.put(
+			"index.max_result_window",
+			String.valueOf(
+				_openSearchConfigurationWrapper.indexMaxResultWindow()));
+		settingsHelper.put(
+			"index.number_of_replicas",
+			_openSearchConfigurationWrapper.indexNumberOfReplicas());
+
+		if (includeStaticProperties) {
+			settingsHelper.put(
+				"index.number_of_shards",
+				_openSearchConfigurationWrapper.indexNumberOfShards());
+		}
+
+		settingsHelper.loadFromSource(
+			_openSearchConfigurationWrapper.additionalIndexConfigurations());
+	}
+
+	private void _loadContributedSettings(
+		long companyId, SettingsHelper settingsHelper) {
+
+		for (CompanyIndexSettingsContributor companyIndexSettingsContributor :
+				_companyIndexSettingsContributorServiceTrackerList) {
+
+			settingsHelper.loadFromSource(
+				companyIndexSettingsContributor.contributeSettings(companyId));
+		}
+	}
+
+	private void _loadDefaultSettings(SettingsHelper settingsHelper) {
+		settingsHelper.loadFromSource(
+			ResourceUtil.getResourceAsString(
+				getClass(), IndexSettingsConstants.INDEX_SETTINGS_FILE_NAME));
+	}
+
+	private <T> ServiceTrackerList<T> _openServiceTrackerList(
+		BundleContext bundleContext, Class<T> clazz, Consumer<T> consumer) {
+
+		return ServiceTrackerListFactory.open(
+			bundleContext, clazz, null,
+			new EagerServiceTrackerCustomizer<T, T>() {
+
+				@Override
+				public T addingService(ServiceReference<T> serviceReference) {
+					T service = bundleContext.getService(serviceReference);
+
+					consumer.accept(service);
+
+					return service;
+				}
+
+				@Override
+				public void modifiedService(
+					ServiceReference<T> serviceReference, T service) {
+				}
+
+				@Override
+				public void removedService(
+					ServiceReference<T> serviceReference, T service) {
+
+					bundleContext.ungetService(serviceReference);
+				}
+
+			});
+	}
+
+	private void _processCompanyIndexMappingsContributor(
+		CompanyIndexMappingsContributor companyIndexMappingsContributor) {
+
+		OpenSearchIndicesClient openSearchIndicesClient =
+			_getOpenSearchIndicesClient();
+
+		if (openSearchIndicesClient == null) {
+			return;
+		}
+
+		String mappings = companyIndexMappingsContributor.contributeMappings();
+
+		for (long companyId : _companyIds) {
+			String indexName = getIndexName(companyId);
+
+			MappingsHelper mappingsHelper = new MappingsHelper(
+				indexName, _jsonFactory, openSearchIndicesClient,
+				_openSearchConfigurationWrapper.overrideTypeMappings(),
+				_searchEngineInformation);
+
+			try {
+				mappingsHelper.putMappings(mappings);
+			}
+			catch (Exception exception) {
+				_log.error(
+					StringBundler.concat(
+						"Unable to put mappings for index ", indexName,
+						" with contributor ", companyIndexMappingsContributor),
+					exception);
+			}
+		}
+	}
+
+	private void _processCompanyIndexSettingsContributor(
+		CompanyIndexSettingsContributor companyIndexSettingsContributor) {
+
+		OpenSearchIndicesClient openSearchIndicesClient =
+			_getOpenSearchIndicesClient();
+
+		if (openSearchIndicesClient == null) {
+			return;
+		}
+
+		for (long companyId : _companyIds) {
+			SettingsHelper settingsHelper = new SettingsHelper();
+
+			settingsHelper.loadFromSource(
+				companyIndexSettingsContributor.contributeSettings(companyId));
+
+			JSONObject settingsJSONObject =
+				settingsHelper.getSettingsJSONObject();
+
+			if (SetUtil.isEmpty(settingsJSONObject.keySet())) {
+				continue;
+			}
+
+			String indexName = getIndexName(companyId);
+
+			try {
+				openSearchIndicesClient.close(
+					CloseIndexRequest.of(
+						closeIndexRequest -> closeIndexRequest.index(
+							indexName)));
+
+				openSearchIndicesClient.putSettings(
+					_buildPutIndicesSettingsRequest(
+						indexName, settingsJSONObject.toString()));
+
+				openSearchIndicesClient.open(
+					OpenRequest.of(
+						openRequest -> openRequest.index(indexName)));
+			}
+			catch (Exception exception) {
+				_log.error(
+					StringBundler.concat(
+						"Unable to put settings for index ", indexName,
+						" with contributor ", companyIndexSettingsContributor),
+					exception);
+			}
+		}
+	}
+
+	private void _putAdditionalMappings(MappingsHelper mappingsHelper) {
 		if (Validator.isNull(
 				_openSearchConfigurationWrapper.additionalTypeMappings())) {
 
 			return;
 		}
 
-		mappingsHelperImpl.putMappings(
+		mappingsHelper.putMappings(
 			_openSearchConfigurationWrapper.additionalTypeMappings());
 	}
 
-	private void _putContributedMappings(
-		long companyId, MappingsHelperImpl mappingsHelperImpl) {
+	private void _putContributedMappings(MappingsHelper mappingsHelper) {
+		for (CompanyIndexMappingsContributor companyIndexMappingsContributor :
+				_companyIndexMappingsContributorServiceTrackerList) {
 
-		for (CompanyIndexConfigurationContributor
-				companyIndexConfigurationContributor :
-					_companyIndexConfigurationContributorServiceTrackerList) {
-
-			companyIndexConfigurationContributor.contributeMappings(
-				companyId, mappingsHelperImpl);
+			mappingsHelper.putMappings(
+				companyIndexMappingsContributor.contributeMappings());
 		}
 	}
 
-	private void _putNondefaultMappings(
-		long companyId, MappingsHelperImpl mappingsHelperImpl) {
-
+	private void _putNondefaultMappings(MappingsHelper mappingsHelper) {
 		if (Validator.isNotNull(
 				_openSearchConfigurationWrapper.overrideTypeMappings())) {
 
 			return;
 		}
 
-		_putContributedMappings(companyId, mappingsHelperImpl);
+		_putContributedMappings(mappingsHelper);
 
-		_putAdditionalMappings(mappingsHelperImpl);
-	}
-
-	private void _setSettings(
-		CreateIndexRequest.Builder builder, String settings) {
-
-		JsonpMapper jsonpMapper = _openSearchConnectionManager.getJsonpMapper(
-			null);
-
-		JsonProvider jsonProvider = jsonpMapper.jsonProvider();
-
-		try (InputStream inputStream = new ByteArrayInputStream(
-				settings.getBytes(StandardCharsets.UTF_8))) {
-
-			builder.settings(
-				IndexSettings._DESERIALIZER.deserialize(
-					jsonProvider.createParser(inputStream), jsonpMapper));
-		}
-		catch (IOException ioException) {
-			throw new RuntimeException(ioException);
-		}
+		_putAdditionalMappings(mappingsHelper);
 	}
 
 	private void _setSettings(
 		long companyId, CreateIndexRequest.Builder builder) {
 
-		SettingsHelperImpl settingsHelperImpl = new SettingsHelperImpl();
+		SettingsHelper settingsHelper = new SettingsHelper();
 
-		_loadDefaultSettings(settingsHelperImpl);
+		_loadDefaultSettings(settingsHelper);
 
-		_loadTestModeSettings(settingsHelperImpl);
+		_loadAdditionalSettings(companyId, settingsHelper, true);
 
-		_loadAdditionalSettings(companyId, settingsHelperImpl, true);
-
-		_setSettings(
-			builder,
-			String.valueOf(settingsHelperImpl.getSettingsJSONObject()));
+		builder.settings(
+			_getIndexSettings(
+				String.valueOf(settingsHelper.getSettingsJSONObject())));
 	}
 
 	private void _updateSettings(
 		long companyId, String indexName,
 		OpenSearchIndicesClient openSearchIndicesClient) {
 
-		SettingsHelperImpl settingsHelperImpl = new SettingsHelperImpl();
+		SettingsHelper settingsHelper = new SettingsHelper();
 
-		_loadDefaultSettings(settingsHelperImpl);
+		_loadDefaultSettings(settingsHelper);
 
-		_loadAdditionalSettings(companyId, settingsHelperImpl, false);
+		_loadAdditionalSettings(companyId, settingsHelper, false);
 
-		JSONObject settingsJSONObject =
-			settingsHelperImpl.getSettingsJSONObject();
+		JSONObject settingsJSONObject = settingsHelper.getSettingsJSONObject();
 
 		try {
 			openSearchIndicesClient.close(
@@ -551,27 +570,19 @@ public class CompanyIndexHelper {
 	private static final Log _log = LogFactoryUtil.getLog(
 		CompanyIndexHelper.class);
 
-	private ServiceTrackerList<CompanyIndexConfigurationContributor>
-		_companyIndexConfigurationContributorServiceTrackerList;
-	private ServiceTrackerList<CompanyIndexListener>
+	private final Set<Long> _companyIds = ConcurrentHashMap.newKeySet();
+	private final ServiceTrackerList<CompanyIndexListener>
 		_companyIndexListenerServiceTrackerList;
-
-	@Reference
-	private CompanyLocalService _companyLocalService;
-
-	@Reference
-	private IndexNameBuilder _indexNameBuilder;
-
-	@Reference
-	private JSONFactory _jsonFactory;
-
-	@Reference
-	private OpenSearchConfigurationWrapper _openSearchConfigurationWrapper;
-
-	@Reference
-	private OpenSearchConnectionManager _openSearchConnectionManager;
-
-	@Reference
-	private SearchEngineInformation _searchEngineInformation;
+	private final ServiceTrackerList<CompanyIndexMappingsContributor>
+		_companyIndexMappingsContributorServiceTrackerList;
+	private final ServiceTrackerList<CompanyIndexSettingsContributor>
+		_companyIndexSettingsContributorServiceTrackerList;
+	private final CompanyLocalService _companyLocalService;
+	private final IndexNameBuilder _indexNameBuilder;
+	private final JSONFactory _jsonFactory;
+	private final OpenSearchConfigurationWrapper
+		_openSearchConfigurationWrapper;
+	private final OpenSearchConnectionManager _openSearchConnectionManager;
+	private final SearchEngineInformation _searchEngineInformation;
 
 }

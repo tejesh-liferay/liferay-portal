@@ -10,20 +10,16 @@
 	@include clay-css($c-slideout-fixed);
 }
 
+.c-slideout-backdrop {
+	@include clay-css($c-slideout-backdrop);
+}
+
 .c-slideout-absolute {
 	@include clay-css($c-slideout-absolute);
 }
 
 .c-slideout-container {
 	@include clay-map-to-css($c-slideout-container);
-}
-
-.c-slideout-push-start {
-	@include clay-css($c-slideout-push-start);
-}
-
-.c-slideout-push-end {
-	@include clay-css($c-slideout-push-end);
 }
 
 .c-slideout {
@@ -40,6 +36,14 @@
 
 .c-slideout-end {
 	@include clay-slideout-variant($c-slideout-end);
+}
+
+.c-slideout-push-start {
+	@include clay-slideout-variant($c-slideout-push-start);
+}
+
+.c-slideout-push-end {
+	@include clay-slideout-variant($c-slideout-push-end);
 }
 
 .c-slideout-height-full {

@@ -30,7 +30,6 @@ import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -244,17 +243,6 @@ public class CPFileImporterImpl implements CPFileImporter {
 		throws Exception {
 
 		for (int i = 0; i < jsonArray.length(); i++) {
-			JSONObject layoutJSONObject = jsonArray.getJSONObject(i);
-
-			String layoutName = layoutJSONObject.getString("name");
-
-			if (layoutName.equals("Returns") &&
-				!FeatureFlagManagerUtil.isEnabled(
-					serviceContext.getCompanyId(), "LPD-10562")) {
-
-				continue;
-			}
-
 			_createLayout(
 				jsonArray.getJSONObject(i), parentLayout, classLoader,
 				dependenciesFilePath, serviceContext);
@@ -499,9 +487,11 @@ public class CPFileImporterImpl implements CPFileImporter {
 		while (iterator.hasNext()) {
 			String key = iterator.next();
 
-			if (key.startsWith(keyPrefix)) {
-				iterator.remove();
+			if (!key.startsWith(keyPrefix)) {
+				continue;
 			}
+
+			iterator.remove();
 		}
 	}
 
@@ -677,7 +667,7 @@ public class CPFileImporterImpl implements CPFileImporter {
 			fileEntry -> {
 				String previewURL = DLURLHelperUtil.getDownloadURL(
 					fileEntry, fileEntry.getLatestFileVersion(), null,
-					StringPool.BLANK, false, false);
+					StringPool.BLANK, false, false, false);
 
 				return String.format(
 					IMG_TAG, previewURL,
@@ -872,11 +862,13 @@ public class CPFileImporterImpl implements CPFileImporter {
 
 			String value = themeSetting.getValue();
 
-			if (!value.equals(themeSetting.getValue())) {
-				typeSettingUnicodeProperties.setProperty(
-					ThemeSettingImpl.namespaceProperty(device, entry.getKey()),
-					value);
+			if (value.equals(themeSetting.getValue())) {
+				continue;
 			}
+
+			typeSettingUnicodeProperties.setProperty(
+				ThemeSettingImpl.namespaceProperty(device, entry.getKey()),
+				value);
 		}
 	}
 

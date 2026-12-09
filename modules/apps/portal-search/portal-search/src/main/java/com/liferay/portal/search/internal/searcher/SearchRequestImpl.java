@@ -5,6 +5,8 @@
 
 package com.liferay.portal.search.internal.searcher;
 
+import com.liferay.petra.string.StringBundler;
+import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.search.QueryConfig;
 import com.liferay.portal.kernel.search.SearchContext;
 import com.liferay.portal.kernel.util.ArrayUtil;
@@ -56,10 +58,10 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 		_emptySearchEnabled = searchRequestImpl._emptySearchEnabled;
 		_excludeContributors.addAll(searchRequestImpl._excludeContributors);
 		_explain = searchRequestImpl._explain;
+		_facetSampleSize = searchRequestImpl._facetSampleSize;
 		_federatedSearchKey = searchRequestImpl._federatedSearchKey;
 		_federatedSearchRequestsMap.putAll(
 			searchRequestImpl._federatedSearchRequestsMap);
-		_from = searchRequestImpl._from;
 		_groupByRequests.addAll(searchRequestImpl._groupByRequests);
 		_highlight = searchRequestImpl._highlight;
 		_includeContributors.addAll(searchRequestImpl._includeContributors);
@@ -76,7 +78,6 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 		_rescores.addAll(searchRequestImpl._rescores);
 		_retainFacetSelections = searchRequestImpl._retainFacetSelections;
 		_searchContext = searchRequestImpl._searchContext;
-		_size = searchRequestImpl._size;
 		_sorts.addAll(searchRequestImpl._sorts);
 		_statsRequests.addAll(searchRequestImpl._statsRequests);
 		_trackTotalHitsLimit = searchRequestImpl._trackTotalHitsLimit;
@@ -171,6 +172,11 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 	}
 
 	@Override
+	public Integer getFacetSampleSize() {
+		return _facetSampleSize;
+	}
+
+	@Override
 	public String getFederatedSearchKey() {
 		return _federatedSearchKey;
 	}
@@ -197,7 +203,11 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 
 	@Override
 	public Integer getFrom() {
-		return _from;
+		if (_searchContext.getStart() == QueryUtil.ALL_POS) {
+			return null;
+		}
+
+		return _getStart();
 	}
 
 	@Override
@@ -288,7 +298,11 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 
 	@Override
 	public Integer getSize() {
-		return _size;
+		if (_searchContext.getEnd() == QueryUtil.ALL_POS) {
+			return null;
+		}
+
+		return _searchContext.getEnd() - _getStart();
 	}
 
 	@Override
@@ -368,6 +382,10 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 		_explain = explain;
 	}
 
+	public void setFacetSampleSize(Integer facetSampleSize) {
+		_facetSampleSize = facetSampleSize;
+	}
+
 	public void setFederatedSearchKey(String federatedSearchKey) {
 		_federatedSearchKey = federatedSearchKey;
 	}
@@ -385,7 +403,8 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 	}
 
 	public void setFrom(Integer from) {
-		_from = from;
+		_setEnd(GetterUtil.getInteger(from), getSize());
+		_searchContext.setStart(GetterUtil.getInteger(from, QueryUtil.ALL_POS));
 	}
 
 	public void setGroupByRequests(GroupByRequest... groupByRequests) {
@@ -475,7 +494,13 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 	}
 
 	public void setSize(Integer size) {
-		_size = size;
+		if (size == null) {
+			_searchContext.setEnd(QueryUtil.ALL_POS);
+
+			return;
+		}
+
+		_setEnd(_getStart(), size);
 	}
 
 	public void setSorts(Sort... sorts) {
@@ -498,6 +523,32 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 		_trackTotalHitsLimit = trackTotalHitsLimit;
 	}
 
+	private int _getStart() {
+		return Math.max(_searchContext.getStart(), 0);
+	}
+
+	private void _setEnd(int start, Integer size) {
+		if (start < 0) {
+			throw new IllegalArgumentException("Invalid \"from\" " + start);
+		}
+
+		if (size == null) {
+			return;
+		}
+
+		if (size < 0) {
+			throw new IllegalArgumentException("Invalid \"size\" " + size);
+		}
+
+		if (size > (Integer.MAX_VALUE - start)) {
+			throw new IllegalArgumentException(
+				StringBundler.concat(
+					"Invalid \"from\" ", start, " and \"size\" ", size));
+		}
+
+		_searchContext.setEnd(start + size);
+	}
+
 	private final Map<String, Aggregation> _aggregationsMap =
 		new LinkedHashMap<>();
 	private boolean _basicFacetSelection;
@@ -507,13 +558,13 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 	private boolean _emptySearchEnabled;
 	private final List<String> _excludeContributors = new ArrayList<>();
 	private boolean _explain;
+	private Integer _facetSampleSize;
 	private String _federatedSearchKey;
 	private final Map<String, SearchRequest> _federatedSearchRequestsMap =
 		new LinkedHashMap<>();
 	private Boolean _fetchSource;
 	private String[] _fetchSourceExcludes;
 	private String[] _fetchSourceIncludes;
-	private Integer _from;
 	private final List<GroupByRequest> _groupByRequests = new ArrayList<>();
 	private Highlight _highlight;
 	private final List<String> _includeContributors = new ArrayList<>();
@@ -530,7 +581,6 @@ public class SearchRequestImpl implements SearchRequest, Serializable {
 	private List<Rescore> _rescores = new ArrayList<>();
 	private boolean _retainFacetSelections;
 	private final SearchContext _searchContext;
-	private Integer _size;
 	private final List<Sort> _sorts = new ArrayList<>();
 	private final List<StatsRequest> _statsRequests = new ArrayList<>();
 	private String[] _storedFields;

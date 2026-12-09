@@ -51,6 +51,7 @@ import com.liferay.portal.kernel.audit.AuditMessage;
 import com.liferay.portal.kernel.audit.AuditRouter;
 import com.liferay.portal.kernel.exception.ModelListenerException;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -121,6 +122,10 @@ public class ObjectEntryModelListener extends BaseModelListener<ObjectEntry> {
 	public void onAfterRemove(ObjectEntry objectEntry)
 		throws ModelListenerException {
 
+		if (objectEntry.isTypeDraft()) {
+			return;
+		}
+
 		try {
 			_route(EventTypes.DELETE, null, objectEntry);
 
@@ -172,6 +177,10 @@ public class ObjectEntryModelListener extends BaseModelListener<ObjectEntry> {
 			ObjectEntry originalObjectEntry, ObjectEntry objectEntry)
 		throws ModelListenerException {
 
+		if (objectEntry.isTypeDraft()) {
+			return;
+		}
+
 		try {
 			_route(EventTypes.UPDATE, originalObjectEntry, objectEntry);
 
@@ -214,6 +223,10 @@ public class ObjectEntryModelListener extends BaseModelListener<ObjectEntry> {
 	public void onBeforeRemove(ObjectEntry objectEntry)
 		throws ModelListenerException {
 
+		if (objectEntry.isTypeDraft()) {
+			return;
+		}
+
 		_runRelevantObjectEntryModelListeners(
 			objectEntry,
 			relevantObjectEntryModelListener ->
@@ -226,6 +239,10 @@ public class ObjectEntryModelListener extends BaseModelListener<ObjectEntry> {
 		throws ModelListenerException {
 
 		_validateObjectEntry(originalObjectEntry, objectEntry);
+
+		if (objectEntry.isTypeDraft()) {
+			return;
+		}
 
 		_runRelevantObjectEntryModelListeners(
 			objectEntry,
@@ -317,10 +334,10 @@ public class ObjectEntryModelListener extends BaseModelListener<ObjectEntry> {
 		ObjectDefinition objectDefinition, ObjectEntry objectEntry) {
 
 		AuditMessage auditMessage = AuditMessageBuilder.buildAuditMessage(
-			objectEntry.getGroupId(), accountEntryId,
+			objectEntry.getGroupId(), accountEntryId, null,
 			objectEntry.getModelClassName(),
 			String.valueOf(objectEntry.getPrimaryKeyObj()), null, eventType,
-			null);
+			"objectentry", null);
 
 		JSONObject additionalInfoJSONObject = auditMessage.getAdditionalInfo();
 
@@ -549,13 +566,14 @@ public class ObjectEntryModelListener extends BaseModelListener<ObjectEntry> {
 			Object originalValue = originalValues.get(objectField.getName());
 			Object value = values.get(objectField.getName());
 
-			if (!Objects.equals(originalValue, value)) {
-				attributes.add(
-					new Attribute(
-						objectField.getName(),
-						_getAuditValue(objectField, value),
-						_getAuditValue(objectField, originalValue)));
+			if (Objects.equals(originalValue, value)) {
+				continue;
 			}
+
+			attributes.add(
+				new Attribute(
+					objectField.getName(), _getAuditValue(objectField, value),
+					_getAuditValue(objectField, originalValue)));
 		}
 
 		return attributes;
@@ -579,10 +597,10 @@ public class ObjectEntryModelListener extends BaseModelListener<ObjectEntry> {
 		if (StringUtil.equals(EventTypes.UPDATE, eventType)) {
 			_auditRouter.route(
 				AuditMessageBuilder.buildAuditMessage(
-					objectEntry.getGroupId(), accountEntryId,
+					objectEntry.getGroupId(), accountEntryId, null,
 					objectEntry.getModelClassName(),
 					String.valueOf(objectEntry.getPrimaryKeyObj()), null,
-					EventTypes.UPDATE,
+					EventTypes.UPDATE, "objectentry",
 					_getModifiedAttributes(
 						_getDefaultLanguageId(objectEntry), objectDefinition,
 						originalObjectEntry.getValues(), values)));
@@ -599,20 +617,20 @@ public class ObjectEntryModelListener extends BaseModelListener<ObjectEntry> {
 		UnsafeConsumer<RelevantObjectEntryModelListener, ModelListenerException>
 			unsafeConsumer) {
 
-		ObjectDefinition objectDefinition =
-			_objectDefinitionLocalService.fetchObjectDefinition(
-				objectEntry.getObjectDefinitionId());
+		ObjectDefinition objectDefinition = objectEntry.getObjectDefinition();
 
 		for (RelevantObjectEntryModelListener relevantObjectEntryModelListener :
 				_relevantObjectEntryModelListeners) {
 
-			if (Objects.equals(
+			if (!Objects.equals(
 					objectDefinition.getExternalReferenceCode(),
 					relevantObjectEntryModelListener.
 						getObjectDefinitionExternalReferenceCode())) {
 
-				unsafeConsumer.accept(relevantObjectEntryModelListener);
+				continue;
 			}
+
+			unsafeConsumer.accept(relevantObjectEntryModelListener);
 		}
 	}
 
@@ -719,7 +737,10 @@ public class ObjectEntryModelListener extends BaseModelListener<ObjectEntry> {
 			}
 		}
 
-		if (!objectDefinition.isEnableObjectEntryVersioning()) {
+		if (FeatureFlagManagerUtil.isEnabled(
+				rootObjectEntry.getCompanyId(), "LPD-116183") ||
+			!objectDefinition.isEnableObjectEntryVersioning()) {
+
 			return;
 		}
 

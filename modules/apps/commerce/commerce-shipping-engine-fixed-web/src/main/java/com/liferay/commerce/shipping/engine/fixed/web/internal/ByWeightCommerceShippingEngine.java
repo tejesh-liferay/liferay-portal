@@ -9,7 +9,6 @@ import com.liferay.commerce.context.CommerceContext;
 import com.liferay.commerce.currency.model.CommerceCurrency;
 import com.liferay.commerce.currency.service.CommerceCurrencyLocalService;
 import com.liferay.commerce.exception.CommerceShippingEngineException;
-import com.liferay.commerce.helper.CommerceShippingHelper;
 import com.liferay.commerce.model.CommerceAddress;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceOrderItem;
@@ -27,6 +26,7 @@ import com.liferay.commerce.shipping.engine.fixed.service.CommerceShippingFixedO
 import com.liferay.commerce.shipping.engine.fixed.service.CommerceShippingFixedOptionRelLocalService;
 import com.liferay.commerce.shipping.engine.fixed.util.comparator.CommerceShippingFixedOptionPriorityComparator;
 import com.liferay.commerce.shipping.engine.fixed.web.internal.util.CommerceShippingFixedOptionEngineUtil;
+import com.liferay.commerce.util.CommerceShippingUtil;
 import com.liferay.commerce.util.comparator.CommerceShippingOptionPriorityComparator;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
@@ -160,7 +160,7 @@ public class ByWeightCommerceShippingEngine implements CommerceShippingEngine {
 			CommerceShippingFixedOption commerceShippingFixedOption)
 		throws PortalException {
 
-		double orderWeight = _commerceShippingHelper.getWeight(
+		double orderWeight = CommerceShippingUtil.getWeight(
 			commerceOrder.getCommerceOrderItems());
 
 		long commerceCountryId = 0;
@@ -188,7 +188,7 @@ public class ByWeightCommerceShippingEngine implements CommerceShippingEngine {
 		String name = commerceShippingFixedOption.getName(locale);
 		double priority = commerceShippingFixedOption.getPriority();
 
-		if (_commerceShippingHelper.isFreeShipping(commerceOrder)) {
+		if (CommerceShippingUtil.isFreeShipping(commerceOrder)) {
 			return new CommerceShippingOption(
 				BigDecimal.ZERO, KEY, key, name, priority);
 		}
@@ -289,9 +289,11 @@ public class ByWeightCommerceShippingEngine implements CommerceShippingEngine {
 					commerceOrder, locale, commerceAddress,
 					commerceShippingFixedOption);
 
-			if (commerceShippingOption != null) {
-				commerceShippingOptions.add(commerceShippingOption);
+			if (commerceShippingOption == null) {
+				continue;
 			}
+
+			commerceShippingOptions.add(commerceShippingOption);
 		}
 
 		return ListUtil.sort(
@@ -305,9 +307,11 @@ public class ByWeightCommerceShippingEngine implements CommerceShippingEngine {
 			commerceOrder.getCommerceOrderItems();
 
 		for (CommerceOrderItem commerceOrderItem : commerceOrderItems) {
-			if (commerceOrderItem.isShippable()) {
-				subtotal = subtotal.add(commerceOrderItem.getFinalPrice());
+			if (!commerceOrderItem.isShippable()) {
+				continue;
 			}
+
+			subtotal = subtotal.add(commerceOrderItem.getFinalPrice());
 		}
 
 		return subtotal;
@@ -342,9 +346,6 @@ public class ByWeightCommerceShippingEngine implements CommerceShippingEngine {
 	@Reference
 	private CommerceShippingFixedOptionRelLocalService
 		_commerceShippingFixedOptionRelLocalService;
-
-	@Reference
-	private CommerceShippingHelper _commerceShippingHelper;
 
 	@Reference
 	private CommerceShippingMethodLocalService

@@ -35,8 +35,10 @@ import com.liferay.object.rest.internal.jaxrs.exception.mapper.RequiredObjectEnt
 import com.liferay.object.rest.internal.jaxrs.exception.mapper.RequiredObjectRelationshipExceptionMapper;
 import com.liferay.object.rest.internal.jaxrs.exception.mapper.RestoreEntryExceptionMapper;
 import com.liferay.object.rest.internal.jaxrs.exception.mapper.UnsupportedOperationExceptionMapper;
+import com.liferay.object.rest.internal.manager.v1_0.ObjectEntry1to1ObjectRelationshipElementsParserImpl;
 import com.liferay.object.rest.internal.manager.v1_0.ObjectEntry1toMObjectRelationshipElementsParserImpl;
 import com.liferay.object.rest.internal.manager.v1_0.ObjectEntryMtoMObjectRelationshipElementsParserImpl;
+import com.liferay.object.rest.internal.manager.v1_0.SystemObjectEntry1to1ObjectRelationshipElementsParserImpl;
 import com.liferay.object.rest.internal.manager.v1_0.SystemObjectEntry1toMObjectRelationshipElementsParserImpl;
 import com.liferay.object.rest.internal.manager.v1_0.SystemObjectEntryMtoMObjectRelationshipElementsParserImpl;
 import com.liferay.object.rest.internal.openapi.v1_0.ObjectEntryOpenAPIResourceImpl;
@@ -66,7 +68,6 @@ import com.liferay.object.service.ObjectEntryLocalService;
 import com.liferay.object.service.ObjectEntryService;
 import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.object.service.ObjectRelationshipLocalService;
-import com.liferay.object.service.ObjectRelationshipService;
 import com.liferay.object.system.JaxRsApplicationDescriptor;
 import com.liferay.object.system.SystemObjectDefinitionManager;
 import com.liferay.object.system.SystemObjectDefinitionManagerRegistry;
@@ -491,6 +492,9 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 		).put(
 			"entity.class.name", Collaborator.class.getName()
 		).put(
+			"implementation.class.name",
+			CollaboratorResourceImpl.class.getName()
+		).put(
 			"osgi.jaxrs.application.select",
 			"(osgi.jaxrs.name=" + osgiJaxRsName + ")"
 		).put(
@@ -541,6 +545,8 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 			"companyId", companyIds
 		).put(
 			"entity.class.name", Comment.class.getName()
+		).put(
+			"implementation.class.name", CommentResourceImpl.class.getName()
 		).put(
 			"osgi.jaxrs.application.select",
 			"(osgi.jaxrs.name=" + osgiJaxRsName + ")"
@@ -684,6 +690,13 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 							).build()),
 						_bundleContext.registerService(
 							ObjectRelationshipElementsParser.class,
+							new ObjectEntry1to1ObjectRelationshipElementsParserImpl(
+								objectDefinition),
+							HashMapDictionaryBuilder.<String, Object>put(
+								"companyId", objectDefinition.getCompanyId()
+							).build()),
+						_bundleContext.registerService(
+							ObjectRelationshipElementsParser.class,
 							new ObjectEntry1toMObjectRelationshipElementsParserImpl(
 								objectDefinition),
 							HashMapDictionaryBuilder.<String, Object>put(
@@ -706,6 +719,8 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 			"companyId", companyIds
 		).put(
 			"entity.class.name", _getEntityClassName(objectDefinition)
+		).put(
+			"implementation.class.name", ObjectEntryResourceImpl.class.getName()
 		).put(
 			"osgi.jaxrs.application.select",
 			"(osgi.jaxrs.name=" + osgiJaxRsName + ")"
@@ -841,6 +856,10 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 							"entity.class.name",
 							_getEntityClassName(objectDefinition)
 						).put(
+							"implementation.class.name",
+							ObjectEntryRelatedObjectsResourceImpl.class.
+								getName()
+						).put(
 							"osgi.jaxrs.application.select",
 							"(osgi.jaxrs.name=" + osgiJaxRsName + ")"
 						).put(
@@ -908,6 +927,13 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 					key2 -> Arrays.asList(
 						_bundleContext.registerService(
 							ObjectRelationshipElementsParser.class,
+							new SystemObjectEntry1to1ObjectRelationshipElementsParserImpl(
+								objectDefinition),
+							HashMapDictionaryBuilder.<String, Object>put(
+								"companyId", objectDefinition.getCompanyId()
+							).build()),
+						_bundleContext.registerService(
+							ObjectRelationshipElementsParser.class,
 							new SystemObjectEntry1toMObjectRelationshipElementsParserImpl(
 								objectDefinition),
 							HashMapDictionaryBuilder.<String, Object>put(
@@ -946,12 +972,14 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 			boolean groupAware = objectScopeProvider.isGroupAware();
 			boolean hasScope = value.contains("scopes");
 
-			if ((!groupAware && hasScope) ||
-				(groupAware && !hasScope &&
-				 !value.startsWith("/{objectEntryId}"))) {
+			if ((groupAware || !hasScope) &&
+				(!groupAware || hasScope ||
+				 value.startsWith("/{objectEntryId}"))) {
 
-				excludedOperationIds.add(method.getName());
+				continue;
 			}
+
+			excludedOperationIds.add(method.getName());
 		}
 	}
 
@@ -1293,9 +1321,6 @@ public class ObjectDefinitionDeployerImpl implements ObjectDefinitionDeployer {
 
 	@Reference
 	private ObjectRelationshipLocalService _objectRelationshipLocalService;
-
-	@Reference
-	private ObjectRelationshipService _objectRelationshipService;
 
 	@Reference
 	private ObjectScopeProviderRegistry _objectScopeProviderRegistry;

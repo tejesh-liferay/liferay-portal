@@ -5,6 +5,7 @@
 
 package com.liferay.osb.faro.rest.internal.graphql.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.util.Date;
@@ -31,10 +32,12 @@ public class GetWorkspaceGroupChannelUserSessionsPageResponse {
 			return _browserName;
 		}
 
+		@JsonFormat(locale = "en", pattern = "EEE MMM dd HH:mm:ss zzz yyyy")
 		public Date getCompleteDate() {
 			return _completeDate;
 		}
 
+		@JsonFormat(locale = "en", pattern = "EEE MMM dd HH:mm:ss zzz yyyy")
 		public Date getCreateDate() {
 			return _createDate;
 		}
@@ -47,6 +50,10 @@ public class GetWorkspaceGroupChannelUserSessionsPageResponse {
 			getEvents() {
 
 			return _events;
+		}
+
+		public String getIndividualId() {
+			return _individualId;
 		}
 
 		public Boolean isBecameKnown() {
@@ -79,35 +86,46 @@ public class GetWorkspaceGroupChannelUserSessionsPageResponse {
 			_events = events;
 		}
 
+		public void setIndividualId(String individualId) {
+			_individualId = individualId;
+		}
+
 		private Boolean _becameKnown;
 		private String _browserName;
 		private Date _completeDate;
 		private Date _createDate;
 		private String _deviceType;
 		private List<GetWorkspaceGroupChannelEventsPageResponse.Event> _events;
+		private String _individualId;
 
 	}
 
 	@JsonIgnoreProperties(ignoreUnknown = true)
 	public static class UserSessionBag {
 
-		public Integer getTotalEvents() {
-			return _totalEvents;
+		public GetWorkspaceGroupChannelEventMetricsResponse.Metric
+			getTotalPageGroupsMetric() {
+
+			return _totalPageGroupsMetric;
 		}
 
 		public List<UserSession> getUserSessions() {
 			return _userSessions;
 		}
 
-		public void setTotalEvents(Integer totalEvents) {
-			_totalEvents = totalEvents;
+		public void setTotalPageGroupsMetric(
+			GetWorkspaceGroupChannelEventMetricsResponse.Metric
+				totalPageGroupsMetric) {
+
+			_totalPageGroupsMetric = totalPageGroupsMetric;
 		}
 
 		public void setUserSessions(List<UserSession> userSessions) {
 			_userSessions = userSessions;
 		}
 
-		private Integer _totalEvents;
+		private GetWorkspaceGroupChannelEventMetricsResponse.Metric
+			_totalPageGroupsMetric;
 		private List<UserSession> _userSessions;
 
 	}

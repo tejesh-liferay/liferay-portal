@@ -39,18 +39,21 @@ exports[`Sites Dashboard Overview render 1`] = `
                 role="group"
               >
                 <button
+                  aria-pressed="true"
                   class="button-root interval-option text-uppercase active btn btn-sm btn-secondary"
                   type="button"
                 >
                   D
                 </button>
                 <button
+                  aria-pressed="false"
                   class="button-root interval-option text-uppercase btn btn-sm btn-secondary"
                   type="button"
                 >
                   W
                 </button>
                 <button
+                  aria-pressed="false"
                   class="button-root interval-option text-uppercase btn btn-sm btn-secondary"
                   type="button"
                 >
@@ -177,7 +180,7 @@ exports[`Sites Dashboard Overview render 1`] = `
             <a
               aria-label="View All Pages"
               class="ml-auto rounded-lg btn btn-outline-borderless btn-sm btn-outline-primary"
-              href="/workspace/23/123123/sites/pages?rangeKey=30&field=visitorsMetric&sortOrder=DESC"
+              href="/pages?rangeKey=30&field=visitorsMetric&sortOrder=DESC"
             >
               View All
             </a>
@@ -364,7 +367,7 @@ exports[`Sites Dashboard Overview render 1`] = `
             <a
               aria-label="View All Search Terms"
               class="ml-auto rounded-lg btn btn-outline-borderless btn-sm btn-outline-primary"
-              href="/workspace/23/123123/sites/search-terms?rangeKey=30"
+              href="/search-terms?rangeKey=30"
             >
               View All
             </a>
@@ -415,7 +418,7 @@ exports[`Sites Dashboard Overview render 1`] = `
             <a
               aria-label="View All Interests"
               class="ml-auto rounded-lg btn btn-outline-borderless btn-sm btn-outline-primary"
-              href="/workspace/23/123123/sites/interests?rangeKey=30"
+              href="/site-interests?rangeKey=30"
             >
               View All
             </a>

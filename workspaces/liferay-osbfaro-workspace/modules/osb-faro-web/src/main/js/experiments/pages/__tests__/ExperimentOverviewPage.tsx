@@ -4,7 +4,6 @@ import mockStore from 'test/mock-store';
 import React from 'react';
 import {ApolloProvider} from '@apollo/client';
 import {fireEvent, render} from '@testing-library/react';
-import {MemoryRouter, Route, Routes as RouterRoutes} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {
 	mockExperimentDraftReq,
@@ -12,38 +11,22 @@ import {
 	mockExperimentStatusReq,
 } from 'test/graphql-data';
 import {Provider} from 'react-redux';
-import {Routes} from 'shared/util/router';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
-
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useParams: () => ({
-		channelId: '2000',
-		groupId: '1000',
-		id: '123',
-		query: {},
-	}),
-}));
+import {WorkspacePage} from 'test/mock-page-context';
 
 const WrappedComponent = ({mocks}: {mocks: any[]}) => (
 	<ApolloProvider client={client}>
 		<Provider store={mockStore()}>
-			<MemoryRouter
-				initialEntries={['/workspace/1000/2000/tests/overview/123']}
+			<WorkspacePage
+				channelId="2000"
+				friendlyURL="/test"
+				groupId="1000"
+				params={{id: '123'}}
 			>
-				<RouterRoutes>
-					<Route
-						element={
-							<MockedProvider mocks={mocks}>
-								<ExperimentOverviewPage />
-							</MockedProvider>
-						}
-						path={`${Routes.TESTS_OVERVIEW}/*`}
-					/>
-				</RouterRoutes>
-			</MemoryRouter>
+				<MockedProvider mocks={mocks}>
+					<ExperimentOverviewPage />
+				</MockedProvider>
+			</WorkspacePage>
 		</Provider>
 	</ApolloProvider>
 );
@@ -409,9 +392,9 @@ describe('ExperimentOverviewPage', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(queryByText('Test Sessions')).toBeInTheDocument();
+		expect(queryByText(/^test sessions$/i)).toBeInTheDocument();
 
-		expect(queryByText('Test Traffic')).toBeNull();
+		expect(queryByText(/^test traffic$/i)).toBeNull();
 	});
 
 	it('renders test traffic card when test type is MAB', async () => {
@@ -429,8 +412,8 @@ describe('ExperimentOverviewPage', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(queryByText('Test Traffic')).toBeInTheDocument();
+		expect(queryByText(/^test traffic$/i)).toBeInTheDocument();
 
-		expect(queryByText('Test Sessions')).toBeNull();
+		expect(queryByText(/^test sessions$/i)).toBeNull();
 	});
 });

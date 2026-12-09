@@ -94,8 +94,6 @@ public interface RememberMeTokenLocalService
 
 	public void deleteExpiredRememberMeTokens(Date expirationDate);
 
-	public void deleteExpiredRememberMeTokens(long userId);
-
 	/**
 	 * @throws PortalException
 	 */
@@ -131,6 +129,8 @@ public interface RememberMeTokenLocalService
 	@Indexable(type = IndexableType.DELETE)
 	public RememberMeToken deleteRememberMeToken(
 		RememberMeToken rememberMeToken);
+
+	public void deleteUserRememberMeTokens(long userId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public <T> T dslQuery(DSLQuery dslQuery);
@@ -281,4 +281,4 @@ public interface RememberMeTokenLocalService
 		RememberMeToken rememberMeToken);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1935000557
+// LIFERAY-SERVICE-BUILDER-HASH:1207052567

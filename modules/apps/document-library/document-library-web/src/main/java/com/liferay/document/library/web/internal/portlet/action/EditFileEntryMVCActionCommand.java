@@ -44,7 +44,7 @@ import com.liferay.dynamic.data.mapping.exception.StorageFieldRequiredException;
 import com.liferay.dynamic.data.mapping.form.values.factory.DDMFormValuesFactory;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
 import com.liferay.dynamic.data.mapping.storage.DDMFormValues;
-import com.liferay.dynamic.data.mapping.util.DDMBeanTranslator;
+import com.liferay.dynamic.data.mapping.util.DDMBeanTranslatorUtil;
 import com.liferay.dynamic.data.mapping.validator.DDMFormValuesValidationException;
 import com.liferay.friendly.url.model.FriendlyURLEntry;
 import com.liferay.friendly.url.service.FriendlyURLEntryLocalService;
@@ -389,8 +389,6 @@ public class EditFileEntryMVCActionCommand extends BaseMVCActionCommand {
 		ServiceContext serviceContext = ServiceContextFactory.getInstance(
 			DLFileEntry.class.getName(), actionRequest);
 
-		_setUpDDMFormValues(serviceContext);
-
 		UploadPortletRequest uploadPortletRequest =
 			_portal.getUploadPortletRequest(actionRequest);
 
@@ -470,6 +468,8 @@ public class EditFileEntryMVCActionCommand extends BaseMVCActionCommand {
 		long folderId = ParamUtil.getLong(actionRequest, "folderId");
 		String description = ParamUtil.getString(actionRequest, "description");
 		String changeLog = ParamUtil.getString(actionRequest, "changeLog");
+
+		_setUpDDMFormValues(serviceContext);
 
 		FileEntry tempFileEntry = null;
 
@@ -1010,11 +1010,12 @@ public class EditFileEntryMVCActionCommand extends BaseMVCActionCommand {
 		for (Map.Entry<String, String[]> entry : parameterMap.entrySet()) {
 			String parameterName = entry.getKey();
 
-			if (StringUtil.startsWith(parameterName, namespace)) {
-				dynamicServletRequest.setParameterValues(
-					parameterName.substring(namespace.length()),
-					entry.getValue());
+			if (!StringUtil.startsWith(parameterName, namespace)) {
+				continue;
 			}
+
+			dynamicServletRequest.setParameterValues(
+				parameterName.substring(namespace.length()), entry.getValue());
 		}
 
 		return dynamicServletRequest;
@@ -1345,7 +1346,7 @@ public class EditFileEntryMVCActionCommand extends BaseMVCActionCommand {
 
 			serviceContext.setAttribute(
 				className + StringPool.POUND + ddmStructure.getStructureId(),
-				_ddmBeanTranslator.translate(ddmFormValues));
+				DDMBeanTranslatorUtil.translate(ddmFormValues));
 		}
 	}
 
@@ -1625,9 +1626,6 @@ public class EditFileEntryMVCActionCommand extends BaseMVCActionCommand {
 
 	@Reference
 	private ConfigurationProvider _configurationProvider;
-
-	@Reference
-	private DDMBeanTranslator _ddmBeanTranslator;
 
 	@Reference
 	private DDMFormValuesFactory _ddmFormValuesFactory;

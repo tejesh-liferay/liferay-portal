@@ -6,7 +6,13 @@
 package com.liferay.osb.faro.rest.internal.dto.v1_0.converter;
 
 import com.liferay.osb.faro.rest.dto.v1_0.Account;
+import com.liferay.osb.faro.rest.dto.v1_0.CalculatedField;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -18,50 +24,106 @@ public class AccountDTOConverterTest {
 
 	@Test
 	public void testToDTO() {
-		com.liferay.osb.faro.engine.client.model.Account engineClientAccount =
-			new com.liferay.osb.faro.engine.client.model.Account();
+		String accountName = RandomTestUtil.randomString();
+		String accountType = RandomTestUtil.randomString();
+		Long activitiesCount = RandomTestUtil.randomLong();
+		String activityStatus = RandomTestUtil.randomString();
+		Double annualRevenue = RandomTestUtil.randomDouble();
+		com.liferay.osb.faro.engine.client.model.Account.CalculatedField
+			engineClientCalculatedField = _createCalculatedField(
+				RandomTestUtil.nextDate(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString(), RandomTestUtil.randomString());
+		Date firstActivityDate = RandomTestUtil.nextDate();
+		String id = RandomTestUtil.randomString();
+		Date lastActivityDate = RandomTestUtil.nextDate();
+		Integer numberOfEmployees = RandomTestUtil.randomInt();
+		String website = RandomTestUtil.randomString();
 
-		engineClientAccount.setAccountName(RandomTestUtil.randomString());
-		engineClientAccount.setAccountType(RandomTestUtil.randomString());
-		engineClientAccount.setActivitiesCount(RandomTestUtil.randomLong());
-		engineClientAccount.setAnnualRevenue(RandomTestUtil.randomDouble());
-		engineClientAccount.setFirstActivityDate(RandomTestUtil.nextDate());
-		engineClientAccount.setId(RandomTestUtil.randomString());
-		engineClientAccount.setLastActivityDate(RandomTestUtil.nextDate());
-		engineClientAccount.setNumberOfEmployees(RandomTestUtil.randomInt());
-		engineClientAccount.setWebsite(RandomTestUtil.randomString());
+		Account account = _toDTO(
+			accountName, accountType, activitiesCount, activityStatus,
+			annualRevenue,
+			Collections.singletonList(engineClientCalculatedField),
+			firstActivityDate, id, lastActivityDate, numberOfEmployees,
+			website);
 
-		Account account = _accountDTOConverter.toDTO(
-			new FaroDTOConverterContext(
-				false, engineClientAccount.getId(), null),
-			engineClientAccount);
+		Assert.assertEquals(accountName, account.getAccountName());
+		Assert.assertEquals(accountType, account.getAccountType());
+		Assert.assertEquals(activitiesCount, account.getActivitiesCount());
+		Assert.assertEquals(activityStatus, account.getActivityStatus());
+		Assert.assertEquals(annualRevenue, account.getAnnualRevenue());
+
+		CalculatedField[] calculatedFields = account.getCalculatedFields();
+
+		CalculatedField calculatedField = calculatedFields[0];
 
 		Assert.assertEquals(
-			engineClientAccount.getAccountName(), account.getAccountName());
+			engineClientCalculatedField.getModifiedDate(),
+			calculatedField.getDateModified());
 		Assert.assertEquals(
-			engineClientAccount.getAccountType(), account.getAccountType());
+			engineClientCalculatedField.getName(), calculatedField.getName());
 		Assert.assertEquals(
-			engineClientAccount.getActivitiesCount(),
-			account.getActivitiesCount());
+			engineClientCalculatedField.getNamespace(),
+			calculatedField.getNamespace());
 		Assert.assertEquals(
-			engineClientAccount.getAnnualRevenue(), account.getAnnualRevenue());
+			engineClientCalculatedField.getValue(), calculatedField.getValue());
+
 		Assert.assertEquals(
-			engineClientAccount.getFirstActivityDate(),
-			account.getFirstActivityDate());
-		Assert.assertEquals(engineClientAccount.getId(), account.getId());
-		Assert.assertEquals(
-			engineClientAccount.getLastActivityDate(),
-			account.getLastActivityDate());
+			Arrays.toString(calculatedFields), 1, calculatedFields.length);
+
+		Assert.assertEquals(firstActivityDate, account.getFirstActivityDate());
+		Assert.assertEquals(id, account.getId());
+		Assert.assertEquals(lastActivityDate, account.getLastActivityDate());
 		Assert.assertNull(account.getLifecycleStage());
-		Assert.assertEquals(
-			engineClientAccount.getNumberOfEmployees(),
-			account.getNumberOfEmployees());
-		Assert.assertEquals(
-			engineClientAccount.getWebsite(), account.getWebsite());
+		Assert.assertEquals(numberOfEmployees, account.getNumberOfEmployees());
+		Assert.assertEquals(website, account.getWebsite());
 
 		Assert.assertNull(
 			_accountDTOConverter.toDTO(
 				new FaroDTOConverterContext(false, null, null), null));
+	}
+
+	private com.liferay.osb.faro.engine.client.model.Account.CalculatedField
+		_createCalculatedField(
+			Date modifiedDate, String name, String namespace, String value) {
+
+		com.liferay.osb.faro.engine.client.model.Account.CalculatedField
+			calculatedField =
+				new com.liferay.osb.faro.engine.client.model.Account.
+					CalculatedField();
+
+		calculatedField.setModifiedDate(modifiedDate);
+		calculatedField.setName(name);
+		calculatedField.setNamespace(namespace);
+		calculatedField.setValue(value);
+
+		return calculatedField;
+	}
+
+	private Account _toDTO(
+		String accountName, String accountType, Long activitiesCount,
+		String activityStatus, Double annualRevenue,
+		List<com.liferay.osb.faro.engine.client.model.Account.CalculatedField>
+			calculatedFields,
+		Date firstActivityDate, String id, Date lastActivityDate,
+		Integer numberOfEmployees, String website) {
+
+		com.liferay.osb.faro.engine.client.model.Account account =
+			new com.liferay.osb.faro.engine.client.model.Account();
+
+		account.setAccountName(accountName);
+		account.setAccountType(accountType);
+		account.setActivitiesCount(activitiesCount);
+		account.setActivityStatus(activityStatus);
+		account.setAnnualRevenue(annualRevenue);
+		account.setCalculatedFields(calculatedFields);
+		account.setFirstActivityDate(firstActivityDate);
+		account.setId(id);
+		account.setLastActivityDate(lastActivityDate);
+		account.setNumberOfEmployees(numberOfEmployees);
+		account.setWebsite(website);
+
+		return _accountDTOConverter.toDTO(
+			new FaroDTOConverterContext(false, id, null), account);
 	}
 
 	private final AccountDTOConverter _accountDTOConverter =

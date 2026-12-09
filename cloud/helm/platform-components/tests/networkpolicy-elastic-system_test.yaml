@@ -2,15 +2,18 @@ release:
     name: my-release
     namespace: argocd-system
 set:
+    gitops.repository.url: https://git.example.com/gitops.git
     networkPolicy.apiServerSources:
-        -   ipBlock:
-                cidr: 10.0.0.0/16
-        -   namespaceSelector:
-                matchLabels:
-                    kubernetes.io/metadata.name: kube-system
-            podSelector:
-                matchLabels:
-                    k8s-app: konnectivity-agent
+        konnectivity-agent:
+            -   namespaceSelector:
+                    matchLabels:
+                        kubernetes.io/metadata.name: kube-system
+                podSelector:
+                    matchLabels:
+                        k8s-app: konnectivity-agent
+        kubernetes-endpoints:
+            -   ipBlock:
+                    cidr: 10.0.0.0/16
 suite: Elastic System NetworkPolicies
 templates:
     -   templates/networkpolicy-elastic-system.yaml
@@ -19,24 +22,18 @@ tests:
             -   equal:
                     path: spec.ingress[0].from
                     value:
-                        -   ipBlock:
-                                cidr: 10.0.0.0/16
                         -   namespaceSelector:
                                 matchLabels:
                                     kubernetes.io/metadata.name: kube-system
                             podSelector:
                                 matchLabels:
                                     k8s-app: konnectivity-agent
+                        -   ipBlock:
+                                cidr: 10.0.0.0/16
         documentSelector:
             path: metadata.name
             value: elastic-operator-webhook-ingress
         it: Admits the API server sources to the operator's webhook
-    -   asserts:
-            -   failedTemplate:
-                    errorMessage: The value "networkPolicy.apiServerSources" must not be empty when "operatorApplications.eckOperator.enabled" is true
-        it: Fails without API server sources rather than admitting everyone
-        set:
-            networkPolicy.apiServerSources: []
     -   asserts:
             -   documentSelector:
                     path: metadata.name
@@ -55,15 +52,13 @@ tests:
                     value: elastic-operator-webhook-ingress
                 equal:
                     path: spec.podSelector.matchLabels["app.kubernetes.io/instance"]
-                    value: search-operator
-        it: Follows the operator application's name and namespace
+                    value: eck-operator
+        it: Follows the ECK operator namespace
         set:
-            operatorApplications.eckOperator.name: search-operator
-            operatorApplications.eckOperator.namespace: search-system
+            eckOperator.namespace: search-system
     -   asserts:
             -   hasDocuments:
                     count: 0
         it: Omits both NetworkPolicies when the ECK operator is disabled
         set:
-            networkPolicy.apiServerSources: []
-            operatorApplications.eckOperator.enabled: false
+            eckOperator.enabled: false

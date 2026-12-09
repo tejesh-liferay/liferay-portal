@@ -19,6 +19,12 @@ import com.liferay.portal.kernel.dao.orm.WildcardMode;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.ModelHintsUtil;
+import com.liferay.portal.kernel.model.SystemEventConstants;
+import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.search.Indexable;
+import com.liferay.portal.kernel.search.IndexableType;
+import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.OrderByComparator;
@@ -73,7 +79,17 @@ public class PLOEntryLocalServiceImpl extends PLOEntryLocalServiceBaseImpl {
 
 	@Override
 	public void deletePLOEntries(long companyId, String key) {
-		ploEntryPersistence.removeByC_K(companyId, key);
+		for (PLOEntry ploEntry :
+				ploEntryPersistence.findByC_K(companyId, key)) {
+
+			ploEntryLocalService.deletePLOEntry(ploEntry);
+		}
+	}
+
+	@Override
+	public PLOEntry deletePLOEntry(long ploEntryId) throws PortalException {
+		return ploEntryLocalService.deletePLOEntry(
+			ploEntryPersistence.findByPrimaryKey(ploEntryId));
 	}
 
 	@Override
@@ -86,7 +102,14 @@ public class PLOEntryLocalServiceImpl extends PLOEntryLocalServiceBaseImpl {
 			return null;
 		}
 
-		return deletePLOEntry(ploEntry);
+		return ploEntryLocalService.deletePLOEntry(ploEntry);
+	}
+
+	@Indexable(type = IndexableType.DELETE)
+	@Override
+	@SystemEvent(type = SystemEventConstants.TYPE_DELETE)
+	public PLOEntry deletePLOEntry(PLOEntry ploEntry) {
+		return ploEntryPersistence.remove(ploEntry);
 	}
 
 	@Override
@@ -94,7 +117,7 @@ public class PLOEntryLocalServiceImpl extends PLOEntryLocalServiceBaseImpl {
 			String externalReferenceCode, long companyId)
 		throws PortalException {
 
-		return deletePLOEntry(
+		return ploEntryLocalService.deletePLOEntry(
 			getPLOEntryByExternalReferenceCode(
 				externalReferenceCode, companyId));
 	}
@@ -121,15 +144,18 @@ public class PLOEntryLocalServiceImpl extends PLOEntryLocalServiceBaseImpl {
 	}
 
 	@Override
-	public List<PLOEntry> getPLOEntries(long companyId, String languageId) {
-		return ploEntryPersistence.findByC_L(
-			companyId, _normalizeLanguageId(languageId));
+	public List<PLOEntry> getPLOEntries(
+		long companyId, String keywords, int start, int end,
+		OrderByComparator<PLOEntry> orderByComparator) {
+
+		return getPLOEntries(
+			companyId, keywords, null, start, end, orderByComparator);
 	}
 
 	@Override
 	public List<PLOEntry> getPLOEntries(
-		long companyId, String keywords, int start, int end,
-		OrderByComparator<PLOEntry> orderByComparator) {
+		long companyId, String keywords, Predicate predicate, int start,
+		int end, OrderByComparator<PLOEntry> orderByComparator) {
 
 		return ploEntryPersistence.dslQuery(
 			DSLQueryFactoryUtil.select(
@@ -137,7 +163,7 @@ public class PLOEntryLocalServiceImpl extends PLOEntryLocalServiceBaseImpl {
 			).from(
 				PLOEntryTable.INSTANCE
 			).where(
-				_getPredicate(companyId, keywords)
+				_getPredicate(companyId, keywords, predicate)
 			).orderBy(
 				orderByStep -> {
 					if (orderByComparator == null) {
@@ -154,18 +180,20 @@ public class PLOEntryLocalServiceImpl extends PLOEntryLocalServiceBaseImpl {
 	}
 
 	@Override
-	public int getPLOEntriesCount(long companyId) {
-		return ploEntryPersistence.countByCompanyId(companyId);
+	public int getPLOEntriesCount(long companyId, String keywords) {
+		return getPLOEntriesCount(companyId, keywords, null);
 	}
 
 	@Override
-	public int getPLOEntriesCount(long companyId, String keywords) {
+	public int getPLOEntriesCount(
+		long companyId, String keywords, Predicate predicate) {
+
 		return ploEntryPersistence.dslQueryCount(
 			DSLQueryFactoryUtil.count(
 			).from(
 				PLOEntryTable.INSTANCE
 			).where(
-				_getPredicate(companyId, keywords)
+				_getPredicate(companyId, keywords, predicate)
 			));
 	}
 
@@ -299,6 +327,13 @@ public class PLOEntryLocalServiceImpl extends PLOEntryLocalServiceBaseImpl {
 		ploEntry.setExternalReferenceCode(externalReferenceCode);
 		ploEntry.setCompanyId(companyId);
 		ploEntry.setUserId(userId);
+
+		User user = _userLocalService.fetchUser(userId);
+
+		if (user != null) {
+			ploEntry.setUserName(user.getFullName());
+		}
+
 		ploEntry.setKey(key);
 		ploEntry.setLanguageId(languageId);
 		ploEntry.setValue(value);
@@ -323,7 +358,9 @@ public class PLOEntryLocalServiceImpl extends PLOEntryLocalServiceBaseImpl {
 		return availableLanguageIds.toArray(new String[0]);
 	}
 
-	private Predicate _getPredicate(long companyId, String keywords) {
+	private Predicate _getPredicate(
+		long companyId, String keywords, Predicate predicate) {
+
 		return PLOEntryTable.INSTANCE.companyId.eq(
 			companyId
 		).and(
@@ -346,6 +383,14 @@ public class PLOEntryLocalServiceImpl extends PLOEntryLocalServiceBaseImpl {
 								DSLFunctionFactoryUtil.castClobText(
 									PLOEntryTable.INSTANCE.value)),
 							keywordsArray)));
+			}
+		).and(
+			() -> {
+				if (predicate == null) {
+					return null;
+				}
+
+				return Predicate.withParentheses(predicate);
 			}
 		);
 	}
@@ -426,5 +471,8 @@ public class PLOEntryLocalServiceImpl extends PLOEntryLocalServiceBaseImpl {
 
 	@Reference
 	private Language _language;
+
+	@Reference
+	private UserLocalService _userLocalService;
 
 }

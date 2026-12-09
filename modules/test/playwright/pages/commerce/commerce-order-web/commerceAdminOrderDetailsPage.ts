@@ -5,6 +5,7 @@
 
 import {FrameLocator, Locator, Page} from '@playwright/test';
 
+import {clickAndExpectToBeVisible} from '../../../utils/clickAndExpectToBeVisible';
 import {CommerceDNDTablePage} from '../commerceDNDTablePage';
 
 export class CommerceAdminOrderDetailsPage extends CommerceDNDTablePage {
@@ -229,10 +230,10 @@ export class CommerceAdminOrderDetailsPage extends CommerceDNDTablePage {
 		});
 		this.saveButton = page.getByRole('button', {name: 'Save'});
 		this.selectDeliveryTerms = page
-			.frameLocator('iframe[title="Delivery Terms"]')
+			.frameLocator('iframe[title$="Delivery Terms"]')
 			.getByLabel('Title');
 		this.selectPaymentTerms = page
-			.frameLocator('iframe[title="Payment Terms"]')
+			.frameLocator('iframe[title$="Payment Terms"]')
 			.getByLabel('Title');
 		this.submitModalButton = page.getByRole('button', {
 			name: 'Submit',
@@ -240,6 +241,12 @@ export class CommerceAdminOrderDetailsPage extends CommerceDNDTablePage {
 		this.submitPaymentMethod = page
 			.locator('.modal-item-last')
 			.getByRole('button', {exact: true, name: 'Submit'});
+	}
+
+	async changePaymentMethod(paymentMethod: string) {
+		await (await this.paymentMethodRadioButton(paymentMethod)).click();
+
+		await this.submitPaymentMethod.click();
 	}
 
 	async editAddress(
@@ -263,5 +270,14 @@ export class CommerceAdminOrderDetailsPage extends CommerceDNDTablePage {
 			await this.orderDetailsModalField('Region')
 		).selectOption(region);
 		await this.submitModalButton.click();
+	}
+
+	async openPaymentMethodModal() {
+		await (await this.orderDetailsTab('Payments')).click();
+
+		await clickAndExpectToBeVisible({
+			target: this.submitPaymentMethod,
+			trigger: await this.editEntryActionLink('Payment Method', 'Edit'),
+		});
 	}
 }

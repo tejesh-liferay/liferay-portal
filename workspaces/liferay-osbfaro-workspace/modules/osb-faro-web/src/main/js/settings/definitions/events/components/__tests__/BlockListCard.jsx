@@ -3,35 +3,21 @@ import BlockListCard from '../BlockListCard';
 import mockStore from 'test/mock-store';
 import React from 'react';
 import {cleanup, render, screen} from '@testing-library/react';
-import {MemoryRouter, Route, Routes as RouterRoutes} from 'react-router-dom';
 import {mockBlockedCustomEventDefinitionsReq} from 'test/graphql-data';
 import {MockedProvider} from '@apollo/client/testing';
 import {Provider} from 'react-redux';
-import {Routes} from 'shared/util/router';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 const mockGroupId = '23';
 
 const Wrapper = ({children, mocks = []}) => (
 	<Provider store={mockStore()}>
-		<MemoryRouter
-			initialEntries={[
-				`/workspace/${mockGroupId}/settings/definitions/events/block-list`
-			]}
-		>
-			<RouterRoutes>
-				<Route
-					element={
-						<MockedProvider addTypename={false} mocks={mocks}>
-							{children}
-						</MockedProvider>
-					}
-					path={`${Routes.SETTINGS_DEFINITIONS_EVENTS_BLOCK_LIST}/*`}
-				/>
-			</RouterRoutes>
-		</MemoryRouter>
+		<WorkspacePage groupId={mockGroupId} params={{tab: 'block-list'}}>
+			<MockedProvider addTypename={false} mocks={mocks}>
+				{children}
+			</MockedProvider>
+		</WorkspacePage>
 	</Provider>
 );
 
@@ -84,18 +70,18 @@ describe('BlockListCard', () => {
 		await waitForLoadingToBeRemoved(container);
 
 		expect(
-			screen.getByText('There are no events blocked.')
+			screen.getByText(/^there are no events blocked\.$/i)
 		).toBeInTheDocument();
 
 		expect(
 			screen.getByText(
-				"To block events, select one from the events' table."
+				/^to block events, select one from the events' table\.$/i
 			)
 		).toBeInTheDocument();
 
 		expect(
 			screen.getByText(
-				'Access our documentation to learn how to manage custom events.'
+				/^access our documentation to learn how to manage custom events\.$/i
 			)
 		).toBeInTheDocument();
 	});

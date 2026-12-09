@@ -13,7 +13,7 @@ Runs the unit tests that exercise a changed class. An integration test under `sr
 
 ## Command
 
-A change with no behavior intent, such as a rename, formatting, a comment, or Javadoc, needs no unit test, since the compile step and Structural Smoke cover it. When every changed Java file is such a change, run nothing and report **NOT APPLICABLE**, naming the change as surface only.
+A change that alters no code, such as a comment, Javadoc, an import, or whitespace, needs no unit test, since the compile step and Structural Smoke cover it. When every line the diff changes in a Java file, ignoring whitespace, is a comment, an import, a `package` line, or blank, run nothing and report **NOT APPLICABLE**, naming the change as surface only. A rename changes code, so it is not surface only.
 
 Take the changed Java files:
 
@@ -42,9 +42,9 @@ Do not select `Log4jConfigUtilTest` or `SampleSQLBuilderTest`, even when their c
 
 Verify each counterpart file exists before scheduling it.
 
-When a changed class has no counterpart, nothing here can exercise it, whatever the module costs to build. Name it as having no unit test. The same name often exists as an integration test in the sibling `-test` module, which this validation does not run but which does cover the class, so name that file when it exists or the report sends a developer to write a test that is already there. When nothing was scheduled at all, neither a counterpart nor a changed test, report **NO COVERAGE**. Otherwise the scheduled runs decide the verdict, and a PASS names the uncovered classes in its note. Running a suite that never touches the changed class establishes no more than declining to run it, so module size must not decide the verdict.
+When a changed class has no counterpart, nothing here can exercise it, whatever the module costs to build. Name it as having no unit test. When nothing was scheduled at all, neither a counterpart nor a changed test, report **NO COVERAGE**. Otherwise the scheduled runs decide the verdict, and a PASS names the uncovered classes in its note. Running a suite that never touches the changed class establishes no more than declining to run it, so module size must not decide the verdict.
 
-Running the suite anyway is worth doing when it is cheap, since it can catch an unrelated break. It cannot change the verdict either way, because a green suite that never loaded the changed class does not make it a PASS and a red one does not make it a FAIL. Report what the suite did alongside the **NO COVERAGE**.
+Running the suite anyway is worth doing when it is cheap, since it can catch an unrelated break. It cannot change the verdict either way, because a green suite that never loaded the changed class does not make it a PASS and a red one does not make it a FAIL.
 
 For OSGi modules, run only the specific test class, batching counterparts within the same module. Take the Gradle project path of each changed module:
 
@@ -92,6 +92,10 @@ A run can die before any test method executes, as when a test rule's static init
 Read the module's own build file for the missing class's module, which separates the two cases mechanically. When the module declares it, the branch broke a dependency that used to resolve, so FAIL and name it. When the module never declared it and the portal jars the runner deploys before this validation do not carry it either, the run fails on every branch alike and says nothing about this one, so report **NOT VERIFIED** with that finding as the reason. Charging it to the branch sends a developer hunting a regression that is not there, and the sibling module usually shows the declaration that is missing.
 
 Selecting by parallel name reaches tests no CI batch runs, since `modules-unit` takes a curated class name list per suite rather than every `*Test.java`. A module's test runtime classpath is its own declared dependencies plus those portal jars, which is how a test extending `LiferayUnitTestRule` reaches `com.liferay.petra.process` and `log4j` without declaring either.
+
+## Notes
+
+[java_unit_test.sh](java_unit_test.sh) carries out the steps of this **Command** and **Autocommit** that need no judgment. Change it in the same commit as those steps, or the two give different results.
 
 ## Checklist
 

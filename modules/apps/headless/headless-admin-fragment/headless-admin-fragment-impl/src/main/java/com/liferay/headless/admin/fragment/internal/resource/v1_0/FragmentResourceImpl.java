@@ -26,7 +26,6 @@ import com.liferay.headless.admin.fragment.internal.odata.entity.v1_0.FragmentEn
 import com.liferay.headless.admin.fragment.internal.resource.v1_0.util.FragmentSetUtil;
 import com.liferay.headless.admin.fragment.internal.resource.v1_0.util.ServiceContextUtil;
 import com.liferay.headless.admin.fragment.internal.util.ConfigurationUtil;
-import com.liferay.headless.admin.fragment.internal.util.EnabledUtil;
 import com.liferay.headless.admin.fragment.internal.util.FieldTypeUtil;
 import com.liferay.headless.admin.fragment.resource.v1_0.FragmentResource;
 import com.liferay.headless.admin.site.dto.v1_0.util.FileEntryUtil;
@@ -43,6 +42,7 @@ import com.liferay.portal.kernel.search.filter.Filter;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.security.permission.resource.PortletResourcePermission;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
@@ -77,8 +77,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String fragmentExternalReferenceCode)
 		throws Exception {
 
-		EnabledUtil.checkEnabled(contextCompany);
-
 		_fragmentEntryService.deleteFragmentEntry(
 			fragmentExternalReferenceCode,
 			GroupUtil.getStagingAwareGroupId(
@@ -96,8 +94,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String siteExternalReferenceCode,
 			String fragmentExternalReferenceCode)
 		throws Exception {
-
-		EnabledUtil.checkEnabled(contextCompany);
 
 		long groupId = GroupUtil.getGroupId(
 			true, true, contextCompany.getCompanyId(),
@@ -132,8 +128,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String fragmentSetExternalReferenceCode, Pagination pagination)
 		throws Exception {
 
-		EnabledUtil.checkEnabled(contextCompany);
-
 		long groupId = GroupUtil.getGroupId(
 			true, true, contextCompany.getCompanyId(),
 			siteExternalReferenceCode);
@@ -158,8 +152,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			Pagination pagination)
 		throws Exception {
 
-		EnabledUtil.checkEnabled(contextCompany);
-
 		long groupId = GroupUtil.getGroupId(
 			true, true, contextCompany.getCompanyId(),
 			siteExternalReferenceCode);
@@ -176,8 +168,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String siteExternalReferenceCode, Fragment fragment)
 		throws Exception {
 
-		EnabledUtil.checkEnabled(contextCompany);
-
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			true, contextCompany.getCompanyId(), siteExternalReferenceCode);
 
@@ -191,8 +181,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String siteExternalReferenceCode,
 			String fragmentSetExternalReferenceCode, Fragment fragment)
 		throws Exception {
-
-		EnabledUtil.checkEnabled(contextCompany);
 
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			true, contextCompany.getCompanyId(), siteExternalReferenceCode);
@@ -210,8 +198,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String siteExternalReferenceCode,
 			String fragmentExternalReferenceCode, Fragment fragment)
 		throws Exception {
-
-		EnabledUtil.checkEnabled(contextCompany);
 
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			true, contextCompany.getCompanyId(), siteExternalReferenceCode);
@@ -361,7 +347,13 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 					return null;
 				}
 
-				return _toFragment(fragmentEntry);
+				Fragment fragment = _toFragment(fragmentEntry);
+
+				if (ArrayUtil.isEmpty(fragment.getFragmentVersions())) {
+					return null;
+				}
+
+				return fragment;
 			});
 	}
 

@@ -11,15 +11,19 @@ import com.liferay.dynamic.data.mapping.model.DDMTemplate;
 import com.liferay.dynamic.data.mapping.security.permission.DDMPermissionSupport;
 import com.liferay.dynamic.data.mapping.util.DDMStructurePermissionSupport;
 import com.liferay.dynamic.data.mapping.util.DDMTemplatePermissionSupport;
+import com.liferay.osgi.service.tracker.collections.ActivationScope;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerCustomizerFactory;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerCustomizerFactory.ServiceWrapper;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.model.ClassName;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.ResourceActionsUtil;
+import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.permission.PortletPermissionUtil;
 import com.liferay.portal.kernel.util.MapUtil;
@@ -142,20 +146,33 @@ public class DDMPermissionSupportImpl implements DDMPermissionSupport {
 	}
 
 	@Override
-	public String getStructureModelResourceName(long classNameId) {
+	public String getStructureModelResourceName(long classNameId)
+		throws PortalException {
+
 		return getStructureModelResourceName(_portal.getClassName(classNameId));
 	}
 
 	@Override
-	public String getStructureModelResourceName(String className) {
+	public String getStructureModelResourceName(String classNameString)
+		throws PortalException {
+
+		ClassName className = _classNameLocalService.fetchClassName(
+			classNameString);
+
+		if (className.getClassNameId() == 0) {
+			throw new PortalException(
+				StringBundler.concat(
+					"Class name ", classNameString, " is not valid"));
+		}
+
 		ServiceWrapper<DDMStructurePermissionSupport>
 			structurePermissionSupportServiceWrapper =
 				_ddmStructurePermissionSupportServiceTrackerMap.getService(
-					className);
+					classNameString);
 
 		if (structurePermissionSupportServiceWrapper == null) {
 			return ResourceActionsUtil.getCompositeModelName(
-				className, DDMStructure.class.getName());
+				classNameString, DDMStructure.class.getName());
 		}
 
 		boolean defaultModelResourceName = MapUtil.getBoolean(
@@ -167,7 +184,7 @@ public class DDMPermissionSupportImpl implements DDMPermissionSupport {
 		}
 
 		return ResourceActionsUtil.getCompositeModelName(
-			className, DDMStructure.class.getName());
+			classNameString, DDMStructure.class.getName());
 	}
 
 	@Override
@@ -194,28 +211,26 @@ public class DDMPermissionSupportImpl implements DDMPermissionSupport {
 
 	@Activate
 	protected void activate(BundleContext bundleContext) {
-		_ddmStructurePermissionSupportServiceTrackerMap =
+		_ddmStructurePermissionSupportServiceTrackerMap = _activationScope.add(
 			ServiceTrackerMapFactory.openSingleValueMap(
 				bundleContext, DDMStructurePermissionSupport.class,
 				"model.class.name",
 				ServiceTrackerCustomizerFactory.
 					<DDMStructurePermissionSupport>serviceWrapper(
-						bundleContext));
+						bundleContext)));
 
-		_ddmTemplatePermissionSupportServiceTrackerMap =
+		_ddmTemplatePermissionSupportServiceTrackerMap = _activationScope.add(
 			ServiceTrackerMapFactory.openSingleValueMap(
 				bundleContext, DDMTemplatePermissionSupport.class,
 				"model.class.name",
 				ServiceTrackerCustomizerFactory.
 					<DDMTemplatePermissionSupport>serviceWrapper(
-						bundleContext));
+						bundleContext)));
 	}
 
 	@Deactivate
 	protected void deactivate() {
-		_ddmStructurePermissionSupportServiceTrackerMap.close();
-
-		_ddmTemplatePermissionSupportServiceTrackerMap.close();
+		_activationScope.close();
 	}
 
 	protected String getResourceName(
@@ -348,6 +363,11 @@ public class DDMPermissionSupportImpl implements DDMPermissionSupport {
 		return ResourceActionsUtil.getCompositeModelName(
 			resourceClassName, DDMTemplate.class.getName());
 	}
+
+	private final ActivationScope _activationScope = new ActivationScope();
+
+	@Reference
+	private ClassNameLocalService _classNameLocalService;
 
 	private ServiceTrackerMap
 		<String, ServiceWrapper<DDMStructurePermissionSupport>>

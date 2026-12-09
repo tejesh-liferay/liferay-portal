@@ -299,6 +299,16 @@ public class StringUtilTest {
 	}
 
 	@Test
+	public void testLowerCaseFirstLetter() {
+		Assert.assertEquals("", StringUtil.lowerCaseFirstLetter(""));
+		Assert.assertEquals(
+			"hello World", StringUtil.lowerCaseFirstLetter("Hello World"));
+		Assert.assertSame(
+			"hello World", StringUtil.lowerCaseFirstLetter("hello World"));
+		Assert.assertNull(StringUtil.lowerCaseFirstLetter(null));
+	}
+
+	@Test
 	public void testMerge() {
 		Assert.assertEquals(
 			"1,2,3", StringUtil.merge(new String[] {"1", " 2 ", "3"}));
@@ -413,20 +423,23 @@ public class StringUtilTest {
 		StringUtil.readLines(
 			new ByteArrayInputStream(StringPool.SPACE.getBytes()), lines);
 
-		Assert.assertEquals(lines.toString(), 1, lines.size());
 		Assert.assertEquals(StringPool.SPACE, lines.get(0));
+
+		Assert.assertEquals(lines.toString(), 1, lines.size());
 
 		StringUtil.readLines(
 			new ByteArrayInputStream(StringPool.RETURN.getBytes()), lines);
 
-		Assert.assertEquals(lines.toString(), 2, lines.size());
 		Assert.assertEquals(StringPool.BLANK, lines.get(1));
+
+		Assert.assertEquals(lines.toString(), 2, lines.size());
 
 		StringUtil.readLines(
 			new ByteArrayInputStream(" Test ".getBytes()), lines);
 
-		Assert.assertEquals(lines.toString(), 3, lines.size());
 		Assert.assertEquals(" Test ", lines.get(2));
+
+		Assert.assertEquals(lines.toString(), 3, lines.size());
 	}
 
 	@Test
@@ -724,49 +737,54 @@ public class StringUtilTest {
 
 		String[] lines = StringUtil.splitLines(singleLine);
 
-		Assert.assertEquals(Arrays.toString(lines), 1, lines.length);
 		Assert.assertEquals(singleLine, lines[0]);
+
+		Assert.assertEquals(Arrays.toString(lines), 1, lines.length);
 
 		String splitByReturn = "abcd\refg\rhijk\rlmn\r";
 
 		lines = StringUtil.splitLines(splitByReturn);
 
-		Assert.assertEquals(Arrays.toString(lines), 4, lines.length);
 		Assert.assertEquals("abcd", lines[0]);
 		Assert.assertEquals("efg", lines[1]);
 		Assert.assertEquals("hijk", lines[2]);
 		Assert.assertEquals("lmn", lines[3]);
+
+		Assert.assertEquals(Arrays.toString(lines), 4, lines.length);
 
 		String splitByNewLine = "abcd\nefg\nhijk\nlmn\n";
 
 		lines = StringUtil.splitLines(splitByNewLine);
 
-		Assert.assertEquals(Arrays.toString(lines), 4, lines.length);
 		Assert.assertEquals("abcd", lines[0]);
 		Assert.assertEquals("efg", lines[1]);
 		Assert.assertEquals("hijk", lines[2]);
 		Assert.assertEquals("lmn", lines[3]);
+
+		Assert.assertEquals(Arrays.toString(lines), 4, lines.length);
 
 		String splitByBoth = "abcd\r\nefg\r\nhijk\r\nlmn\r\n";
 
 		lines = StringUtil.splitLines(splitByBoth);
 
-		Assert.assertEquals(Arrays.toString(lines), 4, lines.length);
 		Assert.assertEquals("abcd", lines[0]);
 		Assert.assertEquals("efg", lines[1]);
 		Assert.assertEquals("hijk", lines[2]);
 		Assert.assertEquals("lmn", lines[3]);
 
+		Assert.assertEquals(Arrays.toString(lines), 4, lines.length);
+
 		String splitByMix = "abcd\refg\nhijk\n\rlmn\r\n";
 
 		lines = StringUtil.splitLines(splitByMix);
 
-		Assert.assertEquals(Arrays.toString(lines), 5, lines.length);
 		Assert.assertEquals("abcd", lines[0]);
 		Assert.assertEquals("efg", lines[1]);
 		Assert.assertEquals("hijk", lines[2]);
 		Assert.assertEquals("", lines[3]);
 		Assert.assertEquals("lmn", lines[4]);
+
+		Assert.assertEquals(Arrays.toString(lines), 5, lines.length);
 	}
 
 	@Test(timeout = 1000)
@@ -1156,6 +1174,8 @@ public class StringUtilTest {
 	@Test
 	public void testUpperCaseFirstLetter() {
 		Assert.assertEquals("", StringUtil.upperCaseFirstLetter(""));
+		Assert.assertSame(
+			"Hello World", StringUtil.upperCaseFirstLetter("Hello World"));
 		Assert.assertEquals(
 			"Hello World", StringUtil.upperCaseFirstLetter("hello World"));
 		Assert.assertNull(StringUtil.upperCaseFirstLetter(null));

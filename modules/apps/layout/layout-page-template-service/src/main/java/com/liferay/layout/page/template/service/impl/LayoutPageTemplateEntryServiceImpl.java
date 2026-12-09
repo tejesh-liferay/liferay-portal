@@ -15,6 +15,7 @@ import com.liferay.layout.page.template.model.LayoutPageTemplateEntryTable;
 import com.liferay.layout.page.template.service.LayoutPageTemplateCollectionLocalService;
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.layout.page.template.service.base.LayoutPageTemplateEntryServiceBaseImpl;
+import com.liferay.layout.page.template.service.persistence.LayoutPageTemplateCollectionPersistence;
 import com.liferay.layout.page.template.util.LayoutPageTemplateEntryUtil;
 import com.liferay.petra.sql.dsl.Column;
 import com.liferay.petra.sql.dsl.DSLQueryFactoryUtil;
@@ -29,8 +30,12 @@ import com.liferay.portal.dao.orm.custom.sql.CustomSQL;
 import com.liferay.portal.kernel.cache.thread.local.ThreadLocalCachable;
 import com.liferay.portal.kernel.dao.orm.WildcardMode;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.jsonwebservice.JSONWebService;
+import com.liferay.portal.kernel.jsonwebservice.JSONWebServiceMode;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.security.permission.resource.PortletResourcePermission;
 import com.liferay.portal.kernel.service.LayoutLocalService;
@@ -68,26 +73,28 @@ import org.osgi.service.component.annotations.Reference;
 public class LayoutPageTemplateEntryServiceImpl
 	extends LayoutPageTemplateEntryServiceBaseImpl {
 
+	@JSONWebService(mode = JSONWebServiceMode.IGNORE)
 	@Override
 	public LayoutPageTemplateEntry addLayoutPageTemplateEntry(
 			String externalReferenceCode, long groupId,
 			long layoutPageTemplateCollectionId,
 			String layoutPageTemplateEntryKey, long classNameId,
 			String classTypeKey, String name, int type, long previewFileEntryId,
-			boolean defaultTemplate, long layoutPrototypeId, long plid,
-			long masterLayoutPlid, int status, ServiceContext serviceContext)
+			boolean defaultTemplate, long plid, long masterLayoutPlid,
+			int status, ServiceContext serviceContext)
 		throws PortalException {
 
 		_portletResourcePermission.check(
 			getPermissionChecker(), groupId,
 			LayoutPageTemplateActionKeys.ADD_LAYOUT_PAGE_TEMPLATE_ENTRY);
 
+		_checkLayoutPermission(plid);
+
 		return layoutPageTemplateEntryLocalService.addLayoutPageTemplateEntry(
 			externalReferenceCode, getUserId(), groupId,
 			layoutPageTemplateCollectionId, layoutPageTemplateEntryKey,
 			classNameId, classTypeKey, name, type, previewFileEntryId,
-			defaultTemplate, layoutPrototypeId, plid, masterLayoutPlid, status,
-			serviceContext);
+			defaultTemplate, 0, plid, masterLayoutPlid, status, serviceContext);
 	}
 
 	@Override
@@ -145,7 +152,7 @@ public class LayoutPageTemplateEntryServiceImpl
 			ActionKeys.VIEW);
 
 		LayoutPageTemplateEntry sourceLayoutPageTemplateEntry =
-			layoutPageTemplateEntryLocalService.getLayoutPageTemplateEntry(
+			layoutPageTemplateEntryPersistence.findByPrimaryKey(
 				sourceLayoutPageTemplateEntryId);
 
 		LayoutPageTemplateEntry layoutPageTemplateEntry =
@@ -186,9 +193,8 @@ public class LayoutPageTemplateEntryServiceImpl
 			LayoutPageTemplateActionKeys.ADD_LAYOUT_PAGE_TEMPLATE_ENTRY);
 
 		LayoutPageTemplateCollection targetLayoutPageTemplateCollection =
-			_layoutPageTemplateCollectionLocalService.
-				getLayoutPageTemplateCollection(
-					targetLayoutPageTemplateCollectionId);
+			_layoutPageTemplateCollectionPersistence.findByPrimaryKey(
+				targetLayoutPageTemplateCollectionId);
 
 		LayoutPageTemplateEntry layoutPageTemplateEntry =
 			layoutPageTemplateEntryLocalService.addLayoutPageTemplateEntry(
@@ -338,9 +344,8 @@ public class LayoutPageTemplateEntryServiceImpl
 		throws PortalException {
 
 		LayoutPageTemplateEntry layoutPageTemplateEntry =
-			layoutPageTemplateEntryLocalService.
-				fetchLayoutPageTemplateEntryByExternalReferenceCode(
-					externalReferenceCode, groupId);
+			layoutPageTemplateEntryPersistence.fetchByERC_G(
+				externalReferenceCode, groupId);
 
 		if (layoutPageTemplateEntry != null) {
 			_layoutPageTemplateEntryModelResourcePermission.check(
@@ -356,8 +361,7 @@ public class LayoutPageTemplateEntryServiceImpl
 		throws PortalException {
 
 		LayoutPageTemplateEntry layoutPageTemplateEntry =
-			layoutPageTemplateEntryLocalService.
-				fetchLayoutPageTemplateEntryByPlid(plid);
+			layoutPageTemplateEntryPersistence.fetchByPlid(plid);
 
 		if (layoutPageTemplateEntry != null) {
 			_layoutPageTemplateEntryModelResourcePermission.check(
@@ -372,8 +376,7 @@ public class LayoutPageTemplateEntryServiceImpl
 	public LayoutPageTemplateEntry fetchLayoutPageTemplateEntryByUuidAndGroupId(
 		String uuid, long groupId) {
 
-		return layoutPageTemplateEntryLocalService.
-			fetchLayoutPageTemplateEntryByUuidAndGroupId(uuid, groupId);
+		return layoutPageTemplateEntryPersistence.fetchByUUID_G(uuid, groupId);
 	}
 
 	@Override
@@ -1090,9 +1093,8 @@ public class LayoutPageTemplateEntryServiceImpl
 		throws PortalException {
 
 		LayoutPageTemplateEntry layoutPageTemplateEntry =
-			layoutPageTemplateEntryLocalService.
-				getLayoutPageTemplateEntryByExternalReferenceCode(
-					externalReferenceCode, groupId);
+			layoutPageTemplateEntryPersistence.findByERC_G(
+				externalReferenceCode, groupId);
 
 		_layoutPageTemplateEntryModelResourcePermission.check(
 			getPermissionChecker(), layoutPageTemplateEntry, ActionKeys.VIEW);
@@ -1182,6 +1184,32 @@ public class LayoutPageTemplateEntryServiceImpl
 
 		return layoutPageTemplateEntryLocalService.updateStatus(
 			getUserId(), layoutPageTemplateEntryId, status);
+	}
+
+	private void _checkLayoutPermission(long plid) throws PortalException {
+		if (plid == 0) {
+			return;
+		}
+
+		Layout layout = _layoutLocalService.fetchLayout(plid);
+
+		if (layout == null) {
+			return;
+		}
+
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		if (!permissionChecker.hasOwnerPermission(
+				layout.getCompanyId(), Layout.class.getName(), plid,
+				layout.getUserId(), ActionKeys.DELETE) &&
+			!permissionChecker.hasPermission(
+				layout.getGroupId(), Layout.class.getName(), plid,
+				ActionKeys.DELETE)) {
+
+			throw new PrincipalException.MustHavePermission(
+				permissionChecker, Layout.class.getName(), plid,
+				ActionKeys.DELETE);
+		}
 	}
 
 	private List<Object>
@@ -1339,6 +1367,10 @@ public class LayoutPageTemplateEntryServiceImpl
 	@Reference
 	private LayoutPageTemplateCollectionLocalService
 		_layoutPageTemplateCollectionLocalService;
+
+	@Reference
+	private LayoutPageTemplateCollectionPersistence
+		_layoutPageTemplateCollectionPersistence;
 
 	@Reference
 	private LayoutPageTemplateEntryLocalService

@@ -1,79 +1,33 @@
-import * as API from 'shared/api';
-import ErrorDisplay from 'shared/components/ErrorDisplay';
-import LifecycleSettingsForm from 'lifecycle/components/LifecycleSettingsForm';
-import Loading from 'shared/components/Loading';
+import CreateLifecycleForm from 'lifecycle/components/CreateLifecycleForm';
+import LifecyclesPage from 'lifecycle/components/LifecyclesPage';
 import React from 'react';
-import RouteNotFound from 'shared/components/RouteNotFound';
-import {buildCreateLifecyclePayload} from 'lifecycle/utils/lifecyclePayload';
-import {createDefaultStageConfigs} from 'lifecycle/utils/stageConfiguration';
-import {useLifecycleSettingsForm} from 'lifecycle/hooks/useLifecycleSettingsForm';
-import {useParams} from 'react-router-dom';
-import {useRequest} from 'shared/hooks/useRequest';
+import {LifecycleAccountDataEmptyState} from 'lifecycle/components/LifecycleEmptyStates';
+import {useLifecycleAccountData} from 'lifecycle/hooks/useLifecycleAccountData';
+import {AccountDataStatus} from 'lifecycle/utils/types';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 const CreateLifecycle = () => {
-	const {channelId, groupId} = useParams();
+	const {currentUser} = usePageConfig();
 
-	const {data: lifecycles, loading} = useRequest({
-		dataSourceFn: API.lifecycle.fetchLifecycles,
-		variables: {groupId: groupId!},
-	});
+	const {refetch: refetchAccountData, status: accountDataStatus} =
+		useLifecycleAccountData();
 
-	const {
-		canSubmit,
-		catalogError,
-		catalogFields,
-		catalogLoading,
-		lifecycleName,
-		lifecycleURL,
-		refetchCatalog,
-		setLifecycleName,
-		stageConfigs,
-		submit,
-		updateStage,
-	} = useLifecycleSettingsForm(createDefaultStageConfigs, '');
-
-	if (loading || catalogLoading) {
-		return <Loading />;
-	}
-
-	if (lifecycles?.length) {
-		return <RouteNotFound />;
-	}
-
-	if (catalogError) {
+	if (accountDataStatus !== AccountDataStatus.Ready) {
 		return (
-			<div className="align-items-center d-flex justify-content-center py-8">
-				<ErrorDisplay onReload={refetchCatalog} spacer />
-			</div>
+			<LifecyclesPage
+				showTitle={accountDataStatus !== AccountDataStatus.Loading}
+			>
+				<LifecycleAccountDataEmptyState
+					authorized={currentUser.isAdmin()}
+					onReload={refetchAccountData}
+					status={accountDataStatus}
+				/>
+			</LifecyclesPage>
 		);
 	}
-
-	const handleCreate = () =>
-		submit(
-			() =>
-				API.lifecycle.createLifecycle(
-					buildCreateLifecyclePayload({
-						channelId: channelId!,
-						groupId: groupId!,
-						name: lifecycleName,
-						stageConfigs,
-					})
-				),
-			Liferay.Language.get('the-lifecycle-was-created-successfully')
-		);
 
 	return (
-		<LifecycleSettingsForm
-			backURL={lifecycleURL}
-			catalogFields={catalogFields?.items}
-			lifecycleName={lifecycleName}
-			onLifecycleNameChange={setLifecycleName}
-			onStageChange={updateStage}
-			onSubmit={handleCreate}
-			stageConfigs={stageConfigs}
-			submitDisabled={!canSubmit}
-			submitLabel={Liferay.Language.get('create')}
-		/>
+		<CreateLifecycleForm description="" name="" stageConfigs={() => []} />
 	);
 };
 

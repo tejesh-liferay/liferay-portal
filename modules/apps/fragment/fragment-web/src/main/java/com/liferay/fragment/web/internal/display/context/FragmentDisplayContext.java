@@ -14,9 +14,10 @@ import com.liferay.fragment.model.FragmentCollection;
 import com.liferay.fragment.model.FragmentComposition;
 import com.liferay.fragment.model.FragmentEntry;
 import com.liferay.fragment.service.FragmentCollectionLocalServiceUtil;
-import com.liferay.fragment.service.FragmentEntryServiceUtil;
+import com.liferay.fragment.service.FragmentEntryLocalServiceUtil;
 import com.liferay.fragment.util.comparator.FragmentCollectionContributorNameComparator;
 import com.liferay.fragment.util.comparator.FragmentCompositionFragmentEntryNameComparator;
+import com.liferay.fragment.validator.FragmentEntryValidator;
 import com.liferay.fragment.web.internal.constants.FragmentTypeConstants;
 import com.liferay.fragment.web.internal.security.permission.resource.FragmentPermission;
 import com.liferay.fragment.web.internal.util.FragmentPortletUtil;
@@ -40,6 +41,7 @@ import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.module.service.Snapshot;
 import com.liferay.portal.kernel.portlet.LiferayPortletURL;
 import com.liferay.portal.kernel.portlet.LiferayWindowState;
 import com.liferay.portal.kernel.portlet.SearchOrderByUtil;
@@ -92,6 +94,42 @@ public class FragmentDisplayContext {
 			WebKeys.THEME_DISPLAY);
 
 		_updatePortletDisplay();
+	}
+
+	public Map<String, Object> getAIAssistantProps() {
+		return HashMapBuilder.<String, Object>put(
+			"configurationSchema",
+			() -> {
+				FragmentEntryValidator fragmentEntryValidator =
+					_fragmentEntryValidatorSnapshot.get();
+
+				return fragmentEntryValidator.getConfigurationJSONSchemaJSON();
+			}
+		).put(
+			"fragmentPortletNamespace", _renderResponse.getNamespace()
+		).put(
+			"fragmentSetExternalReferenceCode",
+			() -> {
+				FragmentCollection fragmentCollection = getFragmentCollection();
+
+				if ((fragmentCollection == null) ||
+					!Objects.equals(
+						getFragmentType(),
+						FragmentTypeConstants.BASIC_FRAGMENT_TYPE)) {
+
+					return null;
+				}
+
+				return fragmentCollection.getExternalReferenceCode();
+			}
+		).put(
+			"siteExternalReferenceCode",
+			() -> {
+				Group scopeGroup = _themeDisplay.getScopeGroup();
+
+				return scopeGroup.getExternalReferenceCode();
+			}
+		).build();
 	}
 
 	public List<DropdownItem> getActionDropdownItems() throws Exception {
@@ -542,7 +580,7 @@ public class FragmentDisplayContext {
 		if (isSearch()) {
 			fragmentEntriesSearchContainer.setResultsAndTotal(
 				() ->
-					FragmentEntryServiceUtil.
+					FragmentEntryLocalServiceUtil.
 						getFragmentCompositionsAndFragmentEntries(
 							fragmentCollection.getGroupId(),
 							fragmentCollection.getFragmentCollectionId(),
@@ -551,7 +589,7 @@ public class FragmentDisplayContext {
 							fragmentEntriesSearchContainer.getEnd(),
 							fragmentEntriesSearchContainer.
 								getOrderByComparator()),
-				FragmentEntryServiceUtil.
+				FragmentEntryLocalServiceUtil.
 					getFragmentCompositionsAndFragmentEntriesCount(
 						fragmentCollection.getGroupId(),
 						fragmentCollection.getFragmentCollectionId(),
@@ -560,7 +598,7 @@ public class FragmentDisplayContext {
 		else {
 			fragmentEntriesSearchContainer.setResultsAndTotal(
 				() ->
-					FragmentEntryServiceUtil.
+					FragmentEntryLocalServiceUtil.
 						getFragmentCompositionsAndFragmentEntries(
 							fragmentCollection.getGroupId(),
 							fragmentCollection.getFragmentCollectionId(),
@@ -569,7 +607,7 @@ public class FragmentDisplayContext {
 							fragmentEntriesSearchContainer.getEnd(),
 							fragmentEntriesSearchContainer.
 								getOrderByComparator()),
-				FragmentEntryServiceUtil.
+				FragmentEntryLocalServiceUtil.
 					getFragmentCompositionsAndFragmentEntriesCount(
 						fragmentCollection.getGroupId(),
 						fragmentCollection.getFragmentCollectionId(),
@@ -1117,6 +1155,10 @@ public class FragmentDisplayContext {
 
 		portletDisplay.setURLBack(backURL);
 	}
+
+	private static final Snapshot<FragmentEntryValidator>
+		_fragmentEntryValidatorSnapshot = new Snapshot<>(
+			FragmentDisplayContext.class, FragmentEntryValidator.class);
 
 	private SearchContainer<Object> _contributedEntriesSearchContainer;
 	private FragmentCollection _fragmentCollection;

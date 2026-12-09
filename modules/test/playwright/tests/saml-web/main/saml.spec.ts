@@ -1902,7 +1902,7 @@ test('LPD-56043 and LPD-56046: Verify User and User Group Provisioning source is
 		import com.liferay.portal.kernel.model.User;
 		
 		out.println(
-			ExpandoValueLocalServiceUtil.getValue(
+			ExpandoValueLocalServiceUtil.getData(
 				${spCompany.companyId}, User.class.getName(), "CUSTOM_FIELDS",
 						"samlIdpEntityId", ${spUserAccount.id}));
 		`;
@@ -1928,7 +1928,7 @@ test('LPD-56043 and LPD-56046: Verify User and User Group Provisioning source is
 		import com.liferay.portal.kernel.model.UserGroup;
 		
 		out.println(
-			ExpandoValueLocalServiceUtil.getValue(
+			ExpandoValueLocalServiceUtil.getData(
 				${spCompany.companyId}, UserGroup.class.getName(),
 				"CUSTOM_FIELDS", "samlIdpEntityId", ${spUserGroup.id}));
 		`;
@@ -2123,7 +2123,7 @@ test('LPD-56047: Verify User Group membership deletions from the IdP only apply 
 			import com.liferay.portal.kernel.model.UserGroup;
 			
 			out.println(
-				ExpandoValueLocalServiceUtil.getValue(
+				ExpandoValueLocalServiceUtil.getData(
 					${spCompany.companyId}, UserGroup.class.getName(),
 					"CUSTOM_FIELDS", "samlIdpEntityId", ${secondarySpUserGroup.id}));
 			`;
@@ -2149,7 +2149,7 @@ test('LPD-56047: Verify User Group membership deletions from the IdP only apply 
 			import com.liferay.portal.kernel.model.UserGroup;
 			
 			out.println(
-				ExpandoValueLocalServiceUtil.getValue(
+				ExpandoValueLocalServiceUtil.getData(
 					${spCompany.companyId}, UserGroup.class.getName(),
 					"CUSTOM_FIELDS", "samlIdpEntityId", ${spUserGroup.id}));
 			`;
@@ -2193,6 +2193,17 @@ test('LPD-56047: Verify User Group membership deletions from the IdP only apply 
 	});
 
 	await test.step('LPD-56047 AC1 TC2: Verify the User Group membership from the Default IdP was not removed', async () => {
+		const spUserAccount =
+			await spApiHelpers.headlessAdminUser.getUserAccountByEmailAddress(
+				userAccount.emailAddress
+			);
+
+		expect(
+			spUserAccount.userGroupBriefs.map(
+				(userGroupBrief) => userGroupBrief.name
+			)
+		).toContain(userGroup.name);
+
 		await serverAdministrationPage.executeScript(script);
 
 		await expect(
@@ -2215,11 +2226,22 @@ test('LPD-56047: Verify User Group membership deletions from the IdP only apply 
 	});
 
 	await test.step('LPD-56047 AC1 TC1: Verify the User Group membership was removed', async () => {
+		const spUserAccount =
+			await spApiHelpers.headlessAdminUser.getUserAccountByEmailAddress(
+				userAccount.emailAddress
+			);
+
+		expect(
+			spUserAccount.userGroupBriefs.map(
+				(userGroupBrief) => userGroupBrief.name
+			)
+		).not.toContain(userGroup.name);
+
 		await serverAdministrationPage.executeScript(script);
 
 		await expect(
 			await localhostAdminPage.getByText(DEFAULT_IDP_NAME)
-		).toBeHidden();
+		).toBeVisible();
 	});
 });
 

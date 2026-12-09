@@ -5,8 +5,6 @@ import {ChannelContext, ChannelProvider} from 'shared/context/channel';
 import {renderHook, waitFor} from '@testing-library/react';
 import {useChannels} from 'shared/hooks/useChannels';
 
-jest.unmock('react-dom');
-
 const CHANNELS = [
 	data.mockChannel(1, 0, {id: '1'}),
 	data.mockChannel(2, 0, {id: '2'}),
@@ -53,6 +51,28 @@ describe('useChannels', () => {
 		);
 
 		expect(result.current.channels.channel).toEqual(CHANNELS[1]);
+		expect(result.current.context.channels).toEqual(CHANNELS);
+		expect(result.current.context.selectedChannel).toEqual(CHANNELS[1]);
+	});
+
+	it('uses the channels that the renderer passes without requesting them', async () => {
+		const {result} = renderHook(
+			() => ({
+				channels: useChannels({
+					channelId: '2',
+					groupId: '23',
+					initialChannels: CHANNELS,
+				}),
+				context: React.useContext(ChannelContext),
+			}),
+			{wrapper}
+		);
+
+		await waitFor(() =>
+			expect(result.current.channels.loading).toBe(false)
+		);
+
+		expect(API.channels.fetchAll).not.toHaveBeenCalled();
 		expect(result.current.context.channels).toEqual(CHANNELS);
 		expect(result.current.context.selectedChannel).toEqual(CHANNELS[1]);
 	});

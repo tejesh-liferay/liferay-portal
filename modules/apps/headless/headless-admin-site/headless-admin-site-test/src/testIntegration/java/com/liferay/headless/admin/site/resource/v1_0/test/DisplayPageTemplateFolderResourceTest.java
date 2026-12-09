@@ -14,19 +14,16 @@ import com.liferay.exportimport.test.util.LazyReferencingTestUtil;
 import com.liferay.headless.admin.site.client.dto.v1_0.DisplayPageTemplateFolder;
 import com.liferay.headless.admin.site.client.pagination.Page;
 import com.liferay.headless.admin.site.client.permission.Permission;
-import com.liferay.headless.admin.site.client.problem.Problem;
+import com.liferay.headless.admin.site.resource.v1_0.test.util.ProblemExceptionTestUtil;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateCollectionTypeConstants;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateConstants;
 import com.liferay.layout.page.template.model.LayoutPageTemplateCollection;
 import com.liferay.layout.page.template.service.LayoutPageTemplateCollectionLocalService;
 import com.liferay.layout.page.template.service.LayoutPageTemplateCollectionService;
 import com.liferay.layout.page.template.test.util.LayoutPageTemplateTestUtil;
-import com.liferay.petra.function.UnsafeRunnable;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.log.Log;
-import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.Role;
@@ -36,7 +33,6 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.TestInfo;
-import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
@@ -51,7 +47,6 @@ import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
-import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 
 import java.util.ArrayList;
@@ -80,10 +75,9 @@ public class DisplayPageTemplateFolderResourceTest
 
 	@ClassRule
 	@Rule
-	public static final AggregateTestRule aggregateTestRule =
-		new AggregateTestRule(
-			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE);
+	public static final PermissionCheckerMethodTestRule
+		permissionCheckerMethodTestRule =
+			PermissionCheckerMethodTestRule.INSTANCE;
 
 	@Before
 	@Override
@@ -140,8 +134,8 @@ public class DisplayPageTemplateFolderResourceTest
 
 		_enableLocalStaging(irrelevantGroup);
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() ->
 				displayPageTemplateFolderResource.
 					deleteSiteDisplayPageTemplateFolder(
@@ -200,11 +194,11 @@ public class DisplayPageTemplateFolderResourceTest
 
 		List<Permission> permissions = (List<Permission>)page.getItems();
 
-		Assert.assertEquals(permissions.toString(), 1, permissions.size());
-
 		Permission permission = permissions.get(0);
 
 		Assert.assertEquals(RoleConstants.GUEST, permission.getRoleName());
+
+		Assert.assertEquals(permissions.toString(), 1, permissions.size());
 
 		_assertActionHref(
 			page.getActions(),
@@ -331,7 +325,7 @@ public class DisplayPageTemplateFolderResourceTest
 			displayPageTemplateFolder.getExternalReferenceCode(),
 			StringPool.BLANK);
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"NOT_FOUND", null,
 			() ->
 				displayPageTemplateFolderResource.
@@ -342,8 +336,8 @@ public class DisplayPageTemplateFolderResourceTest
 
 		_enableLocalStaging();
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() ->
 				displayPageTemplateFolderResource.
 					patchSiteDisplayPageTemplateFolder(
@@ -364,34 +358,66 @@ public class DisplayPageTemplateFolderResourceTest
 				randomDisplayPageTemplateFolder());
 
 		_testPostSiteDisplayPageTemplateFolderWithInvalidKey(
-			postDisplayPageTemplateFolder.getKey(),
+			postDisplayPageTemplateFolder.getKey(), "CONFLICT",
 			StringBundler.concat(
-				"Duplicate display page template folder for group ",
-				testGroup.getGroupId(), " with key ",
-				postDisplayPageTemplateFolder.getKey()));
+				"A display page template folder with the key \"",
+				postDisplayPageTemplateFolder.getKey(), "\" already exists"));
 
 		String key =
 			RandomTestUtil.randomString() + StringPool.AMPERSAND +
 				RandomTestUtil.randomString();
 
 		_testPostSiteDisplayPageTemplateFolderWithInvalidKey(
-			key,
+			key, "BAD_REQUEST",
 			StringBundler.concat(
-				"Key ", key,
-				" must contain only alphanumeric characters, dashes, and ",
-				"underscores"));
+				"The key \"", key,
+				"\" of the display page template folder must contain only ",
+				"alphanumeric characters, dashes, and underscores"));
 
 		key = RandomTestUtil.randomString(80);
 
 		_testPostSiteDisplayPageTemplateFolderWithInvalidKey(
-			key,
+			key, "BAD_REQUEST",
 			StringBundler.concat(
-				"Key ", key, " must have fewer than 75 characters"));
+				"The key \"", key,
+				"\" of the display page template folder must not exceed 75 ",
+				"characters"));
+
+		_testPostSiteDisplayPageTemplateFolderWithInvalidName(
+			RandomTestUtil.randomString(300), "BAD_REQUEST",
+			"The name of the display page template folder must not exceed 75 " +
+				"characters");
+		_testPostSiteDisplayPageTemplateFolderWithInvalidName(
+			null, "BAD_REQUEST",
+			"A name is required for the display page template folder");
+		_testPostSiteDisplayPageTemplateFolderWithInvalidName(
+			postDisplayPageTemplateFolder.getName(), "CONFLICT",
+			StringBundler.concat(
+				"A display page template folder with the name \"",
+				postDisplayPageTemplateFolder.getName(), "\" already exists"));
+
+		DisplayPageTemplateFolder displayPageTemplateFolder =
+			randomDisplayPageTemplateFolder();
+		String parentExternalReferenceCode = RandomTestUtil.randomString();
+
+		displayPageTemplateFolder.
+			setParentDisplayPageTemplateFolderExternalReferenceCode(
+				parentExternalReferenceCode);
+
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"The parent display page template folder type does not match the " +
+				"display page type",
+			() ->
+				displayPageTemplateFolderResource.
+					postSiteDisplayPageTemplateFolder(
+						testGroup.getExternalReferenceCode(),
+						displayPageTemplateFolder));
 
 		_enableLocalStaging();
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() ->
 				displayPageTemplateFolderResource.
 					postSiteDisplayPageTemplateFolder(
@@ -432,15 +458,15 @@ public class DisplayPageTemplateFolderResourceTest
 
 		List<Permission> permissions = (List<Permission>)page.getItems();
 
-		Assert.assertEquals(permissions.toString(), 1, permissions.size());
-
 		Permission permission = permissions.get(0);
 
 		Assert.assertArrayEquals(
 			new String[] {"VIEW"}, permission.getActionIds());
 		Assert.assertEquals(role.getName(), permission.getRoleName());
 
-		_assertProblemException(
+		Assert.assertEquals(permissions.toString(), 1, permissions.size());
+
+		ProblemExceptionTestUtil.assertProblemException(
 			"NOT_FOUND", null,
 			() ->
 				displayPageTemplateFolderResource.
@@ -469,6 +495,7 @@ public class DisplayPageTemplateFolderResourceTest
 
 		_assertNoParentDisplayPageTemplateFolder(displayPageTemplateFolder);
 
+		_testPutSiteDisplayPageTemplateFolderWithMismatchedParentDisplayPageTemplateFolder();
 		_testPutSiteDisplayPageTemplateFolderWithParentDisplayPageTemplateFolder();
 
 		DisplayPageTemplateFolder liveGroupDisplayPageTemplateFolder =
@@ -481,8 +508,8 @@ public class DisplayPageTemplateFolderResourceTest
 
 		_enableLocalStaging();
 
-		_assertProblemException(
-			"BAD_REQUEST", null,
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST", "The site does not support this operation",
 			() ->
 				displayPageTemplateFolderResource.
 					putSiteDisplayPageTemplateFolder(
@@ -762,24 +789,6 @@ public class DisplayPageTemplateFolderResourceTest
 		Assert.assertNull(parentDisplayPageTemplateFolder);
 	}
 
-	private void _assertProblemException(
-			String status, String title,
-			UnsafeRunnable<Exception> unsafeRunnable)
-		throws Exception {
-
-		try {
-			unsafeRunnable.run();
-
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			Problem problem = problemException.getProblem();
-
-			Assert.assertEquals(status, problem.getStatus());
-			Assert.assertEquals(title, problem.getTitle());
-		}
-	}
-
 	private void _enableLocalStaging() throws Exception {
 		_enableLocalStaging(testGroup);
 	}
@@ -868,7 +877,7 @@ public class DisplayPageTemplateFolderResourceTest
 
 		Group group = assetLibraryDepotEntry.getGroup();
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST", null,
 			() ->
 				displayPageTemplateFolderResource.
@@ -880,7 +889,7 @@ public class DisplayPageTemplateFolderResourceTest
 	private void _testDeleteDesignLibraryDisplayPageTemplateFolderWithSiteExternalReferenceCodeProblemException()
 		throws Exception {
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST", null,
 			() ->
 				displayPageTemplateFolderResource.
@@ -988,7 +997,7 @@ public class DisplayPageTemplateFolderResourceTest
 	}
 
 	private void _testPostSiteDisplayPageTemplateFolderWithInvalidKey(
-			String key, String title)
+			String key, String status, String title)
 		throws Exception {
 
 		DisplayPageTemplateFolder displayPageTemplateFolder =
@@ -996,8 +1005,26 @@ public class DisplayPageTemplateFolderResourceTest
 
 		displayPageTemplateFolder.setKey(key);
 
-		_assertProblemException(
-			"CONFLICT", title,
+		ProblemExceptionTestUtil.assertProblemException(
+			status, title,
+			() ->
+				displayPageTemplateFolderResource.
+					postSiteDisplayPageTemplateFolder(
+						testGroup.getExternalReferenceCode(),
+						displayPageTemplateFolder));
+	}
+
+	private void _testPostSiteDisplayPageTemplateFolderWithInvalidName(
+			String name, String status, String title)
+		throws Exception {
+
+		DisplayPageTemplateFolder displayPageTemplateFolder =
+			randomDisplayPageTemplateFolder();
+
+		displayPageTemplateFolder.setName(name);
+
+		ProblemExceptionTestUtil.assertProblemException(
+			status, title,
 			() ->
 				displayPageTemplateFolderResource.
 					postSiteDisplayPageTemplateFolder(
@@ -1015,7 +1042,7 @@ public class DisplayPageTemplateFolderResourceTest
 				testGroup.getExternalReferenceCode(),
 				randomDisplayPageTemplateFolder());
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST", null,
 			() ->
 				displayPageTemplateFolderResource.
@@ -1076,10 +1103,40 @@ public class DisplayPageTemplateFolderResourceTest
 		return putDisplayPageTemplateFolder;
 	}
 
+	private void _testPutSiteDisplayPageTemplateFolderWithMismatchedParentDisplayPageTemplateFolder()
+		throws Exception {
+
+		try (SafeCloseable safeCloseable =
+				LazyReferencingTestUtil.setLazyReferencingWithSafeCloseable(
+					true)) {
+
+			DisplayPageTemplateFolder displayPageTemplateFolder =
+				randomDisplayPageTemplateFolder();
+
+			displayPageTemplateFolder.setParentDisplayPageTemplateFolder(
+				randomDisplayPageTemplateFolder());
+			displayPageTemplateFolder.
+				setParentDisplayPageTemplateFolderExternalReferenceCode(
+					RandomTestUtil.randomString());
+
+			ProblemExceptionTestUtil.assertProblemException(
+				"BAD_REQUEST",
+				"The provided external reference code does not point to the " +
+					"parent display page template folder",
+				() ->
+					displayPageTemplateFolderResource.
+						putSiteDisplayPageTemplateFolder(
+							testGroup.getExternalReferenceCode(),
+							displayPageTemplateFolder.
+								getExternalReferenceCode(),
+							displayPageTemplateFolder));
+		}
+	}
+
 	private void _testPutSiteDisplayPageTemplateFolderWithParentDisplayPageTemplateFolder()
 		throws Exception {
 
-		_assertProblemException(
+		ProblemExceptionTestUtil.assertProblemException(
 			"BAD_REQUEST",
 			"The parent display page template folder type does not match the " +
 				"display page type",
@@ -1114,23 +1171,16 @@ public class DisplayPageTemplateFolderResourceTest
 			setParentDisplayPageTemplateFolderExternalReferenceCode(
 				parentDisplayPageTemplateFolder.getExternalReferenceCode());
 
-		try {
-			displayPageTemplateFolderResource.putSiteDisplayPageTemplateFolder(
-				testGroup.getExternalReferenceCode(),
-				putDisplayPageTemplateFolder.getExternalReferenceCode(),
-				putDisplayPageTemplateFolder);
-
-			Assert.fail();
-		}
-		catch (Problem.ProblemException problemException) {
-			if (_log.isDebugEnabled()) {
-				_log.debug(problemException);
-			}
-
-			Problem problem = problemException.getProblem();
-
-			Assert.assertEquals("IllegalArgumentException", problem.getType());
-		}
+		ProblemExceptionTestUtil.assertProblemException(
+			"BAD_REQUEST",
+			"The parent display page template folder type does not match the " +
+				"display page type",
+			() ->
+				displayPageTemplateFolderResource.
+					putSiteDisplayPageTemplateFolder(
+						testGroup.getExternalReferenceCode(),
+						putDisplayPageTemplateFolder.getExternalReferenceCode(),
+						putDisplayPageTemplateFolder));
 
 		try (SafeCloseable safeCloseable =
 				LazyReferencingTestUtil.setLazyReferencingWithSafeCloseable(
@@ -1165,9 +1215,6 @@ public class DisplayPageTemplateFolderResourceTest
 				parentLayoutPageTemplateCollections);
 		}
 	}
-
-	private static final Log _log = LogFactoryUtil.getLog(
-		DisplayPageTemplateFolderResourceTest.class);
 
 	@DeleteAfterTestRun
 	private DepotEntry _depotEntry;

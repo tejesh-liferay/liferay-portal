@@ -343,6 +343,8 @@ test(
 
 		await page.getByRole('button', {name: 'Save'}).click();
 
+		await waitForAlert(page, 'Success');
+
 		await performLogout(page);
 
 		await performLogin(page, 'test');
@@ -433,6 +435,8 @@ test(
 
 		await page.getByRole('button', {name: 'Save'}).click();
 
+		await waitForAlert(page, 'Success');
+
 		await performLogout(page);
 
 		await performLogin(page, 'test');
@@ -456,6 +460,8 @@ test(
 		await closeProductMenu(page);
 
 		await page.waitForTimeout(300);
+
+		await page.getByTestId('productMenu').focus();
 
 		await page.keyboard.press('Tab');
 
@@ -487,9 +493,7 @@ test(
 
 		await page.waitForTimeout(300);
 
-		await page.keyboard.press('Tab');
-
-		await page.keyboard.press('Tab');
+		await page.getByTestId('productMenu').focus();
 
 		await page.keyboard.press('Tab');
 
@@ -519,9 +523,7 @@ test(
 
 		await page.waitForTimeout(300);
 
-		await page.keyboard.press('Tab');
-
-		await page.keyboard.press('Tab');
+		await page.getByTestId('productMenu').focus();
 
 		await page.keyboard.press('Tab');
 
@@ -664,6 +666,8 @@ test(
 			.fill(`<html><script>alert('test');</script></html>`);
 
 		await page.getByRole('button', {name: 'Save'}).click();
+
+		await waitForAlert(page, 'Success');
 
 		await performLogout(page);
 

@@ -1,19 +1,20 @@
 import Card from 'shared/components/Card';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import getInterestsQuery from 'contacts/queries/InterestsQuery';
 import React from 'react';
 import URLConstants from 'shared/util/url-constants';
 import {compositionListColumns} from 'shared/util/table-columns';
-import {CompositionTypes} from 'shared/util/constants';
+import {CompositionTypes, PAGES} from 'shared/util/constants';
 import {
 	getMapResultToProps,
 	mapCardPropsToOptions
 } from 'contacts/hoc/mappers/interests-query';
 import {graphql} from '@apollo/client/react/hoc';
-import {PAGES, Routes, setUriQueryValue, toRoute} from 'shared/util/router';
+import {setUriQueryValue, setUriQueryValues} from 'shared/util/url';
 import {ReportContainer} from 'shared/components/download-report/DownloadPDFReport';
 import {withTableData} from 'shared/hoc';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 const withData = () =>
 	graphql(getInterestsQuery(CompositionTypes.SegmentInterests), {
@@ -40,20 +41,18 @@ const TableWithData = withTableData(withData, {
 		</>
 	),
 	emptyTitle: Liferay.Language.get('no-interests-were-found'),
-	getColumns: ({channelId, groupId, id, maxCount, totalCount}) => [
+	getColumns: ({id, maxCount, pageConfig, totalCount}) => [
 		compositionListColumns.getName({
 			label: Liferay.Language.get('topic'),
 			maxWidth: 200,
 			routeFn: ({data: {name}}) =>
 				name &&
 				setUriQueryValue(
-					toRoute(Routes.CONTACTS_SEGMENT_INTEREST_DETAILS, {
-						channelId,
-						groupId,
+					setUriQueryValues({
 						id,
 						interestId: name,
 						tabId: PAGES
-					}),
+					}, pageConfig.segmentInterestURL),
 					'active',
 					true
 				),
@@ -73,7 +72,10 @@ const TableWithData = withTableData(withData, {
 	rowIdentifier: 'name'
 });
 
-const InterestsCard = ({channelId, groupId, id}) => (
+const InterestsCard = ({channelId, groupId, id}) => {
+	const {segmentInterestsURL} = usePageConfig();
+
+	return (
 	<Card
 		className='interests-card-root'
 		minHeight={536}
@@ -95,11 +97,7 @@ const InterestsCard = ({channelId, groupId, id}) => (
 				className='button-root'
 				decoration='none'
 				displayType='secondary'
-				href={toRoute(Routes.CONTACTS_SEGMENT_INTERESTS, {
-					channelId,
-					groupId,
-					id
-				})}
+				href={setUriQueryValues({id}, segmentInterestsURL)}
 				small
 			>
 				{Liferay.Language.get('view-all-interests')}
@@ -112,5 +110,6 @@ const InterestsCard = ({channelId, groupId, id}) => (
 		</Card.Footer>
 	</Card>
 );
+};
 
 export default InterestsCard;

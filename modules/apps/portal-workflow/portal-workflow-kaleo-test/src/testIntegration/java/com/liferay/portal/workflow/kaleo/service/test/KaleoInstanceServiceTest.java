@@ -10,10 +10,12 @@ import com.liferay.account.model.AccountEntry;
 import com.liferay.account.service.AccountEntryLocalService;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.blogs.model.BlogsEntry;
-import com.liferay.blogs.service.BlogsEntryLocalService;
+import com.liferay.blogs.test.util.BlogsTestUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.test.util.ConfigurationTestUtil;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.WorkflowInstanceLink;
 import com.liferay.portal.kernel.model.role.RoleConstants;
@@ -24,6 +26,7 @@ import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.service.WorkflowInstanceLinkLocalService;
@@ -31,6 +34,7 @@ import com.liferay.portal.kernel.test.AssertUtils;
 import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
@@ -45,13 +49,17 @@ import com.liferay.portal.kernel.workflow.WorkflowInstanceManager;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.workflow.configuration.WorkflowDefinitionConfiguration;
+import com.liferay.portal.workflow.constants.WorkflowActionKeys;
 import com.liferay.portal.workflow.constants.WorkflowDefinitionConstants;
 import com.liferay.portal.workflow.kaleo.model.KaleoInstance;
+import com.liferay.portal.workflow.kaleo.runtime.util.WorkflowContextUtil;
 import com.liferay.portal.workflow.kaleo.service.KaleoInstanceLocalService;
 import com.liferay.portal.workflow.kaleo.service.KaleoInstanceService;
 import com.liferay.portal.workflow.manager.WorkflowDefinitionManager;
 
 import java.io.Serializable;
+
+import java.util.Map;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -89,97 +97,67 @@ public class KaleoInstanceServiceTest {
 
 	@Test
 	public void testAddKaleoInstance() throws Exception {
+		_testAddKaleoInstance();
+		_testAddKaleoInstanceWithEntry();
+	}
 
-		// Group ID as 0
+	@Test
+	public void testAddKaleoInstanceWithStartWorkflowInstancePermission()
+		throws Exception {
 
-		ConfigurationTestUtil.saveConfiguration(
-			_configurationAdmin.getConfiguration(
-				WorkflowDefinitionConfiguration.class.getName(),
-				StringPool.QUESTION),
-			HashMapDictionaryBuilder.<String, Object>put(
-				"company.administrator.can.publish", true
-			).build());
+		User user = UserTestUtil.addUser();
 
-		User user = _addUser();
+		_addStartWorkflowInstancePermission(user);
 
 		ServiceContext serviceContext =
-			ServiceContextTestUtil.getServiceContext();
+			ServiceContextTestUtil.getServiceContext(
+				TestPropsValues.getGroupId());
 
-		AccountEntry accountEntry = _accountEntryLocalService.addAccountEntry(
-			RandomTestUtil.randomString(), user.getUserId(),
-			AccountConstants.PARENT_ACCOUNT_ENTRY_ID_DEFAULT,
-			RandomTestUtil.randomString(), RandomTestUtil.randomString(), null,
-			RandomTestUtil.randomString() + "@liferay.com", null,
-			RandomTestUtil.randomString(),
-			AccountConstants.ACCOUNT_ENTRY_TYPE_BUSINESS,
-			WorkflowConstants.STATUS_APPROVED, serviceContext);
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
 
-		WorkflowDefinition workflowDefinition =
-			_workflowDefinitionManager.deployWorkflowDefinition(
-				_getContentBytes("valid-workflow-definition.xml"),
-				TestPropsValues.getCompanyId(), null,
-				accountEntry.getAccountEntryGroupId(),
-				RandomTestUtil.randomString(),
-				WorkflowDefinitionConstants.SCOPE_AI, false,
-				RandomTestUtil.randomString(), user.getUserId());
+			Assert.assertNotNull(
+				_kaleoInstanceService.addKaleoInstance(
+					"Single Approver", 1, null,
+					HashMapBuilder.<String, Serializable>put(
+						WorkflowConstants.CONTEXT_ENTRY_TYPE,
+						RandomTestUtil.randomString()
+					).put(
+						WorkflowConstants.CONTEXT_SERVICE_CONTEXT,
+						serviceContext
+					).build(),
+					serviceContext, false));
+		}
+	}
 
-		ConfigurationTestUtil.saveConfiguration(
-			_configurationAdmin.getConfiguration(
-				WorkflowDefinitionConfiguration.class.getName(),
-				StringPool.QUESTION),
-			HashMapDictionaryBuilder.<String, Object>put(
-				"company.administrator.can.publish", false
-			).build());
+	@Test
+	public void testAddKaleoInstanceWithoutStartWorkflowInstancePermission()
+		throws Exception {
 
-		serviceContext.setScopeGroupId(0);
+		User user = UserTestUtil.addUser();
 
-		AssertUtils.assertFailure(
-			WorkflowException.class,
-			StringBundler.concat(
-				PrincipalException.MustHavePermission.class.getName(),
-				": User ", user.getUserId(), " must have ",
-				ActionKeys.ADD_INSTANCE, " permission for ",
-				WorkflowConstants.RESOURCE_NAME, StringPool.SPACE),
-			() -> _workflowInstanceManager.startWorkflowInstance(
-				TestPropsValues.getCompanyId(), 0, user.getUserId(),
-				workflowDefinition.getName(), workflowDefinition.getVersion(),
-				null,
-				HashMapBuilder.<String, Serializable>put(
-					WorkflowConstants.CONTEXT_SERVICE_CONTEXT, serviceContext
-				).build()));
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				TestPropsValues.getGroupId());
 
-		// Group ID as account entry group ID
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
 
-		serviceContext.setScopeGroupId(accountEntry.getAccountEntryGroupId());
-
-		Assert.assertNotNull(
-			_workflowInstanceManager.startWorkflowInstance(
-				TestPropsValues.getCompanyId(),
-				accountEntry.getAccountEntryGroupId(), user.getUserId(),
-				workflowDefinition.getName(), workflowDefinition.getVersion(),
-				null,
-				HashMapBuilder.<String, Serializable>put(
-					WorkflowConstants.CONTEXT_SERVICE_CONTEXT, serviceContext
-				).build()));
-
-		// Group ID as nonaccount entry group ID
-
-		serviceContext.setScopeGroupId(TestPropsValues.getGroupId());
-
-		AssertUtils.assertFailure(
-			WorkflowException.class,
-			StringBundler.concat(
-				PrincipalException.MustHavePermission.class.getName(),
-				": User ", user.getUserId(), " must have ",
-				ActionKeys.ADD_INSTANCE, " permission for ",
-				WorkflowConstants.RESOURCE_NAME, StringPool.SPACE),
-			() -> _workflowInstanceManager.startWorkflowInstance(
-				TestPropsValues.getCompanyId(), TestPropsValues.getGroupId(),
-				user.getUserId(), workflowDefinition.getName(),
-				workflowDefinition.getVersion(), null,
-				HashMapBuilder.<String, Serializable>put(
-					WorkflowConstants.CONTEXT_SERVICE_CONTEXT, serviceContext
-				).build()));
+			AssertUtils.assertFailure(
+				PrincipalException.MustHavePermission.class,
+				StringBundler.concat(
+					"User ", user.getUserId(), " must have ",
+					WorkflowActionKeys.START_WORKFLOW_INSTANCE,
+					" permission for ", WorkflowConstants.RESOURCE_NAME,
+					StringPool.SPACE),
+				() -> _kaleoInstanceService.addKaleoInstance(
+					"Single Approver", 1, null,
+					HashMapBuilder.<String, Serializable>put(
+						WorkflowConstants.CONTEXT_SERVICE_CONTEXT,
+						serviceContext
+					).build(),
+					serviceContext, false));
+		}
 	}
 
 	@Test
@@ -257,13 +235,42 @@ public class KaleoInstanceServiceTest {
 						TestPropsValues.getCompanyId()),
 					RoleConstants.PORTAL_CONTENT_REVIEWER))) {
 
-			Assert.assertNotNull(
+			AssertUtils.assertFailure(
+				PrincipalException.class,
+				"Unable to update workflow context key " +
+					WorkflowConstants.CONTEXT_ENTRY_CLASS_PK,
+				() -> _kaleoInstanceService.updateKaleoInstance(
+					kaleoInstance.getKaleoInstanceId(),
+					HashMapBuilder.<String, Serializable>put(
+						WorkflowConstants.CONTEXT_ENTRY_CLASS_PK,
+						String.valueOf(RandomTestUtil.randomLong())
+					).build()));
+
+			KaleoInstance updatedKaleoInstance =
 				_kaleoInstanceService.updateKaleoInstance(
 					kaleoInstance.getKaleoInstanceId(),
 					HashMapBuilder.<String, Serializable>put(
 						RandomTestUtil.randomString(),
 						RandomTestUtil.randomString()
-					).build()));
+					).build());
+
+			Map<String, Serializable> workflowContext =
+				WorkflowContextUtil.convert(
+					updatedKaleoInstance.getWorkflowContext());
+
+			Assert.assertEquals(
+				String.valueOf(kaleoInstance.getClassPK()),
+				workflowContext.get(WorkflowConstants.CONTEXT_ENTRY_CLASS_PK));
+
+			updatedKaleoInstance = _kaleoInstanceService.updateKaleoInstance(
+				kaleoInstance.getKaleoInstanceId(), null);
+
+			workflowContext = WorkflowContextUtil.convert(
+				updatedKaleoInstance.getWorkflowContext());
+
+			Assert.assertEquals(
+				String.valueOf(kaleoInstance.getClassPK()),
+				workflowContext.get(WorkflowConstants.CONTEXT_ENTRY_CLASS_PK));
 		}
 
 		User user = UserTestUtil.addUser();
@@ -287,7 +294,7 @@ public class KaleoInstanceServiceTest {
 			TestPropsValues.getUserId(), TestPropsValues.getCompanyId(), 0,
 			BlogsEntry.class.getName(), 0, 0, "Single Approver", 1);
 
-		BlogsEntry blogsEntry = _blogsEntryLocalService.addEntry(
+		BlogsEntry blogsEntry = BlogsTestUtil.addEntry(
 			TestPropsValues.getUserId(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(),
 			ServiceContextTestUtil.getServiceContext(
@@ -304,6 +311,18 @@ public class KaleoInstanceServiceTest {
 
 		return _kaleoInstanceLocalService.getKaleoInstance(
 			workflowInstanceLink.getWorkflowInstanceId());
+	}
+
+	private void _addStartWorkflowInstancePermission(User user)
+		throws Exception {
+
+		Role role = RoleTestUtil.addRole(
+			RandomTestUtil.randomString(), RoleConstants.TYPE_REGULAR,
+			WorkflowConstants.RESOURCE_NAME, ResourceConstants.SCOPE_GROUP,
+			String.valueOf(TestPropsValues.getGroupId()),
+			WorkflowActionKeys.START_WORKFLOW_INSTANCE);
+
+		_roleLocalService.addUserRole(user.getUserId(), role);
 	}
 
 	private User _addUser() throws Exception {
@@ -327,11 +346,252 @@ public class KaleoInstanceServiceTest {
 		return content.getBytes();
 	}
 
-	@Inject
-	private AccountEntryLocalService _accountEntryLocalService;
+	private void _testAddKaleoInstance() throws Exception {
+
+		// Group ID as 0
+
+		ConfigurationTestUtil.saveConfiguration(
+			_configurationAdmin.getConfiguration(
+				WorkflowDefinitionConfiguration.class.getName(),
+				StringPool.QUESTION),
+			HashMapDictionaryBuilder.<String, Object>put(
+				"company.administrator.can.publish", true
+			).build());
+
+		User user1 = _addUser();
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext();
+
+		AccountEntry accountEntry1 = _accountEntryLocalService.addAccountEntry(
+			RandomTestUtil.randomString(), user1.getUserId(),
+			AccountConstants.PARENT_ACCOUNT_ENTRY_ID_DEFAULT,
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(), null,
+			RandomTestUtil.randomString() + "@liferay.com", null,
+			RandomTestUtil.randomString(),
+			AccountConstants.ACCOUNT_ENTRY_TYPE_BUSINESS,
+			WorkflowConstants.STATUS_APPROVED, serviceContext);
+
+		WorkflowDefinition workflowDefinition =
+			_workflowDefinitionManager.deployWorkflowDefinition(
+				_getContentBytes("valid-workflow-definition.xml"),
+				TestPropsValues.getCompanyId(), null,
+				accountEntry1.getAccountEntryGroupId(),
+				RandomTestUtil.randomString(),
+				WorkflowDefinitionConstants.SCOPE_AI, false,
+				RandomTestUtil.randomString(), user1.getUserId());
+
+		ConfigurationTestUtil.saveConfiguration(
+			_configurationAdmin.getConfiguration(
+				WorkflowDefinitionConfiguration.class.getName(),
+				StringPool.QUESTION),
+			HashMapDictionaryBuilder.<String, Object>put(
+				"company.administrator.can.publish", false
+			).build());
+
+		serviceContext.setScopeGroupId(0);
+
+		AssertUtils.assertFailure(
+			WorkflowException.class,
+			StringBundler.concat(
+				PrincipalException.MustHavePermission.class.getName(),
+				": User ", user1.getUserId(), " must have ",
+				ActionKeys.ADD_INSTANCE, " permission for ",
+				WorkflowConstants.RESOURCE_NAME, StringPool.SPACE),
+			() -> _workflowInstanceManager.startWorkflowInstance(
+				TestPropsValues.getCompanyId(), 0, user1.getUserId(),
+				workflowDefinition.getName(), workflowDefinition.getVersion(),
+				null,
+				HashMapBuilder.<String, Serializable>put(
+					WorkflowConstants.CONTEXT_SERVICE_CONTEXT, serviceContext
+				).build()));
+
+		// Group ID as account entry group ID
+
+		serviceContext.setScopeGroupId(accountEntry1.getAccountEntryGroupId());
+
+		Assert.assertNotNull(
+			_workflowInstanceManager.startWorkflowInstance(
+				TestPropsValues.getCompanyId(),
+				accountEntry1.getAccountEntryGroupId(), user1.getUserId(),
+				workflowDefinition.getName(), workflowDefinition.getVersion(),
+				null,
+				HashMapBuilder.<String, Serializable>put(
+					WorkflowConstants.CONTEXT_SERVICE_CONTEXT, serviceContext
+				).build()));
+
+		// Group ID as another account entry group ID
+
+		User user2 = UserTestUtil.addUser();
+
+		AccountEntry accountEntry2 = _accountEntryLocalService.addAccountEntry(
+			RandomTestUtil.randomString(), user2.getUserId(),
+			AccountConstants.PARENT_ACCOUNT_ENTRY_ID_DEFAULT,
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(), null,
+			RandomTestUtil.randomString() + "@liferay.com", null,
+			RandomTestUtil.randomString(),
+			AccountConstants.ACCOUNT_ENTRY_TYPE_BUSINESS,
+			WorkflowConstants.STATUS_APPROVED, serviceContext);
+
+		serviceContext.setScopeGroupId(accountEntry2.getAccountEntryGroupId());
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user2)) {
+
+			AssertUtils.assertFailure(
+				WorkflowException.class,
+				StringBundler.concat(
+					PrincipalException.MustHavePermission.class.getName(),
+					": User ", user2.getUserId(), " must have ",
+					ActionKeys.ADD_INSTANCE, " permission for ",
+					WorkflowConstants.RESOURCE_NAME, StringPool.SPACE),
+				() -> _workflowInstanceManager.startWorkflowInstance(
+					TestPropsValues.getCompanyId(),
+					accountEntry2.getAccountEntryGroupId(), user2.getUserId(),
+					workflowDefinition.getName(),
+					workflowDefinition.getVersion(), null,
+					HashMapBuilder.<String, Serializable>put(
+						WorkflowConstants.CONTEXT_SERVICE_CONTEXT,
+						serviceContext
+					).build()));
+		}
+
+		// Group ID as nonaccount entry group ID
+
+		serviceContext.setScopeGroupId(TestPropsValues.getGroupId());
+
+		AssertUtils.assertFailure(
+			WorkflowException.class,
+			StringBundler.concat(
+				PrincipalException.MustHavePermission.class.getName(),
+				": User ", user1.getUserId(), " must have ",
+				ActionKeys.ADD_INSTANCE, " permission for ",
+				WorkflowConstants.RESOURCE_NAME, StringPool.SPACE),
+			() -> _workflowInstanceManager.startWorkflowInstance(
+				TestPropsValues.getCompanyId(), TestPropsValues.getGroupId(),
+				user1.getUserId(), workflowDefinition.getName(),
+				workflowDefinition.getVersion(), null,
+				HashMapBuilder.<String, Serializable>put(
+					WorkflowConstants.CONTEXT_SERVICE_CONTEXT, serviceContext
+				).build()));
+	}
+
+	private void _testAddKaleoInstanceWithEntry() throws Exception {
+
+		// Blogs entry in another group
+
+		User user = UserTestUtil.addUser();
+
+		_addStartWorkflowInstancePermission(user);
+
+		BlogsEntry blogsEntry1 = BlogsTestUtil.addEntry(
+			user.getUserId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(),
+			ServiceContextTestUtil.getServiceContext(user.getGroupId()));
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				TestPropsValues.getGroupId());
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			AssertUtils.assertFailure(
+				PrincipalException.class,
+				StringBundler.concat(
+					BlogsEntry.class.getName(), " with primary key ",
+					blogsEntry1.getEntryId(), " is not in group ",
+					TestPropsValues.getGroupId()),
+				() -> _kaleoInstanceService.addKaleoInstance(
+					"Single Approver", 1, null,
+					HashMapBuilder.<String, Serializable>put(
+						WorkflowConstants.CONTEXT_ENTRY_CLASS_NAME,
+						BlogsEntry.class.getName()
+					).put(
+						WorkflowConstants.CONTEXT_ENTRY_CLASS_PK,
+						String.valueOf(blogsEntry1.getEntryId())
+					).put(
+						WorkflowConstants.CONTEXT_SERVICE_CONTEXT,
+						serviceContext
+					).build(),
+					serviceContext, false));
+		}
+
+		// Blogs entry with update permission
+
+		BlogsEntry blogsEntry2 = BlogsTestUtil.addEntry(
+			user.getUserId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(),
+			ServiceContextTestUtil.getServiceContext(
+				TestPropsValues.getGroupId()));
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			KaleoInstance kaleoInstance =
+				_kaleoInstanceService.addKaleoInstance(
+					"Single Approver", 1, null,
+					HashMapBuilder.<String, Serializable>put(
+						WorkflowConstants.CONTEXT_ENTRY_CLASS_NAME,
+						BlogsEntry.class.getName()
+					).put(
+						WorkflowConstants.CONTEXT_ENTRY_CLASS_PK,
+						String.valueOf(blogsEntry2.getEntryId())
+					).put(
+						WorkflowConstants.CONTEXT_ENTRY_TYPE,
+						RandomTestUtil.randomString()
+					).put(
+						WorkflowConstants.CONTEXT_SERVICE_CONTEXT,
+						serviceContext
+					).put(
+						WorkflowConstants.CONTEXT_USER_ID,
+						String.valueOf(TestPropsValues.getUserId())
+					).build(),
+					serviceContext, false);
+
+			Map<String, Serializable> workflowContext =
+				WorkflowContextUtil.convert(kaleoInstance.getWorkflowContext());
+
+			Assert.assertEquals(
+				String.valueOf(user.getUserId()),
+				workflowContext.get(WorkflowConstants.CONTEXT_USER_ID));
+		}
+
+		// Blogs entry without update permission
+
+		BlogsEntry blogsEntry3 = BlogsTestUtil.addEntry(
+			TestPropsValues.getUserId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(),
+			ServiceContextTestUtil.getServiceContext(
+				TestPropsValues.getGroupId()));
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			AssertUtils.assertFailure(
+				PrincipalException.MustHavePermission.class,
+				StringBundler.concat(
+					"User ", user.getUserId(), " must have ", ActionKeys.UPDATE,
+					" permission for ", BlogsEntry.class.getName(),
+					StringPool.SPACE, blogsEntry3.getEntryId()),
+				() -> _kaleoInstanceService.addKaleoInstance(
+					"Single Approver", 1, null,
+					HashMapBuilder.<String, Serializable>put(
+						WorkflowConstants.CONTEXT_ENTRY_CLASS_NAME,
+						BlogsEntry.class.getName()
+					).put(
+						WorkflowConstants.CONTEXT_ENTRY_CLASS_PK,
+						String.valueOf(blogsEntry3.getEntryId())
+					).put(
+						WorkflowConstants.CONTEXT_SERVICE_CONTEXT,
+						serviceContext
+					).build(),
+					serviceContext, false));
+		}
+	}
 
 	@Inject
-	private BlogsEntryLocalService _blogsEntryLocalService;
+	private AccountEntryLocalService _accountEntryLocalService;
 
 	@Inject
 	private CompanyLocalService _companyLocalService;
@@ -347,6 +607,9 @@ public class KaleoInstanceServiceTest {
 
 	private String _originalName;
 	private PermissionChecker _originalPermissionChecker;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
 
 	@Inject
 	private WorkflowDefinitionLinkLocalService

@@ -11,6 +11,7 @@ import com.liferay.jenkins.results.parser.history.TestClassHistory;
 import com.liferay.jenkins.results.parser.test.clazz.group.BatchTestClassGroup;
 
 import java.io.File;
+import java.io.IOException;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -131,8 +132,17 @@ public class PlaywrightJUnitTestClass extends JUnitTestClass {
 	}
 
 	public String getSpecFilePath() {
-		Matcher matcher = _testFilePathPattern.matcher(
-			JenkinsResultsParserUtil.getCanonicalPath(getTestClassFile()));
+		String testClassFilePath = JenkinsResultsParserUtil.getCanonicalPath(
+			getTestClassFile());
+
+		Matcher matcher = _workspaceTestFilePathPattern.matcher(
+			testClassFilePath);
+
+		if (matcher.find()) {
+			return matcher.group("specFilePath");
+		}
+
+		matcher = _testFilePathPattern.matcher(testClassFilePath);
 
 		if (!matcher.find()) {
 			return null;
@@ -143,6 +153,17 @@ public class PlaywrightJUnitTestClass extends JUnitTestClass {
 
 	public String getWorkspaceName() {
 		return _workspaceName;
+	}
+
+	public String getWorkspaceSpecFilePath() {
+		Matcher matcher = _workspaceTestFilePathPattern.matcher(
+			JenkinsResultsParserUtil.getCanonicalPath(getTestClassFile()));
+
+		if (!matcher.find()) {
+			return null;
+		}
+
+		return matcher.group("workspaceSpecFilePath");
 	}
 
 	public boolean isAnalyticsCloudEnabled() {
@@ -170,9 +191,10 @@ public class PlaywrightJUnitTestClass extends JUnitTestClass {
 
 			boolean analyticsCloudEnabled = false;
 
-			if (!JenkinsResultsParserUtil.isNullOrEmpty(
+			if ((!JenkinsResultsParserUtil.isNullOrEmpty(
 					analyticsCloudEnabledString) &&
-				analyticsCloudEnabledString.equals("true")) {
+				 analyticsCloudEnabledString.equals("true")) ||
+				_hasStartAnalyticsCloud()) {
 
 				analyticsCloudEnabled = true;
 			}
@@ -197,14 +219,13 @@ public class PlaywrightJUnitTestClass extends JUnitTestClass {
 
 			_slaveLabel = slaveLabel;
 
-			_workspaceName = JenkinsResultsParserUtil.getProperty(
-				testProperties, "workspace.name");
+			_workspaceName = _getWorkspaceName(testProperties);
 		}
 		else {
 			_analyticsCloudEnabled = false;
 			_minimumSlaveRAM = null;
 			_slaveLabel = null;
-			_workspaceName = null;
+			_workspaceName = _getWorkspaceName(null);
 		}
 	}
 
@@ -218,6 +239,23 @@ public class PlaywrightJUnitTestClass extends JUnitTestClass {
 		_minimumSlaveRAM = jsonObject.optInt("minimum_slave_ram");
 		_slaveLabel = jsonObject.optString("slave_label");
 		_workspaceName = jsonObject.optString("workspace_name", null);
+	}
+
+	private File _getPlaywrightProjectDir() {
+		File dir = JenkinsResultsParserUtil.getCanonicalFile(
+			getTestClassFile());
+
+		while (dir != null) {
+			File configFile = new File(dir, "config.ts");
+
+			if (configFile.exists()) {
+				return dir;
+			}
+
+			dir = dir.getParentFile();
+		}
+
+		return null;
 	}
 
 	private Map<String, TestClassHistory> _getTestClassHistoriesMap() {
@@ -251,10 +289,56 @@ public class PlaywrightJUnitTestClass extends JUnitTestClass {
 		return _testClassHistoriesMap;
 	}
 
+	private String _getWorkspaceName(Properties testProperties) {
+		Matcher matcher = _workspaceTestFilePathPattern.matcher(
+			JenkinsResultsParserUtil.getCanonicalPath(getTestClassFile()));
+
+		if (matcher.find()) {
+			return matcher.group("workspaceName");
+		}
+
+		if (testProperties == null) {
+			return null;
+		}
+
+		return JenkinsResultsParserUtil.getProperty(
+			testProperties, "workspace.name");
+	}
+
+	private boolean _hasStartAnalyticsCloud() {
+		File playwrightProjectDir = _getPlaywrightProjectDir();
+
+		if (playwrightProjectDir == null) {
+			return false;
+		}
+
+		File setUpFile = new File(playwrightProjectDir, "env/set_up.sh");
+
+		if (!setUpFile.exists()) {
+			return false;
+		}
+
+		try {
+			Matcher matcher = _startAnalyticsCloudPattern.matcher(
+				JenkinsResultsParserUtil.read(setUpFile));
+
+			return matcher.find();
+		}
+		catch (IOException ioException) {
+			return false;
+		}
+	}
+
 	private static final String _MINIMUM_SLAVE_RAM_DEFAULT = "12";
 
+	private static final Pattern _startAnalyticsCloudPattern = Pattern.compile(
+		"^\\s*start_analytics_cloud\\b", Pattern.MULTILINE);
 	private static final Pattern _testFilePathPattern = Pattern.compile(
 		".+/playwright/(setup|tests)/(?<specFilePath>.+)");
+	private static final Pattern _workspaceTestFilePathPattern =
+		Pattern.compile(
+			".+/workspaces/(?<workspaceSpecFilePath>(?<workspaceName>[^/]+)/" +
+				"playwright-custom/(?<specFilePath>.+))");
 
 	private final boolean _analyticsCloudEnabled;
 	private Long _averageDuration;

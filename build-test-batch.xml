@@ -980,6 +980,10 @@ mariadb.executable=${mariadb.executable}]]></echo>
 					}
 
 					public List getTestUtilModules() {
+						String standaloneBuildProfile = project.getProperty("env.TEST_PORTAL_RELEASE_BUILD_PROFILE");
+
+						boolean standaloneRelease = StringUtils.isNotEmpty(standaloneBuildProfile);
+
 						List appBndFiles = findFiles(new File(projectDir, "modules/apps"), ".+/app.bnd");
 
 						File dxpAppsDir = new File(projectDir, "modules/dxp/apps");
@@ -999,11 +1003,22 @@ mariadb.executable=${mariadb.executable}]]></echo>
 						for (File appBndFile : appBndFiles) {
 							String fileContent = new String(Files.readAllBytes(appBndFile.toPath()));
 
-							if (fileContent.contains("Liferay-Releng-Bundle: true")) {
+							if (standaloneRelease || fileContent.contains("Liferay-Releng-Bundle: true")) {
 								releasedAppDirs.add(appBndFile.getParentFile());
 							}
 						}
 
+						if (standaloneRelease && standaloneBuildProfile.endsWith("-standalone") && !hasBuildProfileTestUtilModule(standaloneBuildProfile, releasedAppDirs)) {
+							String baseBuildProfile = StringUtils.removeEnd(standaloneBuildProfile, "-standalone");
+
+							if (hasBuildProfileTestUtilModule(baseBuildProfile, releasedAppDirs)) {
+								System.out.println("No test util module is marked \".lfrbuild-" + standaloneBuildProfile + "\", using \".lfrbuild-" + baseBuildProfile + "\"");
+
+								standaloneBuildProfile = baseBuildProfile;
+							}
+						}
+
+						boolean standaloneTestUtilModuleFound = false;
 						List testUtilModules = new ArrayList();
 
 						for (File releasedAppDir : releasedAppDirs) {
@@ -1011,6 +1026,18 @@ mariadb.executable=${mariadb.executable}]]></echo>
 
 							for (File testUtilModuleBuildGradleFile : testUtilModuleBuildGradleFiles) {
 								String testUtilModule = testUtilModuleBuildGradleFile.getParent();
+
+								if (standaloneRelease) {
+									File standaloneBuildProfileFile = new File(testUtilModule, ".lfrbuild-" + standaloneBuildProfile);
+
+									if (!standaloneBuildProfileFile.exists()) {
+										System.out.println("Ignoring " + testUtilModule.replace(projectDir + "/", ""));
+
+										continue;
+									}
+
+									standaloneTestUtilModuleFound = true;
+								}
 
 								File skipTestIntegrationCheckFile = new File(testUtilModule, ".lfrbuild-ci-skip-test-integration-check");
 
@@ -1020,13 +1047,13 @@ mariadb.executable=${mariadb.executable}]]></echo>
 									continue;
 								}
 
-								if (postStartupModulesOnly && !isPostStartupTestUtilModule(testUtilModule)) {
+								if (!isPostStartupTestUtilModule(testUtilModule) && postStartupModulesOnly) {
 									System.out.println("Ignoring " + testUtilModule.replace(projectDir + "/", ""));
 
 									continue;
 								}
 
-								if (preStartupModulesOnly && isPostStartupTestUtilModule(testUtilModule)) {
+								if (isPostStartupTestUtilModule(testUtilModule) && preStartupModulesOnly) {
 									System.out.println("Ignoring " + testUtilModule.replace(projectDir + "/", ""));
 
 									continue;
@@ -1038,7 +1065,27 @@ mariadb.executable=${mariadb.executable}]]></echo>
 							}
 						}
 
+						if (standaloneRelease && !standaloneTestUtilModuleFound) {
+							throw new RuntimeException("No test util module is marked .lfrbuild-" + standaloneBuildProfile);
+						}
+
 						return testUtilModules;
+					}
+
+					public boolean hasBuildProfileTestUtilModule(String buildProfile, List releasedAppDirs) {
+						for (File releasedAppDir : releasedAppDirs) {
+							List testUtilModuleBuildGradleFiles = findFiles(releasedAppDir, ".+test-util/build.gradle");
+
+							for (File testUtilModuleBuildGradleFile : testUtilModuleBuildGradleFiles) {
+								File buildProfileFile = new File(testUtilModuleBuildGradleFile.getParent(), ".lfrbuild-" + buildProfile);
+
+								if (buildProfileFile.exists()) {
+									return true;
+								}
+							}
+						}
+
+						return false;
 					}
 
 					public boolean isPostStartupTestUtilModule(String testUtilModule) {
@@ -1055,7 +1102,7 @@ mariadb.executable=${mariadb.executable}]]></echo>
 
 					String testReleaseAdditionalDependencyModules = project.getProperty("test.release.additional.dependency.modules");
 
-					if (testReleaseAdditionalDependencyModules != null) {
+					if (!postStartupModulesOnly && (testReleaseAdditionalDependencyModules != null)) {
 						releaseDependentModules.addAll(new ArrayList(Arrays.asList(testReleaseAdditionalDependencyModules.split(","))));
 					}
 
@@ -1063,7 +1110,7 @@ mariadb.executable=${mariadb.executable}]]></echo>
 
 					String deprecatedModuleGroups = project.getProperty("test.batch.deprecated.module.groups");
 
-					if (deprecatedModuleGroups != null) {
+					if ((deprecatedModuleGroups != null) && !postStartupModulesOnly) {
 						releaseDependentModules.addAll(getModulesFromModuleGroups(deprecatedModuleGroups.split(",")));
 					}
 
@@ -1249,9 +1296,17 @@ mariadb.executable=${mariadb.executable}]]></echo>
 				<param name="test.sql.zip.url" value="@{test.sql.zip.url}" />
 			</antcall>
 
-			<antcall inheritAll="false" target="setup-libs" />
+			<if>
+				<available file="liferay-portal-source.tar.gz" />
+				<then>
+					<antcall inheritAll="false" target="update-gradle-properties" />
+				</then>
+				<else>
+					<antcall inheritAll="false" target="setup-libs" />
 
-			<antcall inheritAll="false" target="setup-sdk" />
+					<antcall inheritAll="false" target="setup-sdk" />
+				</else>
+			</if>
 
 			<antcall inheritAll="false" target="setup-yarn" />
 
@@ -1528,9 +1583,17 @@ app.server.type=@{app.server.type}]]></echo>
 		<attribute default="true" name="setup.testable.tomcat" />
 
 		<sequential>
-			<antcall inheritAll="false" target="setup-libs" />
+			<if>
+				<available file="liferay-portal-source.tar.gz" />
+				<then>
+					<antcall inheritAll="false" target="update-gradle-properties" />
+				</then>
+				<else>
+					<antcall inheritAll="false" target="setup-libs" />
 
-			<antcall inheritAll="false" target="setup-sdk" />
+					<antcall inheritAll="false" target="setup-sdk" />
+				</else>
+			</if>
 
 			<antcall inheritAll="false" target="setup-yarn" />
 
@@ -1991,6 +2054,8 @@ app.server.type=@{app.server.type}]]></echo>
 							</antcall>
 
 							<antcall inheritAll="false" target="prepare-system-ext-properties" />
+
+							<prepare-portal-search-cluster-health-timeout-osgi-configuration />
 
 							<property name="blacklist.config.name" value="com.liferay.portal.bundle.blacklist.internal.configuration.BundleBlacklistConfiguration.config" />
 
@@ -3158,7 +3223,6 @@ ${poshi.runner.testsuite.testcase.name}</echo>
 								<matches pattern="(file|https?)://" string="${test.portal.bundle.war.url}" />
 								<matches pattern="(file|https?)://" string="${test.portal.bundle.zip.url}" />
 							</or>
-							<matches pattern="(file|https?)://" string="${test.sql.zip.url}" />
 							<contains string="${env.JOB_NAME}" substring="-release" />
 						</and>
 						<then>
@@ -3202,7 +3266,10 @@ ${poshi.runner.testsuite.testcase.name}</echo>
 							/>
 
 							<parallel failonany="true" threadcount="${parallel.thread.count}">
-								<ant dir="portal-test" inheritAll="false" target="jar" />
+								<ant dir="portal-test" inheritAll="false" target="jar">
+									<property name="baseline.jar.report.level" value="off" />
+								</ant>
+
 								<ant dir="support-tomcat" inheritAll="false" target="compile" />
 								<ant dir="util-bridges" inheritAll="false" target="compile" />
 
@@ -3262,6 +3329,8 @@ ${poshi.runner.testsuite.testcase.name}</echo>
 					</if>
 
 					<prepare-suite-search-engine />
+
+					<prepare-portal-search-cluster-health-timeout-osgi-configuration />
 
 					<if>
 						<isset property="TEST_CLASS_GROUP_${axis.variable}" />
@@ -3817,6 +3886,7 @@ ${poshi.runner.testsuite.testcase.name}</echo>
 										</or>
 										<then>
 											<ant dir="portal-kernel" inheritAll="false" target="test-class">
+												<property name="ignore.errors.file.name" value="${project.dir}/portal-web/test-ignorable-error-lines.xml" />
 												<property name="test.class" value="PortalLogAssertorTest" />
 											</ant>
 										</then>
@@ -3836,7 +3906,6 @@ ${poshi.runner.testsuite.testcase.name}</echo>
 								<matches pattern="(file|https?)://" string="${test.portal.bundle.war.url}" />
 								<matches pattern="(file|https?)://" string="${test.portal.bundle.zip.url}" />
 							</or>
-							<matches pattern="(file|https?)://" string="${test.sql.zip.url}" />
 							<contains string="${env.JOB_NAME}" substring="-release" />
 						</and>
 						<then>
@@ -4714,38 +4783,66 @@ ${poshi.runner.testsuite.testcase.name}</echo>
 		<attribute default="" name="workspace.license.xml.url" />
 
 		<sequential>
-			<local name="workspace.dir" />
-			<local name="workspace.name" />
-			<local name="workspace.path" />
+			<fail message="Unable to select tests. &quot;test.task.group&quot; is empty.">
+				<condition>
+					<equals arg1="@{test.task.group}" arg2="" trim="true" />
+				</condition>
+			</fail>
 
-			<propertycopy from="workspaces.names[workspaces-integration][${env.CI_TEST_SUITE}]" name="workspace.name" silent="true" />
+			<for delimiter=";" list="@{test.task.group}" param="test.task" trim="true">
+				<sequential>
+					<local name="workspace.bundle.url" />
+					<local name="workspace.dir" />
+					<local name="workspace.path" />
 
-			<fail message="Unable to find a workspace for the &quot;workspaces-integration&quot; batch in the &quot;${env.CI_TEST_SUITE}&quot; suite." unless="workspace.name" />
+					<propertyregex
+						input="@{test.task}"
+						property="workspace.path"
+						regexp="^([^:\[]+):.*"
+						select="\1"
+					/>
 
-			<condition else="workspaces/${workspace.name}" property="workspace.path" value="${liferay.portal.private.dir}/workspaces/${workspace.name}">
-				<available file="${liferay.portal.private.dir}/workspaces/${workspace.name}" />
-			</condition>
+					<fail message="Unable to find a workspace in the test task &quot;@{test.task}&quot;" unless="workspace.path" />
 
-			<property location="${workspace.path}" name="workspace.dir" />
+					<property location="${workspace.path}" name="workspace.dir" />
 
-			<download-gradle-wrapper-binary workspace.dir="${workspace.dir}" />
+					<echo></echo>
+					<echo>##</echo>
+					<echo>## ${workspace.path}</echo>
+					<echo>##</echo>
+					<echo></echo>
 
-			<get-workspace-bundle-url mirror.dir="@{workspace.bundle.mirror.dir}" workspace.dir="${workspace.dir}" />
+					<local name="workspaces.integration.failure.message" />
 
-			<mkdir dir="${workspace.dir}/build" />
+					<trycatch property="workspaces.integration.failure.message">
+						<try>
+							<download-gradle-wrapper-binary workspace.dir="${workspace.dir}" />
 
-			<mirrors-get
-				dest="${workspace.dir}/build/license.xml"
-				src="@{workspace.license.xml.url}"
-			/>
+							<get-workspace-bundle-url mirror.dir="@{workspace.bundle.mirror.dir}" workspace.dir="${workspace.dir}" />
 
-			<local name="gradle.args" />
+							<mkdir dir="${workspace.dir}/build" />
 
-			<property name="gradle.args" value="--continue -Pintegration.test.target=bundle" />
+							<mirrors-get
+								dest="${workspace.dir}/build/license.xml"
+								src="@{workspace.license.xml.url}"
+							/>
 
-			<var if:set="workspace.bundle.url" name="gradle.args" value="${gradle.args} -Pliferay.workspace.bundle.url=${workspace.bundle.url}" />
+							<local name="gradle.args" />
 
-			<run-workspaces-junit-test gradle.target="gradle-execute-workspaces-integration" test.junit.args="${gradle.args}" test.task.group="@{test.task.group}" />
+							<property name="gradle.args" value="--continue -Pintegration.test.target=bundle" />
+
+							<var if:set="workspace.bundle.url" name="gradle.args" value="${gradle.args} -Pliferay.workspace.bundle.url=${workspace.bundle.url}" />
+
+							<run-workspaces-junit-test gradle.target="gradle-execute-workspaces-integration" test.junit.args="${gradle.args}" test.task.group="@{test.task}" />
+						</try>
+						<catch>
+							<echo>Unable to run @{test.task}</echo>
+
+							<echo>${workspaces.integration.failure.message}</echo>
+						</catch>
+					</trycatch>
+				</sequential>
+			</for>
 		</sequential>
 	</macrodef>
 
@@ -5607,8 +5704,8 @@ information. Make sure to commit in all build-lib-versions results.
 		<run-db-migration-container-test database.type="db2" database.version="11.1.3" />
 	</target>
 
-	<target name="db-migration-container-mariadb102">
-		<run-db-migration-container-test database.type="mariadb" database.version="10.2" />
+	<target name="db-migration-container-mariadb106">
+		<run-db-migration-container-test database.type="mariadb" database.version="10.6" />
 	</target>
 
 	<target name="db-migration-container-mysql80">
@@ -6255,24 +6352,24 @@ information. Make sure to commit in all format-javadoc results.
 		/>
 	</target>
 
-	<target name="functional-jboss80-mysql">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-jboss81-mysql">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="mysql" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="mysql" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-jboss80-mysql84">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-jboss81-mysql84">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="mysql" database.version="8.4" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="mysql" database.version="8.4" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-jboss80-mysql84-jdk21_zulu">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-jboss81-mysql84-jdk21_zulu">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
 		<run-functional-test
 			app.server.type="jboss"
-			app.server.version="8.0.0"
+			app.server.version="8.1.0"
 			database.type="mysql"
 			database.version="8.4"
 			test.build.fix.pack.zip.url="${test.build.fix.pack.zip.url}"
@@ -6293,24 +6390,24 @@ information. Make sure to commit in all format-javadoc results.
 		/>
 	</target>
 
-	<target name="functional-jboss80-postgresql">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-jboss81-postgresql">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="postgresql" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="postgresql" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-jboss80-postgresql155">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-jboss81-postgresql155">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="postgresql" database.version="15.5" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="postgresql" database.version="15.5" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-jboss80-postgresql155-jdk21_zulu">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-jboss81-postgresql155-jdk21_zulu">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
 		<run-functional-test
 			app.server.type="jboss"
-			app.server.version="8.0.0"
+			app.server.version="8.1.0"
 			database.type="postgresql"
 			database.version="15.5"
 			test.build.fix.pack.zip.url="${test.build.fix.pack.zip.url}"
@@ -6719,64 +6816,64 @@ information. Make sure to commit in all format-javadoc results.
 		/>
 	</target>
 
-	<target name="functional-smoke-jboss80-mysql">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-smoke-jboss81-mysql">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="mysql" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="mysql" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-jboss80-mysql-jdk21_zulu">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-smoke-jboss81-mysql-jdk21_zulu">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="mysql" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="mysql" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-jboss80-mysql80">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-smoke-jboss81-mysql80">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="mysql" database.version="8.0" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="mysql" database.version="8.0" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-jboss80-mysql80-jdk21_zulu">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-smoke-jboss81-mysql80-jdk21_zulu">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="mysql" database.version="8.0" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="mysql" database.version="8.0" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-jboss80-mysql84">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-smoke-jboss81-mysql84">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="mysql" database.version="8.4" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="mysql" database.version="8.4" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-jboss80-mysql84-jdk21_zulu">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-smoke-jboss81-mysql84-jdk21_zulu">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="mysql" database.version="8.4" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="mysql" database.version="8.4" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-jboss80-postgresql">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-smoke-jboss81-postgresql">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="postgresql" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="postgresql" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-jboss80-postgresql-jdk21_zulu">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-smoke-jboss81-postgresql-jdk21_zulu">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="postgresql" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="postgresql" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-jboss80-postgresql155">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-smoke-jboss81-postgresql155">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="postgresql" database.version="15.5" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="postgresql" database.version="15.5" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-jboss80-postgresql155-jdk21_zulu">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-smoke-jboss81-postgresql155-jdk21_zulu">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="postgresql" database.version="15.5" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="postgresql" database.version="15.5" test.portal.log.assert="true" />
 	</target>
 
 	<target name="functional-smoke-redhat10-tomcat101-postgresql155">
@@ -6879,12 +6976,12 @@ information. Make sure to commit in all format-javadoc results.
 		<antcall target="functional-tomcat-mariadb-jdk21_zulu" />
 	</target>
 
-	<target name="functional-smoke-tomcat-mariadb102">
-		<antcall target="functional-tomcat-mariadb102" />
+	<target name="functional-smoke-tomcat-mariadb106">
+		<antcall target="functional-tomcat-mariadb106" />
 	</target>
 
-	<target name="functional-smoke-tomcat-mariadb102-jdk21_zulu">
-		<antcall target="functional-tomcat-mariadb102-jdk21_zulu" />
+	<target name="functional-smoke-tomcat-mariadb106-jdk21_zulu">
+		<antcall target="functional-tomcat-mariadb106-jdk21_zulu" />
 	</target>
 
 	<target name="functional-smoke-tomcat-mysql">
@@ -7073,20 +7170,16 @@ information. Make sure to commit in all format-javadoc results.
 		<run-functional-test app.server.type="tomcat" database.type="mariadb" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-tomcat101-mariadb102">
-		<run-functional-test app.server.type="tomcat" database.type="mariadb" test.portal.log.assert="true" />
-	</target>
-
-	<target name="functional-smoke-tomcat101-mariadb104">
-		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.4" test.portal.log.assert="true" />
-	</target>
-
 	<target name="functional-smoke-tomcat101-mariadb106">
 		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.6" test.portal.log.assert="true" />
 	</target>
 
 	<target name="functional-smoke-tomcat101-mariadb118">
 		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="11.8" test.portal.log.assert="true" />
+	</target>
+
+	<target name="functional-smoke-tomcat101-mariadb123">
+		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="12.3" test.portal.log.assert="true" />
 	</target>
 
 	<target name="functional-smoke-tomcat101-mysql">
@@ -7119,6 +7212,10 @@ information. Make sure to commit in all format-javadoc results.
 
 	<target name="functional-smoke-tomcat101-mysql84_stable">
 		<run-functional-test app.server.type="tomcat" database.type="mysql" database.version="8.4" test.portal.log.assert="true" />
+	</target>
+
+	<target name="functional-smoke-tomcat101-mysql97">
+		<run-functional-test app.server.type="tomcat" database.type="mysql" database.version="9.7" test.portal.log.assert="true" />
 	</target>
 
 	<target name="functional-smoke-tomcat101-oracle">
@@ -7185,6 +7282,10 @@ information. Make sure to commit in all format-javadoc results.
 		<run-functional-test app.server.type="tomcat" database.type="postgresql" database.version="17.5" test.portal.log.assert="true" />
 	</target>
 
+	<target name="functional-smoke-tomcat101-postgresql186">
+		<run-functional-test app.server.type="tomcat" database.type="postgresql" database.version="18.6" test.portal.log.assert="true" />
+	</target>
+
 	<target name="functional-smoke-tomcat101-sqlserver">
 		<run-functional-test app.server.type="tomcat" database.type="sqlserver" test.portal.log.assert="true" />
 	</target>
@@ -7195,6 +7296,10 @@ information. Make sure to commit in all format-javadoc results.
 
 	<target name="functional-smoke-tomcat101-sqlserver2022">
 		<run-functional-test app.server.type="tomcat" database.type="sqlserver" database.version="2022" test.portal.log.assert="true" />
+	</target>
+
+	<target name="functional-smoke-tomcat101-sqlserver2025">
+		<run-functional-test app.server.type="tomcat" database.type="sqlserver" database.version="2025" test.portal.log.assert="true" />
 	</target>
 
 	<target name="functional-smoke-weblogic151-mysql">
@@ -7433,66 +7538,60 @@ information. Make sure to commit in all format-javadoc results.
 		/>
 	</target>
 
-	<target name="functional-smoke-wildfly300-mariadb">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-smoke-wildfly410-mariadb">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mariadb" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mariadb" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-mariadb-jdk21_zulu">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-smoke-wildfly410-mariadb-jdk21_zulu">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mariadb" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mariadb" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-mariadb104">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-smoke-wildfly410-mariadb106">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mariadb" database.version="10.4" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mariadb" database.version="10.6" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-mariadb106">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-smoke-wildfly410-mariadb106-jdk21_zulu">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mariadb" database.version="10.6" test.portal.log.assert="true" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mariadb" database.version="10.6" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-mariadb106-jdk21_zulu">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
-
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mariadb" database.version="10.6" test.portal.log.assert="true" />
+	<target name="functional-smoke-wildfly410-mysql">
+		<antcall target="functional-wildfly410-mysql" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-mysql">
-		<antcall target="functional-wildfly300-mysql" />
+	<target name="functional-smoke-wildfly410-mysql-jdk21_zulu">
+		<antcall target="functional-wildfly410-mysql-jdk21_zulu" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-mysql-jdk21_zulu">
-		<antcall target="functional-wildfly300-mysql-jdk21_zulu" />
+	<target name="functional-smoke-wildfly410-mysql80">
+		<antcall target="functional-wildfly410-mysql80" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-mysql80">
-		<antcall target="functional-wildfly300-mysql80" />
+	<target name="functional-smoke-wildfly410-mysql80-jdk21_zulu">
+		<antcall target="functional-wildfly410-mysql80-jdk21_zulu" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-mysql80-jdk21_zulu">
-		<antcall target="functional-wildfly300-mysql80-jdk21_zulu" />
+	<target name="functional-smoke-wildfly410-mysql84">
+		<antcall target="functional-wildfly410-mysql84" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-mysql84">
-		<antcall target="functional-wildfly300-mysql84" />
+	<target name="functional-smoke-wildfly410-mysql84-jdk21_zulu">
+		<antcall target="functional-wildfly410-mysql84-jdk21_zulu" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-mysql84-jdk21_zulu">
-		<antcall target="functional-wildfly300-mysql84-jdk21_zulu" />
+	<target name="functional-smoke-wildfly410-postgresql-jdk21_zulu">
+		<antcall target="functional-wildfly410-postgresql-jdk21_zulu" />
 	</target>
 
-	<target name="functional-smoke-wildfly300-postgresql-jdk21_zulu">
-		<antcall target="functional-wildfly300-postgresql-jdk21_zulu" />
-	</target>
-
-	<target name="functional-smoke-wildfly300-postgresql155-jdk21_zulu">
-		<antcall target="functional-wildfly300-postgresql155-jdk21_zulu" />
+	<target name="functional-smoke-wildfly410-postgresql155-jdk21_zulu">
+		<antcall target="functional-wildfly410-postgresql155-jdk21_zulu" />
 	</target>
 
 	<target name="functional-suse15-tomcat101-mysql">
@@ -7559,16 +7658,8 @@ information. Make sure to commit in all format-javadoc results.
 		<run-functional-test app.server.type="tomcat" database.type="mariadb" />
 	</target>
 
-	<target name="functional-tomcat-mariadb102">
-		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.2" />
-	</target>
-
-	<target name="functional-tomcat-mariadb102-jdk21_zulu">
-		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.2" />
-	</target>
-
-	<target name="functional-tomcat-mariadb104-jdk21_zulu">
-		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.4" />
+	<target name="functional-tomcat-mariadb106">
+		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.6" />
 	</target>
 
 	<target name="functional-tomcat-mariadb106-jdk21_zulu">
@@ -7745,6 +7836,28 @@ information. Make sure to commit in all format-javadoc results.
 		/>
 	</target>
 
+	<target name="functional-tomcat-sqlserver2025-jdk21_zulu">
+		<set-tomcat-version-number liferay.portal.bundle="${test.portal.bundle.version}" />
+
+		<run-functional-test
+			app.server.type="tomcat"
+			database.type="sqlserver"
+			database.version="2025"
+			setup.proxy="false"
+			test.build.fix.pack.zip.url="${test.build.fix.pack.zip.url}"
+			test.cmp.license.url="${test.cmp.license.url}"
+			test.dsr.license.url="${test.dsr.license.url}"
+			test.fix.pack.base.url="${test.fix.pack.base.url}"
+			test.license.xml.url="${test.license.xml.url}"
+			test.plugin.zip.url="${test.plugin.zip.url}"
+			test.plugins.war.zip.url="${test.plugins.war.zip.url}"
+			test.portal.bundle.version="${test.portal.bundle.version}"
+			test.portal.bundle.zip.url="${test.portal.bundle.zip.url}"
+			test.portal.lpkg.name="${test.portal.lpkg.name}"
+			test.sql.zip.url="${test.sql.zip.url}"
+		/>
+	</target>
+
 	<target name="functional-tomcat101-db2">
 		<run-functional-test app.server.type="tomcat" database.type="db2" />
 	</target>
@@ -7769,20 +7882,16 @@ information. Make sure to commit in all format-javadoc results.
 		<run-functional-test app.server.type="tomcat" database.type="mariadb" />
 	</target>
 
-	<target name="functional-tomcat101-mariadb102">
-		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.2" />
-	</target>
-
-	<target name="functional-tomcat101-mariadb104">
-		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.4" />
-	</target>
-
 	<target name="functional-tomcat101-mariadb106">
 		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.6" />
 	</target>
 
 	<target name="functional-tomcat101-mariadb118">
 		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="11.8" />
+	</target>
+
+	<target name="functional-tomcat101-mariadb123">
+		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="12.3" />
 	</target>
 
 	<target name="functional-tomcat101-mysql">
@@ -7827,6 +7936,10 @@ information. Make sure to commit in all format-javadoc results.
 
 	<target name="functional-tomcat101-mysql84_stable">
 		<run-functional-test app.server.type="tomcat" database.type="mysql" database.version="8.4" />
+	</target>
+
+	<target name="functional-tomcat101-mysql97">
+		<run-functional-test app.server.type="tomcat" database.type="mysql" database.version="9.7" />
 	</target>
 
 	<target name="functional-tomcat101-oracle">
@@ -7901,6 +8014,10 @@ information. Make sure to commit in all format-javadoc results.
 		<run-functional-test app.server.type="tomcat" database.type="postgresql" database.version="17.5" />
 	</target>
 
+	<target name="functional-tomcat101-postgresql186">
+		<run-functional-test app.server.type="tomcat" database.type="postgresql" database.version="18.6" />
+	</target>
+
 	<target name="functional-tomcat101-sqlserver">
 		<run-functional-test app.server.type="tomcat" database.type="sqlserver" />
 	</target>
@@ -7911,6 +8028,10 @@ information. Make sure to commit in all format-javadoc results.
 
 	<target name="functional-tomcat101-sqlserver2022">
 		<run-functional-test app.server.type="tomcat" database.type="sqlserver" database.version="2022" />
+	</target>
+
+	<target name="functional-tomcat101-sqlserver2025">
+		<run-functional-test app.server.type="tomcat" database.type="sqlserver" database.version="2025" />
 	</target>
 
 	<target name="functional-ubuntu14-tomcat101-mysql">
@@ -7993,28 +8114,60 @@ information. Make sure to commit in all format-javadoc results.
 		<run-functional-test app.server.type="tomcat" database.type="postgresql" database.version="15.5" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-upgrade-jboss80-mysql">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
-
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="mysql" />
+	<target name="functional-ubuntu24-tomcat101-mysql">
+		<run-functional-test app.server.type="tomcat" database.type="mysql" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-upgrade-jboss80-mysql84">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
-
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="mysql" database.version="8.4" />
+	<target name="functional-ubuntu24-tomcat101-mysql84">
+		<run-functional-test app.server.type="tomcat" database.type="mysql" database.version="8.4" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-upgrade-jboss80-postgresql">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
-
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="postgresql" />
+	<target name="functional-ubuntu24-tomcat101-postgresql">
+		<run-functional-test app.server.type="tomcat" database.type="postgresql" test.portal.log.assert="true" />
 	</target>
 
-	<target name="functional-upgrade-jboss80-postgresql155">
-		<set-app-server-version-number app.server.type="jboss" app.server.version="8.0.0" />
+	<target name="functional-ubuntu24-tomcat101-postgresql155">
+		<run-functional-test app.server.type="tomcat" database.type="postgresql" database.version="15.5" test.portal.log.assert="true" />
+	</target>
 
-		<run-functional-test app.server.type="jboss" app.server.version="8.0.0" database.type="postgresql" database.version="15.5" />
+	<target name="functional-ubuntu26-tomcat101-mysql">
+		<run-functional-test app.server.type="tomcat" database.type="mysql" test.portal.log.assert="true" />
+	</target>
+
+	<target name="functional-ubuntu26-tomcat101-mysql84">
+		<run-functional-test app.server.type="tomcat" database.type="mysql" database.version="8.4" test.portal.log.assert="true" />
+	</target>
+
+	<target name="functional-ubuntu26-tomcat101-postgresql">
+		<run-functional-test app.server.type="tomcat" database.type="postgresql" test.portal.log.assert="true" />
+	</target>
+
+	<target name="functional-ubuntu26-tomcat101-postgresql155">
+		<run-functional-test app.server.type="tomcat" database.type="postgresql" database.version="15.5" test.portal.log.assert="true" />
+	</target>
+
+	<target name="functional-upgrade-jboss81-mysql">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
+
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="mysql" />
+	</target>
+
+	<target name="functional-upgrade-jboss81-mysql84">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
+
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="mysql" database.version="8.4" />
+	</target>
+
+	<target name="functional-upgrade-jboss81-postgresql">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
+
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="postgresql" />
+	</target>
+
+	<target name="functional-upgrade-jboss81-postgresql155">
+		<set-app-server-version-number app.server.type="jboss" app.server.version="8.1.0" />
+
+		<run-functional-test app.server.type="jboss" app.server.version="8.1.0" database.type="postgresql" database.version="15.5" />
 	</target>
 
 	<target name="functional-upgrade-tomcat101-db2">
@@ -8031,14 +8184,6 @@ information. Make sure to commit in all format-javadoc results.
 
 	<target name="functional-upgrade-tomcat101-mariadb">
 		<run-functional-test app.server.type="tomcat" database.type="mariadb" />
-	</target>
-
-	<target name="functional-upgrade-tomcat101-mariadb102">
-		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.2" />
-	</target>
-
-	<target name="functional-upgrade-tomcat101-mariadb104">
-		<run-functional-test app.server.type="tomcat" database.type="mariadb" database.version="10.4" />
 	</target>
 
 	<target name="functional-upgrade-tomcat101-mariadb106">
@@ -8149,6 +8294,10 @@ information. Make sure to commit in all format-javadoc results.
 		<run-functional-test app.server.type="tomcat" database.type="sqlserver" database.version="2022" />
 	</target>
 
+	<target name="functional-upgrade-tomcat101-sqlserver2025">
+		<run-functional-test app.server.type="tomcat" database.type="sqlserver" database.version="2025" />
+	</target>
+
 	<target name="functional-upgrade-weblogic151-mysql">
 		<set-app-server-version-number app.server.type="weblogic" app.server.version="15.1.1" />
 
@@ -8173,10 +8322,10 @@ information. Make sure to commit in all format-javadoc results.
 		<run-functional-test app.server.type="weblogic" database.type="postgresql" database.version="16.3" />
 	</target>
 
-	<target name="functional-upgrade-wildfly300-mariadb">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-upgrade-wildfly410-mariadb">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mariadb" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mariadb" />
 	</target>
 
 	<target name="functional-weblogic151-mysql">
@@ -8243,50 +8392,6 @@ information. Make sure to commit in all format-javadoc results.
 		<run-functional-test
 			app.server.type="wildfly"
 			database.type="mariadb"
-			test.build.fix.pack.zip.url="${test.build.fix.pack.zip.url}"
-			test.cmp.license.url="${test.cmp.license.url}"
-			test.dsr.license.url="${test.dsr.license.url}"
-			test.fix.pack.base.url="${test.fix.pack.base.url}"
-			test.license.xml.url="${test.license.xml.url}"
-			test.plugin.zip.url="${test.plugin.zip.url}"
-			test.plugins.war.zip.url="${test.plugins.war.zip.url}"
-			test.portal.bundle.dependencies.zip.url="${test.portal.bundle.dependencies.zip.url}"
-			test.portal.bundle.osgi.zip.url="${test.portal.bundle.osgi.zip.url}"
-			test.portal.bundle.tools.zip.url="${test.portal.bundle.tools.zip.url}"
-			test.portal.bundle.war.url="${test.portal.bundle.war.url}"
-			test.portal.bundle.zip.url="${test.portal.bundle.zip.url}"
-			test.portal.lpkg.name="${test.portal.lpkg.name}"
-			test.sql.zip.url="${test.sql.zip.url}"
-		/>
-	</target>
-
-	<target name="functional-wildfly-mariadb102">
-		<run-functional-test
-			app.server.type="wildfly"
-			database.type="mariadb"
-			database.version="10.2"
-			test.build.fix.pack.zip.url="${test.build.fix.pack.zip.url}"
-			test.cmp.license.url="${test.cmp.license.url}"
-			test.dsr.license.url="${test.dsr.license.url}"
-			test.fix.pack.base.url="${test.fix.pack.base.url}"
-			test.license.xml.url="${test.license.xml.url}"
-			test.plugin.zip.url="${test.plugin.zip.url}"
-			test.plugins.war.zip.url="${test.plugins.war.zip.url}"
-			test.portal.bundle.dependencies.zip.url="${test.portal.bundle.dependencies.zip.url}"
-			test.portal.bundle.osgi.zip.url="${test.portal.bundle.osgi.zip.url}"
-			test.portal.bundle.tools.zip.url="${test.portal.bundle.tools.zip.url}"
-			test.portal.bundle.war.url="${test.portal.bundle.war.url}"
-			test.portal.bundle.zip.url="${test.portal.bundle.zip.url}"
-			test.portal.lpkg.name="${test.portal.lpkg.name}"
-			test.sql.zip.url="${test.sql.zip.url}"
-		/>
-	</target>
-
-	<target name="functional-wildfly-mariadb104">
-		<run-functional-test
-			app.server.type="wildfly"
-			database.type="mariadb"
-			database.version="10.4"
 			test.build.fix.pack.zip.url="${test.build.fix.pack.zip.url}"
 			test.cmp.license.url="${test.cmp.license.url}"
 			test.dsr.license.url="${test.dsr.license.url}"
@@ -8498,82 +8603,76 @@ information. Make sure to commit in all format-javadoc results.
 		/>
 	</target>
 
-	<target name="functional-wildfly300-mariadb">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-mariadb">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mariadb" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mariadb" />
 	</target>
 
-	<target name="functional-wildfly300-mariadb104">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-mariadb106">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mariadb" database.version="10.4" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mariadb" database.version="10.6" />
 	</target>
 
-	<target name="functional-wildfly300-mariadb106">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-mysql">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mariadb" database.version="10.6" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mysql" />
 	</target>
 
-	<target name="functional-wildfly300-mysql">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-mysql-jdk21_zulu">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mysql" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mysql" />
 	</target>
 
-	<target name="functional-wildfly300-mysql-jdk21_zulu">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-mysql80">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mysql" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mysql" database.version="8.0" />
 	</target>
 
-	<target name="functional-wildfly300-mysql80">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-mysql80-jdk21_zulu">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mysql" database.version="8.0" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mysql" database.version="8.0" />
 	</target>
 
-	<target name="functional-wildfly300-mysql80-jdk21_zulu">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-mysql84">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mysql" database.version="8.0" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mysql" database.version="8.4" />
 	</target>
 
-	<target name="functional-wildfly300-mysql84">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-mysql84-jdk21_zulu">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mysql" database.version="8.4" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="mysql" database.version="8.4" />
 	</target>
 
-	<target name="functional-wildfly300-mysql84-jdk21_zulu">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-postgresql">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="mysql" database.version="8.4" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="postgresql" />
 	</target>
 
-	<target name="functional-wildfly300-postgresql">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-postgresql-jdk21_zulu">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="postgresql" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="postgresql" />
 	</target>
 
-	<target name="functional-wildfly300-postgresql-jdk21_zulu">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-postgresql155">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="postgresql" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="postgresql" database.version="15.5" />
 	</target>
 
-	<target name="functional-wildfly300-postgresql155">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
+	<target name="functional-wildfly410-postgresql155-jdk21_zulu">
+		<set-app-server-version-number app.server.type="wildfly" app.server.version="41.0.1" />
 
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="postgresql" database.version="15.5" />
-	</target>
-
-	<target name="functional-wildfly300-postgresql155-jdk21_zulu">
-		<set-app-server-version-number app.server.type="wildfly" app.server.version="30.0.0" />
-
-		<run-functional-test app.server.type="wildfly" app.server.version="30.0.0" database.type="postgresql" database.version="15.5" />
+		<run-functional-test app.server.type="wildfly" app.server.version="41.0.1" database.type="postgresql" database.version="15.5" />
 	</target>
 
 	<target name="functional-workspaces-mysql">
@@ -9051,14 +9150,6 @@ information. Make sure to commit in all format-javadoc results.
 		<run-legacy-database-dump database.type="db2" database.version="11.5.7" />
 	</target>
 
-	<target name="legacy-functional-tomcat-mariadb102">
-		<run-legacy-database-dump database.type="mariadb" database.version="10.2" />
-	</target>
-
-	<target name="legacy-functional-tomcat-mariadb104">
-		<run-legacy-database-dump database.type="mariadb" database.version="10.4" />
-	</target>
-
 	<target name="legacy-functional-tomcat-mariadb106">
 		<run-legacy-database-dump database.type="mariadb" database.version="10.6" />
 	</target>
@@ -9085,6 +9176,10 @@ information. Make sure to commit in all format-javadoc results.
 
 	<target name="legacy-functional-tomcat-sqlserver2022">
 		<run-legacy-database-dump database.type="sqlserver" database.version="2022" />
+	</target>
+
+	<target name="legacy-functional-tomcat-sqlserver2025">
+		<run-legacy-database-dump database.type="sqlserver" database.version="2025" />
 	</target>
 
 	<target name="lpkg-container-mysql80">
@@ -9389,6 +9484,14 @@ information. Make sure to commit in all format-javadoc results.
 		/>
 	</target>
 
+	<target name="modules-integration-db-partition-mysql80">
+		<run-modules-integration-test
+			database.partition.enabled="true"
+			database.type="mysql"
+			database.version="8.0"
+		/>
+	</target>
+
 	<target name="modules-integration-db-partition-mysql84">
 		<run-modules-integration-test
 			database.partition.enabled="true"
@@ -9537,19 +9640,11 @@ information. Make sure to commit in all format-javadoc results.
 		<run-modules-integration-test database.type="mariadb" />
 	</target>
 
-	<target name="modules-integration-mariadb102">
-		<run-modules-integration-test database.type="mariadb" database.version="10.2" />
-	</target>
-
-	<target name="modules-integration-mariadb102-jdk21_zulu">
-		<run-modules-integration-test database.type="mariadb" database.version="10.2" />
-	</target>
-
-	<target name="modules-integration-mariadb104">
-		<run-modules-integration-test database.type="mariadb" database.version="10.4" />
-	</target>
-
 	<target name="modules-integration-mariadb106">
+		<run-modules-integration-test database.type="mariadb" database.version="10.6" />
+	</target>
+
+	<target name="modules-integration-mariadb106-jdk21_zulu">
 		<run-modules-integration-test database.type="mariadb" database.version="10.6" />
 	</target>
 
@@ -9685,6 +9780,10 @@ information. Make sure to commit in all format-javadoc results.
 
 	<target name="modules-integration-sqlserver2022">
 		<run-modules-integration-test database.type="sqlserver" database.version="2022" />
+	</target>
+
+	<target name="modules-integration-sqlserver2025">
+		<run-modules-integration-test database.type="sqlserver" database.version="2025" />
 	</target>
 
 	<target name="modules-unit">
@@ -9912,7 +10011,7 @@ ${output.content}</echo>
 		<run-playwright-js-test database.type="postgresql" />
 	</target>
 
-	<target name="playwright-js-smoke-jboss80-postgresql155">
+	<target name="playwright-js-smoke-jboss81-postgresql155">
 		<run-playwright-js-test app.server.type="jboss" database.type="postgresql" />
 	</target>
 
@@ -9944,7 +10043,11 @@ ${output.content}</echo>
 		<run-playwright-js-test database.type="sqlserver" />
 	</target>
 
-	<target name="playwright-js-smoke-wildfly300-mariadb106">
+	<target name="playwright-js-smoke-tomcat101-sqlserver2025">
+		<run-playwright-js-test database.type="sqlserver" />
+	</target>
+
+	<target name="playwright-js-smoke-wildfly410-mariadb106">
 		<run-playwright-js-test app.server.type="wildfly" database.type="mariadb" />
 	</target>
 
@@ -9992,11 +10095,11 @@ ${output.content}</echo>
 		<run-playwright-js-test database.type="sqlserver" />
 	</target>
 
-	<target name="playwright-js-upgrade-tomcat101-db2111">
-		<run-playwright-js-test database.type="db2" />
+	<target name="playwright-js-tomcat101-sqlserver2025">
+		<run-playwright-js-test database.type="sqlserver" />
 	</target>
 
-	<target name="playwright-js-upgrade-tomcat101-db2115">
+	<target name="playwright-js-upgrade-tomcat101-db2111">
 		<run-playwright-js-test database.type="db2" />
 	</target>
 
@@ -10017,6 +10120,10 @@ ${output.content}</echo>
 	</target>
 
 	<target name="playwright-js-upgrade-tomcat101-sqlserver2022">
+		<run-playwright-js-test database.type="sqlserver" />
+	</target>
+
+	<target name="playwright-js-upgrade-tomcat101-sqlserver2025">
 		<run-playwright-js-test database.type="sqlserver" />
 	</target>
 
@@ -10264,6 +10371,23 @@ ${output.content}</echo>
 		</run-batch-test>
 	</target>
 
+	<target name="portal-public-compile">
+		<run-batch-test>
+			<test-action>
+				<if>
+					<not>
+						<available file="${liferay.portal.public.dir}" type="dir" />
+					</not>
+					<then>
+						<fail>Unable to find the public portal directory ${liferay.portal.public.dir}</fail>
+					</then>
+				</if>
+
+				<ant antfile="${liferay.portal.public.dir}/build.xml" dir="${liferay.portal.public.dir}" inheritall="false" target="all" />
+			</test-action>
+		</run-batch-test>
+	</target>
+
 	<target name="portal-renamed-tomcat-in-path-mysql84">
 		<run-portal-renamed-tomcat-in-path-test database.type="mysql" database.version="8.4" />
 	</target>
@@ -10398,7 +10522,9 @@ ${output.content}</echo>
 
 		<local name="source.formatter.tree.sha" />
 
-		<exec executable="git" failonerror="true" outputproperty="source.formatter.tree.sha">
+		<property file="source.formatter.tree.properties" />
+
+		<exec executable="git" failonerror="true" outputproperty="source.formatter.tree.sha" unless:set="source.formatter.tree.sha">
 			<arg value="rev-parse" />
 			<arg value="HEAD:modules/util/source-formatter" />
 		</exec>
@@ -10475,7 +10601,9 @@ ${output.content}</echo>
 
 		<local name="source.formatter.tree.sha" />
 
-		<exec executable="git" failonerror="true" outputproperty="source.formatter.tree.sha">
+		<property file="source.formatter.tree.properties" />
+
+		<exec executable="git" failonerror="true" outputproperty="source.formatter.tree.sha" unless:set="source.formatter.tree.sha">
 			<arg value="rev-parse" />
 			<arg value="${liferay.portal.branch}:modules/util/source-formatter" />
 		</exec>
@@ -10525,20 +10653,58 @@ ${output.content}</echo>
 				</beanshell>
 			</try>
 			<catch>
-				<echo>Unable to find cached source-formatter. Building from source.</echo>
+				<local name="source.formatter.released.source.match" />
+				<local name="source.formatter.released.source.match.failure" />
 
-				<antcall target="compile" />
+				<trycatch property="source.formatter.released.source.match.failure">
+					<try>
+						<beanshell>
+							<![CDATA[
+								import com.liferay.jenkins.results.parser.GitWorkingDirectory;
+								import com.liferay.jenkins.results.parser.GitWorkingDirectoryFactory;
+								import com.liferay.jenkins.results.parser.SourceFormatterReleaseUtil;
 
-				<antcall target="install-portal-snapshots" />
+								import java.io.File;
+
+								File baseDir = project.getBaseDir();
+
+								GitWorkingDirectory gitWorkingDirectory = GitWorkingDirectoryFactory.newGitWorkingDirectory(project.getProperty("liferay.portal.branch"), baseDir.getCanonicalPath(), "liferay-portal");
+
+								if (SourceFormatterReleaseUtil.isReleasedSourceMatch(gitWorkingDirectory, "HEAD")) {
+									project.setProperty("source.formatter.released.source.match", "true");
+								}
+							]]>
+						</beanshell>
+					</try>
+					<catch>
+						<echo>Unable to compare source-formatter with the released version: ${source.formatter.released.source.match.failure}</echo>
+					</catch>
+				</trycatch>
 
 				<if>
-					<available file="modules/util/source-formatter" />
+					<equals arg1="${source.formatter.released.source.match}" arg2="true" />
 					<then>
-						<gradle-execute dir="modules/util/source-formatter" task="deploy" />
-					</then>
-				</if>
+						<echo>Unable to find cached source-formatter. Using the released source-formatter.</echo>
 
-				<antcall target="publish-source-formatter" />
+						<antcall inheritAll="false" target="setup-sdk" />
+					</then>
+					<else>
+						<echo>Unable to find cached source-formatter. Building from source.</echo>
+
+						<antcall target="compile" />
+
+						<antcall target="install-portal-snapshots" />
+
+						<if>
+							<available file="modules/util/source-formatter" />
+							<then>
+								<gradle-execute dir="modules/util/source-formatter" task="deploy" />
+							</then>
+						</if>
+
+						<antcall target="publish-source-formatter" />
+					</else>
+				</if>
 			</catch>
 		</trycatch>
 	</target>

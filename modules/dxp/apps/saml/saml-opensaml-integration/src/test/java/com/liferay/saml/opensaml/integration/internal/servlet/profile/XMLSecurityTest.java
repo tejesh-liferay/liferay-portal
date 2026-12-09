@@ -25,6 +25,8 @@ import com.liferay.saml.persistence.service.SamlSpSessionLocalServiceUtil;
 
 import java.io.ByteArrayOutputStream;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.zip.Deflater;
@@ -106,11 +108,11 @@ public class XMLSecurityTest extends BaseSamlTestCase {
 		ReflectionTestUtil.setFieldValue(
 			_webSsoProfileImpl, "credentialResolver", credentialResolver);
 		ReflectionTestUtil.setFieldValue(
+			_webSsoProfileImpl, "httpClientFactory", httpClientFactory);
+		ReflectionTestUtil.setFieldValue(
 			_webSsoProfileImpl, "localEntityManager",
 			keyStoreLocalEntityManager);
 		ReflectionTestUtil.setFieldValue(_webSsoProfileImpl, "portal", portal);
-		ReflectionTestUtil.setFieldValue(
-			_webSsoProfileImpl, "samlBindingProvider", samlBindingProvider);
 		ReflectionTestUtil.setFieldValue(
 			_webSsoProfileImpl, "samlProviderConfigurationHelper",
 			samlProviderConfigurationHelper);
@@ -139,6 +141,22 @@ public class XMLSecurityTest extends BaseSamlTestCase {
 			new MockMetadataResolver());
 
 		prepareServiceProvider(SP_ENTITY_ID);
+	}
+
+	@Test(expected = MessageDecodingException.class)
+	public void testMaximumMessageSizeExceeded() throws Exception {
+		String redirectURL = _getAuthnRequestRedirectURL();
+
+		String authnRequestXML = OpenSamlUtil.marshall(
+			getAuthnRequest(redirectURL));
+
+		Mockito.when(
+			samlProviderConfiguration.maximumMessageSize()
+		).thenReturn(
+			100
+		);
+
+		decodeAuthnRequest(authnRequestXML, redirectURL);
 	}
 
 	@Test(expected = MessageDecodingException.class)
@@ -321,7 +339,7 @@ public class XMLSecurityTest extends BaseSamlTestCase {
 		DeflaterOutputStream deflaterOutputStream = new DeflaterOutputStream(
 			byteArrayOutputStream, deflater);
 
-		deflaterOutputStream.write(requestXML.getBytes("UTF-8"));
+		deflaterOutputStream.write(requestXML.getBytes(StandardCharsets.UTF_8));
 
 		deflaterOutputStream.finish();
 
@@ -337,7 +355,7 @@ public class XMLSecurityTest extends BaseSamlTestCase {
 
 		byte[] signatureBytes = SigningUtil.sign(
 			signingCredential, JCEMapper.translateURItoJCEID(algorithmURI),
-			false, queryString.getBytes("UTF-8"));
+			false, queryString.getBytes(StandardCharsets.UTF_8));
 
 		return encoder.encodeToString(signatureBytes);
 	}

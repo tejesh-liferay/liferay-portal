@@ -3,7 +3,6 @@ import mockStore from 'test/mock-store';
 import React from 'react';
 import {act, fireEvent, render} from '@testing-library/react';
 import {Individual} from 'shared/util/records';
-import {MemoryRouter, Route, Routes as RouterRoutes} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {
 	mockEventMetrics,
@@ -14,25 +13,18 @@ import {
 import {mockIndividual} from 'test/data';
 import {Provider} from 'react-redux';
 import {RangeKeyTimeRanges} from 'shared/util/constants';
-import {Routes} from 'shared/util/router';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 const DefaultComponent = ({children}: {children: React.ReactNode}) => (
 	<Provider store={mockStore()}>
-		<MemoryRouter
-			initialEntries={[
-				'/workspace/23/123123/contacts/individuals/known-individuals/4423123123',
-			]}
+		<WorkspacePage
+			channelId="123123"
+			groupId="23"
+			params={{id: '4423123123'}}
 		>
-			<RouterRoutes>
-				<Route
-					element={children}
-					path={`${Routes.CONTACTS_INDIVIDUAL}/*`}
-				/>
-			</RouterRoutes>
-		</MemoryRouter>
+			{children}
+		</WorkspacePage>
 	</Provider>
 );
 
@@ -82,7 +74,7 @@ describe('IndividualProfileCard', () => {
 
 		await waitForLoadingToBeRemoved(document.body);
 
-		expect(getByPlaceholderText('Search')).toBeInTheDocument();
+		expect(getByPlaceholderText(/^search$/i)).toBeInTheDocument();
 	});
 
 	it('shows the no-results message when an activity search returns nothing', async () => {
@@ -143,7 +135,7 @@ describe('IndividualProfileCard', () => {
 
 		jest.runAllTimers();
 
-		expect(getByText('No results were found.')).toBeInTheDocument();
+		expect(getByText(/^no results were found$/i)).toBeInTheDocument();
 	});
 
 	it('should clear search input when clear button is clicked', async () => {
@@ -198,7 +190,7 @@ describe('IndividualProfileCard', () => {
 
 		jest.runAllTimers();
 
-		const searchInput = getByPlaceholderText('Search');
+		const searchInput = getByPlaceholderText(/^search$/i);
 
 		fireEvent.change(searchInput, {target: {value: inputValue}});
 
@@ -210,13 +202,13 @@ describe('IndividualProfileCard', () => {
 
 		jest.runAllTimers();
 
-		expect(getByPlaceholderText('Search')).toHaveValue(inputValue);
+		expect(getByPlaceholderText(/^search$/i)).toHaveValue(inputValue);
 
-		fireEvent.click(getByText('Clear'));
+		fireEvent.click(getByText(/^clear$/i));
 
 		jest.runAllTimers();
 
-		expect(getByPlaceholderText('Search')).toHaveValue('');
+		expect(getByPlaceholderText(/^search$/i)).toHaveValue('');
 	});
 
 	it('should clear search input when X clear button is clicked', async () => {
@@ -274,7 +266,7 @@ describe('IndividualProfileCard', () => {
 			await jest.advanceTimersByTimeAsync(500);
 		});
 
-		const searchInput = getByPlaceholderText('Search');
+		const searchInput = getByPlaceholderText(/^search$/i);
 
 		fireEvent.change(searchInput, {target: {value: inputValue}});
 
@@ -288,7 +280,7 @@ describe('IndividualProfileCard', () => {
 			await jest.advanceTimersByTimeAsync(500);
 		});
 
-		expect(getByPlaceholderText('Search')).toHaveValue(inputValue);
+		expect(getByPlaceholderText(/^search$/i)).toHaveValue(inputValue);
 
 		fireEvent.click(container.querySelector('.lexicon-icon-times')!);
 
@@ -296,7 +288,7 @@ describe('IndividualProfileCard', () => {
 			await jest.advanceTimersByTimeAsync(500);
 		});
 
-		expect(getByPlaceholderText('Search')).toHaveValue('');
+		expect(getByPlaceholderText(/^search$/i)).toHaveValue('');
 	});
 
 	it('should render w/ an error display', async () => {
@@ -332,7 +324,9 @@ describe('IndividualProfileCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(getByText('An unexpected error occurred.')).toBeTruthy();
+		expect(
+			getByText(/^an unexpected error occurred\.$/i)
+		).toBeInTheDocument();
 	});
 
 	it('should render w/ loading', () => {

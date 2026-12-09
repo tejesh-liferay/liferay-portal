@@ -85,12 +85,12 @@ public class BlogsUserNotificationTest extends BaseUserNotificationTestCase {
 
 		String[] mailMessageTo = mailMessage.getHeaderValues("To");
 
-		Assert.assertEquals(mailMessageTo.toString(), 1, mailMessageTo.length);
-
 		Assert.assertEquals(
 			StringBundler.concat(
 				user.getFullName(), " <", user.getEmailAddress(), ">"),
 			mailMessageTo[0]);
+
+		Assert.assertEquals(mailMessageTo.toString(), 1, mailMessageTo.length);
 
 		String mailMessageBody = mailMessage.getBody();
 
@@ -116,7 +116,7 @@ public class BlogsUserNotificationTest extends BaseUserNotificationTestCase {
 		BlogsTestUtil.populateNotificationsServiceContext(
 			serviceContext, Constants.ADD);
 
-		return _blogsEntryLocalService.addEntry(
+		return BlogsTestUtil.addEntry(
 			TestPropsValues.getUserId(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(), serviceContext);
 	}

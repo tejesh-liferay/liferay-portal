@@ -17,7 +17,6 @@ apiVersion: rds.aws.m.upbound.io/v1beta1
 kind: Instance
 metadata:
     annotations:
-        crossplane.io/external-name: {{ $baseName }}-database-{{ $dataPlane }}
         gotemplating.fn.crossplane.io/composition-resource-name: database-{{ $dataPlane }}
     labels:
         app: liferay
@@ -45,8 +44,8 @@ spec:
                 environmentId: {{ $environmentId }}
                 projectId: {{ $projectId }}
         deletionProtection: {{ and (not $forceDestroy) (eq $dataPlane $activeDataPlane) }}
-        engine: postgres
-        engineVersion: {{ $database.version | quote }}
+        engine: {{ $databaseEngineSettings.engine }}
+        engineVersion: {{ $database.version | default $databaseEngineSettings.defaultVersion | quote }}
         iamDatabaseAuthenticationEnabled: true
         identifier: {{ $baseName }}-database-{{ $dataPlane }}
         instanceClass: {{ $database.instanceType | default "db.t3.medium" }}
@@ -71,7 +70,7 @@ spec:
             Active: {{ printf "%t" (eq $dataPlane $activeDataPlane) | quote }}
             Backup: "true"
             Name: {{ $baseName }}-database-{{ $dataPlane }}
-        username: {{ $databaseUsername }}
+        username: {{ $databaseEngineSettings.adminUsername }}
         vpcSecurityGroupIdSelector:
             matchLabels:
                 app: liferay
@@ -117,7 +116,7 @@ metadata:
     namespace: {{ $namespace }}
 spec:
     forProvider:
-        fromPort: 5432
+        fromPort: {{ $databaseEngineSettings.port }}
         ipProtocol: tcp
         referencedSecurityGroupId: {{ $env.clusterSecurityGroupId }}
         region: {{ $env.region }}
@@ -128,14 +127,13 @@ spec:
                 dataPlane: {{ $dataPlane }}
                 environmentId: {{ $environmentId }}
                 projectId: {{ $projectId }}
-        toPort: 5432
+        toPort: {{ $databaseEngineSettings.port }}
     managementPolicies: {{ $managementPolicies }}
 ---
 apiVersion: rds.aws.m.upbound.io/v1beta1
 kind: SubnetGroup
 metadata:
     annotations:
-        crossplane.io/external-name: {{ $baseName }}-database-subnet-group-{{ $dataPlane }}
         gotemplating.fn.crossplane.io/composition-resource-name: database-subnet-group-{{ $dataPlane }}
     labels:
         app: liferay

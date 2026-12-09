@@ -87,22 +87,7 @@ public class ElasticsearchIndexSearcher extends BaseIndexSearcher {
 		stopWatch.start();
 
 		try {
-			int end = searchContext.getEnd();
 			int start = searchContext.getStart();
-
-			SearchRequest searchRequest = _getSearchRequest(searchContext);
-
-			Integer from = searchRequest.getFrom();
-			Integer size = searchRequest.getSize();
-
-			if ((from == null) && (size != null)) {
-				end = size;
-				start = 0;
-			}
-			else if ((from != null) && (size != null)) {
-				end = from + size;
-				start = from;
-			}
 
 			if (start == QueryUtil.ALL_POS) {
 				start = 0;
@@ -110,6 +95,8 @@ public class ElasticsearchIndexSearcher extends BaseIndexSearcher {
 			else if (start < 0) {
 				throw new IllegalArgumentException("Invalid start " + start);
 			}
+
+			int end = searchContext.getEnd();
 
 			if (end == QueryUtil.ALL_POS) {
 				end = GetterUtil.getInteger(
@@ -125,6 +112,8 @@ public class ElasticsearchIndexSearcher extends BaseIndexSearcher {
 			if ((end - start) > maxResultWindow) {
 				end = start + maxResultWindow;
 			}
+
+			SearchRequest searchRequest = _getSearchRequest(searchContext);
 
 			SearchResponseBuilder searchResponseBuilder =
 				_getSearchResponseBuilder(searchContext);
@@ -418,6 +407,16 @@ public class ElasticsearchIndexSearcher extends BaseIndexSearcher {
 		return message;
 	}
 
+	private Integer _getFacetSampleSize(Integer facetSampleSize) {
+		if (facetSampleSize == null) {
+			return null;
+		}
+
+		return Math.min(
+			facetSampleSize,
+			_elasticsearchConfigurationWrapper.trackTotalHitsLimit());
+	}
+
 	private String[] _getIndexes(
 		SearchRequest searchRequest, SearchContext searchContext) {
 
@@ -545,6 +544,8 @@ public class ElasticsearchIndexSearcher extends BaseIndexSearcher {
 		baseSearchRequest.addComplexQueryParts(
 			searchRequest.getComplexQueryParts());
 		baseSearchRequest.setExplain(searchRequest.isExplain());
+		baseSearchRequest.setFacetSampleSize(
+			_getFacetSampleSize(searchRequest.getFacetSampleSize()));
 		baseSearchRequest.setHighlight(searchRequest.getHighlight());
 		baseSearchRequest.setIncludeResponseString(
 			searchRequest.isIncludeResponseString());

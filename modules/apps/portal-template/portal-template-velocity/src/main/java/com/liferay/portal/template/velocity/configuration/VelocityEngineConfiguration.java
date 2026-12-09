@@ -45,25 +45,22 @@ public interface VelocityEngineConfiguration {
 	public String loggerCategory();
 
 	@Meta.AD(
-		deflt = "com.liferay.portal.json.jabsorb.serializer.LiferayJSONDeserializationWhitelist|java.lang.Class|java.lang.ClassLoader|java.lang.Package|java.lang.Process|java.lang.Runtime|java.lang.RuntimePermission|java.lang.SecurityManager|java.lang.System|java.lang.Thread|java.lang.ThreadGroup|java.lang.ThreadLocal",
+		deflt = "java.lang.Class|java.lang.ClassLoader|java.lang.Package|java.lang.Process|java.lang.ProcessBuilder|java.lang.Runtime|java.lang.RuntimePermission|java.lang.SecurityManager|java.lang.System|java.lang.Thread|java.lang.ThreadGroup|java.lang.ThreadLocal|java.nio.file.FileSystem|java.nio.file.Path|java.nio.file.spi.FileSystemProvider",
 		name = "restricted-classes", required = false
 	)
 	public String[] restrictedClasses();
 
-	@Meta.AD(
-		deflt = "com.liferay.portal.model.impl.CompanyImpl#getKey",
-		name = "restricted-methods", required = false
-	)
+	@Meta.AD(deflt = "", name = "restricted-methods", required = false)
 	public String[] restrictedMethods();
 
 	@Meta.AD(
-		deflt = "com.liferay.portal.spring.context|com.ibm|io.undertow|java.lang.reflect|org.apache|org.glassfish|org.jboss|org.springframework|org.wildfly|weblogic",
+		deflt = "com.liferay.portal.spring.context|com.ibm|io.undertow|java.io|java.lang.reflect|java.nio|org.apache|org.eclipse.osgi|org.glassfish|org.jboss|org.springframework|org.wildfly|weblogic",
 		name = "restricted-packages", required = false
 	)
 	public String[] restrictedPackages();
 
 	@Meta.AD(
-		deflt = "httpUtil|httpUtilUnsafe|portletConfig|propsUtil|serviceLocator|staticFieldGetter",
+		deflt = "httpUtil|httpUtilUnsafe|portletConfig|prefsPropsUtil|propsUtil|saxReaderUtil|serviceLocator|staticFieldGetter",
 		name = "restricted-variables", required = false
 	)
 	public String[] restrictedVariables();

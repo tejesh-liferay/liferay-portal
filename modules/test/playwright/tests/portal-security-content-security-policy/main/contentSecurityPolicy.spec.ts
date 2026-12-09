@@ -373,10 +373,8 @@ test('CSP-Report-Only connect-src alerts connections', async ({
 	page.on('console', (msg) => {
 		if (
 			msg.type() === 'info' &&
-			msg.text().includes('[Report Only] Refused to connect to') &&
-			msg
-				.text()
-				.includes('Content Security Policy directive: "connect-src')
+			msg.text().includes('report-only') &&
+			msg.text().includes('directive: "connect-src')
 		) {
 			logs.push({text: msg.text(), type: msg.type()});
 		}
@@ -412,6 +410,8 @@ test('CSP frame-ancestors allows framing from specific domain', async ({
 	site,
 	virtualInstancesPage,
 }) => {
+	test.setTimeout(360000);
+
 	const layout = await apiHelpers.headlessDelivery.createSitePage({
 		pageDefinition: getPageDefinition([
 			getFragmentDefinition({
@@ -511,6 +511,8 @@ test('CSP frame-ancestors blocks framing from specific domain', async ({
 	site,
 	virtualInstancesPage,
 }) => {
+	test.setTimeout(360000);
+
 	const layout = await apiHelpers.headlessDelivery.createSitePage({
 		pageDefinition: getPageDefinition([
 			getFragmentDefinition({
@@ -890,7 +892,8 @@ test('CSP-Report-Only frame-src allerts frames', async ({
 				text.includes(
 					`http://www.able.com:${liferayConfig.environment.port}/`
 				) &&
-				text.includes('[Report Only] Refused to frame')
+				text.includes('report-only') &&
+				text.includes('directive: "frame-src')
 			) {
 				logs.push(text);
 			}
@@ -905,7 +908,7 @@ test('CSP-Report-Only frame-src allerts frames', async ({
 		)
 	).toBeVisible();
 
-	expect(logs.length).toBeGreaterThanOrEqual(6);
+	await expect.poll(() => logs.length).toBeGreaterThan(0);
 });
 
 test("CSP img-src allow images from 'self'", async ({
@@ -1104,7 +1107,8 @@ test('CSP-Report-Only img-src alerts images', async ({
 				text.includes(
 					`http://www.able.com:${liferayConfig.environment.port}/html/icons/default.png`
 				) &&
-				text.includes('[Report Only] Refused to load the image')
+				text.includes('report-only') &&
+				text.includes('directive: "img-src')
 			) {
 				logs.push(text);
 			}

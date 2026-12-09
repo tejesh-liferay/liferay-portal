@@ -1,7 +1,7 @@
 import autobind from 'autobind-decorator';
 import ClayButton from '@clayui/button';
 import ClayDropDown from '@clayui/drop-down';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import faroConstants from 'shared/util/constants';
 import getCN from 'classnames';
 import NavBar from './NavBar';
@@ -9,7 +9,7 @@ import Pagination from './Pagination';
 import React from 'react';
 import {getPluralMessage} from '../util/lang';
 import {PropTypes} from 'prop-types';
-import {setUriQueryValues} from 'shared/util/router';
+import {setUriQueryValues} from 'shared/util/url';
 import {toLocale} from 'shared/util/numbers';
 
 const {cur: DEFAULT_CUR, deltaValues} = faroConstants.pagination;

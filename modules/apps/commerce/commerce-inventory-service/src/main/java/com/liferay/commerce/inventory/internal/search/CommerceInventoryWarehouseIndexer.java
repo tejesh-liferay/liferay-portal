@@ -148,6 +148,9 @@ public class CommerceInventoryWarehouseIndexer
 		document.addKeyword(
 			FIELD_STREET_1, commerceInventoryWarehouse.getStreet1());
 		document.addKeyword(FIELD_ZIP, commerceInventoryWarehouse.getZip());
+		document.addKeyword(
+			"externalReferenceCode",
+			commerceInventoryWarehouse.getExternalReferenceCode(), true);
 		document.addNumber(
 			"itemsQuantity", _getItemsQuantity(commerceInventoryWarehouse));
 		document.addNumber(
@@ -229,9 +232,11 @@ public class CommerceInventoryWarehouseIndexer
 			BigDecimal commerceInventoryWarehouseItemQuantity =
 				commerceInventoryWarehouseItem.getQuantity();
 
-			if (commerceInventoryWarehouseItemQuantity != null) {
-				count = count.add(commerceInventoryWarehouseItemQuantity);
+			if (commerceInventoryWarehouseItemQuantity == null) {
+				continue;
 			}
+
+			count = count.add(commerceInventoryWarehouseItemQuantity);
 		}
 
 		return count;

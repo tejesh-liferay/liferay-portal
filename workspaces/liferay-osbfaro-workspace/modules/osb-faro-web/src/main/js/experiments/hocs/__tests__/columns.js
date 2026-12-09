@@ -1,8 +1,7 @@
 import getColumns from '../columns';
 import React from 'react';
-import {render} from '@testing-library/react';
-
-jest.unmock('react-dom');
+import {render, screen} from '@testing-library/react';
+import {WorkspacePage} from 'test/mock-page-context';
 
 const TIME_ZONE_ID = 'America/Recife';
 
@@ -12,17 +11,60 @@ const renderDateColumn = (accessor, data) => {
 	).find((column) => column.accessor === accessor);
 
 	return render(
-		<table>
-			<tbody>
-				<tr>
-					<CellRenderer data={data} {...cellRendererProps} />
-				</tr>
-			</tbody>
-		</table>
+		<WorkspacePage>
+			<table>
+				<tbody>
+					<tr>
+						<CellRenderer data={data} {...cellRendererProps} />
+					</tr>
+				</tbody>
+			</table>
+		</WorkspacePage>
+	);
+};
+
+const renderNameColumn = (data) => {
+	const {cellRenderer: CellRenderer} = getColumns(TIME_ZONE_ID).find(
+		(column) => column.accessor === 'name'
+	);
+
+	return render(
+		<WorkspacePage>
+			<table>
+				<tbody>
+					<tr>
+						<CellRenderer data={data} />
+					</tr>
+				</tbody>
+			</table>
+		</WorkspacePage>
 	);
 };
 
 describe('columns', () => {
+	it('renders the experiment title', () => {
+		renderNameColumn({id: '1', name: 'My test', pageURL: 'https://a.com'});
+
+		expect(screen.getByText('My test')).toBeInTheDocument();
+	});
+
+	it('links the experiment title to its page', () => {
+		renderNameColumn({id: '1', name: 'My test', pageURL: 'https://a.com'});
+
+		expect(screen.getByRole('link')).toHaveAttribute('href', '/test?id=1');
+	});
+
+	it('renders a missing experiment title as no data', () => {
+		const {container} = renderNameColumn({
+			id: '1',
+			name: '',
+			pageURL: 'https://a.com',
+		});
+
+		expect(container.querySelector('td')).toHaveTextContent('–');
+		expect(screen.getByText('–')).toBeInTheDocument();
+	});
+
 	beforeEach(() => {
 		jest.useFakeTimers().setSystemTime(
 			new Date('2026-06-10T14:30:00.000Z')

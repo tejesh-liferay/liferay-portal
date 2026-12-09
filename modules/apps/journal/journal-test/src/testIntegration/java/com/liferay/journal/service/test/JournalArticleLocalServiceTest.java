@@ -7,6 +7,7 @@ package com.liferay.journal.service.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.asset.display.page.constants.AssetDisplayPageConstants;
+import com.liferay.asset.display.page.model.AssetDisplayPageEntry;
 import com.liferay.asset.display.page.service.AssetDisplayPageEntryLocalService;
 import com.liferay.asset.kernel.exception.AssetCategoryException;
 import com.liferay.asset.kernel.model.AssetCategory;
@@ -30,6 +31,7 @@ import com.liferay.depot.service.DepotEntryGroupRelLocalService;
 import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.document.library.kernel.model.DLFolderConstants;
 import com.liferay.document.library.kernel.service.DLAppLocalService;
+import com.liferay.dynamic.data.mapping.exception.RequiredStructureException;
 import com.liferay.dynamic.data.mapping.form.field.type.constants.DDMFormFieldTypeConstants;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
@@ -39,6 +41,7 @@ import com.liferay.dynamic.data.mapping.model.LocalizedValue;
 import com.liferay.dynamic.data.mapping.model.Value;
 import com.liferay.dynamic.data.mapping.service.DDMStructureLocalService;
 import com.liferay.dynamic.data.mapping.service.DDMTemplateLinkLocalService;
+import com.liferay.dynamic.data.mapping.service.DDMTemplateLocalService;
 import com.liferay.dynamic.data.mapping.storage.DDMFormFieldValue;
 import com.liferay.dynamic.data.mapping.storage.DDMFormValues;
 import com.liferay.dynamic.data.mapping.storage.Field;
@@ -50,6 +53,7 @@ import com.liferay.exportimport.kernel.service.StagingLocalService;
 import com.liferay.friendly.url.exception.FriendlyURLLocalizationUrlTitleException;
 import com.liferay.journal.constants.JournalArticleConstants;
 import com.liferay.journal.constants.JournalFolderConstants;
+import com.liferay.journal.exception.ArticleExpirationDateException;
 import com.liferay.journal.exception.ArticleFriendlyURLException;
 import com.liferay.journal.exception.DuplicateArticleExternalReferenceCodeException;
 import com.liferay.journal.exception.DuplicateArticleIdException;
@@ -108,6 +112,7 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.template.TemplateConstants;
+import com.liferay.portal.kernel.test.AssertUtils;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
@@ -138,6 +143,8 @@ import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.xml.Document;
 import com.liferay.portal.kernel.xml.Element;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portlet.asset.util.AssetVocabularySettingsHelper;
@@ -168,6 +175,9 @@ import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import org.skyscreamer.jsonassert.JSONAssert;
+import org.skyscreamer.jsonassert.JSONCompareMode;
 
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -511,6 +521,75 @@ public class JournalArticleLocalServiceTest {
 			journalArticle.getArticleId(), true);
 	}
 
+	@Test
+	@TestInfo("LPS-202016")
+	public void testAddArticleWithRequiredAssetVocabularyFromDepotEntry()
+		throws Exception {
+
+		DepotEntry depotEntry = _addDepotEntry();
+
+		DepotEntryGroupRel depotEntryGroupRel =
+			_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+				depotEntry.getDepotEntryId(), _group.getGroupId());
+
+		AssetVocabularySettingsHelper assetVocabularySettingsHelper =
+			_getAssetVocabularySettingsHelper(
+				true, new long[] {AssetCategoryConstants.ALL_CLASS_NAME_ID},
+				new long[] {AssetCategoryConstants.ALL_CLASS_TYPE_PK},
+				new boolean[] {false}, new boolean[] {true});
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				depotEntry.getGroupId(), TestPropsValues.getUserId());
+
+		AssetVocabulary assetVocabulary =
+			_assetVocabularyLocalService.addVocabulary(
+				TestPropsValues.getUserId(), depotEntry.getGroupId(),
+				RandomTestUtil.randomString(),
+				HashMapBuilder.put(
+					LocaleUtil.US, RandomTestUtil.randomString()
+				).build(),
+				null, assetVocabularySettingsHelper.toString(), serviceContext);
+
+		_addArticle(new long[0]);
+
+		assetVocabularySettingsHelper = _getAssetVocabularySettingsHelper(
+			true, new long[] {AssetCategoryConstants.ALL_CLASS_NAME_ID},
+			new long[] {AssetCategoryConstants.ALL_CLASS_TYPE_PK},
+			new boolean[] {true}, new boolean[] {false});
+
+		assetVocabulary = _assetVocabularyLocalService.updateVocabulary(
+			assetVocabulary.getExternalReferenceCode(),
+			assetVocabulary.getVocabularyId(), assetVocabulary.getTitleMap(),
+			assetVocabulary.getDescriptionMap(),
+			assetVocabularySettingsHelper.toString());
+
+		Assert.assertThrows(
+			AssetCategoryException.class, () -> _addArticle(new long[0]));
+
+		_depotEntryGroupRelLocalService.deleteDepotEntryGroupRel(
+			depotEntryGroupRel);
+
+		_addArticle(new long[0]);
+
+		_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+			depotEntry.getDepotEntryId(), _group.getGroupId());
+
+		Assert.assertThrows(
+			AssetCategoryException.class, () -> _addArticle(new long[0]));
+
+		AssetCategory assetCategory = _assetCategoryLocalService.addCategory(
+			TestPropsValues.getUserId(), depotEntry.getGroupId(),
+			RandomTestUtil.randomString(), assetVocabulary.getVocabularyId(),
+			serviceContext);
+
+		JournalArticle journalArticle = _addArticle(
+			new long[] {assetCategory.getCategoryId()});
+
+		_assertAssetCategoryIds(
+			journalArticle.getResourcePrimKey(), assetCategory.getCategoryId());
+	}
+
 	@Test(
 		expected = FriendlyURLLocalizationUrlTitleException.MustNotHaveTrailingSlash.class
 	)
@@ -614,9 +693,15 @@ public class JournalArticleLocalServiceTest {
 			PermissionThreadLocal.setPermissionChecker(
 				PermissionCheckerFactoryUtil.create(TestPropsValues.getUser()));
 
-			_stagingLocalService.enableLocalStaging(
-				TestPropsValues.getUserId(), companyGroup, false, false,
-				serviceContext);
+			try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+					"com.liferay.batch.engine.internal." +
+						"BatchEngineImportTaskExecutorImpl",
+					LoggerTestUtil.OFF)) {
+
+				_stagingLocalService.enableLocalStaging(
+					TestPropsValues.getUserId(), companyGroup, false, false,
+					serviceContext);
+			}
 
 			_assertArticleFriendlyURLMap(companyGroup.getStagingGroup());
 		}
@@ -666,9 +751,15 @@ public class JournalArticleLocalServiceTest {
 			PermissionThreadLocal.setPermissionChecker(
 				PermissionCheckerFactoryUtil.create(TestPropsValues.getUser()));
 
-			_stagingLocalService.enableLocalStaging(
-				TestPropsValues.getUserId(), companyGroup, false, false,
-				serviceContext);
+			try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+					"com.liferay.batch.engine.internal." +
+						"BatchEngineImportTaskExecutorImpl",
+					LoggerTestUtil.OFF)) {
+
+				_stagingLocalService.enableLocalStaging(
+					TestPropsValues.getUserId(), companyGroup, false, false,
+					serviceContext);
+			}
 
 			Group stagingGroup = companyGroup.getStagingGroup();
 
@@ -841,6 +932,28 @@ public class JournalArticleLocalServiceTest {
 			_group.getGroupId(),
 			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID, "Test-1",
 			RandomTestUtil.randomString());
+
+		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+		journalArticle.setLayoutUuid(layout.getUuid());
+
+		journalArticle = _journalArticleLocalService.updateJournalArticle(
+			journalArticle);
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			DisplayPageTemplateTestUtil.addDisplayPageTemplate(
+				_group.getGroupId(),
+				_portal.getClassNameId(JournalArticle.class),
+				journalArticle.getDDMStructureKey(), false,
+				WorkflowConstants.STATUS_APPROVED);
+
+		_assetDisplayPageEntryLocalService.addAssetDisplayPageEntry(
+			journalArticle.getUserId(), _group.getGroupId(),
+			_portal.getClassNameId(JournalArticle.class),
+			journalArticle.getResourcePrimKey(),
+			layoutPageTemplateEntry.getLayoutPageTemplateEntryId(),
+			AssetDisplayPageConstants.TYPE_SPECIFIC,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
 
 		_testCopyArticle(journalArticle, " (Copy)", "-copy-");
 		_testCopyArticle(journalArticle, " (Copy 1)", "-copy-1-");
@@ -1048,12 +1161,6 @@ public class JournalArticleLocalServiceTest {
 				ResourceConstants.SCOPE_INDIVIDUAL,
 				String.valueOf(newJournalArticle.getResourcePrimKey()));
 
-		Assert.assertEquals(
-			StringBundler.concat(
-				"Old resource permissions: ", oldResourcePermissions,
-				", new resource permissions: ", newResourcePermissions),
-			oldResourcePermissions.size(), newResourcePermissions.size());
-
 		for (int i = 0; i < oldResourcePermissions.size(); i++) {
 			ResourcePermission oldResourcePermission =
 				oldResourcePermissions.get(i);
@@ -1075,6 +1182,12 @@ public class JournalArticleLocalServiceTest {
 				oldResourcePermission.isViewActionId(),
 				newResourcePermission.isViewActionId());
 		}
+
+		Assert.assertEquals(
+			StringBundler.concat(
+				"Old resource permissions: ", oldResourcePermissions,
+				", new resource permissions: ", newResourcePermissions),
+			oldResourcePermissions.size(), newResourcePermissions.size());
 	}
 
 	@Test
@@ -1426,6 +1539,91 @@ public class JournalArticleLocalServiceTest {
 	}
 
 	@Test
+	@TestInfo("LPD-112512")
+	public void testDeleteArticleWithDDMStructureFromDepotEntry()
+		throws Exception {
+
+		Tuple tuple = _addDepotEntryJournalArticle();
+
+		JournalArticle journalArticle = (JournalArticle)tuple.getObject(1);
+
+		AssertUtils.assertFailure(
+			RequiredStructureException.
+				MustNotDeleteStructureReferencedByStructureLinks.class,
+			String.format(
+				"Structure %s cannot be deleted because it is referenced by " +
+					"one or more structure links",
+				journalArticle.getDDMStructureId()),
+			() -> _ddmStructureLocalService.deleteStructure(
+				journalArticle.getDDMStructureId()));
+
+		_journalArticleLocalService.deleteArticle(journalArticle);
+
+		DDMTemplate ddmTemplate = (DDMTemplate)tuple.getObject(2);
+
+		_ddmTemplateLocalService.deleteTemplate(ddmTemplate.getTemplateId());
+
+		_ddmStructureLocalService.deleteStructure(
+			journalArticle.getDDMStructureId());
+
+		Assert.assertNull(
+			_ddmStructureLocalService.fetchStructure(
+				journalArticle.getDDMStructureId()));
+	}
+
+	@Test
+	@TestInfo({"LPD-112512", "LPS-117068"})
+	public void testDeleteArticleWithDDMStructureFromDisconnectedDepotEntry()
+		throws Exception {
+
+		Tuple tuple = _addDepotEntryJournalArticle();
+
+		DDMTemplate ddmTemplate = (DDMTemplate)tuple.getObject(2);
+		JournalArticle journalArticle = (JournalArticle)tuple.getObject(1);
+
+		String languageId = LocaleUtil.toLanguageId(
+			LocaleUtil.getSiteDefault());
+
+		JournalArticleDisplay journalArticleDisplay =
+			_journalArticleLocalService.getArticleDisplay(
+				journalArticle, ddmTemplate.getTemplateKey(), Constants.VIEW,
+				languageId, 1, null, _themeDisplay);
+
+		Assert.assertEquals(
+			ddmTemplate.getScript(), journalArticleDisplay.getContent());
+
+		DepotEntryGroupRel depotEntryGroupRel =
+			(DepotEntryGroupRel)tuple.getObject(0);
+
+		_depotEntryGroupRelLocalService.updateDDMStructuresAvailable(
+			depotEntryGroupRel.getDepotEntryGroupRelId(), false);
+
+		_depotEntryGroupRelLocalService.deleteDepotEntryGroupRel(
+			depotEntryGroupRel);
+
+		journalArticleDisplay = _journalArticleLocalService.getArticleDisplay(
+			journalArticle, ddmTemplate.getTemplateKey(), Constants.VIEW,
+			languageId, 1, null, _themeDisplay);
+
+		Assert.assertNotNull(journalArticleDisplay.getContent());
+
+		journalArticle = _journalArticleLocalService.moveArticleToTrash(
+			TestPropsValues.getUserId(), journalArticle);
+
+		Assert.assertTrue(journalArticle.isInTrash());
+
+		journalArticle = _journalArticleLocalService.restoreArticleFromTrash(
+			TestPropsValues.getUserId(), journalArticle);
+
+		Assert.assertFalse(journalArticle.isInTrash());
+
+		_journalArticleLocalService.deleteArticle(journalArticle);
+
+		Assert.assertNull(
+			_journalArticleLocalService.fetchArticle(journalArticle.getId()));
+	}
+
+	@Test
 	public void testDeleteDDMStructurePredefinedValues() throws Exception {
 		Tuple tuple = _createJournalArticleWithPredefinedValues(
 			_group.getGroupId());
@@ -1462,9 +1660,14 @@ public class JournalArticleLocalServiceTest {
 		ServiceContextThreadLocal.pushServiceContext(
 			ServiceContextTestUtil.getServiceContext());
 
-		_journalArticleLocalService.deleteArticleDefaultValues(
-			journalArticle.getGroupId(), journalArticle.getArticleId(),
-			journalArticle.getDDMStructureId());
+		try {
+			_journalArticleLocalService.deleteArticleDefaultValues(
+				journalArticle.getGroupId(), journalArticle.getArticleId(),
+				journalArticle.getDDMStructureId());
+		}
+		finally {
+			ServiceContextThreadLocal.popServiceContext();
+		}
 
 		Assert.assertNull(
 			_journalArticleLocalService.fetchLatestArticle(
@@ -1911,15 +2114,7 @@ public class JournalArticleLocalServiceTest {
 	public void testGetArticleDisplayWithContentFromDepotEntryWithDDMTemplate()
 		throws Exception {
 
-		DepotEntry depotEntry = _depotEntryLocalService.addDepotEntry(
-			HashMapBuilder.put(
-				LocaleUtil.getDefault(), RandomTestUtil.randomString()
-			).build(),
-			HashMapBuilder.put(
-				LocaleUtil.getDefault(), RandomTestUtil.randomString()
-			).build(),
-			DepotConstants.TYPE_ASSET_LIBRARY,
-			ServiceContextTestUtil.getServiceContext());
+		DepotEntry depotEntry = _addDepotEntry();
 
 		DepotEntryGroupRel depotEntryGroupRel =
 			_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
@@ -1940,7 +2135,7 @@ public class JournalArticleLocalServiceTest {
 		DDMTemplate ddmTemplate = DDMTemplateTestUtil.addTemplate(
 			_group.getGroupId(), ddmStructure.getStructureId(),
 			PortalUtil.getClassNameId(JournalArticle.class),
-			TemplateConstants.LANG_TYPE_VM, ddmTemplateScript,
+			TemplateConstants.LANG_TYPE_FTL, ddmTemplateScript,
 			LocaleUtil.getSiteDefault());
 
 		String defaultLanguageId = LocaleUtil.toLanguageId(
@@ -1973,7 +2168,7 @@ public class JournalArticleLocalServiceTest {
 		DDMTemplate ddmTemplate1 = DDMTemplateTestUtil.addTemplate(
 			company.getGroupId(), ddmStructure.getStructureId(),
 			PortalUtil.getClassNameId(JournalArticle.class),
-			TemplateConstants.LANG_TYPE_VM, ddmTemplateScript1,
+			TemplateConstants.LANG_TYPE_FTL, ddmTemplateScript1,
 			LocaleUtil.getSiteDefault());
 
 		String ddmTemplateScript2 = RandomTestUtil.randomString();
@@ -1981,7 +2176,7 @@ public class JournalArticleLocalServiceTest {
 		DDMTemplate ddmTemplate2 = DDMTemplateTestUtil.addTemplate(
 			company.getGroupId(), ddmStructure.getStructureId(),
 			PortalUtil.getClassNameId(JournalArticle.class),
-			TemplateConstants.LANG_TYPE_VM, ddmTemplateScript2,
+			TemplateConstants.LANG_TYPE_FTL, ddmTemplateScript2,
 			LocaleUtil.getSiteDefault());
 
 		String defaultLanguageId = LocaleUtil.toLanguageId(
@@ -2008,6 +2203,204 @@ public class JournalArticleLocalServiceTest {
 
 		Assert.assertEquals(
 			ddmTemplateScript2, journalArticleDisplay.getContent());
+	}
+
+	@Test
+	@TestInfo("LPD-112512")
+	public void testGetArticleDisplayWithJournalArticleFieldFromDepotEntry()
+		throws Exception {
+
+		DepotEntry depotEntry = _addDepotEntry();
+
+		_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+			depotEntry.getDepotEntryId(), _group.getGroupId());
+
+		JournalArticle depotJournalArticle = JournalTestUtil.addArticle(
+			depotEntry.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		DataDefinition dataDefinition =
+			DataDefinitionTestUtil.addDataDefinition(
+				"journal", _dataDefinitionResourceFactory, _group.getGroupId(),
+				_readFileToString("ddm_form_with_journal_article.json"),
+				TestPropsValues.getUser());
+
+		AssetEntry assetEntry = _assetEntryLocalService.getEntry(
+			JournalArticle.class.getName(),
+			depotJournalArticle.getResourcePrimKey());
+
+		JournalArticle journalArticle =
+			JournalTestUtil.addArticleWithXMLContent(
+				_group.getGroupId(),
+				JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+				JournalArticleConstants.CLASS_NAME_ID_DEFAULT,
+				StringUtil.replace(
+					_readFileToString(
+						"journal_article_content_with_journal_article.xml"),
+					"[$JOURNAL_ARTICLE_JSON$]",
+					JSONUtil.put(
+						"assetEntryId", assetEntry.getEntryId()
+					).put(
+						"className", JournalArticle.class.getName()
+					).put(
+						"classNameId",
+						PortalUtil.getClassNameId(JournalArticle.class)
+					).put(
+						"classPK", depotJournalArticle.getResourcePrimKey()
+					).put(
+						"title", depotJournalArticle.getTitle(LocaleUtil.US)
+					).put(
+						"type", "Web Content Article"
+					).toString()),
+				dataDefinition.getDataDefinitionKey(), null, LocaleUtil.US);
+
+		DDMTemplate ddmTemplate = DDMTemplateTestUtil.addTemplate(
+			_group.getGroupId(), journalArticle.getDDMStructureId(),
+			PortalUtil.getClassNameId(JournalArticle.class),
+			TemplateConstants.LANG_TYPE_FTL,
+			"<#assign webContentData = jsonFactoryUtil.createJSONObject(" +
+				"WebContent31406873.getData()) />${webContentData.title}",
+			LocaleUtil.US);
+
+		ServiceContextThreadLocal.pushServiceContext(
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		try {
+			JournalArticleDisplay journalArticleDisplay =
+				_journalArticleLocalService.getArticleDisplay(
+					journalArticle, ddmTemplate.getTemplateKey(),
+					Constants.VIEW, LocaleUtil.toLanguageId(LocaleUtil.US), 1,
+					null, _themeDisplay);
+
+			Assert.assertEquals(
+				depotJournalArticle.getTitle(LocaleUtil.US),
+				StringUtil.trim(journalArticleDisplay.getContent()));
+		}
+		finally {
+			ServiceContextThreadLocal.popServiceContext();
+		}
+	}
+
+	@Test
+	@TestInfo("LPD-115170")
+	public void testGetArticleDisplayWithMedia() throws Exception {
+		FileEntry audioFileEntry = _dlAppLocalService.addFileEntry(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString() + ".mp3", "audio/mpeg",
+			RandomTestUtil.randomBytes(), null, null, null,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		String audioURL =
+			_getDownloadURL(audioFileEntry) + "?audioPreview=1&amp;type=mp3";
+
+		FileEntry imageFileEntry = _dlAppLocalService.addFileEntry(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString() + ".png", ContentTypes.IMAGE_PNG,
+			FileUtil.getBytes(getClass(), "dependencies/liferay.png"), null,
+			null, null,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		String imageURL = _getDownloadURL(imageFileEntry);
+
+		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
+			_group.getGroupId(), JournalArticle.class.getName(),
+			DDMStructureTestUtil.getSampleDDMForm(
+				"content", "string", "text", false, "rich_text",
+				new Locale[] {LocaleUtil.US}, LocaleUtil.US));
+
+		DDMTemplate ddmTemplate = DDMTemplateTestUtil.addTemplate(
+			_group.getGroupId(), ddmStructure.getStructureId(),
+			PortalUtil.getClassNameId(JournalArticle.class),
+			TemplateConstants.LANG_TYPE_FTL, "${content.getData()}",
+			LocaleUtil.US);
+
+		JournalArticle journalArticle =
+			JournalTestUtil.addArticleWithXMLContent(
+				_group.getGroupId(),
+				DDMStructureTestUtil.getSampleStructuredContent(
+					"content",
+					StringBundler.concat(
+						"<audio controls><source src=\"", audioURL,
+						"\" type=\"audio/mpeg\"></audio><img ",
+						"data-fileentryid=\"", imageFileEntry.getFileEntryId(),
+						"\" src=\"", imageURL, "\" />")),
+				ddmStructure.getStructureKey(), ddmTemplate.getTemplateKey());
+
+		JournalArticleDisplay journalArticleDisplay =
+			_journalArticleLocalService.getArticleDisplay(
+				journalArticle.getGroupId(), journalArticle.getArticleId(),
+				ddmTemplate.getTemplateKey(), null, null, _themeDisplay);
+
+		String content = journalArticleDisplay.getContent();
+
+		Assert.assertTrue(content.contains("<source src=\"" + audioURL + "\""));
+		Assert.assertTrue(content.contains("src=\"" + imageURL + "\""));
+	}
+
+	@Test
+	@TestInfo("LPD-115170")
+	public void testGetArticleDisplayWithPageBreak() throws Exception {
+		JournalArticle journalArticle = JournalTestUtil.addArticle(
+			_group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString(), "@page_break@ Home @page_break@");
+
+		JournalArticleDisplay journalArticleDisplay =
+			_journalArticleLocalService.getArticleDisplay(
+				journalArticle, journalArticle.getDDMTemplateKey(),
+				Constants.VIEW,
+				LocaleUtil.toLanguageId(LocaleUtil.getSiteDefault()), 2, null,
+				_themeDisplay);
+
+		Assert.assertEquals(
+			"Home", StringUtil.trim(journalArticleDisplay.getContent()));
+		Assert.assertTrue(journalArticleDisplay.isPaginate());
+	}
+
+	@Test
+	@TestInfo({"LPS-58698", "LPS-64814", "LPS-83798"})
+	public void testGetArticleDisplayWithRestrictedTemplate() throws Exception {
+		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
+			_group.getGroupId(), JournalArticle.class.getName());
+
+		JournalArticle journalArticle =
+			JournalTestUtil.addArticleWithXMLContent(
+				_group.getGroupId(),
+				DDMStructureTestUtil.getSampleStructuredContent(),
+				ddmStructure.getStructureKey(), null);
+
+		_assertGetArticleDisplayWithTemplateError(
+			ddmStructure, journalArticle,
+			"${company.setKey(\"rO0ABXVyABNbTGphdmEubGFuZy5PYmplY3Q7kM5Y" +
+				"nxBzKWwCAAB4cH////c=\")}${company.getKeyObj()}");
+		_assertGetArticleDisplayWithTemplateError(
+			ddmStructure, journalArticle,
+			"${objectUtil(\"com.liferay.portal.kernel.service." +
+				"UserLocalServiceUtil\").getService()}");
+		_assertGetArticleDisplayWithTemplateError(
+			ddmStructure, journalArticle,
+			"${staticUtil[\"com.liferay.portal.kernel.service." +
+				"UserLocalServiceUtil\"].getService()}");
+		_assertGetArticleDisplayWithTemplateError(
+			ddmStructure, journalArticle,
+			"${staticUtil[\"java.lang.Runtime\"].getRuntime()}");
+		_assertGetArticleDisplayWithTemplateError(
+			ddmStructure, journalArticle,
+			StringBundler.concat(
+				"${httpUtil.URLtoString(request.getAttribute(\"CTX\").",
+				"getResource(\".\").toURI().create(\"file:///etc/hosts\").",
+				"toURL())}"));
+		_assertGetArticleDisplayWithTemplateError(
+			ddmStructure, journalArticle,
+			StringBundler.concat(
+				"<#assign velocityBeanHandler = expandoRowLocalService.",
+				"getInvocationHandler(expandoRowLocalService)>",
+				"<#assign getRuntime = velocityBeanHandler.getClassLoader().",
+				"loadClass(\"java.lang.Runtime\").getMethod(\"getRuntime\", ",
+				"null)><#assign runtimeInstance = velocityBeanHandler.invoke(",
+				"null, getRuntime, null)>${runtimeInstance}"));
 	}
 
 	@Test
@@ -2061,6 +2454,79 @@ public class JournalArticleLocalServiceTest {
 	}
 
 	@Test
+	@TestInfo({"LPS-52248", "LPS-86223"})
+	public void testGetArticleDisplayWithoutDDMTemplate() throws Exception {
+		DDMForm ddmForm = DDMFormTestUtil.createDDMForm();
+
+		ddmForm.addDDMFormField(
+			DDMFormTestUtil.createDDMFormField(
+				"Color", "Color", DDMFormFieldTypeConstants.COLOR, "string",
+				false, false, false));
+		ddmForm.addDDMFormField(
+			DDMFormTestUtil.createDDMFormField(
+				"RichText", "Rich Text", DDMFormFieldTypeConstants.RICH_TEXT,
+				"html", false, true, false));
+		ddmForm.addDDMFormField(
+			DDMFormTestUtil.createDDMFormField(
+				"Separator", "Separator", DDMFormFieldTypeConstants.SEPARATOR,
+				StringPool.BLANK, false, false, false));
+		ddmForm.addDDMFormField(
+			DDMFormTestUtil.createDDMFormField(
+				"Text", "Text", DDMFormFieldTypeConstants.TEXT, "string", false,
+				false, false));
+
+		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
+			_group.getGroupId(), JournalArticle.class.getName(), ddmForm);
+
+		JournalArticle journalArticle =
+			JournalTestUtil.addArticleWithXMLContent(
+				_group.getGroupId(),
+				StringBundler.concat(
+					"<?xml version=\"1.0\"?><root available-locales=\"en_US\" ",
+					"default-locale=\"en_US\"><dynamic-element ",
+					"index-type=\"keyword\" instance-id=\"pgbvxbin\" ",
+					"name=\"Color\" type=\"color\"><dynamic-content ",
+					"language-id=\"en_US\"><![CDATA[#FF0D0D]]>",
+					"</dynamic-content></dynamic-element><dynamic-element ",
+					"index-type=\"text\" instance-id=\"kqsmrgea\" ",
+					"name=\"RichText\" type=\"rich_text\"><dynamic-content ",
+					"language-id=\"en_US\"><![CDATA[First Rich Text]]>",
+					"</dynamic-content></dynamic-element><dynamic-element ",
+					"index-type=\"text\" instance-id=\"zdxwqlbo\" ",
+					"name=\"RichText\" type=\"rich_text\"><dynamic-content ",
+					"language-id=\"en_US\"><![CDATA[Second Rich Text]]>",
+					"</dynamic-content></dynamic-element><dynamic-element ",
+					"index-type=\"\" instance-id=\"hnvmtyca\" ",
+					"name=\"Separator\" type=\"separator\"><dynamic-content ",
+					"language-id=\"en_US\"><![CDATA[]]></dynamic-content>",
+					"</dynamic-element><dynamic-element ",
+					"index-type=\"keyword\" instance-id=\"wjrfkuso\" ",
+					"name=\"Text\" type=\"text\"><dynamic-content ",
+					"language-id=\"en_US\"><![CDATA[Text Value]]>",
+					"</dynamic-content></dynamic-element></root>"),
+				ddmStructure.getStructureKey(), null);
+
+		JournalArticleDisplay journalArticleDisplay =
+			_journalArticleLocalService.getArticleDisplay(
+				journalArticle.getGroupId(), journalArticle.getArticleId(),
+				null, null, _themeDisplay);
+
+		String content = journalArticleDisplay.getContent();
+
+		Assert.assertTrue(content.contains("#FF0D0D"));
+		Assert.assertTrue(
+			content.contains("<dt class=\"text-capitalize\">Color"));
+		Assert.assertTrue(
+			content.contains("<dt class=\"text-capitalize\">Rich Text"));
+		Assert.assertTrue(
+			content.contains("<dt class=\"text-capitalize\">Text"));
+		Assert.assertTrue(content.contains("First Rich Text"));
+		Assert.assertTrue(content.contains("Second Rich Text"));
+		Assert.assertFalse(content.contains("Separator"));
+		Assert.assertTrue(content.contains("Text Value"));
+	}
+
+	@Test
 	public void testGetArticlesByReviewDate() throws Exception {
 		JournalFolder folder = JournalTestUtil.addFolder(
 			_group.getGroupId(), RandomTestUtil.randomString());
@@ -2096,9 +2562,10 @@ public class JournalArticleLocalServiceTest {
 			_journalArticleLocalService.getArticlesByReviewDate(
 				_group.getCompanyId(), calendar.getTime(), new Date());
 
+		Assert.assertEquals(journalArticle, journalArticles.get(0));
+
 		Assert.assertEquals(
 			journalArticles.toString(), 1, journalArticles.size());
-		Assert.assertEquals(journalArticle, journalArticles.get(0));
 
 		_companyLocalService.deleteCompany(company);
 	}
@@ -2119,11 +2586,11 @@ public class JournalArticleLocalServiceTest {
 			content, LocaleUtil.US, new String[] {"name"},
 			new Locale[] {LocaleUtil.BRAZIL, LocaleUtil.US}, LocaleUtil.FRANCE);
 
-		Assert.assertEquals(
-			rootDynamicElements.toString(), 1, rootDynamicElements.size());
-
 		_assertDynamicContentElementLanguageId(
 			rootDynamicElements.get(0), LocaleUtil.US);
+
+		Assert.assertEquals(
+			rootDynamicElements.toString(), 1, rootDynamicElements.size());
 	}
 
 	@Test
@@ -2142,11 +2609,11 @@ public class JournalArticleLocalServiceTest {
 			content, LocaleUtil.US, new String[] {"name"},
 			new Locale[] {LocaleUtil.BRAZIL, LocaleUtil.US}, LocaleUtil.US);
 
-		Assert.assertEquals(
-			rootDynamicElements.toString(), 1, rootDynamicElements.size());
-
 		_assertDynamicContentElementLanguageId(
 			rootDynamicElements.get(0), LocaleUtil.US);
+
+		Assert.assertEquals(
+			rootDynamicElements.toString(), 1, rootDynamicElements.size());
 	}
 
 	@Test
@@ -2165,11 +2632,11 @@ public class JournalArticleLocalServiceTest {
 			content, LocaleUtil.US, new String[] {"name"},
 			new Locale[] {LocaleUtil.BRAZIL, LocaleUtil.US}, LocaleUtil.BRAZIL);
 
-		Assert.assertEquals(
-			rootDynamicElements.toString(), 1, rootDynamicElements.size());
-
 		_assertDynamicContentElementLanguageId(
 			rootDynamicElements.get(0), LocaleUtil.BRAZIL);
+
+		Assert.assertEquals(
+			rootDynamicElements.toString(), 1, rootDynamicElements.size());
 	}
 
 	@Test
@@ -2199,13 +2666,13 @@ public class JournalArticleLocalServiceTest {
 			new Locale[] {LocaleUtil.BRAZIL, LocaleUtil.SPAIN, LocaleUtil.US},
 			LocaleUtil.SPAIN);
 
-		Assert.assertEquals(
-			rootDynamicElements.toString(), 2, rootDynamicElements.size());
-
 		_assertDynamicContentElementLanguageId(
 			rootDynamicElements.get(0), LocaleUtil.SPAIN);
 		_assertDynamicContentElementLanguageId(
 			rootDynamicElements.get(1), LocaleUtil.US);
+
+		Assert.assertEquals(
+			rootDynamicElements.toString(), 2, rootDynamicElements.size());
 	}
 
 	@Test(expected = PortalException.class)
@@ -2284,36 +2751,10 @@ public class JournalArticleLocalServiceTest {
 		List<JournalArticle> journalArticles =
 			_journalArticleLocalService.getNoPermissionArticles();
 
+		Assert.assertEquals(journalArticle, journalArticles.get(0));
+
 		Assert.assertEquals(
 			journalArticles.toString(), 1, journalArticles.size());
-		Assert.assertEquals(journalArticle, journalArticles.get(0));
-	}
-
-	@Test
-	public void testGetNotInTrashArticlesCount() throws Exception {
-		JournalFolder journalFolder = _journalFolderFixture.addFolder(
-			_group.getGroupId(), RandomTestUtil.randomString());
-
-		JournalTestUtil.addArticle(
-			_group.getGroupId(), journalFolder.getFolderId(),
-			Collections.emptyMap());
-
-		JournalArticle journalArticle = JournalTestUtil.addArticle(
-			_group.getGroupId(), journalFolder.getFolderId(),
-			Collections.emptyMap());
-
-		Assert.assertEquals(
-			2,
-			_journalArticleLocalService.getNotInTrashArticlesCount(
-				_group.getGroupId(), journalFolder.getFolderId()));
-
-		_journalArticleLocalService.moveArticleToTrash(
-			TestPropsValues.getUserId(), journalArticle);
-
-		Assert.assertEquals(
-			1,
-			_journalArticleLocalService.getNotInTrashArticlesCount(
-				_group.getGroupId(), journalFolder.getFolderId()));
 	}
 
 	@Test
@@ -2427,9 +2868,9 @@ public class JournalArticleLocalServiceTest {
 
 		Set<Locale> availableLocales = ddmFormValues.getAvailableLocales();
 
+		Assert.assertFalse(availableLocales.contains(LocaleUtil.SPAIN));
 		Assert.assertEquals(
 			availableLocales.toString(), 1, availableLocales.size());
-		Assert.assertFalse(availableLocales.contains(LocaleUtil.SPAIN));
 
 		_validateDDMFormFieldValues(ddmFormValues.getDDMFormFieldValues());
 	}
@@ -2502,9 +2943,9 @@ public class JournalArticleLocalServiceTest {
 
 		Set<Locale> availableLocales = ddmFormValues.getAvailableLocales();
 
+		Assert.assertFalse(availableLocales.contains(LocaleUtil.SPAIN));
 		Assert.assertEquals(
 			availableLocales.toString(), 1, availableLocales.size());
-		Assert.assertFalse(availableLocales.contains(LocaleUtil.SPAIN));
 
 		_validateDDMFormFieldValues(ddmFormValues.getDDMFormFieldValues());
 	}
@@ -2760,6 +3201,101 @@ public class JournalArticleLocalServiceTest {
 	}
 
 	@Test
+	@TestInfo("LPS-162071")
+	public void testUpdateArticleWithJournalArticleField() throws Exception {
+		JournalArticle journalArticle1 = JournalTestUtil.addArticle(
+			_group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		AssetEntry assetEntry = _assetEntryLocalService.getEntry(
+			JournalArticle.class.getName(),
+			journalArticle1.getResourcePrimKey());
+
+		JSONObject valueJSONObject = JSONUtil.put(
+			"assetEntryId", assetEntry.getEntryId()
+		).put(
+			"className", JournalArticle.class.getName()
+		).put(
+			"classNameId", _portal.getClassNameId(JournalArticle.class)
+		).put(
+			"classPK", journalArticle1.getResourcePrimKey()
+		).put(
+			"title", journalArticle1.getTitle(LocaleUtil.US)
+		).put(
+			"type", "Web Content Article"
+		);
+
+		DataDefinition dataDefinition =
+			DataDefinitionTestUtil.addDataDefinition(
+				"journal", _dataDefinitionResourceFactory, _group.getGroupId(),
+				_readFileToString("ddm_form_with_journal_article.json"),
+				TestPropsValues.getUser());
+
+		JournalArticle journalArticle2 =
+			JournalTestUtil.addArticleWithXMLContent(
+				_group.getGroupId(),
+				JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+				JournalArticleConstants.CLASS_NAME_ID_DEFAULT,
+				StringUtil.replace(
+					_readFileToString(
+						"journal_article_content_with_journal_article.xml"),
+					"[$JOURNAL_ARTICLE_JSON$]", valueJSONObject.toString()),
+				dataDefinition.getDataDefinitionKey(), null, LocaleUtil.US);
+
+		journalArticle2 = JournalTestUtil.updateArticle(
+			journalArticle2, RandomTestUtil.randomString());
+
+		DDMFormValues ddmFormValues = journalArticle2.getDDMFormValues();
+
+		Map<String, List<DDMFormFieldValue>> ddmFormFieldValuesMap =
+			ddmFormValues.getDDMFormFieldValuesMap(true);
+
+		List<DDMFormFieldValue> ddmFormFieldValues = ddmFormFieldValuesMap.get(
+			"WebContent31406873");
+
+		DDMFormFieldValue ddmFormFieldValue = ddmFormFieldValues.get(0);
+
+		Value value = ddmFormFieldValue.getValue();
+
+		JSONAssert.assertEquals(
+			valueJSONObject.toString(), value.getString(LocaleUtil.US),
+			JSONCompareMode.STRICT);
+	}
+
+	@Test(expected = ArticleExpirationDateException.class)
+	public void testUpdateArticleWithPastExpirationDate() throws Exception {
+		JournalArticle journalArticle = JournalTestUtil.addArticle(
+			_group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		journalArticle = _journalArticleLocalService.expireArticle(
+			journalArticle.getUserId(), journalArticle.getGroupId(),
+			journalArticle.getArticleId(), journalArticle.getVersion(), null,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		User user = TestPropsValues.getUser();
+
+		Calendar calendar = CalendarFactoryUtil.getCalendar(user.getTimeZone());
+
+		calendar.setTime(journalArticle.getExpirationDate());
+
+		_journalArticleLocalService.updateArticle(
+			journalArticle.getUserId(), journalArticle.getGroupId(),
+			journalArticle.getFolderId(), journalArticle.getArticleId(),
+			journalArticle.getVersion(), journalArticle.getTitleMap(),
+			journalArticle.getDescriptionMap(), null,
+			journalArticle.getContent(), journalArticle.getDDMTemplateKey(),
+			journalArticle.getLayoutUuid(), 0, 0, 0, 0, 0,
+			calendar.get(Calendar.MONTH), calendar.get(Calendar.DATE),
+			calendar.get(Calendar.YEAR), calendar.get(Calendar.HOUR_OF_DAY),
+			calendar.get(Calendar.MINUTE), false, 0, 0, 0, 0, 0, true,
+			journalArticle.isIndexable(), journalArticle.isSmallImage(), 0,
+			journalArticle.getSmallImageSource(),
+			journalArticle.getSmallImageURL(), null, null, null,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+	}
+
+	@Test
 	public void testUpdateArticleWithoutDisplayDate() throws Exception {
 		JournalArticle journalArticle1 = JournalTestUtil.addArticle(
 			_group.getGroupId(),
@@ -2847,6 +3383,72 @@ public class JournalArticleLocalServiceTest {
 
 		Assert.assertEquals(
 			"Predefined Value", field.getValue(unavailableLocale));
+	}
+
+	private JournalArticle _addArticle(long[] assetCategoryIds)
+		throws Exception {
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group, TestPropsValues.getUserId());
+
+		serviceContext.setAssetCategoryIds(assetCategoryIds);
+
+		return JournalTestUtil.addArticle(
+			_group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			JournalArticleConstants.CLASS_NAME_ID_DEFAULT,
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), LocaleUtil.getSiteDefault(), false,
+			false, serviceContext);
+	}
+
+	private DepotEntry _addDepotEntry() throws Exception {
+		return _depotEntryLocalService.addDepotEntry(
+			HashMapBuilder.put(
+				LocaleUtil.getDefault(), RandomTestUtil.randomString()
+			).build(),
+			HashMapBuilder.put(
+				LocaleUtil.getDefault(), RandomTestUtil.randomString()
+			).build(),
+			DepotConstants.TYPE_ASSET_LIBRARY,
+			ServiceContextTestUtil.getServiceContext());
+	}
+
+	private Tuple _addDepotEntryJournalArticle() throws Exception {
+		DepotEntry depotEntry = _addDepotEntry();
+
+		DepotEntryGroupRel depotEntryGroupRel =
+			_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+				depotEntry.getDepotEntryId(), _group.getGroupId());
+
+		_depotEntryGroupRelLocalService.updateDDMStructuresAvailable(
+			depotEntryGroupRel.getDepotEntryGroupRelId(), true);
+
+		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
+			depotEntry.getGroupId(), JournalArticle.class.getName());
+
+		DDMTemplate ddmTemplate = DDMTemplateTestUtil.addTemplate(
+			depotEntry.getGroupId(), ddmStructure.getStructureId(),
+			PortalUtil.getClassNameId(JournalArticle.class),
+			TemplateConstants.LANG_TYPE_FTL, RandomTestUtil.randomString(),
+			LocaleUtil.getSiteDefault());
+
+		JournalArticle journalArticle = _journalArticleLocalService.addArticle(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			JournalArticleConstants.CLASS_NAME_ID_DEFAULT, 0, StringPool.BLANK,
+			true, JournalArticleConstants.VERSION_DEFAULT,
+			RandomTestUtil.randomLocaleStringMap(),
+			RandomTestUtil.randomLocaleStringMap(),
+			RandomTestUtil.randomLocaleStringMap(),
+			DDMStructureTestUtil.getSampleStructuredContent(),
+			ddmStructure.getStructureId(), ddmTemplate.getTemplateKey(), null,
+			0, 0, 0, 0, 0, 0, 0, 0, 0, 0, true, 0, 0, 0, 0, 0, true, true,
+			false, 0, 0, null, null, null, null,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		return new Tuple(depotEntryGroupRel, journalArticle, ddmTemplate);
 	}
 
 	private JSONObject _addDocumentLibraryFieldValue(JSONObject valueJSONObject)
@@ -2966,22 +3568,22 @@ public class JournalArticleLocalServiceTest {
 		List<AssetLink> assetLinks = _assetLinkLocalService.getDirectLinks(
 			assetEntry.getEntryId(), false);
 
-		Assert.assertEquals(assetLinks.toString(), 1, assetLinks.size());
-
 		AssetLink assetLink = assetLinks.get(0);
 
 		Assert.assertEquals(assetLinkEntryId, assetLink.getEntryId2());
+
+		Assert.assertEquals(assetLinks.toString(), 1, assetLinks.size());
 	}
 
 	private void _assertAssetTagIds(long classPK, long assetTagId) {
 		List<AssetTag> assetTags = _assetTagLocalService.getTags(
 			JournalArticle.class.getName(), classPK);
 
-		Assert.assertEquals(assetTags.toString(), 1, assetTags.size());
-
 		AssetTag assetTag = assetTags.get(0);
 
 		Assert.assertEquals(assetTagId, assetTag.getTagId());
+
+		Assert.assertEquals(assetTags.toString(), 1, assetTags.size());
 	}
 
 	private void _assertDynamicContentElementLanguageId(
@@ -2990,15 +3592,38 @@ public class JournalArticleLocalServiceTest {
 		List<Element> dynamicContentElements = dynamicElement.elements(
 			"dynamic-content");
 
-		Assert.assertEquals(
-			dynamicContentElements.toString(), 1,
-			dynamicContentElements.size());
-
 		Element dymanicContentElement = dynamicContentElements.get(0);
 
 		Assert.assertEquals(
 			LocaleUtil.toLanguageId(locale),
 			dymanicContentElement.attributeValue("language-id"));
+
+		Assert.assertEquals(
+			dynamicContentElements.toString(), 1,
+			dynamicContentElements.size());
+	}
+
+	private void _assertGetArticleDisplayWithTemplateError(
+			DDMStructure ddmStructure, JournalArticle journalArticle,
+			String script)
+		throws Exception {
+
+		DDMTemplate ddmTemplate = DDMTemplateTestUtil.addTemplate(
+			_group.getGroupId(), ddmStructure.getStructureId(),
+			PortalUtil.getClassNameId(JournalArticle.class),
+			TemplateConstants.LANG_TYPE_FTL, script,
+			LocaleUtil.getSiteDefault());
+
+		JournalArticleDisplay journalArticleDisplay =
+			_journalArticleLocalService.getArticleDisplay(
+				journalArticle, ddmTemplate.getTemplateKey(), Constants.VIEW,
+				LocaleUtil.toLanguageId(LocaleUtil.getSiteDefault()), 1, null,
+				_themeDisplay);
+
+		String content = journalArticleDisplay.getContent();
+
+		Assert.assertFalse(content.contains("java.lang.Runtime@"));
+		Assert.assertTrue(content.contains("journal-template-error"));
 	}
 
 	private Tuple _createJournalArticleWithPredefinedValues(long groupId)
@@ -3088,6 +3713,13 @@ public class JournalArticleLocalServiceTest {
 			ZoneId.systemDefault());
 
 		return Date.from(zonedDateTime.toInstant());
+	}
+
+	private String _getDownloadURL(FileEntry fileEntry) {
+		return StringBundler.concat(
+			"/documents/", fileEntry.getGroupId(), StringPool.SLASH,
+			fileEntry.getFolderId(), StringPool.SLASH, fileEntry.getFileName(),
+			StringPool.SLASH, fileEntry.getUuid());
 	}
 
 	private String _getNewTitle(String title) {
@@ -3191,11 +3823,30 @@ public class JournalArticleLocalServiceTest {
 
 		Assert.assertNotEquals(journalArticle, journalArticle1);
 		Assert.assertEquals(
+			journalArticle.getLayoutUuid(), journalArticle1.getLayoutUuid());
+		Assert.assertEquals(
 			journalArticle.getTitle() + titleSuffix,
 			journalArticle1.getTitle());
 		Assert.assertEquals(
 			journalArticle.getUrlTitle() + urlTitleSuffix,
 			journalArticle1.getUrlTitle());
+
+		AssetDisplayPageEntry assetDisplayPageEntry1 =
+			_assetDisplayPageEntryLocalService.fetchAssetDisplayPageEntry(
+				journalArticle.getGroupId(),
+				_portal.getClassNameId(JournalArticle.class),
+				journalArticle.getResourcePrimKey());
+		AssetDisplayPageEntry assetDisplayPageEntry2 =
+			_assetDisplayPageEntryLocalService.fetchAssetDisplayPageEntry(
+				journalArticle1.getGroupId(),
+				_portal.getClassNameId(JournalArticle.class),
+				journalArticle1.getResourcePrimKey());
+
+		Assert.assertEquals(
+			assetDisplayPageEntry1.getLayoutPageTemplateEntryId(),
+			assetDisplayPageEntry2.getLayoutPageTemplateEntryId());
+		Assert.assertEquals(
+			assetDisplayPageEntry1.getType(), assetDisplayPageEntry2.getType());
 
 		List<ResourcePermission> oldResourcePermissions =
 			_resourcePermissionLocalService.getResourcePermissions(
@@ -3208,12 +3859,6 @@ public class JournalArticleLocalServiceTest {
 				journalArticle1.getCompanyId(), JournalArticle.class.getName(),
 				ResourceConstants.SCOPE_INDIVIDUAL,
 				String.valueOf(journalArticle1.getResourcePrimKey()));
-
-		Assert.assertEquals(
-			StringBundler.concat(
-				"Old resource permissions: ", oldResourcePermissions,
-				", new resource permissions: ", newResourcePermissions),
-			oldResourcePermissions.size(), newResourcePermissions.size());
 
 		for (int i = 0; i < oldResourcePermissions.size(); i++) {
 			ResourcePermission oldResourcePermission =
@@ -3237,6 +3882,12 @@ public class JournalArticleLocalServiceTest {
 				oldResourcePermission.isViewActionId(),
 				newResourcePermission.isViewActionId());
 		}
+
+		Assert.assertEquals(
+			StringBundler.concat(
+				"Old resource permissions: ", oldResourcePermissions,
+				", new resource permissions: ", newResourcePermissions),
+			oldResourcePermissions.size(), newResourcePermissions.size());
 	}
 
 	private String _toJSON(FileEntry fileEntry) {
@@ -3300,23 +3951,25 @@ public class JournalArticleLocalServiceTest {
 			if (value != null) {
 				Set<Locale> valueAvailableLocales = value.getAvailableLocales();
 
+				Assert.assertFalse(
+					valueAvailableLocales.contains(LocaleUtil.SPAIN));
 				Assert.assertEquals(
 					valueAvailableLocales.toString(), 1,
 					valueAvailableLocales.size());
-				Assert.assertFalse(
-					valueAvailableLocales.contains(LocaleUtil.SPAIN));
 
 				Assert.assertEquals(
 					value.getString(value.getDefaultLocale()),
 					value.getString(LocaleUtil.SPAIN));
 			}
 
-			if (ListUtil.isNotEmpty(
+			if (ListUtil.isEmpty(
 					ddmFormFieldValue.getNestedDDMFormFieldValues())) {
 
-				_validateDDMFormFieldValues(
-					ddmFormFieldValue.getNestedDDMFormFieldValues());
+				continue;
 			}
+
+			_validateDDMFormFieldValues(
+				ddmFormFieldValue.getNestedDDMFormFieldValues());
 		}
 	}
 
@@ -3388,6 +4041,9 @@ public class JournalArticleLocalServiceTest {
 
 	@Inject
 	private DDMTemplateLinkLocalService _ddmTemplateLinkLocalService;
+
+	@Inject
+	private DDMTemplateLocalService _ddmTemplateLocalService;
 
 	@Inject
 	private DepotEntryGroupRelLocalService _depotEntryGroupRelLocalService;

@@ -28,6 +28,7 @@ import com.liferay.layout.page.template.model.LayoutPageTemplateStructureRelElem
 import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureLocalService;
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureRelElementVariationLocalService;
+import com.liferay.layout.page.template.util.CheckUnlockedLayoutThreadLocal;
 import com.liferay.layout.seo.model.LayoutSEOEntry;
 import com.liferay.layout.seo.service.LayoutSEOEntryLocalService;
 import com.liferay.layout.service.LayoutClassedModelUsageLocalService;
@@ -39,12 +40,14 @@ import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.comment.CommentManager;
+import com.liferay.portal.kernel.exception.LockedLayoutException;
 import com.liferay.portal.kernel.exception.NoSuchLayoutException;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Image;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutConstants;
@@ -61,6 +64,8 @@ import com.liferay.portal.kernel.portlet.PortletIdCodec;
 import com.liferay.portal.kernel.portlet.PortletPreferencesFactory;
 import com.liferay.portal.kernel.portlet.PortletPreferencesFactoryUtil;
 import com.liferay.portal.kernel.security.auth.GuestOrUserUtil;
+import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ImageLocalService;
 import com.liferay.portal.kernel.service.PortletLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
@@ -75,6 +80,7 @@ import com.liferay.portal.kernel.transaction.Propagation;
 import com.liferay.portal.kernel.transaction.TransactionConfig;
 import com.liferay.portal.kernel.transaction.TransactionInvokerUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
+import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.CopyLayoutThreadLocal;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.ListUtil;
@@ -149,7 +155,9 @@ public class LayoutLocalServiceWrapper
 			false, sourceLayout, sourceSegmentsExperiencesIds, targetLayout,
 			targetSegmentsExperiencesIds);
 
-		if (sourceLayout.getClassPK() == targetLayout.getPlid()) {
+		if ((sourceLayout.getClassPK() == targetLayout.getPlid()) &&
+			(sourceLayout.getLaunchSetId() == 0)) {
+
 			_createLayoutContentVersion(sourceLayout);
 		}
 
@@ -311,15 +319,31 @@ public class LayoutLocalServiceWrapper
 	}
 
 	private void _copyLayoutClassedModelUsages(
-		Layout sourceLayout, Layout targetLayout) {
+		Layout sourceLayout, long[] sourceSegmentsExperiencesIds,
+		Layout targetLayout) {
 
 		long[] classNameIds = {
 			_portal.getClassNameId(FragmentEntryLink.class.getName()),
 			_portal.getClassNameId(LayoutPageTemplateStructure.class.getName())
 		};
+
+		Set<String> orphanedPortletIds = _getOrphanedPortletIds(
+			sourceLayout, sourceSegmentsExperiencesIds);
 		List<LayoutClassedModelUsage> sourceLayoutLayoutClassedModelUsages =
 			_layoutClassedModelUsageLocalService.
 				getLayoutClassedModelUsagesByPlid(sourceLayout.getPlid());
+
+		if (!orphanedPortletIds.isEmpty()) {
+			long portletClassNameId = _portal.getClassNameId(Portlet.class);
+
+			sourceLayoutLayoutClassedModelUsages = ListUtil.filter(
+				sourceLayoutLayoutClassedModelUsages,
+				layoutClassedModelUsage ->
+					(layoutClassedModelUsage.getContainerType() !=
+						portletClassNameId) ||
+					!orphanedPortletIds.contains(
+						layoutClassedModelUsage.getContainerKey()));
+		}
 
 		_deleteLayoutClassedModelUsages(
 			classNameIds, sourceLayoutLayoutClassedModelUsages, targetLayout);
@@ -377,9 +401,32 @@ public class LayoutLocalServiceWrapper
 			ctCollectionId = CTCollectionThreadLocal.getCTCollectionId();
 		}
 
-		try (SafeCloseable safeCloseable =
+		User principalUser = _userLocalService.fetchUser(
+			PrincipalThreadLocal.getUserId());
+
+		if ((principalUser == null) || principalUser.isGuestUser() ||
+			(principalUser.getCompanyId() != targetLayout.getCompanyId())) {
+
+			principalUser = null;
+		}
+
+		boolean checkUnlockedLayout =
+			CheckUnlockedLayoutThreadLocal.isCheckUnlockedLayout();
+
+		try (SafeCloseable safeCloseable1 =
 				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
-					ctCollectionId)) {
+					ctCollectionId);
+			SafeCloseable safeCloseable2 =
+				CheckUnlockedLayoutThreadLocal.
+					setCheckUnlockedLayoutWithSafeCloseable(
+						checkUnlockedLayout && (principalUser == null))) {
+
+			if (checkUnlockedLayout && (principalUser != null) &&
+				!targetLayout.isUnlocked(
+					Constants.EDIT, principalUser.getUserId())) {
+
+				throw new LockedLayoutException();
+			}
 
 			CopyLayoutThreadLocal.setCopyLayout(true);
 
@@ -509,15 +556,17 @@ public class LayoutLocalServiceWrapper
 				_segmentsExperienceLocalService.fetchSegmentsExperience(
 					entry.getKey());
 
-			if (targetSegmentsExperience.getPriority() !=
+			if (targetSegmentsExperience.getPriority() ==
 					sourceSegmentsExperience.getPriority()) {
 
-				targetSegmentsExperience.setPriority(
-					sourceSegmentsExperience.getPriority());
-
-				_segmentsExperienceLocalService.updateSegmentsExperience(
-					targetSegmentsExperience);
+				continue;
 			}
+
+			targetSegmentsExperience.setPriority(
+				sourceSegmentsExperience.getPriority());
+
+			_segmentsExperienceLocalService.updateSegmentsExperience(
+				targetSegmentsExperience);
 		}
 
 		_fragmentEntryLinkLocalService.deleteFragmentEntryLinks(
@@ -862,17 +911,18 @@ public class LayoutLocalServiceWrapper
 				_layoutClassedModelUsageLocalService.
 					getLayoutClassedModelUsagesByPlid(targetLayout.getPlid())) {
 
-			if (!ArrayUtil.contains(
+			if (ArrayUtil.contains(
 					classNameIds,
-					targetLayoutClassedModelUsage.getContainerType()) &&
-				!_hasLayoutClassedModelUsage(
+					targetLayoutClassedModelUsage.getContainerType()) ||
+				_hasLayoutClassedModelUsage(
 					sourceLayoutLayoutClassedModelUsages,
 					targetLayoutClassedModelUsage)) {
 
-				_layoutClassedModelUsageLocalService.
-					deleteLayoutClassedModelUsage(
-						targetLayoutClassedModelUsage);
+				continue;
 			}
+
+			_layoutClassedModelUsageLocalService.deleteLayoutClassedModelUsage(
+				targetLayoutClassedModelUsage);
 		}
 	}
 
@@ -891,10 +941,12 @@ public class LayoutLocalServiceWrapper
 				_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
 					fragmentEntryLinkId);
 
-			if (fragmentEntryLink != null) {
-				_fragmentEntryLinkLocalService.deleteFragmentEntryLink(
-					fragmentEntryLink);
+			if (fragmentEntryLink == null) {
+				continue;
 			}
+
+			_fragmentEntryLinkLocalService.deleteFragmentEntryLink(
+				fragmentEntryLink);
 		}
 	}
 
@@ -939,6 +991,33 @@ public class LayoutLocalServiceWrapper
 		}
 
 		return null;
+	}
+
+	private FragmentEntryLink _fetchTargetLayoutFragmentEntryLink(
+		Layout sourceLayout, FragmentEntryLink sourceLayoutFragmentEntryLink,
+		Layout targetLayout) {
+
+		if ((targetLayout.getLaunchSetId() == 0) &&
+			((sourceLayout.getPlid() == targetLayout.getClassPK()) ||
+			 ((sourceLayout.getClassPK() == targetLayout.getClassPK()) &&
+			  (sourceLayout.getLaunchSetId() > 0)))) {
+
+			String originalFragmentEntryLinkERC =
+				sourceLayoutFragmentEntryLink.getOriginalFragmentEntryLinkERC();
+
+			if (Validator.isNull(originalFragmentEntryLinkERC)) {
+				return null;
+			}
+
+			return _fragmentEntryLinkLocalService.
+				fetchFragmentEntryLinkByExternalReferenceCode(
+					originalFragmentEntryLinkERC, targetLayout.getGroupId());
+		}
+
+		return _fragmentEntryLinkLocalService.fetchFragmentEntryLink(
+			targetLayout.getGroupId(),
+			sourceLayoutFragmentEntryLink.getExternalReferenceCode(),
+			targetLayout.getPlid());
 	}
 
 	private Set<Long> _getFragmentEntryLinkIds(String data) {
@@ -1005,6 +1084,66 @@ public class LayoutLocalServiceWrapper
 		}
 
 		return layoutPortletIds;
+	}
+
+	private String _getOriginalFragmentEntryLinkERC(
+		Layout sourceLayout, FragmentEntryLink sourceLayoutFragmentEntryLink,
+		Layout targetLayout) {
+
+		if (sourceLayout.getClassPK() == targetLayout.getPlid()) {
+			return sourceLayoutFragmentEntryLink.getExternalReferenceCode();
+		}
+
+		if (targetLayout.getLaunchSetId() == 0) {
+			return null;
+		}
+
+		if (sourceLayout.getClassPK() == targetLayout.getClassPK()) {
+			return sourceLayoutFragmentEntryLink.getExternalReferenceCode();
+		}
+
+		if (sourceLayout.getPlid() == targetLayout.getClassPK()) {
+			return sourceLayoutFragmentEntryLink.
+				getOriginalFragmentEntryLinkERC();
+		}
+
+		return null;
+	}
+
+	private Set<String> _getOrphanedPortletIds(
+		Layout layout, long[] segmentsExperiencesIds) {
+
+		Set<String> orphanedPortletIds = new HashSet<>();
+
+		for (FragmentEntryLink fragmentEntryLink :
+				_fragmentEntryLinkLocalService.
+					getFragmentEntryLinksBySegmentsExperienceId(
+						layout.getGroupId(), segmentsExperiencesIds,
+						layout.getPlid(), true)) {
+
+			orphanedPortletIds.addAll(
+				_portletRegistry.getFragmentEntryLinkPortletIds(
+					fragmentEntryLink));
+		}
+
+		if (orphanedPortletIds.isEmpty()) {
+			return orphanedPortletIds;
+		}
+
+		for (FragmentEntryLink fragmentEntryLink :
+				_fragmentEntryLinkLocalService.getFragmentEntryLinksByPlid(
+					layout.getGroupId(), layout.getPlid())) {
+
+			if (fragmentEntryLink.isDeleted()) {
+				continue;
+			}
+
+			orphanedPortletIds.removeAll(
+				_portletRegistry.getFragmentEntryLinkPortletIds(
+					fragmentEntryLink));
+		}
+
+		return orphanedPortletIds;
 	}
 
 	private String _getScopeExternalReferenceCode(
@@ -1353,10 +1492,8 @@ public class LayoutLocalServiceWrapper
 					fragmentStyledLayoutStructureItem.getFragmentEntryLinkId());
 
 			FragmentEntryLink targetLayoutFragmentEntryLink =
-				_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
-					targetLayout.getGroupId(),
-					originalFragmentEntryLink.getExternalReferenceCode(),
-					targetLayout.getPlid());
+				_fetchTargetLayoutFragmentEntryLink(
+					sourceLayout, originalFragmentEntryLink, targetLayout);
 
 			if (targetLayoutFragmentEntryLink == null) {
 				newFragmentEntryLink =
@@ -1374,14 +1511,10 @@ public class LayoutLocalServiceWrapper
 				newFragmentEntryLink.setModifiedDate(
 					serviceContext.getModifiedDate(new Date()));
 
-				if (sourceLayout.getClassPK() == targetLayout.getPlid()) {
-					newFragmentEntryLink.setOriginalFragmentEntryLinkERC(
-						sourceLayoutFragmentEntryLink.
-							getExternalReferenceCode());
-				}
-				else {
-					newFragmentEntryLink.setOriginalFragmentEntryLinkERC(null);
-				}
+				newFragmentEntryLink.setOriginalFragmentEntryLinkERC(
+					_getOriginalFragmentEntryLinkERC(
+						sourceLayout, sourceLayoutFragmentEntryLink,
+						targetLayout));
 
 				newFragmentEntryLink.setFragmentEntryScopeERC(
 					_getScopeExternalReferenceCode(
@@ -1424,16 +1557,10 @@ public class LayoutLocalServiceWrapper
 				targetLayoutFragmentEntryLink.setModifiedDate(
 					serviceContext.getModifiedDate(new Date()));
 
-				if (sourceLayout.getClassPK() == targetLayout.getPlid()) {
-					targetLayoutFragmentEntryLink.
-						setOriginalFragmentEntryLinkERC(
-							sourceLayoutFragmentEntryLink.
-								getExternalReferenceCode());
-				}
-				else {
-					targetLayoutFragmentEntryLink.
-						setOriginalFragmentEntryLinkERC(null);
-				}
+				targetLayoutFragmentEntryLink.setOriginalFragmentEntryLinkERC(
+					_getOriginalFragmentEntryLinkERC(
+						sourceLayout, sourceLayoutFragmentEntryLink,
+						targetLayout));
 
 				targetLayoutFragmentEntryLink.setSegmentsExperienceId(
 					targetSegmentsExperienceId);
@@ -1564,6 +1691,9 @@ public class LayoutLocalServiceWrapper
 	private FriendlyURLEntryLocalService _friendlyURLEntryLocalService;
 
 	@Reference
+	private GroupLocalService _groupLocalService;
+
+	@Reference
 	private ImageLocalService _imageLocalService;
 
 	@Reference
@@ -1675,7 +1805,8 @@ public class LayoutLocalServiceWrapper
 
 			// Copy classedModelUsages after copying the structure
 
-			_copyLayoutClassedModelUsages(_sourceLayout, _targetLayout);
+			_copyLayoutClassedModelUsages(
+				_sourceLayout, _sourceSegmentsExperiencesIds, _targetLayout);
 
 			_sites.copyExpandoBridgeAttributes(_sourceLayout, _targetLayout);
 
@@ -1701,7 +1832,7 @@ public class LayoutLocalServiceWrapper
 				imageBytes = image.getTextObj();
 			}
 
-			return updateLayout(
+			Layout layout = updateLayout(
 				_targetLayout.getGroupId(), _targetLayout.isPrivateLayout(),
 				_targetLayout.getLayoutId(),
 				_getTypeSettings(_sourceLayout, _targetLayout), imageBytes,
@@ -1711,6 +1842,22 @@ public class LayoutLocalServiceWrapper
 				_sourceLayout.getCss(), _sourceLayout.getFaviconFileEntryERC(),
 				_sourceLayout.getFaviconFileEntryScopeERC(),
 				_sourceLayout.getMasterLayoutPageTemplateEntryERC());
+
+			String masterLayoutPageTemplateEntryScopeERC =
+				_getMasterLayoutPageTemplateEntryScopeERC();
+
+			if (StringUtil.equals(
+					GetterUtil.getString(masterLayoutPageTemplateEntryScopeERC),
+					layout.getMasterLayoutPageTemplateEntryScopeERC())) {
+
+				return layout;
+			}
+
+			return updateMasterLayoutPageTemplateEntry(
+				layout.getGroupId(), layout.isPrivateLayout(),
+				layout.getLayoutId(),
+				layout.getMasterLayoutPageTemplateEntryERC(),
+				masterLayoutPageTemplateEntryScopeERC);
 		}
 
 		private CopyLayoutCallable(
@@ -1799,6 +1946,37 @@ public class LayoutLocalServiceWrapper
 					}
 				}
 			}
+		}
+
+		private String _getMasterLayoutPageTemplateEntryScopeERC() {
+			if (_sourceLayout.getGroupId() == _targetLayout.getGroupId()) {
+				return _sourceLayout.getMasterLayoutPageTemplateEntryScopeERC();
+			}
+
+			long masterLayoutPlid = _sourceLayout.getMasterLayoutPlid();
+
+			if (masterLayoutPlid <= 0) {
+				return null;
+			}
+
+			LayoutPageTemplateEntry masterLayoutPageTemplateEntry =
+				_layoutPageTemplateEntryLocalService.
+					fetchLayoutPageTemplateEntryByPlid(masterLayoutPlid);
+
+			if (masterLayoutPageTemplateEntry == null) {
+				return null;
+			}
+
+			Group group = _groupLocalService.fetchGroup(
+				masterLayoutPageTemplateEntry.getGroupId());
+
+			if ((group == null) || !group.isDepot() ||
+				(group.getGroupId() == _targetLayout.getGroupId())) {
+
+				return null;
+			}
+
+			return group.getExternalReferenceCode();
 		}
 
 		private boolean _isMasterLayoutCopy() {

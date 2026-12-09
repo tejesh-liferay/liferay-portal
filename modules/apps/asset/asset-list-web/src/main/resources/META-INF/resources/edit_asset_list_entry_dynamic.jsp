@@ -28,6 +28,7 @@ AssetListEntry assetListEntry = assetListDisplayContext.getAssetListEntry();
 	<aui:input name="redirect" type="hidden" value="<%= currentURL %>" />
 	<aui:input name="backURL" type="hidden" value="<%= editAssetListDisplayContext.getBackURL() %>" />
 	<aui:input name="assetListEntryId" type="hidden" value="<%= assetListDisplayContext.getAssetListEntryId() %>" />
+	<aui:input name="audienceEntryERC" type="hidden" value="<%= assetListDisplayContext.getAudienceEntryERC() %>" />
 	<aui:input name="segmentsEntryId" type="hidden" value="<%= assetListDisplayContext.getSegmentsEntryId() %>" />
 	<aui:input name="type" type="hidden" value="<%= assetListDisplayContext.getAssetListEntryType() %>" />
 
@@ -39,8 +40,19 @@ AssetListEntry assetListEntry = assetListDisplayContext.getAssetListEntry();
 				verticalAlign="center"
 			>
 				<clay:content-col>
-					<%= HtmlUtil.escape(editAssetListDisplayContext.getSegmentsEntryName(editAssetListDisplayContext.getSegmentsEntryId(), locale)) %>
+					<%= HtmlUtil.escape(editAssetListDisplayContext.getVariationName(locale)) %>
 				</clay:content-col>
+
+				<c:if test="<%= editAssetListDisplayContext.isSegmentsEntryDeprecated(editAssetListDisplayContext.getSegmentsEntryId()) %>">
+					<clay:content-col
+						cssClass="inline-item-after"
+					>
+						<react:component
+							module="{SegmentsEntryDeprecationFeatureIndicator} from asset-list-web"
+							props="<%= editAssetListDisplayContext.getSegmentsEntryDeprecationFeatureIndicatorProps() %>"
+						/>
+					</clay:content-col>
+				</c:if>
 
 				<clay:content-col
 					cssClass="inline-item-after"

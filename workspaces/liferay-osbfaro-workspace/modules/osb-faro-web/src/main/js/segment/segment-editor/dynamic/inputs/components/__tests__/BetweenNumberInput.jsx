@@ -2,8 +2,6 @@ import BetweenNumberInput from '../BetweenNumberInput';
 import React from 'react';
 import {fireEvent, render} from '@testing-library/react';
 
-jest.unmock('react-dom');
-
 describe('BetweenNumberInput', () => {
 	it('should render', () => {
 		const {container} = render(
@@ -16,7 +14,7 @@ describe('BetweenNumberInput', () => {
 		expect(container).toMatchSnapshot();
 	});
 
-	fit('should render with error', () => {
+	it('should render with error', () => {
 		const {container, queryByTestId} = render(
 			<BetweenNumberInput
 				onChange={jest.fn()}

@@ -5,10 +5,10 @@
 
 package com.liferay.dynamic.data.mapping.internal.upgrade.v3_8_0;
 
+import com.liferay.dynamic.data.mapping.internal.util.DDMFormDeserializeUtil;
 import com.liferay.dynamic.data.mapping.io.DDMFormDeserializer;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
-import com.liferay.dynamic.data.mapping.util.DDMFormDeserializeUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
 import com.liferay.portal.kernel.json.JSONArray;
@@ -133,45 +133,46 @@ public class DDMContentUpgradeProcess extends UpgradeProcess {
 			"fieldValues");
 
 		for (DDMFormField fieldSetDDMFormField : fieldSetDDMFormFields) {
-			if (!_hasDDMFormField(fieldSetDDMFormField, fieldValuesJSONArray)) {
-				Map<String, DDMFormField> nestedDDMFormFieldsMap =
-					fieldSetDDMFormField.getNestedDDMFormFieldsMap();
-
-				Set<String> nestedDDMFormFieldNames =
-					nestedDDMFormFieldsMap.keySet();
-
-				JSONArray nestedFieldValuesJSONArray =
-					_jsonFactory.createJSONArray();
-
-				JSONArray newFieldValuesJSONArray =
-					_jsonFactory.createJSONArray();
-
-				Iterator<JSONObject> iterator = fieldValuesJSONArray.iterator();
-
-				while (iterator.hasNext()) {
-					JSONObject fieldValueJSONObject = iterator.next();
-
-					if (nestedDDMFormFieldNames.contains(
-							fieldValueJSONObject.getString("name"))) {
-
-						nestedFieldValuesJSONArray.put(fieldValueJSONObject);
-					}
-					else {
-						newFieldValuesJSONArray.put(fieldValueJSONObject);
-					}
-				}
-
-				newFieldValuesJSONArray.put(
-					JSONUtil.put(
-						"instanceId", StringUtil.randomString(8)
-					).put(
-						"name", fieldSetDDMFormField.getName()
-					).put(
-						"nestedFieldValues", nestedFieldValuesJSONArray
-					));
-
-				fieldValuesJSONArray = newFieldValuesJSONArray;
+			if (_hasDDMFormField(fieldSetDDMFormField, fieldValuesJSONArray)) {
+				continue;
 			}
+
+			Map<String, DDMFormField> nestedDDMFormFieldsMap =
+				fieldSetDDMFormField.getNestedDDMFormFieldsMap();
+
+			Set<String> nestedDDMFormFieldNames =
+				nestedDDMFormFieldsMap.keySet();
+
+			JSONArray nestedFieldValuesJSONArray =
+				_jsonFactory.createJSONArray();
+
+			JSONArray newFieldValuesJSONArray = _jsonFactory.createJSONArray();
+
+			Iterator<JSONObject> iterator = fieldValuesJSONArray.iterator();
+
+			while (iterator.hasNext()) {
+				JSONObject fieldValueJSONObject = iterator.next();
+
+				if (nestedDDMFormFieldNames.contains(
+						fieldValueJSONObject.getString("name"))) {
+
+					nestedFieldValuesJSONArray.put(fieldValueJSONObject);
+				}
+				else {
+					newFieldValuesJSONArray.put(fieldValueJSONObject);
+				}
+			}
+
+			newFieldValuesJSONArray.put(
+				JSONUtil.put(
+					"instanceId", StringUtil.randomString(8)
+				).put(
+					"name", fieldSetDDMFormField.getName()
+				).put(
+					"nestedFieldValues", nestedFieldValuesJSONArray
+				));
+
+			fieldValuesJSONArray = newFieldValuesJSONArray;
 		}
 
 		dataJSONObject.put("fieldValues", fieldValuesJSONArray);

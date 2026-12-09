@@ -13,7 +13,6 @@ import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.WorkflowInstanceLink;
 import com.liferay.portal.kernel.service.ServiceContext;
-import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.service.WorkflowInstanceLinkLocalService;
 import com.liferay.portal.kernel.servlet.HttpHeaders;
@@ -133,8 +132,6 @@ public class AIHubAgentNodeExecutorTest {
 	@After
 	public void tearDown() {
 		_serviceRegistration.unregister();
-
-		ServiceContextThreadLocal.popServiceContext();
 	}
 
 	@Test
@@ -170,11 +167,11 @@ public class AIHubAgentNodeExecutorTest {
 
 			Assert.assertFalse(workflowInstance.isComplete());
 
-			Assert.assertEquals(callables.toString(), 1, callables.size());
-
 			Callable<?> callable = callables.get(0);
 
 			callable.call();
+
+			Assert.assertEquals(callables.toString(), 1, callables.size());
 
 			workflowInstance = _workflowInstanceManager.getWorkflowInstance(
 				TestPropsValues.getCompanyId(),

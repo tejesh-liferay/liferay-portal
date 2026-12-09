@@ -142,77 +142,6 @@ public class DLFileEntryFinderTest {
 	}
 
 	@Test
-	public void testCountByExtraSettings() throws Exception {
-		Assert.assertEquals(
-			4, DLFileEntryLocalServiceUtil.getExtraSettingsFileEntriesCount());
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusAny() throws Exception {
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_ANY);
-
-		Assert.assertEquals(3, doCountBy_G_U_F_M(0, null, queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusAnyByMimeType() throws Exception {
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_ANY);
-
-		Assert.assertEquals(
-			2, doCountBy_G_U_F_M(0, ContentTypes.TEXT_PLAIN, queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusAnyByUserId() throws Exception {
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_ANY);
-
-		Assert.assertEquals(
-			2,
-			doCountBy_G_U_F_M(
-				_defaultRepositoryFolder.getUserId(), null, queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusAnyByUserIdAndMimeType()
-		throws Exception {
-
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_ANY);
-
-		Assert.assertEquals(
-			1,
-			doCountBy_G_U_F_M(
-				_defaultRepositoryFolder.getUserId(), ContentTypes.TEXT_PLAIN,
-				queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusApproved() throws Exception {
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_APPROVED);
-
-		Assert.assertEquals(2, doCountBy_G_U_F_M(0, null, queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusApprovedByMimeType() throws Exception {
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_APPROVED);
-
-		Assert.assertEquals(
-			1, doCountBy_G_U_F_M(0, ContentTypes.TEXT_PLAIN, queryDefinition));
-	}
-
-	@Test
 	public void testCountByG_U_F_M_StatusApprovedByMimeType_BothRepositories()
 		throws Exception {
 
@@ -266,79 +195,6 @@ public class DLFileEntryFinderTest {
 			1,
 			doCountBy_G_U_R_F_M_NewRepository(
 				0, ContentTypes.TEXT_PLAIN, queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusApprovedByUserId() throws Exception {
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_APPROVED);
-
-		Assert.assertEquals(
-			1,
-			doCountBy_G_U_F_M(
-				_defaultRepositoryFolder.getUserId(), null, queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusApprovedByUserIdAndMimeType()
-		throws Exception {
-
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_APPROVED);
-
-		Assert.assertEquals(
-			0,
-			doCountBy_G_U_F_M(
-				_defaultRepositoryFolder.getUserId(), ContentTypes.TEXT_PLAIN,
-				queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusInTrash() throws Exception {
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_IN_TRASH, true);
-
-		Assert.assertEquals(2, doCountBy_G_U_F_M(0, null, queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusInTrashByMimeType() throws Exception {
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_IN_TRASH, true);
-
-		Assert.assertEquals(
-			1, doCountBy_G_U_F_M(0, ContentTypes.TEXT_PLAIN, queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusInTrashByUserId() throws Exception {
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_IN_TRASH, true);
-
-		Assert.assertEquals(
-			1,
-			doCountBy_G_U_F_M(
-				_defaultRepositoryFolder.getUserId(), null, queryDefinition));
-	}
-
-	@Test
-	public void testCountByG_U_F_M_StatusInTrashByUserIdAndMimeType()
-		throws Exception {
-
-		QueryDefinition<DLFileEntry> queryDefinition = new QueryDefinition<>();
-
-		queryDefinition.setStatus(WorkflowConstants.STATUS_IN_TRASH, true);
-
-		Assert.assertEquals(
-			0,
-			doCountBy_G_U_F_M(
-				_defaultRepositoryFolder.getUserId(), ContentTypes.TEXT_PLAIN,
-				queryDefinition));
 	}
 
 	@Test
@@ -980,11 +836,11 @@ public class DLFileEntryFinderTest {
 		List<DLFileEntry> dlFileEntries = doFindBy_G_U_R_F_M(
 			_user.getUserId(), repositoryIds, folderIds, null, queryDefinition);
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE.txt", dlFileEntry.getTitle());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	@Test
@@ -1009,11 +865,11 @@ public class DLFileEntryFinderTest {
 			_defaultRepositoryFolder.getUserId(), ContentTypes.TEXT_PLAIN,
 			queryDefinition);
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		DLFileEntry dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE3.txt", dlFileEntry.getDescription());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	@Test
@@ -1043,11 +899,11 @@ public class DLFileEntryFinderTest {
 			_defaultRepositoryFolder.getUserId(), ContentTypes.TEXT_PLAIN,
 			queryDefinition);
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		DLFileEntry dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE3.txt", dlFileEntry.getDescription());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	@Test
@@ -1075,11 +931,11 @@ public class DLFileEntryFinderTest {
 			_newRepositoryFolder.getUserId(), ContentTypes.TEXT_PLAIN,
 			queryDefinition);
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		DLFileEntry dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE3.txt", dlFileEntry.getDescription());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	@Test
@@ -1091,11 +947,11 @@ public class DLFileEntryFinderTest {
 		List<DLFileEntry> dlFileEntries = doFindBy_G_U_F_M(
 			_defaultRepositoryFolder.getUserId(), null, queryDefinition);
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		DLFileEntry dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE2.pdf", dlFileEntry.getTitle());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	@Test
@@ -1123,11 +979,11 @@ public class DLFileEntryFinderTest {
 		List<DLFileEntry> dlFileEntries = doFindBy_G_U_R_F_M_DefaultRepository(
 			_defaultRepositoryFolder.getUserId(), null, queryDefinition);
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		DLFileEntry dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE2.pdf", dlFileEntry.getTitle());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	@Test
@@ -1155,11 +1011,11 @@ public class DLFileEntryFinderTest {
 		List<DLFileEntry> dlFileEntries = doFindBy_G_U_R_F_M_NewRepository(
 			_newRepositoryFolder.getUserId(), null, queryDefinition);
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		DLFileEntry dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE2.pdf-NewRepository", dlFileEntry.getTitle());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	@Test
@@ -1171,11 +1027,11 @@ public class DLFileEntryFinderTest {
 		List<DLFileEntry> dlFileEntries = doFindBy_G_U_F_M(
 			0, ContentTypes.TEXT_PLAIN, queryDefinition);
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		DLFileEntry dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE1.txt", dlFileEntry.getTitle());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	@Test
@@ -1203,11 +1059,11 @@ public class DLFileEntryFinderTest {
 		List<DLFileEntry> dlFileEntries = doFindBy_G_U_R_F_M_DefaultRepository(
 			0, ContentTypes.TEXT_PLAIN, queryDefinition);
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		DLFileEntry dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE1.txt", dlFileEntry.getTitle());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	@Test
@@ -1235,11 +1091,11 @@ public class DLFileEntryFinderTest {
 		List<DLFileEntry> dlFileEntries = doFindBy_G_U_R_F_M_NewRepository(
 			0, ContentTypes.TEXT_PLAIN, queryDefinition);
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		DLFileEntry dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE1.txt-NewRepository", dlFileEntry.getTitle());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	@Test
@@ -1253,11 +1109,11 @@ public class DLFileEntryFinderTest {
 		List<DLFileEntry> dlFileEntries =
 			DLFileEntryLocalServiceUtil.getNoAssetFileEntries();
 
-		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
-
 		DLFileEntry dlFileEntry = dlFileEntries.get(0);
 
 		Assert.assertEquals("FE1.txt", dlFileEntry.getTitle());
+
+		Assert.assertEquals(dlFileEntries.toString(), 1, dlFileEntries.size());
 	}
 
 	protected FileEntry addFileEntry(
@@ -1275,24 +1131,6 @@ public class DLFileEntryFinderTest {
 			null, userId, repositoryId, folderId, fileName, contentType,
 			fileName.concat(titleSuffix), StringPool.BLANK, StringPool.BLANK,
 			StringPool.BLANK, (byte[])null, null, null, null, serviceContext);
-	}
-
-	protected int doCountBy_G_U_F_M(
-			long userId, String mimeType,
-			QueryDefinition<DLFileEntry> queryDefinition)
-		throws Exception {
-
-		List<Long> folderIds = ListUtil.fromArray(
-			_defaultRepositoryFolder.getFolderId());
-
-		String[] mimeTypes = null;
-
-		if (mimeType != null) {
-			mimeTypes = new String[] {mimeType};
-		}
-
-		return DLFileEntryLocalServiceUtil.getFileEntriesCount(
-			_group.getGroupId(), userId, folderIds, mimeTypes, queryDefinition);
 	}
 
 	protected int doCountBy_G_U_R_F_M(

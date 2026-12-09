@@ -39,11 +39,24 @@ export async function switchChannel({
 	channelName: string;
 	page: Page;
 }) {
+	const searchInput = page.getByPlaceholder('Search');
+
 	await clickAndExpectToBeVisible({
-		autoClick: true,
-		target: page
-			.locator('.channels-menu-dropdown-body')
-			.getByRole('link', {name: channelName}),
-		trigger: page.locator('.channels-menu.button-root'),
+		target: searchInput,
+		trigger: page.getByRole('combobox', {name: 'Property'}),
 	});
+
+	await searchInput.fill(channelName);
+
+	const {searchParams} = new URL(page.url());
+
+	const channelId = searchParams.get('channelId');
+
+	await page.getByRole('option').click();
+
+	await page.waitForURL(
+		(url) =>
+			url.searchParams.has('channelId') &&
+			url.searchParams.get('channelId') !== channelId
+	);
 }

@@ -1,31 +1,18 @@
-import 'test/mock-modal';
+import {useDataSources} from 'shared/context/dataSources';
 
-import * as useDataSources from 'shared/context/dataSources';
 import client from 'shared/apollo/client';
 import EventAnalysisList from '../List';
 import mockStore from 'test/mock-store';
 import React from 'react';
 import {ApolloProvider} from '@apollo/client';
 import {fireEvent, render} from '@testing-library/react';
-import {MemoryRouter, Route, Routes as RouterRoutes} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {mockEmptyState, mockSuccessState} from 'test/__mocks__/mock-objects';
 import {mockEventAnalysisListReq} from 'test/graphql-data';
-import {open} from 'shared/actions/modals';
 import {Provider} from 'react-redux';
-import {Routes} from 'shared/util/router';
 import {useRequest} from 'shared/hooks/useRequest';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
-
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useParams: () => ({
-		channelId: '456',
-		groupId: '123'
-	})
-}));
+import {WorkspacePage} from 'test/mock-page-context';
 
 const mockUseRequestResponse = (overrides = {}) => ({
 	data: [],
@@ -60,23 +47,21 @@ const WrappedComponent = ({eventAnalyses}) => (
 	<Provider store={mockStore()}>
 		<ApolloProvider client={client}>
 			<MockedProvider mocks={[mockEventAnalysisListReq(eventAnalyses)]}>
-				<MemoryRouter
-					initialEntries={['/workspace/123/456/event-analysis']}
+				<WorkspacePage
+					channelId='456'
+					friendlyURL='/events'
+					groupId='123'
 				>
-					<RouterRoutes>
-						<Route
-							element={
-								<EventAnalysisList />
-							}
-							path={`${Routes.EVENT_ANALYSIS}/*`}
-						/>
-					</RouterRoutes>
-				</MemoryRouter>
+					<EventAnalysisList />
+				</WorkspacePage>
 			</MockedProvider>
 		</ApolloProvider>
 	</Provider>
 );
-const mockUseDataSource = useDataSources;
+jest.mock('shared/context/dataSources', () => ({
+	...jest.requireActual('shared/context/dataSources'),
+	useDataSources: jest.fn(),
+}));
 
 describe('Event Analysis List', () => {
 	beforeEach(() => {
@@ -84,7 +69,7 @@ describe('Event Analysis List', () => {
 	});
 
 	it('should render', async () => {
-		mockUseDataSource.useDataSources = jest.fn(() => mockSuccessState);
+		useDataSources.mockReturnValue(mockSuccessState);
 
 		const {container} = render(
 			<WrappedComponent eventAnalyses={eventAnalysis} />
@@ -114,22 +99,6 @@ describe('Event Analysis List', () => {
 		);
 	});
 
-	xit('should open modal to delete the event analysis when clicking on trash button', async () => {
-		const {container} = render(
-			<WrappedComponent eventAnalyses={eventAnalysis} />
-		);
-
-		await waitForLoadingToBeRemoved(container);
-
-		const deleteButton = container.querySelector(
-			'table tbody tr button[title="Delete"]'
-		);
-
-		fireEvent.click(deleteButton);
-
-		expect(open).toBeCalled();
-	});
-
 	it('should render a trash icon when item is checked', async () => {
 		const {container, getByTestId} = render(
 			<WrappedComponent eventAnalyses={eventAnalysis} />
@@ -151,18 +120,18 @@ describe('Event Analysis List', () => {
 
 describe('EventAnalysisList with no Data Source', () => {
 	it('should render EmptyState', () => {
-		mockUseDataSource.useDataSources = jest.fn(() => mockEmptyState);
+		useDataSources.mockReturnValue(mockEmptyState);
 
 		const {getByText} = render(
 			<WrappedComponent eventAnalyses={eventAnalysis} />
 		);
 
-		expect(getByText('No Data Sources Connected')).toBeInTheDocument();
+		expect(getByText(/^no data sources are connected$/i)).toBeInTheDocument();
 		expect(
-			getByText('Connect a data source to get started.')
+			getByText(/^connect a data source to get started\.$/i)
 		).toBeInTheDocument();
 		expect(
-			getByText('Access our documentation to learn more.')
+			getByText(/^access our documentation to learn more\.$/i)
 		).toBeInTheDocument();
 	});
 });
@@ -181,14 +150,15 @@ describe('Event Analysis List - Feature Limits', () => {
 			})
 		);
 
-		mockUseDataSource.useDataSources = jest.fn(() => mockSuccessState);
+		useDataSources.mockReturnValue(mockSuccessState);
 
-		const {getByText} = render(
+		const {getByRole} = render(
 			<WrappedComponent eventAnalyses={eventAnalysis} />
 		);
 
-		const createButton = getByText('Create Analysis').closest('a');
-		expect(createButton).not.toHaveClass('disabled');
+		expect(
+			getByRole('link', {name: /^create analysis$/i})
+		).not.toHaveAttribute('aria-disabled');
 	});
 
 	it('should disable the create button and show alert icon when limit IS reached', async () => {
@@ -203,14 +173,15 @@ describe('Event Analysis List - Feature Limits', () => {
 				]
 			})
 		);
-		mockUseDataSource.useDataSources = jest.fn(() => mockSuccessState);
+		useDataSources.mockReturnValue(mockSuccessState);
 
-		const {container, getByText} = render(
+		const {container, getByRole} = render(
 			<WrappedComponent eventAnalyses={eventAnalysis} />
 		);
 
-		const createButton = getByText('Create Analysis').closest('a');
-		expect(createButton).toHaveClass('disabled');
+		expect(
+			getByRole('link', {name: /^create analysis$/i})
+		).toHaveAttribute('aria-disabled', 'true');
 
 		expect(
 			container.querySelector('.lexicon-icon-exclamation-full')
@@ -230,13 +201,14 @@ describe('Event Analysis List - Feature Limits', () => {
 			})
 		);
 
-		mockUseDataSource.useDataSources = jest.fn(() => mockSuccessState);
+		useDataSources.mockReturnValue(mockSuccessState);
 
-		const {getByText} = render(
+		const {getByRole} = render(
 			<WrappedComponent eventAnalyses={eventAnalysis} />
 		);
 
-		const createButton = getByText('Create Analysis').closest('a');
-		expect(createButton).not.toHaveClass('disabled');
+		expect(
+			getByRole('link', {name: /^create analysis$/i})
+		).not.toHaveAttribute('aria-disabled');
 	});
 });

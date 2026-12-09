@@ -50,6 +50,7 @@ import com.liferay.portal.kernel.model.BaseModelListener;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
+import com.liferay.portal.kernel.model.LayoutPrototype;
 import com.liferay.portal.kernel.model.LayoutSetPrototype;
 import com.liferay.portal.kernel.model.ModelListener;
 import com.liferay.portal.kernel.model.Organization;
@@ -68,12 +69,12 @@ import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutPrototypeLocalService;
+import com.liferay.portal.kernel.service.LayoutSetLocalService;
 import com.liferay.portal.kernel.service.LayoutSetPrototypeLocalService;
 import com.liferay.portal.kernel.service.OrganizationLocalService;
 import com.liferay.portal.kernel.service.PasswordPolicyLocalService;
 import com.liferay.portal.kernel.service.PortalPreferenceValueLocalService;
 import com.liferay.portal.kernel.service.PortalPreferencesLocalService;
-import com.liferay.portal.kernel.service.PortletLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.SystemEventLocalService;
@@ -81,6 +82,7 @@ import com.liferay.portal.kernel.service.UserGroupLocalService;
 import com.liferay.portal.kernel.service.UserGroupRoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.VirtualHostLocalService;
+import com.liferay.portal.kernel.service.persistence.PortletUtil;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.randomizerbumpers.NumericStringRandomizerBumper;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
@@ -96,7 +98,6 @@ import com.liferay.portal.kernel.transaction.TransactionConfig;
 import com.liferay.portal.kernel.transaction.TransactionInvokerUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.InfrastructureUtil;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
@@ -107,6 +108,7 @@ import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.TreeMapBuilder;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.model.impl.CompanyImpl;
@@ -119,6 +121,8 @@ import jakarta.portlet.Portlet;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+
+import java.net.IDN;
 
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -720,6 +724,38 @@ public class CompanyLocalServiceTest {
 	}
 
 	@Test
+	public void testAddCompanyWhenCompanyIdExists() throws Exception {
+		Assume.assumeFalse(PropsValues.DATABASE_PARTITION_ENABLED);
+
+		Company company = _addCompany();
+
+		try {
+			String webId = RandomTestUtil.randomString() + "test.com";
+
+			try {
+				_companyLocalService.addCompany(
+					company.getCompanyId(), webId, webId, "test.com", 0, true,
+					true, null, null, null, null, null, null);
+
+				Assert.fail();
+			}
+			catch (IllegalArgumentException illegalArgumentException) {
+				Assert.assertEquals(
+					"Company ID " + company.getCompanyId() + " already exists",
+					illegalArgumentException.getMessage());
+			}
+
+			Company currentCompany = _companyLocalService.fetchCompany(
+				company.getCompanyId());
+
+			Assert.assertEquals(company.getWebId(), currentCompany.getWebId());
+		}
+		finally {
+			_companyLocalService.deleteCompany(company.getCompanyId());
+		}
+	}
+
+	@Test
 	public void testDeleteCompanyDeletesGroups() throws Exception {
 		Assert.assertEquals(
 			0,
@@ -735,14 +771,13 @@ public class CompanyLocalServiceTest {
 
 	@Test
 	public void testDeleteCompanyDeletesLayoutPrototypes() throws Exception {
+		List<LayoutPrototype> layoutPrototypes =
+			_layoutPrototypeLocalService.search(
+				_deletedCompany.getCompanyId(), null, QueryUtil.ALL_POS,
+				QueryUtil.ALL_POS, null);
+
 		Assert.assertEquals(
-			0,
-			_layoutPrototypeLocalService.searchCount(
-				_deletedCompany.getCompanyId(), true));
-		Assert.assertEquals(
-			0,
-			_layoutPrototypeLocalService.searchCount(
-				_deletedCompany.getCompanyId(), false));
+			layoutPrototypes.toString(), 0, layoutPrototypes.size());
 	}
 
 	@Test
@@ -757,11 +792,12 @@ public class CompanyLocalServiceTest {
 
 	@Test
 	public void testDeleteCompanyDeletesOrganizations() throws Exception {
-		Assert.assertEquals(
-			0,
-			_organizationLocalService.getOrganizationsCount(
+		List<Organization> organizations =
+			_organizationLocalService.getOrganizations(
 				_deletedCompany.getCompanyId(),
-				OrganizationConstants.DEFAULT_PARENT_ORGANIZATION_ID));
+				OrganizationConstants.DEFAULT_PARENT_ORGANIZATION_ID);
+
+		Assert.assertEquals(organizations.toString(), 0, organizations.size());
 	}
 
 	@Test
@@ -813,7 +849,7 @@ public class CompanyLocalServiceTest {
 			() -> {
 				Assert.assertEquals(
 					0,
-					_portletLocalService.getPortletsCount(
+					PortletUtil.countByCompanyId(
 						_deletedCompany.getCompanyId()));
 
 				return null;
@@ -841,11 +877,9 @@ public class CompanyLocalServiceTest {
 
 	@Test
 	public void testDeleteCompanyDeletesUsers() throws Exception {
-		List<User> users = _userLocalService.getCompanyUsers(
-			_deletedCompany.getCompanyId(), QueryUtil.ALL_POS,
-			QueryUtil.ALL_POS);
-
-		Assert.assertEquals(users.toString(), 0, users.size());
+		Assert.assertEquals(
+			0,
+			UserTestUtil.getCompanyUsersCount(_deletedCompany.getCompanyId()));
 	}
 
 	@Test(expected = NoSuchVirtualHostException.class)
@@ -1087,6 +1121,15 @@ public class CompanyLocalServiceTest {
 			false);
 		_testUpdateCompanyVirtualHostnames(
 			new String[] {StringPool.BLANK, "localhost", ".abc"}, true);
+		_testUpdateCompanyVirtualHostnames(
+			new String[] {
+				StringUtil.toLowerCase(RandomTestUtil.randomString(64)) + ".com"
+			},
+			false);
+		_testUpdateCompanyVirtualHostnamesHeldByCompany(false);
+		_testUpdateCompanyVirtualHostnamesHeldByCompany(true);
+		_testUpdateCompanyVirtualHostnamesHeldByGroup(false);
+		_testUpdateCompanyVirtualHostnamesHeldByGroup(true);
 	}
 
 	@Test
@@ -1194,7 +1237,7 @@ public class CompanyLocalServiceTest {
 		finally {
 			_resetCompanyLocales(_company.getCompanyId());
 
-			GroupTestUtil.deleteGroup(group);
+			GroupTestUtil.deleteGroupAndSystemEvent(group);
 
 			safeCloseable.close();
 		}
@@ -1409,7 +1452,7 @@ public class CompanyLocalServiceTest {
 					}
 
 				},
-				new HashMapDictionary<>()));
+				null));
 		_serviceRegistrations.add(
 			bundleContext.registerService(
 				ModelListener.class,
@@ -1423,7 +1466,7 @@ public class CompanyLocalServiceTest {
 					}
 
 				},
-				new HashMapDictionary<>()));
+				null));
 
 		return modelListeners;
 	}
@@ -1452,6 +1495,11 @@ public class CompanyLocalServiceTest {
 			).build(),
 			new HashMap<Locale, String>(), true, true,
 			_getServiceContext(companyId));
+	}
+
+	private String _getRandomUnicodeHostname() {
+		return "b\u00fccher" +
+			StringUtil.toLowerCase(RandomTestUtil.randomString()) + ".com";
 	}
 
 	private List<String> _getTableNames(String type, long companyId)
@@ -1635,7 +1683,7 @@ public class CompanyLocalServiceTest {
 					_company.getType(), _company.getSize());
 
 				if (group != null) {
-					GroupTestUtil.deleteGroup(group);
+					GroupTestUtil.deleteGroupAndSystemEvent(group);
 				}
 			}
 		}
@@ -1731,6 +1779,66 @@ public class CompanyLocalServiceTest {
 		}
 	}
 
+	private void _testUpdateCompanyVirtualHostnamesHeldByCompany(boolean ascii)
+		throws Exception {
+
+		String unicodeHostname = _getRandomUnicodeHostname();
+
+		String asciiHostname = IDN.toASCII(unicodeHostname);
+
+		String hostname = ascii ? asciiHostname : unicodeHostname;
+
+		_testUpdateCompanyVirtualHostnames(new String[] {hostname}, false);
+
+		Company company = _addCompany();
+
+		try {
+			_companyLocalService.updateCompany(
+				company.getCompanyId(), ascii ? unicodeHostname : asciiHostname,
+				company.getMx(), company.getMaxUsers(), company.isActive());
+
+			_testUpdateCompanyVirtualHostnames(new String[] {hostname}, true);
+		}
+		finally {
+			_companyLocalService.deleteCompany(company);
+		}
+	}
+
+	private void _testUpdateCompanyVirtualHostnamesHeldByGroup(boolean ascii)
+		throws Exception {
+
+		String unicodeHostname = _getRandomUnicodeHostname();
+
+		String asciiHostname = IDN.toASCII(unicodeHostname);
+
+		String hostname = ascii ? asciiHostname : unicodeHostname;
+
+		_testUpdateCompanyVirtualHostnames(new String[] {hostname}, false);
+
+		try (SafeCloseable safeCloseable =
+				CompanyThreadLocal.setCompanyIdWithSafeCloseable(
+					_company.getCompanyId())) {
+
+			Group group = GroupTestUtil.addGroupToCompany(
+				_company.getCompanyId());
+
+			try {
+				_layoutSetLocalService.updateVirtualHosts(
+					group.getGroupId(), false,
+					TreeMapBuilder.put(
+						ascii ? unicodeHostname : asciiHostname,
+						StringPool.BLANK
+					).build());
+
+				_testUpdateCompanyVirtualHostnames(
+					new String[] {hostname}, true);
+			}
+			finally {
+				GroupTestUtil.deleteGroupAndSystemEvent(group);
+			}
+		}
+	}
+
 	private static final Log _log = LogFactoryUtil.getLog(
 		CompanyLocalServiceTest.class);
 
@@ -1800,6 +1908,9 @@ public class CompanyLocalServiceTest {
 	private LayoutPrototypeLocalService _layoutPrototypeLocalService;
 
 	@Inject
+	private LayoutSetLocalService _layoutSetLocalService;
+
+	@Inject
 	private LayoutSetPrototypeLocalService _layoutSetPrototypeLocalService;
 
 	@Inject
@@ -1820,9 +1931,6 @@ public class CompanyLocalServiceTest {
 
 	@Inject
 	private PortalPreferencesLocalService _portalPreferencesLocalService;
-
-	@Inject
-	private PortletLocalService _portletLocalService;
 
 	@Inject
 	private PrefsProps _prefsProps;

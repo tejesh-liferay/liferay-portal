@@ -111,12 +111,13 @@ components:
             type: object
 info:
     description:
-        "Single entry point for an AI to discover, understand, and invoke any tool exposed by Liferay. When the user asks for something you do not already know how to do in Liferay, find the tool first: search with `getToolSearchToolSearchResultsPage`, setting `includeRequiredInputSchema` so the leading matches carry the arguments they need, then run the match with `postToolSetToolSetNameToolInvoke`. Browse with `getToolSetsPage` and `getToolSetToolSetNameToolSummariesPage` only when search is unavailable or returns nothing relevant, and fetch a tool's full `inputSchema` with `getToolSetToolSetNameTool` when a search result has not supplied one. A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.mcp.server.rest.client', and version '1.2.0'."
+        "Single entry point for an AI to discover, understand, and invoke any tool exposed by Liferay. When the user asks for something you do not already know how to do in Liferay, find the tool first: search with `getToolSearchToolSearchResultsPage`, setting `includeRequiredInputSchema` so the leading matches carry the arguments they need, then run the match with `postToolSetToolSetNameToolInvoke`. Browse with `getToolSetsPage` and `getToolSetToolSetNameToolSummariesPage` only when search is unavailable or returns nothing relevant, and fetch a tool's full `inputSchema` with `getToolSetToolSetNameTool` when a search result has not supplied one. A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.mcp.server.rest.client', and version '1.2.2'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html
     title: MCP
     version: v1.0
+    x-feature-flag: LPD-63311
 openapi: 3.0.1
 paths:
     "/tool-search/tool-search-results":
@@ -154,7 +155,8 @@ paths:
                                 type: array
                     description:
                         The tools most relevant to the search query, ranked by relevance.
-            tags: ["ToolSearchResult"]
+            tags:
+                -   ToolSearchResult
     "/tool-sets":
         get:
             description:
@@ -175,7 +177,8 @@ paths:
                                 type: array
                     description:
                         The available tool sets.
-            tags: ["ToolSet"]
+            tags:
+                -   ToolSet
     "/tool-sets/{toolSetName}/tool-summaries":
         get:
             description:
@@ -204,7 +207,8 @@ paths:
                                 type: array
                     description:
                         The tools exposed by the tool set.
-            tags: ["ToolSummary"]
+            tags:
+                -   ToolSummary
     "/tool-sets/{toolSetName}/tools/{toolName}":
         get:
             description:
@@ -247,7 +251,8 @@ paths:
                                 $ref: "#/components/schemas/Tool"
                     description:
                         The tool with its input and output schemas.
-            tags: ["Tool"]
+            tags:
+                -   Tool
     "/tool-sets/{toolSetName}/tools/{toolName}/invoke":
         post:
             description:
@@ -291,4 +296,5 @@ paths:
                                 type: string
                     description:
                         The tool's response body.
-            tags: ["Tool"]
+            tags:
+                -   Tool

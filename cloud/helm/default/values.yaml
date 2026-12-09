@@ -18,7 +18,8 @@ autoscaling:
         maxReplicaCount: 100
         minReplicaCount: 1
         pollingInterval: 30
-        prometheusServerAddress: ""
+        prometheusTriggerMetadata:
+            serverAddress: ""
         triggerAuthentication:
             annotations: {}
             spec: {}
@@ -50,6 +51,9 @@ clientExtensions:
         operatorServiceAccount:
             name: dxp-operator
             namespace: dxp-operator-system
+    policy:
+        allowedNamespaces: []
+        separateNamespace: ""
 configmap:
     annotations: {}
     data: {}
@@ -62,7 +66,7 @@ customInitContainers:
                 {{- if .licensing.enabled }}
                 -   command:
                         -   bash
-                        -   /liferay-init-scripts/deploy-sync.sh
+                        -   /liferay-init-scripts/deploy_sync.sh
                     env:
                         -   name: LIFERAY_SYNC_DEST
                             value: /opt/liferay/deploy/license.xml
@@ -84,9 +88,8 @@ customInitContainers:
                         seccompProfile:
                             type: RuntimeDefault
                     volumeMounts:
-                        -   mountPath: /liferay-init-scripts/deploy-sync.sh
-                            name: {{ .licensing.initScriptsVolumeName }}
-                            subPath: deploy-sync.sh
+                        -   mountPath: /liferay-init-scripts
+                            name: liferay-deploy-sync
                         -   mountPath: /secret
                             name: liferay-license
                         -   mountPath: /opt/liferay
@@ -101,7 +104,7 @@ customInitContainers:
                         -   -c
                         -   |
                             {{- range .overlay.copy }}
-                            /liferay-init-scripts/overlay-sync.sh {{ $.overlay.type | quote }} {{ .from | quote }} {{ .into | quote }}
+                            /liferay-init-scripts/overlay_sync.sh {{ $.overlay.type | quote }} {{ .from | quote }} {{ .into | quote }}
                             {{- end }}
                     envFrom:
                         -   secretRef:
@@ -113,9 +116,9 @@ customInitContainers:
                         {{- toYaml . | nindent 24 }}
                     {{- end }}
                     volumeMounts:
-                        -   mountPath: /liferay-init-scripts/overlay-sync.sh
+                        -   mountPath: /liferay-init-scripts/overlay_sync.sh
                             name: {{ .overlay.initScriptsVolumeName }}
-                            subPath: overlay-sync.sh
+                            subPath: overlay_sync.sh
                         -   mountPath: /temp
                             name: liferay-persistent-volume
                 {{- end }}
@@ -129,6 +132,7 @@ customInitContainers:
 
                             mkdir --parents \
                                 /temp/liferay \
+                                /temp/liferay/deploy \
                                 /temp/liferay/logs \
                                 /temp/liferay/metrics \
                                 /temp/liferay/reports \
@@ -204,7 +208,7 @@ customInitContainers:
                                     <Sender className="org.apache.catalina.tribes.transport.ReplicationTransmitter">
                                         <Transport
                                             className="org.apache.catalina.tribes.transport.nio.PooledParallelSender"
-                                            timeout="300000"
+                                            timeout="{{ dig "sessionReplication" "transportTimeoutMs" 300000 (.tomcat | default dict) | int64 }}"
                                         />
                                     </Sender>
                                 </Channel>
@@ -213,7 +217,23 @@ customInitContainers:
 
                             sed --in-place '/<Engine/r'<(echo "${SERVER_XML_CLUSTER}") /temp/tomcat/conf/server.xml
 
-                            if [ -d /opt/liferay/deploy ] && [ -z "$(ls --all /temp/liferay/deploy/*license* 2>/dev/null)" ]
+                            {{- if dig "remoteIP" "enabled" false (.tomcat | default dict) }}
+
+                            IFS='' read -r -d '' SERVER_XML_REMOTE_IP_VALVE <<EOF
+                            <Valve
+                                className="org.apache.catalina.valves.RemoteIpValve"
+                                internalProxies="{{ required "The value \"tomcat.remoteIP.internalProxies\" is required when the remote IP valve is enabled" .tomcat.remoteIP.internalProxies }}"
+                                {{- with .tomcat.remoteIP.protocolHeader }}
+                                protocolHeader="{{ . }}"
+                                {{- end }}
+                                remoteIpHeader="{{ .tomcat.remoteIP.remoteIPHeader | default "X-Forwarded-For" }}"
+                            />
+                            EOF
+
+                            sed --in-place '/<Engine/r'<(echo "${SERVER_XML_REMOTE_IP_VALVE}") /temp/tomcat/conf/server.xml
+                            {{- end }}
+
+                            if [ -d /opt/liferay/deploy ] && [ -n "$(ls --almost-all /opt/liferay/deploy 2>/dev/null)" ] && [ -z "$(ls --all /temp/liferay/deploy/*license* 2>/dev/null)" ]
                             then
                                 if [ ! -d /temp/liferay/data/license ] || [ -z "$(ls --all /temp/liferay/data/license/*.li 2>/dev/null)" ]
                                 then
@@ -245,14 +265,14 @@ customInitContainers:
 
                             {{- $liferayname := .liferayname }}
                             {{- range $k, $v := .dependencies }}
-                                {{- if eq $v.source "statefulset" }}
-                                    until timeout 2 bash -c '</dev/tcp/{{ $liferayname }}-{{ $k }}/{{ (index $v.statefulset.service.ports 0).port }}' 2>/dev/null
-                                    do
-                                        echo "Waiting for {{ $liferayname }}-{{ $k }}..."
+                            {{- if eq $v.source "statefulset" }}
+                            until timeout 2 bash -c '</dev/tcp/{{ $liferayname }}-{{ $k }}/{{ (index $v.statefulset.service.ports 0).port }}' 2>/dev/null
+                            do
+                                echo "Waiting for {{ $liferayname }}-{{ $k }}..."
 
-                                        sleep 2
-                                    done
-                                {{- end }}
+                                sleep 2
+                            done
+                            {{- end }}
                             {{- end }}
                     image: {{ printf "%s:%s" .image.repository (.image.tag | toString) }}
                     imagePullPolicy: {{ .image.pullPolicy }}
@@ -269,7 +289,7 @@ customInitContainers:
                 {{- if .marketplace.enabled }}
                 -   command:
                         -   bash
-                        -   /liferay-init-scripts/deploy-sync.sh
+                        -   /liferay-init-scripts/deploy_sync.sh
                     env:
                         -   name: LIFERAY_SYNC_DEST
                             value: /opt/liferay/deploy
@@ -297,9 +317,8 @@ customInitContainers:
                         seccompProfile:
                             type: RuntimeDefault
                     volumeMounts:
-                        -   mountPath: /liferay-init-scripts/deploy-sync.sh
-                            name: {{ .marketplace.initScriptsVolumeName }}
-                            subPath: deploy-sync.sh
+                        -   mountPath: /liferay-init-scripts
+                            name: liferay-deploy-sync
                         -   mountPath: /marketplace
                             name: liferay-marketplace
                             readOnly: true
@@ -321,6 +340,11 @@ customVolumes:
                 defaultMode: 0755
                 name: liferay-init-scripts-default
             name: liferay-init-scripts-default
+database:
+    engine: ""
+    host: ""
+    port: ""
+    tlsRequired: false
 dependencies: {}
 env:
     -   name: DNS_MEMBERSHIP_SERVICE_NAME
@@ -388,20 +412,20 @@ image:
     pullPolicy: IfNotPresent
     pullSecrets: []
     repository: liferay/dxp
-    tag: 2026.q1.8-lts
+    tag: 2026.q1.14-lts
 initContainers: []
 licensing:
     activationCodeSecretKey: activationCode
     activationCodeSecretName: ""
     dxpVersion: ""
     enabled: false
-    initScriptsVolumeName: liferay-init-scripts-default
+    environmentName: ""
     offline: false
     offlineActivationBundle: ""
     onlineActivationWorkflow:
         clusterRoleName: online-activation-cluster-role
         clusterWorkflowTemplateName: online-activation-cluster-workflow-template
-        enabled: true
+        enabled: false
         serviceAccountName: online-activation-service-account
         ttlSecondsAfterCompletion: 3600
         userAccess:
@@ -425,7 +449,6 @@ marketplace:
         volumeAttributes: {}
         volumeHandle: ""
     enabled: false
-    initScriptsVolumeName: liferay-init-scripts-default
     size: 10Gi
     syncInterval: 600
 nameOverride: ""
@@ -438,6 +461,9 @@ network:
     forceHttpsRedirect: false
     gatewayName: ""
     hostnames: []
+    hsts:
+        enabled: false
+        value: max-age=31536000
     perHostnameRoutes: false
     securityPolicyAuthorizationSpec: {}
     sessionPersistence:
@@ -448,14 +474,16 @@ network:
     timeouts: {}
 networkPolicy:
     allowGatewayIngress: true
+    allowMetricsIngress: true
     annotations: {}
     cluster:
         kubernetesEndpointCidrs: ""
     enabled: false
     extraEgress: []
     extraIngress: []
-    gatewayNamespace: envoy-gateway-system
     gatewayPodLabel: envoy
+    metricsNamespace: observability
+    metricsPort: 12345
 nodeSelector: {}
 overlay:
     copy: []
@@ -509,6 +537,8 @@ resources:
         cpu: 2000m
         memory: 6Gi
 schedulingGates: []
+search:
+    engine: ""
 securityContext: {}
 service:
     annotations: {}
@@ -537,6 +567,13 @@ startupProbe:
 tolerations: []
 tomcat:
     maxThreads: ""
+    remoteIP:
+        enabled: false
+        internalProxies: ""
+        protocolHeader: ""
+        remoteIPHeader: X-Forwarded-For
+    sessionReplication:
+        transportTimeoutMs: 300000
 updateStrategy:
     type: RollingUpdate
 volumeClaimTemplates:

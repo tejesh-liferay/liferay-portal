@@ -161,10 +161,22 @@
 					"title": "Enable ChatGPT to Create Content",
 					"type": "boolean"
 				},
-				"enableDALLEToCreateImages": {
+				"enableOpenAIImageGeneration": {
 					"default": true,
-					"title": "Enable DALL-E to Create Images",
+					"title": "Enable OpenAI Image Generation",
 					"type": "boolean"
+				},
+				"imageModel": {
+					"default": "gpt-image-2",
+					"description": "Enter the ID of the OpenAI model used to create images. Refer to OpenAI's documentation for the available models.",
+					"title": "Image Model",
+					"type": "string"
+				},
+				"imageSizes": {
+					"default": "1024x1024,1536x1024,1024x1536",
+					"description": "Enter the image sizes users can choose from, separated by commas. The first size is selected by default.",
+					"title": "Image Sizes",
+					"type": "string"
 				},
 				"pid": {
 					"const": "com.liferay.ai.creator.openai.configuration.AICreatorOpenAICompanyConfiguration",
@@ -727,6 +739,62 @@
 		},
 		{
 			"properties": {
+				"apiKey": {
+					"description": "Set the API key used to authenticate the purge requests sent to the selected CDN provider.",
+					"title": "API Key",
+					"type": "string"
+				},
+				"coalesceWindow": {
+					"default": 2000,
+					"description": "Set the window, in milliseconds, within which purge requests are batched and sent to the CDN together.",
+					"title": "Coalesce Window",
+					"type": "number"
+				},
+				"enabled": {
+					"default": false,
+					"title": "Enabled",
+					"type": "boolean"
+				},
+				"endpoint": {
+					"description": "Set the URL that receives the purge requests. Leave it empty to use the selected CDN provider's default endpoint.",
+					"title": "Endpoint",
+					"type": "string"
+				},
+				"namespace": {
+					"default": "lfr-",
+					"description": "Set the prefix of every cache tag, so the cache tags added by the portal never match the cache tags added by the CDN or by another environment that shares the CDN service.",
+					"title": "Namespace",
+					"type": "string"
+				},
+				"pid": {
+					"const": "com.liferay.cdn.configuration.CDNConfiguration",
+					"title": "CDN"
+				},
+				"providerKey": {
+					"default": "fastly",
+					"description": "Select the CDN provider to use.",
+					"title": "Provider Key",
+					"type": "string"
+				},
+				"serviceId": {
+					"description": "Set the service ID used by the selected CDN provider.",
+					"title": "Service ID",
+					"type": "string"
+				},
+				"softPurge": {
+					"default": true,
+					"description": "A CDN that supports soft purges marks purged content as stale instead of removing it.",
+					"title": "Soft Purge",
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"pid"
+			],
+			"title": "CDN"
+		},
+		{
+			"properties": {
 				"emailFromAddress": {
 					"default": "",
 					"title": "Email from Address",
@@ -863,7 +931,7 @@
 					"title": "Publications View Changes"
 				},
 				"productionOnlyApplication": {
-					"default": "com_liferay_dispatch_web_internal_portlet_DispatchPortlet, com_liferay_my_account_web_portlet_MyAccountPortlet, com_liferay_notification_web_internal_portlet_NotificationTemplatesPortlet, com_liferay_oauth_client_admin_web_internal_portlet_OAuthClientAdminPortlet, com_liferay_oauth2_provider_web_internal_portlet_OAuth2AdminPortlet, com_liferay_object_web_internal_object_definitions_portlet_ObjectDefinitionsPortlet, com_liferay_object_web_internal_list_type_portlet_portlet_ListTypeDefinitionsPortlet, com_liferay_password_policies_admin_web_portlet_PasswordPoliciesAdminPortlet, com_liferay_portal_language_override_web_internal_portlet_PLOPortlet, com_liferay_portal_search_tuning_rankings_web_internal_portlet_ResultRankingsPortlet, com_liferay_portal_search_tuning_synonyms_web_internal_portlet_SynonymsPortlet, com_liferay_search_experiences_web_internal_blueprint_admin_portlet_SXPBlueprintAdminPortlet, com_liferay_users_admin_web_portlet_UsersAdminPortlet",
+					"default": "com_liferay_dispatch_web_internal_portlet_DispatchPortlet, com_liferay_my_account_web_portlet_MyAccountPortlet, com_liferay_notification_web_internal_portlet_NotificationTemplatesPortlet, com_liferay_oauth2_provider_web_internal_portlet_OAuth2AdminPortlet, com_liferay_oauth_client_admin_web_internal_portlet_OAuthClientAdminPortlet, com_liferay_object_web_internal_list_type_portlet_portlet_ListTypeDefinitionsPortlet, com_liferay_object_web_internal_object_definitions_portlet_ObjectDefinitionsPortlet, com_liferay_password_policies_admin_web_portlet_PasswordPoliciesAdminPortlet, com_liferay_portal_language_override_web_internal_portlet_PLOPortlet, com_liferay_portal_search_tuning_rankings_web_internal_portlet_ResultRankingsPortlet, com_liferay_portal_search_tuning_synonyms_web_internal_portlet_SynonymsPortlet, com_liferay_roles_admin_web_portlet_RolesAdminPortlet, com_liferay_search_experiences_web_internal_blueprint_admin_portlet_SXPBlueprintAdminPortlet, com_liferay_user_groups_admin_web_portlet_UserGroupsAdminPortlet, com_liferay_users_admin_web_portlet_UsersAdminPortlet",
 					"description": "These applications do not participate in a publication. Any data saved will be saved directly into production.",
 					"items": {
 						"type": "string"
@@ -1025,22 +1093,6 @@
 				"key"
 			],
 			"title": "Refund Reasons"
-		},
-		{
-			"properties": {
-				"cpConfigurationListDiscovery": {
-					"title": "Product Configuration Discovery Method",
-					"type": "string"
-				},
-				"pid": {
-					"const": "com.liferay.commerce.product.configuration.CPConfigurationListRelConfiguration",
-					"title": "Product Configurations"
-				}
-			},
-			"required": [
-				"pid"
-			],
-			"title": "Product Configurations"
 		},
 		{
 			"properties": {
@@ -1469,6 +1521,10 @@
 				"apiUsername": {
 					"type": "string"
 				},
+				"embeddedViewEnabled": {
+					"default": false,
+					"type": "boolean"
+				},
 				"enabled": {
 					"type": "boolean"
 				},
@@ -1862,6 +1918,26 @@
 		},
 		{
 			"properties": {
+				"fragmentCacheHostsAllowed": {
+					"description": "List the host names allowed to use fragment caching. Leave the list blank for any host. Requests through hosts outside the list render fragments fresh, without reading from or writing to the fragment caches.",
+					"items": {
+						"type": "string"
+					},
+					"title": "Fragment Cache Hosts Allowed",
+					"type": "array"
+				},
+				"pid": {
+					"const": "com.liferay.fragment.configuration.FragmentCacheConfiguration",
+					"title": "Fragment Cache"
+				}
+			},
+			"required": [
+				"pid"
+			],
+			"title": "Fragment Cache"
+		},
+		{
+			"properties": {
 				"maximumVersionsPerEntry": {
 					"default": 10,
 					"description": "Define the maximum number of versions to be stored per fragment entry. Once this limit is reached, the oldest versions will be automatically deleted to optimize storage space.",
@@ -2110,6 +2186,12 @@
 					"default": "do-not-use-hashes",
 					"description": "Set the balance between caching span and size of the import maps (which affect the size of the page's HTML). If you decide not to use hashes, the import maps will be smaller but the caching span will be limited. On the other hand, if you use one hash per file, the import maps will be bigger but files will be infinitely cacheable.",
 					"title": "Caching Strategy",
+					"type": "string"
+				},
+				"compressionStrategy": {
+					"default": "use-system-defaults",
+					"description": "Set the compression level of the frontend resources sent to browsers. Higher levels produce smaller responses but take more CPU time the first time each resource is compressed. Select \"Use System Defaults\" to use the compression level configured by the system administrator.",
+					"title": "Compression Strategy",
 					"type": "string"
 				},
 				"cssStyleSheetsMaxAge": {
@@ -2604,6 +2686,12 @@
 					"const": "com.liferay.mcp.server.rest.internal.configuration.MCPServerConfiguration",
 					"description": "The settings in this configuration let you control the MCP server.",
 					"title": "MCP Server"
+				},
+				"searchToolMaxResultsCount": {
+					"default": 10,
+					"description": "Set the maximum number of results the search tool returns.",
+					"title": "Search Tool Maximum Number of Results",
+					"type": "number"
 				}
 			},
 			"required": [
@@ -2636,7 +2724,7 @@
 				},
 				"enabled": {
 					"default": false,
-					"description": "Enabling multi-factor authentication implies enabling Email One-Time Password. It is strongly advised that other forms of user authentication that only support a single factor are disabled (e.g. Basic, Digest, WEBDAV).",
+					"description": "Enable email one-time password. Enabling it also enables multi-factor authentication. It is strongly advised that other forms of user authentication that only support a single factor are disabled.",
 					"title": "Enabled",
 					"type": "boolean"
 				},
@@ -2660,7 +2748,7 @@
 				},
 				"pid": {
 					"const": "com.liferay.multi.factor.authentication.email.otp.configuration.MFAEmailOTPConfiguration",
-					"title": "Multi-Factor Authentication and Email One-Time Password Configuration"
+					"title": "Email One-Time Password Configuration"
 				},
 				"resendEmailTimeout": {
 					"default": 30,
@@ -2678,7 +2766,7 @@
 			"required": [
 				"pid"
 			],
-			"title": "Multi-Factor Authentication and Email One-Time Password Configuration"
+			"title": "Email One-Time Password Configuration"
 		},
 		{
 			"properties": {
@@ -2797,7 +2885,7 @@
 				"algorithmKeySize": {
 					"default": 20,
 					"description": "Set the size of the algorithm key.",
-					"title": "Algorithm Key Size",
+					"title": "Algorithm Key Size (Bytes)",
 					"type": "number"
 				},
 				"clockSkew": {
@@ -2848,6 +2936,50 @@
 				"pid"
 			],
 			"title": "Time-Based One-Time Password Configuration"
+		},
+		{
+			"properties": {
+				"enabled": {
+					"default": false,
+					"description": "Enable multi-factor authentication. It is strongly advised that other forms of user authentication that only support a single factor are disabled.",
+					"title": "Enabled",
+					"type": "boolean"
+				},
+				"pid": {
+					"const": "com.liferay.multi.factor.authentication.web.internal.company.configuration.MFACompanyConfiguration",
+					"title": "Multi-Factor Authentication Configuration"
+				}
+			},
+			"required": [
+				"pid"
+			],
+			"title": "Multi-Factor Authentication Configuration"
+		},
+		{
+			"properties": {
+				"authServerHostsAllowed": {
+					"description": "Input a list of comma delimited host names that an authorization server well-known URI may point to. Input a blank list or an asterisk to allow any host. A host that resolves to a local network address also requires local network access.",
+					"items": {
+						"type": "string"
+					},
+					"title": "Authorization Server Hosts Allowed",
+					"type": "array"
+				},
+				"authServerLocalNetworkAccessEnabled": {
+					"default": false,
+					"description": "Enable requesting an authorization server well-known URI that resolves to a local network address. Leave this disabled unless the authorization server requires it.",
+					"title": "Authorization Server Local Network Access Enabled",
+					"type": "boolean"
+				},
+				"pid": {
+					"const": "com.liferay.oauth.client.persistence.configuration.OAuthClientCompanyConfiguration",
+					"title": "OAuth 2 Client Configuration"
+				}
+			},
+			"required": [
+				"pid"
+			],
+			"title": "OAuth 2 Client Configuration"
 		},
 		{
 			"properties": {
@@ -2978,6 +3110,20 @@
 		},
 		{
 			"properties": {
+				"attachmentFileURLHostsAllowed": {
+					"description": "List the host names that an object entry attachment may be downloaded from through its file URL. Leave the list blank for any host. A host that resolves to a local network address also requires local network access.",
+					"items": {
+						"type": "string"
+					},
+					"title": "Attachment File URL Hosts Allowed",
+					"type": "array"
+				},
+				"attachmentFileURLLocalNetworkAccessEnabled": {
+					"default": false,
+					"description": "Download object entry attachments from a file URL that resolves to a local network address. Leave this disabled unless importing entries from a portal on the internal network requires it, because it lets an attacker use the portal to reach services on the internal network.",
+					"title": "Attachment File URL Local Network Access Enabled",
+					"type": "boolean"
+				},
 				"duration": {
 					"default": 1,
 					"title": "Duration",
@@ -3628,6 +3774,12 @@
 				"pid": {
 					"const": "com.liferay.portal.search.rest.configuration.SearchSuggestionsCompanyConfiguration",
 					"title": "Search Suggestions"
+				},
+				"suggestionsSizeLimit": {
+					"default": 20,
+					"description": "Set the size limit of suggestions each contributor can return through REST. A value of 0 or less means unlimited and is not recommended.",
+					"title": "Suggestions Size Limit",
+					"type": "number"
 				}
 			},
 			"required": [
@@ -3699,23 +3851,13 @@
 		},
 		{
 			"properties": {
-				"bufferSize": {
-					"default": 2000,
-					"title": "Buffer Size",
-					"type": "number"
-				},
 				"enabled": {
 					"default": true,
 					"title": "Enabled",
 					"type": "boolean"
 				},
-				"flushInterval": {
-					"default": 60000,
-					"title": "Flush Interval in Milliseconds",
-					"type": "number"
-				},
 				"pid": {
-					"const": "com.liferay.portal.security.audit.router.configuration.PersistentAuditMessageProcessorConfiguration",
+					"const": "com.liferay.portal.security.audit.router.configuration.PersistentAuditMessageProcessorCompanyConfiguration",
 					"title": "Persistent Message Audit Message Processor"
 				}
 			},
@@ -3757,6 +3899,26 @@
 				"pid"
 			],
 			"title": "Basic Authentication Protocol Support"
+		},
+		{
+			"properties": {
+				"pid": {
+					"const": "com.liferay.portal.security.configuration.URLFetchSecurityCompanyConfiguration"
+				},
+				"urlHostsAllowed": {
+					"items": {
+						"type": "string"
+					},
+					"type": "array"
+				},
+				"urlLocalNetworkAccessEnabled": {
+					"default": false,
+					"type": "boolean"
+				}
+			},
+			"required": [
+				"pid"
+			]
 		},
 		{
 			"properties": {
@@ -4241,6 +4403,12 @@
 		},
 		{
 			"properties": {
+				"allowUpstreamTokenForwarding": {
+					"default": false,
+					"description": "Forward the signed in user's ID token from the OpenID Connect provider to backend client extensions that opt in. The token is sent only over HTTPS to the origin of the client extension.",
+					"title": "Allow Upstream Token Forwarding",
+					"type": "boolean"
+				},
 				"authorizationEndpoint": {
 					"default": "",
 					"description": "Set the authorization endpoint for the OpenID Connect provider.",
@@ -4423,6 +4591,12 @@
 		},
 		{
 			"properties": {
+				"graphQLBatchOperationLimit": {
+					"default": 1,
+					"description": "Set the maximum number of operations that can be sent in a single batched GraphQL request. Enter a negative number or zero for an unlimited number of operations.",
+					"title": "GraphQL Batch Operation Limit",
+					"type": "number"
+				},
 				"pageSizeLimit": {
 					"default": 500,
 					"description": "Set the page size limit of elements that can be recovered through REST. Enter a negative number or zero for unlimited page size.",
@@ -4630,6 +4804,12 @@
 					"title": "LDAP Import Enabled",
 					"type": "boolean"
 				},
+				"maximumMessageSize": {
+					"default": 200000,
+					"description": "Set the maximum length, in characters, of an encoded SAML request or response. Larger messages are rejected before they are parsed. Set to 0 if there is no limit.",
+					"title": "Maximum SAML Message Size",
+					"type": "number"
+				},
 				"pid": {
 					"const": "com.liferay.saml.runtime.configuration.SamlProviderConfiguration",
 					"title": "SAML Provider Configuration"
@@ -4751,12 +4931,6 @@
 					"default": 86400,
 					"description": "Define the time (in seconds) before clearing the Anonymous Segment cache.",
 					"title": "Anonymous User Segments Cache Expiration Time",
-					"type": "number"
-				},
-				"interestTermsCacheExpirationTime": {
-					"default": 86400,
-					"description": "Define the time (in seconds) before clearing the Interest Terms cache.",
-					"title": "Interest Terms Cache Expiration Time",
 					"type": "number"
 				},
 				"pid": {
@@ -4910,25 +5084,6 @@
 		},
 		{
 			"properties": {
-				"checkInterval": {
-					"default": 15,
-					"description": "Set the check interval in minutes.",
-					"min": 1,
-					"title": "Check Interval",
-					"type": "number"
-				},
-				"pid": {
-					"const": "com.liferay.site.cms.site.initializer.configuration.BulkActionTaskConfiguration",
-					"title": "Bulk Action Task Configuration"
-				}
-			},
-			"required": [
-				"pid"
-			],
-			"title": "Bulk Action Task Configuration"
-		},
-		{
-			"properties": {
 				"content": {
 					"default": "",
 					"title": "llms.txt Content",
@@ -5003,6 +5158,11 @@
 					"title": "Include Category URLs in the XML Sitemap",
 					"type": "boolean"
 				},
+				"includeCommerceProducts": {
+					"default": true,
+					"title": "Include Commerce Product URLs in the XML Sitemap",
+					"type": "boolean"
+				},
 				"includePages": {
 					"default": true,
 					"title": "Include Page URLs in the XML Sitemap",
@@ -5069,6 +5229,14 @@
 					"description": "Uncheck to avoid deleting the temporary LAR during a successful staging publish process. In remote staging contexts, this only applies for the staging environment.",
 					"title": "Delete temporary LAR during a successful staging publish process.",
 					"type": "boolean"
+				},
+				"stagingRemoteHostsAllowed": {
+					"description": "List the host names and IP addresses of the remote live servers that remote staging may connect to. A host must match an entry exactly. Leave the list blank for any host.",
+					"items": {
+						"type": "string"
+					},
+					"title": "Remote Hosts Allowed",
+					"type": "array"
 				},
 				"stagingUseVirtualHostForRemoteSite": {
 					"default": false,
@@ -5309,6 +5477,7 @@
 				"com.liferay.batch.engine.configuration.BatchEngineTaskCompanyConfiguration",
 				"com.liferay.captcha.configuration.CaptchaConfiguration",
 				"com.liferay.captcha.internal.configuration.FunctionCaptchaImplConfiguration",
+				"com.liferay.cdn.configuration.CDNConfiguration",
 				"com.liferay.change.tracking.configuration.CTCollectionEmailConfiguration",
 				"com.liferay.change.tracking.configuration.CTSettingsConfiguration",
 				"com.liferay.change.tracking.web.internal.configuration.CTConfiguration",
@@ -5316,7 +5485,6 @@
 				"com.liferay.client.extension.type.configuration.CETConfiguration",
 				"com.liferay.commerce.payment.configuration.CommercePaymentEntryAuditConfiguration",
 				"com.liferay.commerce.payment.configuration.CommercePaymentEntryRefundTypeConfiguration",
-				"com.liferay.commerce.product.configuration.CPConfigurationListRelConfiguration",
 				"com.liferay.commerce.product.configuration.CPDefinitionOptionRelConfiguration",
 				"com.liferay.commerce.product.configuration.CPFriendlyURLConfiguration",
 				"com.liferay.commerce.product.configuration.CProductVersionConfiguration",
@@ -5345,6 +5513,7 @@
 				"com.liferay.document.library.web.internal.configuration.CacheControlConfiguration",
 				"com.liferay.exportimport.configuration.ExportImportServiceConfiguration",
 				"com.liferay.flags.configuration.FlagsGroupServiceConfiguration",
+				"com.liferay.fragment.configuration.FragmentCacheConfiguration",
 				"com.liferay.fragment.configuration.FragmentEntryVersionConfiguration",
 				"com.liferay.fragment.configuration.FragmentJavaScriptConfiguration",
 				"com.liferay.fragment.configuration.FragmentServiceConfiguration",
@@ -5371,6 +5540,8 @@
 				"com.liferay.multi.factor.authentication.ip.address.internal.configuration.MFAIPAddressConfiguration",
 				"com.liferay.multi.factor.authentication.sample.internal.configuration.MFASampleConfiguration",
 				"com.liferay.multi.factor.authentication.timebased.otp.web.internal.configuration.MFATimeBasedOTPConfiguration",
+				"com.liferay.multi.factor.authentication.web.internal.company.configuration.MFACompanyConfiguration",
+				"com.liferay.oauth.client.persistence.configuration.OAuthClientCompanyConfiguration",
 				"com.liferay.oauth2.provider.rest.internal.configuration.OAuth2DynamicRegistrationConfiguration",
 				"com.liferay.oauth2.provider.rest.internal.configuration.OAuth2InAssertionConfiguration",
 				"com.liferay.oauth2.provider.rest.internal.endpoint.authorize.configuration.AuthorizeScreenConfiguration",
@@ -5391,9 +5562,10 @@
 				"com.liferay.portal.search.rest.configuration.SearchSuggestionsCompanyConfiguration",
 				"com.liferay.portal.security.audit.configuration.AuditConfiguration",
 				"com.liferay.portal.security.audit.router.configuration.FileSystemAuditMessageProcessorConfiguration",
-				"com.liferay.portal.security.audit.router.configuration.PersistentAuditMessageProcessorConfiguration",
+				"com.liferay.portal.security.audit.router.configuration.PersistentAuditMessageProcessorCompanyConfiguration",
 				"com.liferay.portal.security.auto.login.internal.basic.auth.header.configuration.BasicAuthHeaderAutoLoginConfiguration",
 				"com.liferay.portal.security.configuration.BasicAuthHeaderSupportConfiguration",
+				"com.liferay.portal.security.configuration.URLFetchSecurityCompanyConfiguration",
 				"com.liferay.portal.security.fips.configuration.FIPSSessionConfiguration",
 				"com.liferay.portal.security.iframe.sanitizer.configuration.IFrameConfiguration",
 				"com.liferay.portal.security.ldap.authenticator.configuration.LDAPAuthConfiguration",
@@ -5416,7 +5588,6 @@
 				"com.liferay.sharepoint.rest.repository.internal.configuration.SharepointRepositoryConfiguration",
 				"com.liferay.sharing.configuration.SharingEntryCollaborationEmailConfiguration",
 				"com.liferay.sharing.internal.configuration.SharingCompanyConfiguration",
-				"com.liferay.site.cms.site.initializer.configuration.BulkActionTaskConfiguration",
 				"com.liferay.site.internal.configuration.LLMSCompanyConfiguration",
 				"com.liferay.site.internal.configuration.SiteVirtualHostConfiguration",
 				"com.liferay.site.internal.configuration.SitemapCompanyConfiguration",

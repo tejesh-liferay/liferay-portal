@@ -13,6 +13,7 @@ import com.liferay.asset.list.model.AssetListEntry;
 import com.liferay.asset.list.service.AssetListEntryLocalService;
 import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.blogs.service.BlogsEntryLocalService;
+import com.liferay.blogs.test.util.BlogsTestUtil;
 import com.liferay.dynamic.data.mapping.constants.DDMStructureConstants;
 import com.liferay.dynamic.data.mapping.io.DDMFormDeserializer;
 import com.liferay.dynamic.data.mapping.io.DDMFormDeserializerDeserializeRequest;
@@ -35,6 +36,7 @@ import com.liferay.info.test.util.model.MockObject;
 import com.liferay.item.selector.criteria.InfoListItemSelectorReturnType;
 import com.liferay.journal.constants.JournalFolderConstants;
 import com.liferay.journal.model.JournalArticle;
+import com.liferay.journal.service.JournalArticleLocalService;
 import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.layout.test.util.ContentLayoutTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
@@ -46,13 +48,21 @@ import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCResourceCommand;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.service.CompanyLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
+import com.liferay.portal.kernel.servlet.HttpMethods;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
+import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.rule.Sync;
@@ -85,10 +95,13 @@ import com.liferay.segments.model.SegmentsExperience;
 import com.liferay.segments.service.SegmentsEntryLocalService;
 import com.liferay.segments.service.SegmentsExperienceLocalService;
 import com.liferay.segments.test.util.SegmentsTestUtil;
+import com.liferay.template.model.TemplateEntry;
+import com.liferay.template.test.util.TemplateTestUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import java.util.List;
 import java.util.Locale;
 
 import org.junit.After;
@@ -147,6 +160,11 @@ public class GetCollectionFieldMVCResourceCommandTest {
 				(Class<InfoCollectionProvider<?>>)
 					(Class<?>)InfoCollectionProvider.class,
 				new TestInfoCollectionProvider(), null);
+		_journalArticleInfoCollectionProviderServiceRegistration =
+			bundleContext.registerService(
+				(Class<InfoCollectionProvider<?>>)
+					(Class<?>)InfoCollectionProvider.class,
+				new TestJournalArticleInfoCollectionProvider(), null);
 
 		_originalThemeDisplayDefaultLocale =
 			LocaleThreadLocal.getThemeDisplayLocale();
@@ -162,6 +180,11 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			_infoCollectionProviderServiceRegistration.unregister();
 		}
 
+		if (_journalArticleInfoCollectionProviderServiceRegistration != null) {
+			_journalArticleInfoCollectionProviderServiceRegistration.
+				unregister();
+		}
+
 		LocaleThreadLocal.setThemeDisplayLocale(
 			_originalThemeDisplayDefaultLocale);
 	}
@@ -172,17 +195,8 @@ public class GetCollectionFieldMVCResourceCommandTest {
 
 		BlogsEntry blogsEntry = _addBlogsEntry();
 
-		JSONObject jsonObject = ReflectionTestUtil.invoke(
-			_mvcResourceCommand, "_getCollectionFieldsJSONObject",
-			new Class<?>[] {
-				long.class, HttpServletRequest.class, HttpServletResponse.class,
-				int.class, boolean.class, boolean.class, String.class,
-				String.class, String.class, String.class, String.class,
-				int.class, int.class, int.class, String.class, long.class,
-				long.class, String.class
-			},
-			_group.getCompanyId(), _getHttpServletRequest(),
-			new MockHttpServletResponse(), 0, false, false,
+		JSONObject jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, _getHttpServletRequest(),
 			LocaleUtil.toLanguageId(LocaleUtil.US),
 			JSONUtil.put(
 				"itemType", BlogsEntry.class.getName()
@@ -191,8 +205,7 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			).put(
 				"type", InfoListProviderItemSelectorReturnType.class.getName()
 			).toString(),
-			StringPool.BLANK, StringPool.BLANK, StringPool.BLANK, 1, 20, 0,
-			"regular", _group.getGroupId(),
+			StringPool.BLANK, StringPool.BLANK, 1, 20, 0, "regular",
 			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
 				_layout.getPlid()),
 			StringPool.BLANK);
@@ -201,12 +214,12 @@ public class GetCollectionFieldMVCResourceCommandTest {
 
 		JSONArray jsonArray = jsonObject.getJSONArray("items");
 
-		Assert.assertEquals(1, jsonArray.length());
-
 		JSONObject itemJSONObject = jsonArray.getJSONObject(0);
 
 		Assert.assertEquals(
 			blogsEntry.getTitle(), itemJSONObject.getString("title"));
+
+		Assert.assertEquals(1, jsonArray.length());
 	}
 
 	@Test
@@ -217,17 +230,8 @@ public class GetCollectionFieldMVCResourceCommandTest {
 
 		BlogsEntry blogsEntry = _addBlogsEntry();
 
-		JSONObject jsonObject = ReflectionTestUtil.invoke(
-			_mvcResourceCommand, "_getCollectionFieldsJSONObject",
-			new Class<?>[] {
-				long.class, HttpServletRequest.class, HttpServletResponse.class,
-				int.class, boolean.class, boolean.class, String.class,
-				String.class, String.class, String.class, String.class,
-				int.class, int.class, int.class, String.class, long.class,
-				long.class, String.class
-			},
-			_group.getCompanyId(), _getHttpServletRequest(),
-			new MockHttpServletResponse(), 0, false, false,
+		JSONObject jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, _getHttpServletRequest(),
 			LocaleUtil.toLanguageId(LocaleUtil.US),
 			JSONUtil.put(
 				"itemType", BlogsEntry.class.getName()
@@ -236,8 +240,7 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			).put(
 				"type", InfoListProviderItemSelectorReturnType.class.getName()
 			).toString(),
-			StringPool.BLANK, StringPool.BLANK, StringPool.BLANK, 1, 20, 0,
-			"regular", _group.getGroupId(),
+			StringPool.BLANK, StringPool.BLANK, 1, 20, 0, "regular",
 			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
 				_layout.getPlid()),
 			StringPool.BLANK);
@@ -246,12 +249,12 @@ public class GetCollectionFieldMVCResourceCommandTest {
 
 		JSONArray jsonArray = jsonObject.getJSONArray("items");
 
-		Assert.assertEquals(1, jsonArray.length());
-
 		JSONObject itemJSONObject = jsonArray.getJSONObject(0);
 
 		Assert.assertEquals(
 			blogsEntry.getTitle(), itemJSONObject.getString("title"));
+
+		Assert.assertEquals(1, jsonArray.length());
 	}
 
 	@Test
@@ -265,17 +268,8 @@ public class GetCollectionFieldMVCResourceCommandTest {
 				null, TestPropsValues.getUserId(), _group.getGroupId(),
 				"Collection Title", _getTypeSettings(), _serviceContext);
 
-		JSONObject jsonObject = ReflectionTestUtil.invoke(
-			_mvcResourceCommand, "_getCollectionFieldsJSONObject",
-			new Class<?>[] {
-				long.class, HttpServletRequest.class, HttpServletResponse.class,
-				int.class, boolean.class, boolean.class, String.class,
-				String.class, String.class, String.class, String.class,
-				int.class, int.class, int.class, String.class, long.class,
-				long.class, String.class
-			},
-			_group.getCompanyId(), _getHttpServletRequest(),
-			new MockHttpServletResponse(), 0, false, false,
+		JSONObject jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, _getHttpServletRequest(),
 			LocaleUtil.toLanguageId(LocaleUtil.US),
 			JSONUtil.put(
 				"classNameId",
@@ -288,8 +282,7 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			).put(
 				"type", InfoListItemSelectorReturnType.class.getName()
 			).toString(),
-			StringPool.BLANK, StringPool.BLANK, StringPool.BLANK, 2, 20, 0,
-			"regular", _group.getGroupId(),
+			StringPool.BLANK, StringPool.BLANK, 2, 20, 0, "regular",
 			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
 				_layout.getPlid()),
 			StringPool.BLANK);
@@ -297,8 +290,6 @@ public class GetCollectionFieldMVCResourceCommandTest {
 		Assert.assertEquals(2, jsonObject.getInt("length"));
 
 		JSONArray jsonArray = jsonObject.getJSONArray("items");
-
-		Assert.assertEquals(2, jsonArray.length());
 
 		JSONObject itemJSONObject1 = jsonArray.getJSONObject(0);
 
@@ -309,6 +300,8 @@ public class GetCollectionFieldMVCResourceCommandTest {
 
 		Assert.assertEquals(
 			blogsEntry2.getTitle(), itemJSONObject2.getString("title"));
+
+		Assert.assertEquals(2, jsonArray.length());
 	}
 
 	@Test
@@ -324,17 +317,8 @@ public class GetCollectionFieldMVCResourceCommandTest {
 				null, TestPropsValues.getUserId(), _group.getGroupId(),
 				"Collection Title", _getTypeSettings(), _serviceContext);
 
-		JSONObject jsonObject = ReflectionTestUtil.invoke(
-			_mvcResourceCommand, "_getCollectionFieldsJSONObject",
-			new Class<?>[] {
-				long.class, HttpServletRequest.class, HttpServletResponse.class,
-				int.class, boolean.class, boolean.class, String.class,
-				String.class, String.class, String.class, String.class,
-				int.class, int.class, int.class, String.class, long.class,
-				long.class, String.class
-			},
-			_group.getCompanyId(), _getHttpServletRequest(),
-			new MockHttpServletResponse(), 0, false, false,
+		JSONObject jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, _getHttpServletRequest(),
 			LocaleUtil.toLanguageId(LocaleUtil.US),
 			JSONUtil.put(
 				"classNameId",
@@ -347,8 +331,7 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			).put(
 				"type", InfoListItemSelectorReturnType.class.getName()
 			).toString(),
-			StringPool.BLANK, StringPool.BLANK, StringPool.BLANK, 1, 1, 1,
-			"regular", _group.getGroupId(),
+			StringPool.BLANK, StringPool.BLANK, 1, 1, 1, "regular",
 			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
 				_layout.getPlid()),
 			StringPool.BLANK);
@@ -357,12 +340,12 @@ public class GetCollectionFieldMVCResourceCommandTest {
 
 		JSONArray jsonArray = jsonObject.getJSONArray("items");
 
-		Assert.assertEquals(1, jsonArray.length());
-
 		JSONObject itemJSONObject = jsonArray.getJSONObject(0);
 
 		Assert.assertEquals(
 			blogsEntry.getTitle(), itemJSONObject.getString("title"));
+
+		Assert.assertEquals(1, jsonArray.length());
 	}
 
 	@Test
@@ -399,17 +382,8 @@ public class GetCollectionFieldMVCResourceCommandTest {
 		mockHttpServletRequest.setParameter(
 			"classPK", String.valueOf(journalArticle.getResourcePrimKey()));
 
-		JSONObject jsonObject = ReflectionTestUtil.invoke(
-			_mvcResourceCommand, "_getCollectionFieldsJSONObject",
-			new Class<?>[] {
-				long.class, HttpServletRequest.class, HttpServletResponse.class,
-				int.class, boolean.class, boolean.class, String.class,
-				String.class, String.class, String.class, String.class,
-				int.class, int.class, int.class, String.class, long.class,
-				long.class, String.class
-			},
-			_group.getCompanyId(), mockHttpServletRequest,
-			new MockHttpServletResponse(), 0, false, false,
+		JSONObject jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, mockHttpServletRequest,
 			LocaleUtil.toLanguageId(LocaleUtil.SPAIN),
 			JSONUtil.put(
 				"fieldName", "Fieldset"
@@ -422,8 +396,7 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			).put(
 				"type", InfoListProviderItemSelectorReturnType.class.getName()
 			).toString(),
-			StringPool.BLANK, StringPool.BLANK, StringPool.BLANK, 3, 3, 1,
-			"regular", _group.getGroupId(),
+			StringPool.BLANK, StringPool.BLANK, 3, 3, 1, "regular",
 			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
 				_layout.getPlid()),
 			StringPool.BLANK);
@@ -515,17 +488,8 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			},
 			segmentsEntry1.getSegmentsEntryId(), _serviceContext);
 
-		JSONObject jsonObject = ReflectionTestUtil.invoke(
-			_mvcResourceCommand, "_getCollectionFieldsJSONObject",
-			new Class<?>[] {
-				long.class, HttpServletRequest.class, HttpServletResponse.class,
-				int.class, boolean.class, boolean.class, String.class,
-				String.class, String.class, String.class, String.class,
-				int.class, int.class, int.class, String.class, long.class,
-				long.class, String.class
-			},
-			_group.getCompanyId(), _getHttpServletRequest(),
-			new MockHttpServletResponse(), 0, false, false,
+		JSONObject jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, _getHttpServletRequest(),
 			LocaleUtil.toLanguageId(LocaleUtil.US),
 			JSONUtil.put(
 				"classNameId",
@@ -537,23 +501,13 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			).put(
 				"type", InfoListItemSelectorReturnType.class.getName()
 			).toString(),
-			StringPool.BLANK, StringPool.BLANK, StringPool.BLANK, 1, 1, 1,
-			"regular", _group.getGroupId(), defaultSegmentsExperienceId,
-			StringPool.BLANK);
+			StringPool.BLANK, StringPool.BLANK, 1, 1, 1, "regular",
+			defaultSegmentsExperienceId, StringPool.BLANK);
 
 		Assert.assertEquals(1, jsonObject.getInt("length"));
 
-		jsonObject = ReflectionTestUtil.invoke(
-			_mvcResourceCommand, "_getCollectionFieldsJSONObject",
-			new Class<?>[] {
-				long.class, HttpServletRequest.class, HttpServletResponse.class,
-				int.class, boolean.class, boolean.class, String.class,
-				String.class, String.class, String.class, String.class,
-				int.class, int.class, int.class, String.class, long.class,
-				long.class, String.class
-			},
-			_group.getCompanyId(), _getHttpServletRequest(),
-			new MockHttpServletResponse(), 0, false, false,
+		jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, _getHttpServletRequest(),
 			LocaleUtil.toLanguageId(LocaleUtil.US),
 			JSONUtil.put(
 				"classNameId",
@@ -565,23 +519,13 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			).put(
 				"type", InfoListItemSelectorReturnType.class.getName()
 			).toString(),
-			StringPool.BLANK, StringPool.BLANK, StringPool.BLANK, 1, 1, 1,
-			"regular", _group.getGroupId(),
+			StringPool.BLANK, StringPool.BLANK, 1, 1, 1, "regular",
 			segmentsExperience1.getSegmentsExperienceId(), StringPool.BLANK);
 
 		Assert.assertEquals(3, jsonObject.getInt("length"));
 
-		jsonObject = ReflectionTestUtil.invoke(
-			_mvcResourceCommand, "_getCollectionFieldsJSONObject",
-			new Class<?>[] {
-				long.class, HttpServletRequest.class, HttpServletResponse.class,
-				int.class, boolean.class, boolean.class, String.class,
-				String.class, String.class, String.class, String.class,
-				int.class, int.class, int.class, String.class, long.class,
-				long.class, String.class
-			},
-			_group.getCompanyId(), _getHttpServletRequest(),
-			new MockHttpServletResponse(), 0, false, false,
+		jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, _getHttpServletRequest(),
 			LocaleUtil.toLanguageId(LocaleUtil.US),
 			JSONUtil.put(
 				"classNameId",
@@ -593,11 +537,146 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			).put(
 				"type", InfoListItemSelectorReturnType.class.getName()
 			).toString(),
-			StringPool.BLANK, StringPool.BLANK, StringPool.BLANK, 1, 1, 1,
-			"regular", _group.getGroupId(),
+			StringPool.BLANK, StringPool.BLANK, 1, 1, 1, "regular",
 			segmentsExperience2.getSegmentsExperienceId(), StringPool.BLANK);
 
 		Assert.assertEquals(1, jsonObject.getInt("length"));
+	}
+
+	@Test
+	@TestInfo({"LPD-58700", "LPD-113290"})
+	public void testGetCollectionFieldWithListItemStyleOfAnotherItemType()
+		throws Exception {
+
+		_addBlogsEntry();
+
+		JSONObject jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, _getHttpServletRequest(),
+			LocaleUtil.toLanguageId(LocaleUtil.US),
+			JSONUtil.put(
+				"itemType", BlogsEntry.class.getName()
+			).put(
+				"key", TestInfoCollectionProvider.class.getName()
+			).put(
+				"type", InfoListProviderItemSelectorReturnType.class.getName()
+			).toString(),
+			"com.liferay.journal.web.internal.info.item.renderer." +
+				"JournalArticleTitleInfoItemRenderer",
+			"com.liferay.blogs.web.internal.info.list.renderer." +
+				"BulletedBlogsEntryBasicInfoListRenderer",
+			1, 20, 0, "regular",
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				_layout.getPlid()),
+			StringPool.BLANK);
+
+		Assert.assertFalse(jsonObject.has("content"));
+		Assert.assertEquals(1, jsonObject.getInt("length"));
+	}
+
+	@Test
+	@TestInfo("LPD-113290")
+	public void testGetCollectionFieldWithTemplateEntry() throws Exception {
+		JournalArticle journalArticle = JournalTestUtil.addArticle(
+			_group.getGroupId(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString());
+
+		TemplateEntry templateEntry = TemplateTestUtil.addTemplateEntry(
+			JournalArticle.class.getName(),
+			String.valueOf(journalArticle.getDDMStructureId()),
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			"${title.getData()}", _serviceContext);
+
+		HttpServletRequest httpServletRequest = _getHttpServletRequest();
+
+		_serviceContext.setRequest(httpServletRequest);
+
+		JSONObject jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, httpServletRequest,
+			LocaleUtil.toLanguageId(LocaleUtil.US),
+			JSONUtil.put(
+				"itemType", JournalArticle.class.getName()
+			).put(
+				"key", TestJournalArticleInfoCollectionProvider.class.getName()
+			).put(
+				"type", InfoListProviderItemSelectorReturnType.class.getName()
+			).toString(),
+			"com.liferay.template.internal.info.item.renderer." +
+				"TemplateInfoItemTemplatedRenderer",
+			"com.liferay.journal.web.internal.info.list.renderer." +
+				"BulletedJournalArticleBasicInfoListRenderer",
+			1, 20, 0, "regular",
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				_layout.getPlid()),
+			String.valueOf(templateEntry.getTemplateEntryId()));
+
+		String content = jsonObject.getString("content");
+
+		Assert.assertTrue(
+			content.contains(journalArticle.getTitle(LocaleUtil.US)));
+
+		Assert.assertEquals(1, jsonObject.getInt("length"));
+	}
+
+	@Test
+	@TestInfo("LPD-117790")
+	public void testGetCollectionFieldWithoutViewPermission() throws Exception {
+		_addBlogsEntry();
+
+		AssetListEntry assetListEntry =
+			_assetListEntryLocalService.addDynamicAssetListEntry(
+				null, TestPropsValues.getUserId(), _group.getGroupId(),
+				RandomTestUtil.randomString(), _getTypeSettings(),
+				_serviceContext);
+
+		_removeResourcePermission(
+			assetListEntry, RoleConstants.GUEST, RoleConstants.SITE_MEMBER);
+
+		JSONObject jsonObject = _getCollectionFieldsJSONObject(
+			0, false, false, _getHttpServletRequest(),
+			LocaleUtil.toLanguageId(LocaleUtil.US),
+			JSONUtil.put(
+				"classNameId",
+				String.valueOf(
+					_portal.getClassNameId(AssetListEntry.class.getName()))
+			).put(
+				"classPK", String.valueOf(assetListEntry.getAssetListEntryId())
+			).put(
+				"itemType", BlogsEntry.class.getName()
+			).put(
+				"type", InfoListItemSelectorReturnType.class.getName()
+			).toString(),
+			StringPool.BLANK, StringPool.BLANK, 1, 20, 0, "regular",
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				_layout.getPlid()),
+			StringPool.BLANK);
+
+		Assert.assertFalse(jsonObject.getBoolean("isRestricted"));
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				UserTestUtil.addGroupUser(_group, RoleConstants.SITE_MEMBER))) {
+
+			jsonObject = _getCollectionFieldsJSONObject(
+				0, false, false, _getHttpServletRequest(),
+				LocaleUtil.toLanguageId(LocaleUtil.US),
+				JSONUtil.put(
+					"classNameId",
+					String.valueOf(
+						_portal.getClassNameId(AssetListEntry.class.getName()))
+				).put(
+					"classPK",
+					String.valueOf(assetListEntry.getAssetListEntryId())
+				).put(
+					"itemType", BlogsEntry.class.getName()
+				).put(
+					"type", InfoListItemSelectorReturnType.class.getName()
+				).toString(),
+				StringPool.BLANK, StringPool.BLANK, 1, 20, 0, "regular",
+				_segmentsExperienceLocalService.
+					fetchDefaultSegmentsExperienceId(_layout.getPlid()),
+				StringPool.BLANK);
+
+			Assert.assertTrue(jsonObject.getBoolean("isRestricted"));
+		}
 	}
 
 	@Test
@@ -652,7 +731,7 @@ public class GetCollectionFieldMVCResourceCommandTest {
 	public SearchTestRule searchTestRule = new SearchTestRule();
 
 	private BlogsEntry _addBlogsEntry() throws Exception {
-		return _blogsEntryLocalService.addEntry(
+		return BlogsTestUtil.addEntry(
 			TestPropsValues.getUserId(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(), _serviceContext);
 	}
@@ -679,22 +758,52 @@ public class GetCollectionFieldMVCResourceCommandTest {
 		return ddmFormDeserializerDeserializeResponse.getDDMForm();
 	}
 
-	private HttpServletRequest _getHttpServletRequest() throws Exception {
-		HttpServletRequest httpServletRequest = new MockHttpServletRequest();
+	private JSONObject _getCollectionFieldsJSONObject(
+			int activePage, boolean displayAllItems, boolean displayAllPages,
+			HttpServletRequest httpServletRequest, String languageId,
+			String layoutObjectReference, String listItemStyle,
+			String listStyle, int numberOfItems, int numberOfItemsPerPage,
+			int numberOfPages, String paginationType, long segmentsExperienceId,
+			String templateKey)
+		throws Exception {
 
-		httpServletRequest.setAttribute(WebKeys.LAYOUT, _layout);
+		return ReflectionTestUtil.invoke(
+			_mvcResourceCommand, "_getCollectionFieldsJSONObject",
+			new Class<?>[] {
+				long.class, HttpServletRequest.class, HttpServletResponse.class,
+				int.class, boolean.class, boolean.class, String.class,
+				String.class, String.class, String.class, String.class,
+				int.class, int.class, int.class, String.class, long.class,
+				long.class, String.class
+			},
+			_group.getCompanyId(), httpServletRequest,
+			new MockHttpServletResponse(), activePage, displayAllItems,
+			displayAllPages, languageId, layoutObjectReference, listStyle,
+			listItemStyle, StringPool.BLANK, numberOfItems,
+			numberOfItemsPerPage, numberOfPages, paginationType,
+			_group.getGroupId(), segmentsExperienceId, templateKey);
+	}
+
+	private HttpServletRequest _getHttpServletRequest() throws Exception {
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		mockHttpServletRequest.setAttribute(WebKeys.LAYOUT, _layout);
+		mockHttpServletRequest.setMethod(HttpMethods.GET);
 
 		ThemeDisplay themeDisplay = ContentLayoutTestUtil.getThemeDisplay(
 			_companyLocalService.fetchCompany(_group.getCompanyId()), _group,
 			_layout);
 
-		themeDisplay.setRequest(httpServletRequest);
+		themeDisplay.setRequest(mockHttpServletRequest);
+		themeDisplay.setResponse(new MockHttpServletResponse());
 
-		httpServletRequest.setAttribute(WebKeys.THEME_DISPLAY, themeDisplay);
+		mockHttpServletRequest.setAttribute(
+			WebKeys.THEME_DISPLAY, themeDisplay);
 
-		httpServletRequest.setAttribute(WebKeys.USER_ID, _user.getUserId());
+		mockHttpServletRequest.setAttribute(WebKeys.USER_ID, _user.getUserId());
 
-		return httpServletRequest;
+		return mockHttpServletRequest;
 	}
 
 	private String _getTypeSettings() {
@@ -725,6 +834,22 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			clazz.getResourceAsStream("dependencies/" + fileName));
 	}
 
+	private void _removeResourcePermission(
+			AssetListEntry assetListEntry, String... roleNames)
+		throws Exception {
+
+		for (String roleName : roleNames) {
+			Role role = _roleLocalService.getRole(
+				_group.getCompanyId(), roleName);
+
+			_resourcePermissionLocalService.removeResourcePermission(
+				_group.getCompanyId(), AssetListEntry.class.getName(),
+				ResourceConstants.SCOPE_INDIVIDUAL,
+				String.valueOf(assetListEntry.getAssetListEntryId()),
+				role.getRoleId(), ActionKeys.VIEW);
+		}
+	}
+
 	@Inject
 	private AssetEntryLocalService _assetEntryLocalService;
 
@@ -742,6 +867,11 @@ public class GetCollectionFieldMVCResourceCommandTest {
 
 	private ServiceRegistration<InfoCollectionProvider<?>>
 		_infoCollectionProviderServiceRegistration;
+	private ServiceRegistration<InfoCollectionProvider<?>>
+		_journalArticleInfoCollectionProviderServiceRegistration;
+
+	@Inject
+	private JournalArticleLocalService _journalArticleLocalService;
 
 	@Inject(filter = "ddm.form.deserializer.type=json")
 	private DDMFormDeserializer _jsonDDMFormDeserializer;
@@ -757,6 +887,12 @@ public class GetCollectionFieldMVCResourceCommandTest {
 
 	@Inject
 	private Portal _portal;
+
+	@Inject
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
 
 	@Inject
 	private SegmentsEntryLocalService _segmentsEntryLocalService;
@@ -797,6 +933,29 @@ public class GetCollectionFieldMVCResourceCommandTest {
 			new QueryDefinition<>(
 				WorkflowConstants.STATUS_APPROVED, QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS, null);
+
+	}
+
+	private class TestJournalArticleInfoCollectionProvider
+		implements InfoCollectionProvider<JournalArticle> {
+
+		@Override
+		public InfoPage<JournalArticle> getCollectionInfoPage(
+			CollectionQuery collectionQuery) {
+
+			List<JournalArticle> journalArticles =
+				_journalArticleLocalService.getArticles(_group.getGroupId());
+
+			return InfoPage.of(
+				journalArticles, collectionQuery.getPagination(),
+				journalArticles.size());
+		}
+
+		@Override
+		public String getLabel(Locale locale) {
+			return TestJournalArticleInfoCollectionProvider.class.
+				getSimpleName();
+		}
 
 	}
 

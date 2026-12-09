@@ -39,6 +39,8 @@ import java.io.OutputStream;
 
 import java.net.URI;
 
+import java.nio.charset.StandardCharsets;
+
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -182,7 +184,7 @@ public class ConfigurationPersistenceManager
 	}
 
 	@Override
-	public void reload(String pid) throws IOException {
+	public Dictionary<?, ?> reload(String pid) throws IOException {
 		Lock lock = _readWriteLock.writeLock();
 
 		lock.lock();
@@ -197,6 +199,8 @@ public class ConfigurationPersistenceManager
 			else {
 				_dictionaries.put(pid, dictionary);
 			}
+
+			return dictionary;
 		}
 		finally {
 			lock.unlock();
@@ -391,7 +395,8 @@ public class ConfigurationPersistenceManager
 					return new HashMapDictionary<>(
 						(Map<Object, Object>)ConfigurationHandler.read(
 							new UnsyncByteArrayInputStream(
-								dictionaryString.getBytes(StringPool.UTF8))));
+								dictionaryString.getBytes(
+									StandardCharsets.UTF_8))));
 				}
 			}
 
@@ -610,7 +615,7 @@ public class ConfigurationPersistenceManager
 		Dictionary<Object, Object> dictionary = new HashMapDictionary<>(
 			(Map<Object, Object>)ConfigurationHandler.read(
 				new UnsyncByteArrayInputStream(
-					dictionaryString.getBytes(StringPool.UTF8))));
+					dictionaryString.getBytes(StandardCharsets.UTF_8))));
 
 		String felixFileInstallFileName = (String)dictionary.get(
 			FileInstallConstants.FELIX_FILE_INSTALL_FILENAME);
@@ -688,9 +693,12 @@ public class ConfigurationPersistenceManager
 				"model.class.name");
 		}
 
-		if (_serviceTrackerMap.containsKey(key)) {
+		List<ConfigurationModelListener> configurationModelListeners =
+			_serviceTrackerMap.getService(key);
+
+		if (configurationModelListeners != null) {
 			UnsafeConsumer.accept(
-				_serviceTrackerMap.getService(key),
+				configurationModelListeners,
 				configurationModelListenerUnsafeConsumer,
 				ConfigurationModelListenerException.class);
 		}

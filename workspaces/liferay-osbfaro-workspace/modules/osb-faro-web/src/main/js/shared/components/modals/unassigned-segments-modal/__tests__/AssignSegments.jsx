@@ -3,12 +3,9 @@ import AssignSegments from '../AssignSegments';
 import React from 'react';
 import {ChannelContext} from 'shared/context/channel';
 import {cleanup, fireEvent, render, waitFor} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
 import {mockChannelContext} from 'test/mock-channel-context';
 import {mockSegment} from 'test/data';
 import {UnassignedSegmentsContext} from 'shared/context/unassignedSegments';
-
-jest.unmock('react-dom');
 
 jest.mock('shared/api', () => ({
 	individualSegment: {
@@ -27,13 +24,11 @@ const mockedContext = {
 };
 
 const DefaultComponent = props => (
-	<MemoryRouter>
-		<UnassignedSegmentsContext.Provider value={mockedContext}>
-			<ChannelContext.Provider value={mockChannelContext()}>
-				<AssignSegments groupId='123' onClose={jest.fn()} {...props} />
-			</ChannelContext.Provider>
-		</UnassignedSegmentsContext.Provider>
-	</MemoryRouter>
+	<UnassignedSegmentsContext.Provider value={mockedContext}>
+		<ChannelContext.Provider value={mockChannelContext()}>
+			<AssignSegments groupId='123' onClose={jest.fn()} {...props} />
+		</ChannelContext.Provider>
+	</UnassignedSegmentsContext.Provider>
 );
 
 describe('AssignSegments', () => {
@@ -49,10 +44,10 @@ describe('AssignSegments', () => {
 
 		fireEvent.click(getByTestId('select-1'));
 
-		expect(getAllByText('Unassigned').length).toBeGreaterThan(0);
-		expect(getByText('Delete')).toBeTruthy();
-		expect(getByText('Channel 1')).toBeTruthy();
-		expect(getByText('Channel 2')).toBeTruthy();
+		expect(getAllByText(/^unassigned$/i).length).toBeGreaterThan(0);
+		expect(getByText(/^delete$/i)).toBeInTheDocument();
+		expect(getByText('Channel 1')).toBeInTheDocument();
+		expect(getByText('Channel 2')).toBeInTheDocument();
 
 		expect(container).toMatchSnapshot();
 	});
@@ -61,7 +56,7 @@ describe('AssignSegments', () => {
 		const onClose = jest.fn();
 		const {getByText} = render(<DefaultComponent onClose={onClose} />);
 
-		fireEvent.click(getByText('Skip for Now'));
+		fireEvent.click(getByText(/^skip for now$/i));
 
 		expect(onClose).toHaveBeenCalled();
 	});
@@ -101,7 +96,7 @@ describe('AssignSegments', () => {
 
 		fireEvent.click(getByTestId('select-1'));
 
-		fireEvent.click(getByText('Delete'));
+		fireEvent.click(getByText(/^delete$/i));
 
 		fireEvent.click(getByTestId('submit-button'));
 

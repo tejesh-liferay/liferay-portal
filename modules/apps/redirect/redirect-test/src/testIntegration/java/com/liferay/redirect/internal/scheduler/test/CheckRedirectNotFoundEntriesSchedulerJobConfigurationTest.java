@@ -13,16 +13,16 @@ import com.liferay.portal.kernel.scheduler.SchedulerJobConfiguration;
 import com.liferay.portal.kernel.search.Hits;
 import com.liferay.portal.kernel.search.Indexer;
 import com.liferay.portal.kernel.search.IndexerRegistryUtil;
-import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.rule.Sync;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.SearchContextTestUtil;
+import com.liferay.portal.kernel.test.util.TransactionTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.redirect.model.RedirectNotFoundEntry;
 import com.liferay.redirect.service.RedirectNotFoundEntryLocalService;
+import com.liferay.redirect.service.persistence.RedirectNotFoundEntryUtil;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -47,10 +47,8 @@ public class CheckRedirectNotFoundEntriesSchedulerJobConfigurationTest {
 
 	@ClassRule
 	@Rule
-	public static final AggregateTestRule aggregateTestRule =
-		new AggregateTestRule(
-			new LiferayIntegrationTestRule(),
-			SynchronousDestinationTestRule.INSTANCE);
+	public static final LiferayIntegrationTestRule liferayIntegrationTestRule =
+		new LiferayIntegrationTestRule();
 
 	@Before
 	public void setUp() throws Exception {
@@ -90,10 +88,11 @@ public class CheckRedirectNotFoundEntriesSchedulerJobConfigurationTest {
 				null);
 
 		Assert.assertEquals(
+			redirectNotFoundEntry, redirectNotFoundEntries.get(0));
+
+		Assert.assertEquals(
 			redirectNotFoundEntries.toString(), 1,
 			redirectNotFoundEntries.size());
-		Assert.assertEquals(
-			redirectNotFoundEntry, redirectNotFoundEntries.get(0));
 
 		Assert.assertEquals(1, _getRedirectNotFoundEntryCount());
 	}
@@ -106,9 +105,7 @@ public class CheckRedirectNotFoundEntriesSchedulerJobConfigurationTest {
 		}
 
 		Assert.assertEquals(
-			1001,
-			_redirectNotFoundEntryLocalService.getRedirectNotFoundEntriesCount(
-				_group.getGroupId()));
+			1001, _getRedirectNotFoundEntriesCount(_group.getGroupId()));
 		Assert.assertEquals(1001, _getRedirectNotFoundEntryCount());
 
 		UnsafeRunnable<Exception> jobExecutorUnsafeRunnable =
@@ -117,9 +114,7 @@ public class CheckRedirectNotFoundEntriesSchedulerJobConfigurationTest {
 		jobExecutorUnsafeRunnable.run();
 
 		Assert.assertEquals(
-			1000,
-			_redirectNotFoundEntryLocalService.getRedirectNotFoundEntriesCount(
-				_group.getGroupId()));
+			1000, _getRedirectNotFoundEntriesCount(_group.getGroupId()));
 		Assert.assertEquals(1000, _getRedirectNotFoundEntryCount());
 	}
 
@@ -134,6 +129,15 @@ public class CheckRedirectNotFoundEntriesSchedulerJobConfigurationTest {
 
 		return _redirectNotFoundEntryLocalService.updateRedirectNotFoundEntry(
 			redirectNotFoundEntry);
+	}
+
+	private int _getRedirectNotFoundEntriesCount(long groupId)
+		throws Exception {
+
+		return TransactionTestUtil.invoke(
+			RedirectNotFoundEntryUtil.getPersistence(),
+			redirectNotFoundEntryPersistence ->
+				redirectNotFoundEntryPersistence.countByGroupId(groupId));
 	}
 
 	private int _getRedirectNotFoundEntryCount() throws Exception {

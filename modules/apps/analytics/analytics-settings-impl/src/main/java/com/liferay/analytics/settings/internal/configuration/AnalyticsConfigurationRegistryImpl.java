@@ -12,6 +12,7 @@ import com.liferay.analytics.message.storage.service.AnalyticsAssociationLocalSe
 import com.liferay.analytics.message.storage.service.AnalyticsDeleteMessageLocalService;
 import com.liferay.analytics.settings.configuration.AnalyticsConfiguration;
 import com.liferay.analytics.settings.configuration.AnalyticsConfigurationRegistry;
+import com.liferay.analytics.settings.internal.security.auth.verifier.AnalyticsSecurityAuthVerifier;
 import com.liferay.analytics.settings.rest.manager.AnalyticsSettingsManager;
 import com.liferay.analytics.settings.security.constants.AnalyticsSecurityConstants;
 import com.liferay.petra.executor.PortalExecutorManager;
@@ -20,30 +21,31 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
 import com.liferay.portal.configuration.module.configuration.BaseManagedServiceFactory;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
+import com.liferay.portal.kernel.cluster.ClusterMasterExecutor;
 import com.liferay.portal.kernel.concurrent.SystemExecutorServiceUtil;
 import com.liferay.portal.kernel.configuration.Filter;
 import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
+import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.CompanyConstants;
-import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.UserConstants;
 import com.liferay.portal.kernel.security.auth.CompanyInheritableThreadLocalCallable;
+import com.liferay.portal.kernel.security.auth.verifier.AuthVerifier;
 import com.liferay.portal.kernel.service.CompanyLocalService;
-import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
-import com.liferay.portal.kernel.util.PrefsPropsUtil;
+import com.liferay.portal.kernel.util.MapUtil;
+import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsUtil;
-import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.security.service.access.policy.model.SAPEntry;
 import com.liferay.portal.security.service.access.policy.service.SAPEntryLocalService;
@@ -113,24 +115,25 @@ public class AnalyticsConfigurationRegistryImpl
 			_analyticsConfigurationManagedServiceFactory.getCompanyIdsMap();
 
 		for (Map.Entry<String, Long> entry : companyIdsMap.entrySet()) {
-			if (Objects.equals(entry.getValue(), companyId)) {
-				try {
-					Configuration configuration =
-						_configurationAdmin.getConfiguration(
-							entry.getKey(), StringPool.QUESTION);
+			if (!Objects.equals(entry.getValue(), companyId)) {
+				continue;
+			}
 
-					return configuration.getProperties();
-				}
-				catch (Exception exception) {
-					if (_log.isWarnEnabled()) {
-						_log.warn(
-							"Unable to get configuration for company " +
-								companyId,
-							exception);
-					}
+			try {
+				Configuration configuration =
+					_configurationAdmin.getConfiguration(
+						entry.getKey(), StringPool.QUESTION);
 
-					break;
+				return configuration.getProperties();
+			}
+			catch (Exception exception) {
+				if (_log.isWarnEnabled()) {
+					_log.warn(
+						"Unable to get configuration for company " + companyId,
+						exception);
 				}
+
+				break;
 			}
 		}
 
@@ -166,6 +169,8 @@ public class AnalyticsConfigurationRegistryImpl
 	protected void activate(
 		BundleContext bundleContext, Map<String, Object> properties) {
 
+		_bundleContext = bundleContext;
+
 		modified(properties);
 
 		_companyLocalService.forEachCompany(
@@ -194,6 +199,10 @@ public class AnalyticsConfigurationRegistryImpl
 
 	@Deactivate
 	protected void deactivate() {
+		if (_authVerifierServiceRegistration != null) {
+			_authVerifierServiceRegistration.unregister();
+		}
+
 		_serviceRegistration.unregister();
 	}
 
@@ -267,30 +276,8 @@ public class AnalyticsConfigurationRegistryImpl
 				"liferayAnalyticsProjectId", "liferayAnalyticsURL"
 			});
 
-		for (String groupId :
-				PrefsPropsUtil.getStringArray(
-					companyId, "liferayAnalyticsGroupIds", StringPool.COMMA)) {
-
-			Group group = _groupLocalService.fetchGroup(
-				GetterUtil.getLong(groupId));
-
-			if (group == null) {
-				continue;
-			}
-
-			UnicodeProperties typeSettingsUnicodeProperties =
-				group.getTypeSettingsProperties();
-
-			typeSettingsUnicodeProperties.remove("analyticsChannelId");
-
-			group.setTypeSettingsProperties(typeSettingsUnicodeProperties);
-
-			_groupLocalService.updateGroup(group);
-		}
-
 		try {
-			_configurationProvider.deleteCompanyConfiguration(
-				AnalyticsConfiguration.class, companyId);
+			_analyticsSettingsManager.deleteCompanyConfiguration(companyId);
 		}
 		catch (Exception exception) {
 			_log.error(exception);
@@ -368,6 +355,10 @@ public class AnalyticsConfigurationRegistryImpl
 	private void _enable(long companyId) {
 		try {
 			_active = true;
+
+			if (!_clusterMasterExecutor.isMaster()) {
+				return;
+			}
 
 			_addAnalyticsAdministratorUser(companyId);
 			_addSAPEntry(companyId);
@@ -893,6 +884,28 @@ public class AnalyticsConfigurationRegistryImpl
 		}
 	}
 
+	private void _updateAuthVerifierServiceRegistration() {
+		if (_analyticsConfigurations.isEmpty()) {
+			if (_authVerifierServiceRegistration != null) {
+				_authVerifierServiceRegistration.unregister();
+
+				_authVerifierServiceRegistration = null;
+			}
+		}
+		else if (_authVerifierServiceRegistration == null) {
+			_authVerifierServiceRegistration = _bundleContext.registerService(
+				AuthVerifier.class,
+				new AnalyticsSecurityAuthVerifier(
+					_configurationProvider, _jsonFactory, _portal,
+					_userLocalService),
+				MapUtil.singletonDictionary(
+					"auth.verifier.AnalyticsSecurityAuthVerifier.urls.includes",
+					"/o/segments-asah/v1.0/asah-segments-entry,/o" +
+						"/segments-asah/v1.0/experiments/*,/v1.0" +
+							"/asah-segments-entry,/v1.0/experiments/*"));
+		}
+	}
+
 	private void _updated(long companyId, Dictionary<String, ?> dictionary) {
 		if (companyId != CompanyConstants.SYSTEM) {
 			_analyticsConfigurations.put(
@@ -922,6 +935,10 @@ public class AnalyticsConfigurationRegistryImpl
 		else {
 			if (Validator.isNull(dictionary.get("previousToken"))) {
 				_enable((Long)dictionary.get("companyId"));
+			}
+
+			if (!_clusterMasterExecutor.isMaster()) {
+				return;
 			}
 
 			AnalyticsConfiguration analyticsConfiguration =
@@ -983,6 +1000,12 @@ public class AnalyticsConfigurationRegistryImpl
 	@Reference
 	private AnalyticsSettingsManager _analyticsSettingsManager;
 
+	private ServiceRegistration<AuthVerifier> _authVerifierServiceRegistration;
+	private BundleContext _bundleContext;
+
+	@Reference
+	private ClusterMasterExecutor _clusterMasterExecutor;
+
 	@Reference
 	private CompanyLocalService _companyLocalService;
 
@@ -993,11 +1016,13 @@ public class AnalyticsConfigurationRegistryImpl
 	private ConfigurationProvider _configurationProvider;
 
 	private ExecutorService _executorService;
+	private final Set<Long> _initializedCompanyIds = new HashSet<>();
 
 	@Reference
-	private GroupLocalService _groupLocalService;
+	private JSONFactory _jsonFactory;
 
-	private final Set<Long> _initializedCompanyIds = new HashSet<>();
+	@Reference
+	private Portal _portal;
 
 	@Reference
 	private PortalExecutorManager _portalExecutorManager;
@@ -1032,6 +1057,8 @@ public class AnalyticsConfigurationRegistryImpl
 			_unmapPid(companyId);
 
 			_disable(companyId);
+
+			_updateAuthVerifierServiceRegistration();
 		}
 
 		@Override
@@ -1041,6 +1068,8 @@ public class AnalyticsConfigurationRegistryImpl
 			_unmapPid(companyId);
 
 			_updated(companyId, dictionary);
+
+			_updateAuthVerifierServiceRegistration();
 		}
 
 	}

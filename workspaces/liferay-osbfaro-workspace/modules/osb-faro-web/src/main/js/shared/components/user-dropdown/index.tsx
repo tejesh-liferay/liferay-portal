@@ -1,6 +1,6 @@
 import ClayButton from '@clayui/button';
 import ClayDropDown, {Align} from '@clayui/drop-down';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import getCN from 'classnames';
 import Item from './Item';
 import React, {Fragment, useEffect, useRef, useState} from 'react';
@@ -65,6 +65,8 @@ const userDropDown: React.FC<IUserDropdownProps> = ({
 		<>
 			<ContainerElement className={className}>
 				<Label
+					aria-expanded={active}
+					aria-haspopup="true"
 					onClick={handleActive}
 					ref={triggerElementRef}
 					showCaret={showCaret}
@@ -180,7 +182,7 @@ const Label = React.forwardRef<HTMLButtonElement, ILabelProps>(
 			{...otherProps}
 		>
 			<div className="text-truncate">
-				<Sticker circle className="avatar">
+				<Sticker circle className="avatar mr-3">
 					{getInitials(userName)}
 				</Sticker>
 

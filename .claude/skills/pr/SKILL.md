@@ -1,7 +1,7 @@
 ---
 
-allowed-tools: [Bash, Glob, Grep, Read, Skill]
-argument-hint: "[optional target-org/repo, message hint, or --skip-pr-check]"
+allowed-tools: [Agent, Bash, Glob, Grep, Read, Skill]
+argument-hint: "[optional target-org/repo, message hint, --skip-pr-check, or --skip-pr-reviewer <reason>]"
 description: Create a GitHub PR for the current branch. Use when the user asks to create a PR, send a PR, or invokes /pr.
 name: pr
 
@@ -23,7 +23,7 @@ Below, `${BASE_BRANCH}` stands for that base branch, and `<repository>` stands f
 
 - The current branch is a development branch, not `${BASE_BRANCH}` or any other protected branch.
 
-- The `pr-check` skill must pass. Skip only when `${ARGUMENTS}` contains `--skip-pr-check`. A skip requires a reason: take it from the text following the flag when present, otherwise prompt the user for one. The reason is recorded in the **PR Check** section, which is written for a skip rather than omitted.
+- The `pr-check` skill must pass. Skip only when `${ARGUMENTS}` contains `--skip-pr-check`. A skip requires a reason: take it from the text following the flag when present, otherwise prompt the user for one. The reason is recorded in the **PR Check** section, which is written for a skip rather than omitted. When `${ARGUMENTS}` contains `--skip-pr-reviewer`, pass the flag and the text following it to `pr-check`, which skips only its PR Reviewer validation.
 
 ## Input
 
@@ -38,6 +38,17 @@ A branch may span more than one ticket. Resolve the **ticket set** — every tic
 The ticket key follows the pattern `LPD-12345`, `LCD-12345`, `LRCI-1234`, and similar forms (uppercase letters, hyphen, digits).
 
 Collect every distinct ticket key from the subjects of the branch's commits relative to `${BASE_BRANCH}`. Each subject is prefixed with its ticket (`LPD-12345 <subject>`); extract every distinct key, in commit order (oldest first). When no commit carries a ticket, prompt the user for one.
+
+Fetch the summary, security level, labels, and links of each ticket in the set once the set is resolved, for **Security Mode** and for the wording check under **Pull Request**, but never its description, which for a security ticket usually holds the reproduction. Never change a ticket here. When a fetch fails, name the ticket that went unchecked, and ask the user whether the branch is a security change.
+
+### Security Mode
+
+A security change must not stand out on the public pull request. Its title, body, and commit messages read like any other change to the same code, and the details of the vulnerability stay in the private ticket. Decide on every run whether the branch is a security change, and treat it as one, without asking the user, when either of these holds:
+
+- A commit message on the branch names a vulnerability, or the commit message report from `pr-check` flagged or noted it.
+- A ticket in the set has a security level, a label, or a link that marks it as a security finding, or a summary that describes a vulnerability.
+
+When neither holds but the diff adds or changes a permission or access check, input validation, escaping or sanitization, path handling, deserialization, or token or CSRF handling, ask the user whether the branch is a security change, since routine work touches this code too. Ask as well when in doubt. A false positive costs only a plainer description, while a miss can publish the details. Tell the user that security mode is on and which of these set it, and never say so in the PR.
 
 ### Target Repository
 
@@ -58,6 +69,8 @@ The target repository defaults to `<fork-owner>/<repository>`. When `${ARGUMENTS
 - `liferay-search`
 - `liferay-site-management`
 
+When the `pr-check` run reports that the branch sits on the forward target and `${ARGUMENTS}` names no repository, use the forward target instead of asking.
+
 The following short aliases resolve to a target repository:
 
 - `brian` → `brianchandotcom/<repository>`
@@ -68,7 +81,7 @@ The PR head is `<github-username>:<branch-name>` (the GitHub username is read fr
 
 ### Pushed Branch
 
-Push the current branch to the user's remote when it has not been pushed yet or when new local commits exist.
+Push the current branch to the user's remote when it has not been pushed yet or when new local commits exist. Push only after the user approves the title and body, since a reword under **Pull Request** changes the commits.
 
 ### Pull Request
 
@@ -86,7 +99,7 @@ https://liferay.atlassian.net/browse/TICKET-ID-2
 
 ## What Is Being Fixed
 
-Explain the problem or bug that motivated the change — what was going wrong or what was missing.
+Explain the problem or bug that motivated the change — what was going wrong or what was missing. In security mode, state what the code now does instead, as the paragraphs below explain.
 
 ## How It Is Being Fixed
 
@@ -105,6 +118,10 @@ This optional section is only included when the commits do not add any tests. It
 
 The **PR Check** section is the Results Summary block emitted by the `pr-check` skill that ran as the precondition — the overall state line, the tested SHA, the table of validations, and every note appended below it, since any row can carry a note, a `PASS` included — pasted verbatim, followed by a hidden marker. The marker is an HTML comment, invisible in rendered Markdown, whose payload is a JSON object of the form `<!-- pr-check {"result": "<state>", "sha": "<tested-SHA>"} -->`, where `<state>` is `success` when the overall state is `PASS` and `failure` when it is `FAIL`, so a run carrying `NOT VERIFIED` rows records `success`, and `<tested-SHA>` is the full 40-character SHA from the Results Summary. The webhook reads the `result` and `sha` fields to apply the `pr-check` commit status to that SHA and the `pr-check - <state>` label to the PR, so this skill records no status or label itself.
 
+When `build/test-plan/result.json` exists and its `head` is the tested SHA, add a `Test plan: <count> run, <passed> passed.` line between the Results Summary block and the marker. Leave it out otherwise. Put a blank line before and after it. `<count>` is the number of entries in `tests`. `<passed>` is the number of those entries whose `result` is `passed`.
+
+When `build/pr-check/run.json` exists and its `sha` is the tested SHA, add its `minutes`, `model`, `skill`, and `tokens` fields to the marker, keeping the keys alphabetical, such as `<!-- pr-check {"minutes": 14, "model": "claude-opus-5-5", "result": "success", "sha": "<tested-SHA>", "skill": "<skill-hash>", "tokens": {"main": 895378, "reviewer": 707952, "subagents": 380217}} -->`. Leave them out otherwise. The webhook reads only `result` and `sha`, and the other fields record what the run cost.
+
 When pr-check was skipped via `--skip-pr-check`, still write the section, but as a skip rather than a run. Under the same `## PR Check` heading, the body is a single `**pr-check: SKIPPED** — <reason>` line with no table, and the marker payload adds a `reason` field alongside `result` (set to `skipped`) and the PR head SHA. The JSON object keys are alphabetical (`reason`, `result`, `sha`).
 
 ```markdown
@@ -114,6 +131,12 @@ When pr-check was skipped via `--skip-pr-check`, still write the section, but as
 ```
 
 The webhook applies the status and label when it processes the `pull_request` event for the newly opened PR, so no publish step is needed at creation. Use the `pr-check-publish` skill only to record a later pr-check run on an existing PR.
+
+In security mode, have a subagent write the title and the **What Is Being Fixed** and **How It Is Being Fixed** sections. Give it only the diff, this paragraph, and the titles of the commits that the commit message report from `pr-check` neither flagged nor noted and that the check below would not flag. The tickets, this session, and any flagged or noted title hold the details of the vulnerability, and an instruction to ignore what is already in context is no barrier. It describes the change the way the same diff would read as routine maintenance: the classes and methods it touches, how it changes them, and which test classes it adds, rather than the protection it adds or who may now do what. Under **What Is Being Fixed**, it says what the code now does, never what was wrong before. It takes each verb from the change itself rather than a stock phrase, and keeps every statement true, so that a change in behavior is never called a refactor. It leaves out how the defect could be exploited, what could reach it, what it allowed, any word that labels the change as a vulnerability fix, and any placeholder such as a pointer to the ticket.
+
+Before presenting the title and the body, check them and the summary of each ticket in the set for the details that **Security Changes** in [commit.md](../../rules/commit.md) says to leave out, and suggest a wording for each one that follows that section. In security mode, also flag any sentence that says what was wrong before the change, names a protection the change adds, or says who may now do what. When pr-check was skipped, check the message of every commit on the branch as well. Present the findings with the proposed title and body, together with any commit message report pr-check showed, and say that nothing here blocks the PR and that the user decides. In every mode, never copy a ticket summary into the title or the body. Never change a ticket, since the user changes it in Jira when they agree, and never copy a finding into the PR.
+
+In security mode, also have the same subagent propose a new message, written from the commit's diff alone and never from its current message, for each commit that has not been pushed yet and whose message the commit message report from `pr-check` flagged or noted, or the check above would flag. Reword a commit only once the user approves its new message, keep its tree unchanged, and run pr-check again before creating the PR, since its Results Summary names the SHA it tested. Leave pushed commits as they are.
 
 Use a direct, to-the-point style. Avoid being verbose. Present the proposed title and body to the user before submitting, and proceed once they approve.
 

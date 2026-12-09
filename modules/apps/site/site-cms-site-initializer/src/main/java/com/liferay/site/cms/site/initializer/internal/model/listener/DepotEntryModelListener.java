@@ -13,6 +13,7 @@ import com.liferay.portal.kernel.exception.ModelListenerException;
 import com.liferay.portal.kernel.model.BaseModelListener;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.ModelListener;
+import com.liferay.site.cms.site.initializer.util.CMSDefaultValueUtil;
 
 import java.util.List;
 
@@ -36,6 +37,11 @@ public class DepotEntryModelListener extends BaseModelListener<DepotEntry> {
 				return;
 			}
 
+			if (depotEntry.getType() == DepotConstants.TYPE_SPACE) {
+				CMSDefaultValueUtil.deleteObjectEntries(
+					depotEntry.getCompanyId(), depotEntry.getGroupId());
+			}
+
 			List<AssetVocabularyGroupRel> assetVocabularyGroupRels =
 				_assetVocabularyGroupRelLocalService.
 					getAssetVocabularyGroupRelsByGroupIdAndDepotEntryType(
@@ -50,13 +56,14 @@ public class DepotEntryModelListener extends BaseModelListener<DepotEntry> {
 							assetVocabularyGroupRel.getVocabularyId(),
 							depotEntry.getType());
 
-				if (spaceAssetVocabularyGroupRels.size() == 1) {
-					_assetVocabularyGroupRelLocalService.
-						addAssetVocabularyGroupRel(
-							GroupConstants.ANY_PARENT_GROUP_ID,
-							assetVocabularyGroupRel.getVocabularyId(),
-							depotEntry.getType());
+				if (spaceAssetVocabularyGroupRels.size() != 1) {
+					continue;
 				}
+
+				_assetVocabularyGroupRelLocalService.addAssetVocabularyGroupRel(
+					GroupConstants.ANY_PARENT_GROUP_ID,
+					assetVocabularyGroupRel.getVocabularyId(),
+					depotEntry.getType());
 			}
 		}
 		catch (Exception exception) {

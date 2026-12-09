@@ -9,7 +9,6 @@ import com.liferay.asset.kernel.AssetRendererFactoryRegistryUtil;
 import com.liferay.asset.kernel.model.AssetCategory;
 import com.liferay.asset.kernel.model.AssetEntry;
 import com.liferay.asset.kernel.model.AssetRendererFactory;
-import com.liferay.asset.kernel.search.AssetSearcherFactory;
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.persistence.AssetEntryQuery;
 import com.liferay.asset.util.AssetHelper;
@@ -120,7 +119,7 @@ public class AssetEntriesWithSameAssetCategoryRelatedInfoItemCollectionProvider
 		}
 
 		try {
-			long[] groupIds = _getGroupIds(assetEntry);
+			long[] groupIds = _getGroupIds();
 
 			SearchContext searchContext = _getSearchContext(groupIds);
 
@@ -484,7 +483,7 @@ public class AssetEntriesWithSameAssetCategoryRelatedInfoItemCollectionProvider
 		assetEntryQuery.setAllCategoryIds(allCategoryIds);
 		assetEntryQuery.setAnyCategoryIds(anyCategoryIds);
 
-		BaseSearcher baseSearcher = _assetSearcherFactory.createBaseSearcher(
+		BaseSearcher baseSearcher = _assetHelper.createBaseSearcher(
 			assetEntryQuery);
 
 		BooleanQuery booleanQuery = baseSearcher.getFullQuery(searchContext);
@@ -504,9 +503,11 @@ public class AssetEntriesWithSameAssetCategoryRelatedInfoItemCollectionProvider
 			String[] itemTypes = configuration.get("item_types");
 
 			for (String itemType : itemTypes) {
-				if (Validator.isNotNull(itemType)) {
-					classNameIds.add(_portal.getClassNameId(itemType));
+				if (Validator.isNull(itemType)) {
+					continue;
 				}
+
+				classNameIds.add(_portal.getClassNameId(itemType));
 			}
 
 			if (ListUtil.isNotEmpty(classNameIds)) {
@@ -521,20 +522,11 @@ public class AssetEntriesWithSameAssetCategoryRelatedInfoItemCollectionProvider
 			serviceContext.getCompanyId(), true);
 	}
 
-	private long[] _getGroupIds(AssetEntry assetEntry) throws PortalException {
+	private long[] _getGroupIds() throws PortalException {
 		ServiceContext serviceContext =
 			ServiceContextThreadLocal.getServiceContext();
 
 		long scopeGroupId = serviceContext.getScopeGroupId();
-
-		DepotEntry depotEntry = _depotEntryLocalService.fetchGroupDepotEntry(
-			assetEntry.getGroupId());
-
-		if ((depotEntry == null) ||
-			(depotEntry.getType() != DepotConstants.TYPE_SPACE)) {
-
-			return new long[] {scopeGroupId};
-		}
 
 		return ArrayUtil.append(
 			new long[] {scopeGroupId},
@@ -663,9 +655,6 @@ public class AssetEntriesWithSameAssetCategoryRelatedInfoItemCollectionProvider
 
 	@Reference
 	private AssetHelper _assetHelper;
-
-	@Reference
-	private AssetSearcherFactory _assetSearcherFactory;
 
 	@Reference
 	private DepotEntryLocalService _depotEntryLocalService;

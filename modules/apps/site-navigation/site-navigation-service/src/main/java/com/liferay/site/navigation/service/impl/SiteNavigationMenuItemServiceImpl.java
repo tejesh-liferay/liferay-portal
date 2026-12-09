@@ -5,15 +5,22 @@
 
 package com.liferay.site.navigation.service.impl;
 
+import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.log.Log;
+import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.site.navigation.model.SiteNavigationMenu;
 import com.liferay.site.navigation.model.SiteNavigationMenuItem;
 import com.liferay.site.navigation.service.base.SiteNavigationMenuItemServiceBaseImpl;
+import com.liferay.site.navigation.type.SiteNavigationMenuItemType;
+import com.liferay.site.navigation.type.SiteNavigationMenuItemTypeRegistry;
 
 import java.util.List;
 
@@ -90,9 +97,8 @@ public class SiteNavigationMenuItemServiceImpl
 		throws PortalException {
 
 		SiteNavigationMenuItem siteNavigationMenuItem =
-			siteNavigationMenuItemLocalService.
-				getSiteNavigationMenuItemByExternalReferenceCode(
-					externalReferenceCode, groupId);
+			siteNavigationMenuItemPersistence.findByERC_G(
+				externalReferenceCode, groupId);
 
 		_siteNavigationMenuModelResourcePermission.check(
 			getPermissionChecker(),
@@ -134,15 +140,22 @@ public class SiteNavigationMenuItemServiceImpl
 		throws PortalException {
 
 		SiteNavigationMenuItem siteNavigationMenuItem =
-			siteNavigationMenuItemLocalService.
-				getSiteNavigationMenuItemByExternalReferenceCode(
-					externalReferenceCode, groupId);
+			siteNavigationMenuItemPersistence.findByERC_G(
+				externalReferenceCode, groupId);
 
 		if (siteNavigationMenuItem != null) {
 			_siteNavigationMenuModelResourcePermission.check(
 				getPermissionChecker(),
 				siteNavigationMenuItem.getSiteNavigationMenuId(),
 				ActionKeys.VIEW);
+
+			if (!_hasPermission(siteNavigationMenuItem)) {
+				throw new PrincipalException.MustHavePermission(
+					getPermissionChecker(),
+					SiteNavigationMenuItem.class.getName(),
+					siteNavigationMenuItem.getSiteNavigationMenuItemId(),
+					ActionKeys.VIEW);
+			}
 		}
 
 		return siteNavigationMenuItem;
@@ -156,8 +169,9 @@ public class SiteNavigationMenuItemServiceImpl
 		_siteNavigationMenuModelResourcePermission.check(
 			getPermissionChecker(), siteNavigationMenuId, ActionKeys.VIEW);
 
-		return siteNavigationMenuItemLocalService.getSiteNavigationMenuItems(
-			siteNavigationMenuId);
+		return _filterSiteNavigationMenuItems(
+			siteNavigationMenuItemLocalService.getSiteNavigationMenuItems(
+				siteNavigationMenuId));
 	}
 
 	@Override
@@ -168,8 +182,9 @@ public class SiteNavigationMenuItemServiceImpl
 		_siteNavigationMenuModelResourcePermission.check(
 			getPermissionChecker(), siteNavigationMenuId, ActionKeys.VIEW);
 
-		return siteNavigationMenuItemLocalService.getSiteNavigationMenuItems(
-			siteNavigationMenuId, parentSiteNavigationMenuItemId);
+		return _filterSiteNavigationMenuItems(
+			siteNavigationMenuItemLocalService.getSiteNavigationMenuItems(
+				siteNavigationMenuId, parentSiteNavigationMenuItemId));
 	}
 
 	@Override
@@ -181,8 +196,9 @@ public class SiteNavigationMenuItemServiceImpl
 		_siteNavigationMenuModelResourcePermission.check(
 			getPermissionChecker(), siteNavigationMenuId, ActionKeys.VIEW);
 
-		return siteNavigationMenuItemLocalService.getSiteNavigationMenuItems(
-			siteNavigationMenuId, orderByComparator);
+		return _filterSiteNavigationMenuItems(
+			siteNavigationMenuItemLocalService.getSiteNavigationMenuItems(
+				siteNavigationMenuId, orderByComparator));
 	}
 
 	@Override
@@ -223,6 +239,63 @@ public class SiteNavigationMenuItemServiceImpl
 			getUserId(), siteNavigationMenuItemId, typeSettings,
 			serviceContext);
 	}
+
+	private List<SiteNavigationMenuItem> _filterSiteNavigationMenuItems(
+			List<SiteNavigationMenuItem> siteNavigationMenuItems)
+		throws PortalException {
+
+		return TransformUtil.transform(
+			siteNavigationMenuItems,
+			siteNavigationMenuItem -> {
+				try {
+					if (_hasPermission(siteNavigationMenuItem)) {
+						return siteNavigationMenuItem;
+					}
+				}
+				catch (Exception exception) {
+					if (_log.isDebugEnabled()) {
+						_log.debug(exception);
+					}
+				}
+
+				return null;
+			});
+	}
+
+	private boolean _hasPermission(
+			SiteNavigationMenuItem siteNavigationMenuItem)
+		throws PortalException {
+
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		if (_siteNavigationMenuModelResourcePermission.contains(
+				permissionChecker,
+				siteNavigationMenuItem.getSiteNavigationMenuId(),
+				ActionKeys.UPDATE)) {
+
+			return true;
+		}
+
+		SiteNavigationMenuItemType siteNavigationMenuItemType =
+			_siteNavigationMenuItemTypeRegistry.getSiteNavigationMenuItemType(
+				siteNavigationMenuItem.getType());
+
+		if ((siteNavigationMenuItemType != null) &&
+			siteNavigationMenuItemType.hasPermission(
+				permissionChecker, siteNavigationMenuItem)) {
+
+			return true;
+		}
+
+		return false;
+	}
+
+	private static final Log _log = LogFactoryUtil.getLog(
+		SiteNavigationMenuItemServiceImpl.class);
+
+	@Reference
+	private SiteNavigationMenuItemTypeRegistry
+		_siteNavigationMenuItemTypeRegistry;
 
 	@Reference(
 		target = "(model.class.name=com.liferay.site.navigation.model.SiteNavigationMenu)"

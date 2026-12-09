@@ -151,16 +151,6 @@ public class DDMStructureLayoutLocalServiceUtil {
 		return getService().deleteDDMStructureLayout(structureLayoutId);
 	}
 
-	public static void deleteDDMStructureLayouts(
-			long classNameId,
-			com.liferay.dynamic.data.mapping.model.DDMStructureVersion
-				ddmStructureVersion)
-		throws PortalException {
-
-		getService().deleteDDMStructureLayouts(
-			classNameId, ddmStructureVersion);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -169,18 +159,6 @@ public class DDMStructureLayoutLocalServiceUtil {
 		throws PortalException {
 
 		return getService().deletePersistedModel(persistedModel);
-	}
-
-	public static void deleteStructureLayout(
-		DDMStructureLayout structureLayout) {
-
-		getService().deleteStructureLayout(structureLayout);
-	}
-
-	public static void deleteStructureLayout(long structureLayoutId)
-		throws PortalException {
-
-		getService().deleteStructureLayout(structureLayoutId);
 	}
 
 	public static <T> T dslQuery(DSLQuery dslQuery) {
@@ -286,19 +264,6 @@ public class DDMStructureLayoutLocalServiceUtil {
 
 		return getService().fetchDDMStructureLayoutByUuidAndGroupId(
 			uuid, groupId);
-	}
-
-	public static DDMStructureLayout fetchStructureLayout(
-		long structureLayoutId) {
-
-		return getService().fetchStructureLayout(structureLayoutId);
-	}
-
-	public static DDMStructureLayout fetchStructureLayout(
-		long groupId, long classNameId, String structureLayoutKey) {
-
-		return getService().fetchStructureLayout(
-			groupId, classNameId, structureLayoutKey);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery
@@ -480,34 +445,11 @@ public class DDMStructureLayoutLocalServiceUtil {
 			orderByComparator);
 	}
 
-	public static int getStructureLayoutsCount(long groupId) {
-		return getService().getStructureLayoutsCount(groupId);
-	}
-
 	public static int getStructureLayoutsCount(
 		long groupId, long classNameId, long structureVersionId) {
 
 		return getService().getStructureLayoutsCount(
 			groupId, classNameId, structureVersionId);
-	}
-
-	public static List<DDMStructureLayout> search(
-			long companyId, long[] groupIds, long classNameId, String keywords,
-			int start, int end,
-			OrderByComparator<DDMStructureLayout> orderByComparator)
-		throws PortalException {
-
-		return getService().search(
-			companyId, groupIds, classNameId, keywords, start, end,
-			orderByComparator);
-	}
-
-	public static int searchCount(
-			long companyId, long[] groupIds, long classNameId, String keywords)
-		throws PortalException {
-
-		return getService().searchCount(
-			companyId, groupIds, classNameId, keywords);
 	}
 
 	/**
@@ -524,16 +466,6 @@ public class DDMStructureLayoutLocalServiceUtil {
 		DDMStructureLayout ddmStructureLayout) {
 
 		return getService().updateDDMStructureLayout(ddmStructureLayout);
-	}
-
-	public static DDMStructureLayout updateStructureLayout(
-			long structureLayoutId,
-			com.liferay.dynamic.data.mapping.model.DDMFormLayout ddmFormLayout,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws PortalException {
-
-		return getService().updateStructureLayout(
-			structureLayoutId, ddmFormLayout, serviceContext);
 	}
 
 	public static DDMStructureLayout updateStructureLayout(
@@ -558,4 +490,4 @@ public class DDMStructureLayoutLocalServiceUtil {
 			DDMStructureLayoutLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:682818008
+// LIFERAY-SERVICE-BUILDER-HASH:-1137544503

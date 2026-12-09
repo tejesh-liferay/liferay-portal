@@ -55,7 +55,6 @@ import com.liferay.dynamic.data.mapping.storage.DDMStorageAdapter;
 import com.liferay.dynamic.data.mapping.storage.DDMStorageAdapterRegistry;
 import com.liferay.dynamic.data.mapping.util.DDMFormFactory;
 import com.liferay.dynamic.data.mapping.util.DDMFormLayoutFactory;
-import com.liferay.dynamic.data.mapping.util.DDMFormValuesMerger;
 import com.liferay.dynamic.data.mapping.util.comparator.DDMFormInstanceModifiedDateComparator;
 import com.liferay.dynamic.data.mapping.util.comparator.DDMFormInstanceNameComparator;
 import com.liferay.frontend.js.loader.modules.extender.npm.NPMResolver;
@@ -67,7 +66,7 @@ import com.liferay.frontend.taglib.clay.servlet.taglib.util.NavigationItem;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.NavigationItemListBuilder;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.ViewTypeItem;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.ViewTypeItemList;
-import com.liferay.frontend.taglib.servlet.taglib.util.EmptyResultMessageKeys;
+import com.liferay.frontend.taglib.servlet.taglib.util.AnimationType;
 import com.liferay.journal.article.dynamic.data.mapping.form.field.type.constants.JournalArticleDDMFormFieldTypeConstants;
 import com.liferay.layout.dynamic.data.mapping.form.field.type.constants.LayoutDDMFormFieldTypeConstants;
 import com.liferay.object.model.ObjectDefinition;
@@ -156,7 +155,6 @@ public class DDMFormAdminDisplayContext {
 		DDMFormRenderer ddmFormRenderer,
 		DDMFormTemplateContextFactory ddmFormTemplateContextFactory,
 		DDMFormValuesFactory ddmFormValuesFactory,
-		DDMFormValuesMerger ddmFormValuesMerger,
 		DDMFormWebConfiguration ddmFormWebConfiguration,
 		DDMStorageAdapterRegistry ddmStorageAdapterRegistry,
 		DDMStructureLocalService ddmStructureLocalService,
@@ -180,7 +178,6 @@ public class DDMFormAdminDisplayContext {
 			ddmFormInstanceVersionLocalService;
 		_ddmFormTemplateContextFactory = ddmFormTemplateContextFactory;
 		_ddmFormValuesFactory = ddmFormValuesFactory;
-		_ddmFormValuesMerger = ddmFormValuesMerger;
 		_ddmFormWebConfiguration = ddmFormWebConfiguration;
 		_ddmStorageAdapterRegistry = ddmStorageAdapterRegistry;
 		_ddmStructureLocalService = ddmStructureLocalService;
@@ -504,7 +501,7 @@ public class DDMFormAdminDisplayContext {
 			ddmFormAdminRequestHelper.getRequest(),
 			PortalUtil.getHttpServletResponse(renderResponse),
 			_ddmFormInstanceRecordService, _ddmFormInstanceVersionLocalService,
-			ddmFormRenderer, _ddmFormValuesFactory, _ddmFormValuesMerger);
+			ddmFormRenderer, _ddmFormValuesFactory);
 	}
 
 	public DDMFormViewFormInstanceRecordsDisplayContext
@@ -587,8 +584,7 @@ public class DDMFormAdminDisplayContext {
 
 	public String getDisplayStyle() {
 		if (_displayStyle == null) {
-			_displayStyle = getDisplayStyle(
-				renderRequest, _ddmFormWebConfiguration, getDisplayViews());
+			_displayStyle = getDisplayStyle(renderRequest, getDisplayViews());
 		}
 
 		return _displayStyle;
@@ -624,14 +620,12 @@ public class DDMFormAdminDisplayContext {
 		).build();
 	}
 
-	public EmptyResultMessageKeys.AnimationType
-		getEmptyResultMessageAnimationType() {
-
+	public AnimationType getEmptyResultMessageAnimationType() {
 		if (isSearch()) {
-			return EmptyResultMessageKeys.AnimationType.SUCCESS;
+			return AnimationType.SUCCESS;
 		}
 
-		return EmptyResultMessageKeys.AnimationType.EMPTY;
+		return AnimationType.EMPTY;
 	}
 
 	public String getEmptyResultMessageDescription() {
@@ -1370,9 +1364,11 @@ public class DDMFormAdminDisplayContext {
 			List<String> scopes = Arrays.asList(
 				StringUtil.split(jsonObject.getString("scope")));
 
-			if (scopes.contains("forms")) {
-				newJSONArray.put(jsonObject);
+			if (!scopes.contains("forms")) {
+				continue;
 			}
+
+			newJSONArray.put(jsonObject);
 		}
 
 		return newJSONArray;
@@ -1441,9 +1437,7 @@ public class DDMFormAdminDisplayContext {
 	}
 
 	protected String getDisplayStyle(
-		PortletRequest portletRequest,
-		DDMFormWebConfiguration ddmFormWebConfiguration,
-		String[] displayViews) {
+		PortletRequest portletRequest, String[] displayViews) {
 
 		PortalPreferences portalPreferences =
 			PortletPreferencesFactoryUtil.getPortalPreferences(portletRequest);
@@ -1798,7 +1792,6 @@ public class DDMFormAdminDisplayContext {
 		_ddmFormInstanceVersionLocalService;
 	private final DDMFormTemplateContextFactory _ddmFormTemplateContextFactory;
 	private final DDMFormValuesFactory _ddmFormValuesFactory;
-	private final DDMFormValuesMerger _ddmFormValuesMerger;
 	private final DDMFormWebConfiguration _ddmFormWebConfiguration;
 	private final DDMStorageAdapterRegistry _ddmStorageAdapterRegistry;
 	private DDMStructure _ddmStructure;

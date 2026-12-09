@@ -5,31 +5,55 @@
 
 package com.liferay.site.pim.site.initializer.internal.connector;
 
+import com.liferay.asset.kernel.model.AssetCategory;
+import com.liferay.asset.kernel.model.AssetCategoryConstants;
+import com.liferay.asset.kernel.model.AssetTag;
+import com.liferay.asset.kernel.model.AssetVocabulary;
+import com.liferay.asset.kernel.model.AssetVocabularyConstants;
+import com.liferay.asset.kernel.service.AssetCategoryLocalService;
+import com.liferay.asset.kernel.service.AssetTagLocalService;
+import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
+import com.liferay.list.type.model.ListTypeEntry;
 import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.petra.function.UnsafeTriFunction;
 import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONArray;
+import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
+import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.ModelHintsUtil;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.util.FriendlyURLNormalizer;
+import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.MapUtil;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.kernel.uuid.PortalUUIDUtil;
 import com.liferay.site.pim.site.initializer.connector.PIMConnector;
 import com.liferay.site.pim.site.initializer.connector.PIMConnectorChannelField;
+import com.liferay.site.pim.site.initializer.exception.PIMConnectorException;
+import com.liferay.site.pim.site.initializer.internal.util.PIMConnectorFieldMappingRulesUtil;
 import com.liferay.site.pim.site.initializer.internal.util.PIMConnectorFieldMappingsUtil;
 
 import java.io.Serializable;
 
+import java.util.Collection;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.osgi.service.component.annotations.Component;
@@ -45,24 +69,6 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 	public static final String KEY = "liferay-commerce";
 
 	@Override
-	public String execute(ObjectEntry pimConnectorObjectEntry)
-		throws Exception {
-
-		Map<String, List<ObjectEntry>> pimFieldMappingObjectEntriesMap =
-			getPIMFieldMappingObjectEntriesMap(pimConnectorObjectEntry);
-		Map<String, List<ObjectEntry>> pimProductObjectEntriesMap =
-			getPIMProductObjectEntriesMap(
-				pimConnectorObjectEntry.getCompanyId());
-
-		return String.valueOf(
-			JSONUtil.toJSONArray(
-				pimProductObjectEntriesMap.entrySet(),
-				entry -> _createProductJSONObject(
-					entry.getKey(), pimFieldMappingObjectEntriesMap,
-					entry.getValue())));
-	}
-
-	@Override
 	public String getKey() {
 		return KEY;
 	}
@@ -70,7 +76,8 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 	@Override
 	public List<PIMConnectorChannelField> getPIMConnectorChannelFields() {
 		return ListUtil.fromArray(
-			_PIM_CONNECTOR_CHANNEL_FIELD_CATALOG_ID,
+			_PIM_CONNECTOR_CHANNEL_FIELD_CATALOG_EXTERNAL_REFERENCE_CODE,
+			_PIM_CONNECTOR_CHANNEL_FIELD_CATEGORIES,
 			_PIM_CONNECTOR_CHANNEL_FIELD_DEPTH,
 			_PIM_CONNECTOR_CHANNEL_FIELD_DESCRIPTION,
 			_PIM_CONNECTOR_CHANNEL_FIELD_HEIGHT,
@@ -87,19 +94,241 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 	}
 
 	@Override
+	public String
+		getPIMConnectorConfigurationObjectDefinitionExternalReferenceCode() {
+
+		return "L_PIM_CONNECTOR_CONFIGURATION_LIFERAY_COMMERCE";
+	}
+
+	@Override
 	public boolean isActive(long companyId) {
 		return true;
 	}
 
+	@Override
+	protected String doExecute(
+			Map<String, Serializable> pimConnectorConfigurationValues,
+			ObjectEntry pimConnectorObjectEntry,
+			Map<String, List<ObjectEntry>> pimFieldMappingObjectEntriesMap,
+			Map<String, ObjectEntry> pimFieldMappingRuleObjectEntriesMap,
+			Map<String, List<ObjectEntry>> pimProductObjectEntriesMap)
+		throws Exception {
+
+		String url = MapUtil.getString(pimConnectorConfigurationValues, "url");
+
+		while (url.endsWith(StringPool.SLASH)) {
+			url = url.substring(0, url.length() - 1);
+		}
+
+		if (Validator.isNull(url) || !Validator.isUrl(url) ||
+			(!url.startsWith(Http.HTTP_WITH_SLASH) &&
+			 !url.startsWith(Http.HTTPS_WITH_SLASH))) {
+
+			throw new PIMConnectorException("enter-a-valid-url");
+		}
+
+		Map<String, AssetCategory> assetCategoriesMap = new TreeMap<>();
+		Map<String, JSONObject> optionJSONObjectsMap = new TreeMap<>();
+		Map<String, String> taxonomyCategoryNamesMap = new TreeMap<>();
+
+		JSONArray jsonArray = JSONUtil.toJSONArray(
+			pimProductObjectEntriesMap.entrySet(),
+			entry -> {
+				JSONObject jsonObject = _createProductJSONObject(
+					entry.getKey(), assetCategoriesMap,
+					pimFieldMappingObjectEntriesMap,
+					pimFieldMappingRuleObjectEntriesMap, entry.getValue(),
+					taxonomyCategoryNamesMap);
+
+				JSONArray productOptionsJSONArray = jsonObject.getJSONArray(
+					"productOptions");
+
+				if (productOptionsJSONArray == null) {
+					return jsonObject;
+				}
+
+				for (int i = 0; i < productOptionsJSONArray.length(); i++) {
+					JSONObject productOptionJSONObject =
+						productOptionsJSONArray.getJSONObject(i);
+
+					optionJSONObjectsMap.putIfAbsent(
+						productOptionJSONObject.getString(
+							"optionExternalReferenceCode"),
+						JSONUtil.put(
+							"fieldType", "select"
+						).put(
+							"key", productOptionJSONObject.getString("key")
+						).put(
+							"name",
+							productOptionJSONObject.getJSONObject("name")
+						).put(
+							"skuContributor", true
+						));
+				}
+
+				return jsonObject;
+			});
+
+		LiferayCommercePIMClient liferayCommercePIMClient =
+			new LiferayCommercePIMClient(
+				MapUtil.getString(pimConnectorConfigurationValues, "clientId"),
+				MapUtil.getString(
+					pimConnectorConfigurationValues, "clientSecret"),
+				_http, _jsonFactory, url);
+
+		try {
+			liferayCommercePIMClient.authenticate();
+
+			for (Map.Entry<String, JSONObject> entry :
+					optionJSONObjectsMap.entrySet()) {
+
+				liferayCommercePIMClient.putOptionByExternalReferenceCode(
+					entry.getKey(), entry.getValue());
+			}
+
+			_putSiteTaxonomyVocabularies(
+				assetCategoriesMap.values(),
+				pimConnectorObjectEntry.getCompanyId(),
+				liferayCommercePIMClient, taxonomyCategoryNamesMap);
+
+			_putSiteTaxonomyCategories(
+				assetCategoriesMap.values(), liferayCommercePIMClient,
+				taxonomyCategoryNamesMap);
+
+			JSONObject jsonObject = liferayCommercePIMClient.postImportTask(
+				jsonArray);
+
+			return JSONUtil.put(
+				"batchExternalReferenceCode",
+				jsonObject.getString("externalReferenceCode")
+			).put(
+				"log", liferayCommercePIMClient.getLogJSONArray()
+			).put(
+				"status", jsonObject.getString("executeStatus")
+			).toString(
+				2
+			);
+		}
+		catch (PIMConnectorException pimConnectorException) {
+			throw new PIMConnectorException(
+				pimConnectorException.getMessage(),
+				JSONUtil.put(
+					"log", liferayCommercePIMClient.getLogJSONArray()
+				).toString(
+					2
+				),
+				pimConnectorException);
+		}
+		catch (Exception exception) {
+			throw new PIMConnectorException(
+				"an-unexpected-error-occurred",
+				JSONUtil.put(
+					"log", liferayCommercePIMClient.getLogJSONArray()
+				).toString(
+					2
+				),
+				exception);
+		}
+	}
+
+	private JSONArray _createCategoriesJSONArray(
+			Map<String, AssetCategory> assetCategoriesMap,
+			ObjectDefinition objectDefinition,
+			Map<String, List<ObjectEntry>> pimFieldMappingObjectEntriesMap,
+			Map<String, ObjectEntry> pimFieldMappingRuleObjectEntriesMap,
+			ObjectEntry pimProductObjectEntry,
+			Map<String, String> taxonomyCategoryNamesMap,
+			Map<String, Serializable> values)
+		throws Exception {
+
+		ObjectEntry pimFieldMappingRuleObjectEntry =
+			pimFieldMappingRuleObjectEntriesMap.get(
+				_PIM_CONNECTOR_CHANNEL_FIELD_CATEGORIES.getName());
+
+		return PIMConnectorFieldMappingsUtil.getChannelFieldValuesJSONArray(
+			objectDefinition, _PIM_CONNECTOR_CHANNEL_FIELD_CATEGORIES,
+			pimFieldMappingObjectEntriesMap, pimFieldMappingRuleObjectEntry,
+			(pimFieldMappingObjectEntry, pimConnectorChannelFieldValuesMap) -> {
+				if (PIMConnectorFieldMappingsUtil.isCategories(
+						pimFieldMappingObjectEntry)) {
+
+					for (AssetCategory assetCategory :
+							_assetCategoryLocalService.getCategories(
+								objectDefinition.getClassName(),
+								pimProductObjectEntry.getObjectEntryId())) {
+
+						AssetVocabulary assetVocabulary =
+							_assetVocabularyLocalService.getVocabulary(
+								assetCategory.getVocabularyId());
+
+						if (assetVocabulary.getVisibilityType() ==
+								AssetVocabularyConstants.
+									VISIBILITY_TYPE_INTERNAL) {
+
+							continue;
+						}
+
+						assetCategoriesMap.putIfAbsent(
+							assetCategory.getExternalReferenceCode(),
+							assetCategory);
+						pimConnectorChannelFieldValuesMap.putIfAbsent(
+							assetCategory.getExternalReferenceCode(),
+							JSONUtil.put(
+								"externalReferenceCode",
+								assetCategory.getExternalReferenceCode()));
+					}
+
+					return;
+				}
+
+				for (String value :
+						PIMConnectorFieldMappingsUtil.getValues(
+							objectDefinition, pimFieldMappingObjectEntry,
+							pimProductObjectEntry, values)) {
+
+					String pimConnectorChannelFieldValue =
+						PIMConnectorFieldMappingRulesUtil.applyRules(
+							pimFieldMappingRuleObjectEntry, value);
+
+					if (Validator.isNull(pimConnectorChannelFieldValue)) {
+						continue;
+					}
+
+					String externalReferenceCode =
+						_friendlyURLNormalizer.normalizeWithPeriodsAndSlashes(
+							pimConnectorChannelFieldValue);
+
+					if (externalReferenceCode.length() >
+							ModelHintsUtil.getMaxLength(
+								AssetCategory.class.getName(),
+								"externalReferenceCode")) {
+
+						externalReferenceCode = PortalUUIDUtil.generate(
+							externalReferenceCode.getBytes());
+					}
+
+					pimConnectorChannelFieldValuesMap.putIfAbsent(
+						externalReferenceCode,
+						JSONUtil.put(
+							"externalReferenceCode", externalReferenceCode));
+					taxonomyCategoryNamesMap.putIfAbsent(
+						externalReferenceCode, pimConnectorChannelFieldValue);
+				}
+			});
+	}
+
 	private JSONObject _createLocalizedJSONObject(
-		ObjectDefinition objectDefinition,
-		Map<String, List<ObjectEntry>> objectEntriesMap,
-		PIMConnectorChannelField pimConnectorChannelField,
-		Map<String, Serializable> values) {
+			ObjectDefinition objectDefinition,
+			PIMConnectorChannelField pimConnectorChannelField,
+			Map<String, List<ObjectEntry>> pimFieldMappingObjectEntriesMap,
+			Map<String, ObjectEntry> pimFieldMappingRuleObjectEntriesMap,
+			ObjectEntry pimProductObjectEntry, Map<String, Serializable> values)
+		throws PortalException {
 
 		Object value = PIMConnectorFieldMappingsUtil.getChannelFieldValue(
-			objectDefinition, objectEntriesMap, pimConnectorChannelField,
-			values);
+			objectDefinition, pimConnectorChannelField,
+			pimFieldMappingObjectEntriesMap,
+			pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry, values);
 
 		if (value == null) {
 			return null;
@@ -110,40 +339,58 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 
 	private JSONObject _createProductJSONObject(
 			String externalReferenceCode,
+			Map<String, AssetCategory> assetCategoriesMap,
 			Map<String, List<ObjectEntry>> pimFieldMappingObjectEntriesMap,
-			List<ObjectEntry> pimProductObjectEntries)
+			Map<String, ObjectEntry> pimFieldMappingRuleObjectEntriesMap,
+			List<ObjectEntry> pimProductObjectEntries,
+			Map<String, String> taxonomyCategoryNamesMap)
 		throws PortalException {
 
-		ObjectEntry objectEntry = pimProductObjectEntries.get(0);
+		ObjectEntry pimProductObjectEntry = pimProductObjectEntries.get(0);
 
 		ObjectDefinition objectDefinition =
 			objectDefinitionLocalService.fetchObjectDefinition(
-				objectEntry.getObjectDefinitionId());
+				pimProductObjectEntry.getObjectDefinitionId());
 
 		List<Map<String, Serializable>> valuesList = TransformUtil.transform(
-			pimProductObjectEntries, objectEntryLocalService::getValues);
+			pimProductObjectEntries,
+			PIMConnectorFieldMappingsUtil::getObjectEntryValues);
 
 		Map<String, Serializable> values = valuesList.get(0);
 
 		return JSONUtil.put(
 			"active", true
 		).put(
-			"catalogId",
+			"catalogExternalReferenceCode",
 			() -> PIMConnectorFieldMappingsUtil.getChannelFieldValue(
-				objectDefinition, pimFieldMappingObjectEntriesMap,
-				_PIM_CONNECTOR_CHANNEL_FIELD_CATALOG_ID, values)
+				objectDefinition,
+				_PIM_CONNECTOR_CHANNEL_FIELD_CATALOG_EXTERNAL_REFERENCE_CODE,
+				pimFieldMappingObjectEntriesMap,
+				pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
+				values)
+		).put(
+			"categories",
+			() -> _createCategoriesJSONArray(
+				assetCategoriesMap, objectDefinition,
+				pimFieldMappingObjectEntriesMap,
+				pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
+				taxonomyCategoryNamesMap, values)
 		).put(
 			"description",
 			() -> _createLocalizedJSONObject(
-				objectDefinition, pimFieldMappingObjectEntriesMap,
-				_PIM_CONNECTOR_CHANNEL_FIELD_DESCRIPTION, values)
+				objectDefinition, _PIM_CONNECTOR_CHANNEL_FIELD_DESCRIPTION,
+				pimFieldMappingObjectEntriesMap,
+				pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
+				values)
 		).put(
 			"externalReferenceCode", externalReferenceCode
 		).put(
 			"name",
 			() -> _createLocalizedJSONObject(
-				objectDefinition, pimFieldMappingObjectEntriesMap,
-				_PIM_CONNECTOR_CHANNEL_FIELD_NAME, values)
+				objectDefinition, _PIM_CONNECTOR_CHANNEL_FIELD_NAME,
+				pimFieldMappingObjectEntriesMap,
+				pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
+				values)
 		).put(
 			"productOptions",
 			() -> _toJSONArray(
@@ -152,8 +399,12 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 					_PIM_CONNECTOR_CHANNEL_FIELD_PRODUCT_OPTIONS.getName()),
 				(curObjectEntry, sourceFieldName, priority) ->
 					_createProductOptionJSONObject(
-						objectDefinition, curObjectEntry, priority,
-						sourceFieldName, valuesList))
+						objectDefinition, curObjectEntry,
+						pimFieldMappingRuleObjectEntriesMap.get(
+							_PIM_CONNECTOR_CHANNEL_FIELD_PRODUCT_OPTIONS.
+								getName()),
+						pimProductObjectEntries, priority, sourceFieldName,
+						valuesList))
 		).put(
 			"productSpecifications",
 			() -> _toJSONArray(
@@ -163,15 +414,22 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 						getName()),
 				(curObjectEntry, sourceFieldName, priority) ->
 					_createProductSpecificationJSONObject(
-						objectDefinition, curObjectEntry, priority,
-						sourceFieldName, values))
+						objectDefinition, curObjectEntry,
+						pimFieldMappingRuleObjectEntriesMap.get(
+							_PIM_CONNECTOR_CHANNEL_FIELD_PRODUCT_SPECIFICATIONS.
+								getName()),
+						pimProductObjectEntry, priority, sourceFieldName,
+						values))
 		).put(
 			"productType",
 			() -> {
 				Object productType =
 					PIMConnectorFieldMappingsUtil.getChannelFieldValue(
-						objectDefinition, pimFieldMappingObjectEntriesMap,
-						_PIM_CONNECTOR_CHANNEL_FIELD_PRODUCT_TYPE, values);
+						objectDefinition,
+						_PIM_CONNECTOR_CHANNEL_FIELD_PRODUCT_TYPE,
+						pimFieldMappingObjectEntriesMap,
+						pimFieldMappingRuleObjectEntriesMap,
+						pimProductObjectEntry, values);
 
 				if (Objects.equals(productType, StringPool.FALSE)) {
 					return "simple";
@@ -187,53 +445,75 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 			"skus",
 			() -> JSONUtil.toJSONArray(
 				pimProductObjectEntries,
-				pimProductObjectEntry -> _createSkuJSONObject(
-					pimProductObjectEntry.getExternalReferenceCode(),
+				skuPIMProductObjectEntry -> _createSkuJSONObject(
+					skuPIMProductObjectEntry.getExternalReferenceCode(),
 					objectDefinition, pimFieldMappingObjectEntriesMap,
+					pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
 					valuesList.get(
 						pimProductObjectEntries.indexOf(
-							pimProductObjectEntry))))
+							skuPIMProductObjectEntry))))
 		).put(
 			"tags",
-			() -> PIMConnectorFieldMappingsUtil.getChannelFieldValue(
+			() -> _createTagsJSONArray(
 				objectDefinition, pimFieldMappingObjectEntriesMap,
-				_PIM_CONNECTOR_CHANNEL_FIELD_TAGS, values)
+				pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
+				values)
 		);
 	}
 
 	private JSONObject _createProductOptionJSONObject(
-			ObjectDefinition objectDefinition, ObjectEntry objectEntry,
-			int priority, String sourceFieldName,
-			List<Map<String, Serializable>> valuesList)
+			ObjectDefinition objectDefinition,
+			ObjectEntry pimFieldMappingObjectEntry,
+			ObjectEntry pimFieldMappingRuleObjectEntry,
+			List<ObjectEntry> pimProductObjectEntries, int priority,
+			String sourceFieldName, List<Map<String, Serializable>> valuesList)
 		throws Exception {
 
 		AtomicInteger atomicInteger = new AtomicInteger();
+		JSONArray jsonArray = _jsonFactory.createJSONArray();
 		Set<String> valueKeys = new HashSet<>();
 
-		JSONArray jsonArray = JSONUtil.toJSONArray(
-			valuesList,
-			values -> {
-				String value = PIMConnectorFieldMappingsUtil.getValue(
-					objectDefinition, objectEntry, values);
+		for (int index = 0; index < pimProductObjectEntries.size(); index++) {
+			Map<String, Serializable> values = valuesList.get(index);
+
+			ListTypeEntry listTypeEntry =
+				PIMConnectorFieldMappingsUtil.fetchListTypeEntry(
+					objectDefinition, pimFieldMappingObjectEntry, values);
+
+			for (String curValue :
+					PIMConnectorFieldMappingsUtil.getValues(
+						objectDefinition, pimFieldMappingObjectEntry,
+						pimProductObjectEntries.get(index), values)) {
+
+				String value = PIMConnectorFieldMappingRulesUtil.applyRules(
+					pimFieldMappingRuleObjectEntry, curValue);
 
 				if (Validator.isNull(value)) {
-					return null;
+					continue;
 				}
 
 				String valueKey = _friendlyURLNormalizer.normalize(value);
 
-				if (!valueKeys.add(valueKey)) {
-					return null;
+				if (listTypeEntry != null) {
+					valueKey = listTypeEntry.getKey();
 				}
 
-				return JSONUtil.put(
-					"key", valueKey
-				).put(
-					"name", JSONUtil.put("en_US", value)
-				).put(
-					"priority", atomicInteger.getAndIncrement()
-				);
-			});
+				if (!valueKeys.add(valueKey)) {
+					continue;
+				}
+
+				jsonArray.put(
+					JSONUtil.put(
+						"key", valueKey
+					).put(
+						"name", JSONUtil.put("en_US", value)
+					).put(
+						"priority", atomicInteger.getAndIncrement()
+					).put(
+						"quantity", 0
+					));
+			}
+		}
 
 		if (jsonArray.length() == 0) {
 			return null;
@@ -248,7 +528,7 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 			JSONUtil.put(
 				"en_US",
 				PIMConnectorFieldMappingsUtil.getLabel(
-					objectDefinition, objectEntry))
+					objectDefinition, pimFieldMappingObjectEntry))
 		).put(
 			"optionExternalReferenceCode", sourceFieldName
 		).put(
@@ -263,12 +543,18 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 	}
 
 	private JSONObject _createProductSpecificationJSONObject(
-		ObjectDefinition objectDefinition, ObjectEntry objectEntry,
-		int priority, String sourceFieldName,
-		Map<String, Serializable> values) {
+			ObjectDefinition objectDefinition,
+			ObjectEntry pimFieldMappingObjectEntry,
+			ObjectEntry pimFieldMappingRuleObjectEntry,
+			ObjectEntry pimProductObjectEntry, int priority,
+			String sourceFieldName, Map<String, Serializable> values)
+		throws PortalException {
 
-		String value = PIMConnectorFieldMappingsUtil.getValue(
-			objectDefinition, objectEntry, values);
+		String value = PIMConnectorFieldMappingRulesUtil.applyRules(
+			pimFieldMappingRuleObjectEntry,
+			PIMConnectorFieldMappingsUtil.getValue(
+				objectDefinition, pimFieldMappingObjectEntry,
+				pimProductObjectEntry, values));
 
 		if (Validator.isNull(value)) {
 			return null;
@@ -279,7 +565,7 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 			JSONUtil.put(
 				"en_US",
 				PIMConnectorFieldMappingsUtil.getLabel(
-					objectDefinition, objectEntry))
+					objectDefinition, pimFieldMappingObjectEntry))
 		).put(
 			"priority", priority
 		).put(
@@ -291,21 +577,26 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 
 	private JSONObject _createSkuJSONObject(
 		String externalReferenceCode, ObjectDefinition objectDefinition,
-		Map<String, List<ObjectEntry>> objectEntriesMap,
-		Map<String, Serializable> values) {
+		Map<String, List<ObjectEntry>> pimFieldMappingObjectEntriesMap,
+		Map<String, ObjectEntry> pimFieldMappingRuleObjectEntriesMap,
+		ObjectEntry pimProductObjectEntry, Map<String, Serializable> values) {
 
 		return JSONUtil.put(
 			"depth",
 			() -> PIMConnectorFieldMappingsUtil.getChannelFieldValue(
-				objectDefinition, objectEntriesMap,
-				_PIM_CONNECTOR_CHANNEL_FIELD_DEPTH, values)
+				objectDefinition, _PIM_CONNECTOR_CHANNEL_FIELD_DEPTH,
+				pimFieldMappingObjectEntriesMap,
+				pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
+				values)
 		).put(
 			"externalReferenceCode", externalReferenceCode
 		).put(
 			"height",
 			() -> PIMConnectorFieldMappingsUtil.getChannelFieldValue(
-				objectDefinition, objectEntriesMap,
-				_PIM_CONNECTOR_CHANNEL_FIELD_HEIGHT, values)
+				objectDefinition, _PIM_CONNECTOR_CHANNEL_FIELD_HEIGHT,
+				pimFieldMappingObjectEntriesMap,
+				pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
+				values)
 		).put(
 			"published", true
 		).put(
@@ -313,25 +604,33 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 		).put(
 			"sku",
 			() -> PIMConnectorFieldMappingsUtil.getChannelFieldValue(
-				objectDefinition, objectEntriesMap,
-				_PIM_CONNECTOR_CHANNEL_FIELD_SKU, values)
+				objectDefinition, _PIM_CONNECTOR_CHANNEL_FIELD_SKU,
+				pimFieldMappingObjectEntriesMap,
+				pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
+				values)
 		).put(
 			"skuOptions",
 			() -> _toJSONArray(
 				objectDefinition,
-				objectEntriesMap.get(
+				pimFieldMappingObjectEntriesMap.get(
 					_PIM_CONNECTOR_CHANNEL_FIELD_PRODUCT_OPTIONS.getName()),
 				(objectEntry, sourceFieldName, priority) ->
 					_createSkuOptionJSONObject(
-						objectDefinition, objectEntry, sourceFieldName, values))
+						objectDefinition, objectEntry,
+						pimFieldMappingRuleObjectEntriesMap.get(
+							_PIM_CONNECTOR_CHANNEL_FIELD_PRODUCT_OPTIONS.
+								getName()),
+						pimProductObjectEntry, sourceFieldName, values))
 		).put(
 			"skuUnitOfMeasures",
 			() -> {
 				Object unitOfMeasureKey =
 					PIMConnectorFieldMappingsUtil.getChannelFieldValue(
-						objectDefinition, objectEntriesMap,
+						objectDefinition,
 						_PIM_CONNECTOR_CHANNEL_FIELD_UNIT_OF_MEASURE_KEY,
-						values);
+						pimFieldMappingObjectEntriesMap,
+						pimFieldMappingRuleObjectEntriesMap,
+						pimProductObjectEntry, values);
 
 				if (unitOfMeasureKey == null) {
 					return null;
@@ -349,15 +648,20 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 							() ->
 								PIMConnectorFieldMappingsUtil.
 									getChannelFieldValue(
-										objectDefinition, objectEntriesMap,
+										objectDefinition,
 										_PIM_CONNECTOR_CHANNEL_FIELD_UNIT_OF_MEASURE_NAME,
-										values))
+										pimFieldMappingObjectEntriesMap,
+										pimFieldMappingRuleObjectEntriesMap,
+										pimProductObjectEntry, values))
 					).put(
 						"precision",
 						() ->
 							PIMConnectorFieldMappingsUtil.getChannelFieldValue(
-								objectDefinition, objectEntriesMap,
-								_PIM_CONNECTOR_CHANNEL_FIELD_PRECISION, values)
+								objectDefinition,
+								_PIM_CONNECTOR_CHANNEL_FIELD_PRECISION,
+								pimFieldMappingObjectEntriesMap,
+								pimFieldMappingRuleObjectEntriesMap,
+								pimProductObjectEntry, values)
 					).put(
 						"primary", true
 					).put(
@@ -367,33 +671,252 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 		).put(
 			"weight",
 			() -> PIMConnectorFieldMappingsUtil.getChannelFieldValue(
-				objectDefinition, objectEntriesMap,
-				_PIM_CONNECTOR_CHANNEL_FIELD_WEIGHT, values)
+				objectDefinition, _PIM_CONNECTOR_CHANNEL_FIELD_WEIGHT,
+				pimFieldMappingObjectEntriesMap,
+				pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
+				values)
 		).put(
 			"width",
 			() -> PIMConnectorFieldMappingsUtil.getChannelFieldValue(
-				objectDefinition, objectEntriesMap,
-				_PIM_CONNECTOR_CHANNEL_FIELD_WIDTH, values)
+				objectDefinition, _PIM_CONNECTOR_CHANNEL_FIELD_WIDTH,
+				pimFieldMappingObjectEntriesMap,
+				pimFieldMappingRuleObjectEntriesMap, pimProductObjectEntry,
+				values)
 		);
 	}
 
 	private JSONObject _createSkuOptionJSONObject(
-		ObjectDefinition objectDefinition, ObjectEntry objectEntry,
-		String sourceFieldName, Map<String, Serializable> values) {
+			ObjectDefinition objectDefinition,
+			ObjectEntry pimFieldMappingObjectEntry,
+			ObjectEntry pimFieldMappingRuleObjectEntry,
+			ObjectEntry pimProductObjectEntry, String sourceFieldName,
+			Map<String, Serializable> values)
+		throws PortalException {
 
-		String value = _friendlyURLNormalizer.normalize(
-			PIMConnectorFieldMappingsUtil.getValue(
-				objectDefinition, objectEntry, values));
+		for (String curValue :
+				PIMConnectorFieldMappingsUtil.getValues(
+					objectDefinition, pimFieldMappingObjectEntry,
+					pimProductObjectEntry, values)) {
 
-		if (Validator.isNull(value)) {
-			return null;
+			String value = PIMConnectorFieldMappingRulesUtil.applyRules(
+				pimFieldMappingRuleObjectEntry, curValue);
+
+			if (Validator.isNull(value)) {
+				continue;
+			}
+
+			return JSONUtil.put(
+				"key", sourceFieldName
+			).put(
+				"value",
+				() -> {
+					ListTypeEntry listTypeEntry =
+						PIMConnectorFieldMappingsUtil.fetchListTypeEntry(
+							objectDefinition, pimFieldMappingObjectEntry,
+							values);
+
+					if (listTypeEntry != null) {
+						return listTypeEntry.getKey();
+					}
+
+					return _friendlyURLNormalizer.normalize(value);
+				}
+			);
 		}
 
-		return JSONUtil.put(
-			"key", sourceFieldName
-		).put(
-			"value", value
-		);
+		return null;
+	}
+
+	private JSONArray _createTagsJSONArray(
+			ObjectDefinition objectDefinition,
+			Map<String, List<ObjectEntry>> pimFieldMappingObjectEntriesMap,
+			Map<String, ObjectEntry> pimFieldMappingRuleObjectEntriesMap,
+			ObjectEntry pimProductObjectEntry, Map<String, Serializable> values)
+		throws Exception {
+
+		ObjectEntry pimFieldMappingRuleObjectEntry =
+			pimFieldMappingRuleObjectEntriesMap.get(
+				_PIM_CONNECTOR_CHANNEL_FIELD_TAGS.getName());
+
+		return PIMConnectorFieldMappingsUtil.getChannelFieldValuesJSONArray(
+			objectDefinition, _PIM_CONNECTOR_CHANNEL_FIELD_TAGS,
+			pimFieldMappingObjectEntriesMap, pimFieldMappingRuleObjectEntry,
+			(pimFieldMappingObjectEntry, pimConnectorChannelFieldValuesMap) -> {
+				List<String> assetTagNames = null;
+
+				if (PIMConnectorFieldMappingsUtil.isTags(
+						pimFieldMappingObjectEntry)) {
+
+					assetTagNames = TransformUtil.transform(
+						_assetTagLocalService.getTags(
+							objectDefinition.getClassName(),
+							pimProductObjectEntry.getObjectEntryId()),
+						AssetTag::getName);
+				}
+				else {
+					assetTagNames = PIMConnectorFieldMappingsUtil.getValues(
+						objectDefinition, pimFieldMappingObjectEntry,
+						pimProductObjectEntry, values);
+				}
+
+				for (String assetTagName : assetTagNames) {
+					String pimConnectorChannelFieldValue =
+						PIMConnectorFieldMappingRulesUtil.applyRules(
+							pimFieldMappingRuleObjectEntry, assetTagName);
+
+					if (Validator.isNull(pimConnectorChannelFieldValue)) {
+						continue;
+					}
+
+					pimConnectorChannelFieldValuesMap.putIfAbsent(
+						pimConnectorChannelFieldValue,
+						pimConnectorChannelFieldValue);
+				}
+			});
+	}
+
+	private void _putSiteTaxonomyCategories(
+			Collection<AssetCategory> assetCategories,
+			LiferayCommercePIMClient liferayCommercePIMClient,
+			Map<String, String> taxonomyCategoryNamesMap)
+		throws Exception {
+
+		Map<String, AssetCategory> assetCategoriesMap = new LinkedHashMap<>();
+
+		for (AssetCategory assetCategory : assetCategories) {
+			List<AssetCategory> ancestorAssetCategories =
+				assetCategory.getAncestors();
+
+			for (int i = ancestorAssetCategories.size() - 1; i >= 0; i--) {
+				AssetCategory ancestorAssetCategory =
+					ancestorAssetCategories.get(i);
+
+				assetCategoriesMap.putIfAbsent(
+					ancestorAssetCategory.getExternalReferenceCode(),
+					ancestorAssetCategory);
+			}
+
+			assetCategoriesMap.putIfAbsent(
+				assetCategory.getExternalReferenceCode(), assetCategory);
+		}
+
+		for (AssetCategory assetCategory : assetCategoriesMap.values()) {
+			AssetVocabulary assetVocabulary =
+				_assetVocabularyLocalService.getVocabulary(
+					assetCategory.getVocabularyId());
+
+			liferayCommercePIMClient.
+				putSiteTaxonomyCategoryByExternalReferenceCode(
+					assetCategory.getExternalReferenceCode(),
+					JSONUtil.put(
+						"name", assetCategory.getTitle(LocaleUtil.US)
+					).put(
+						"parentTaxonomyCategory",
+						() -> {
+							if (assetCategory.isRootCategory()) {
+								return JSONUtil.put(
+									"id",
+									AssetCategoryConstants.
+										DEFAULT_PARENT_CATEGORY_ID);
+							}
+
+							AssetCategory parentAssetCategory =
+								assetCategory.getParentCategory();
+
+							return JSONUtil.put(
+								"externalReferenceCode",
+								parentAssetCategory.getExternalReferenceCode());
+						}
+					).put(
+						"parentTaxonomyVocabulary",
+						JSONUtil.put(
+							"externalReferenceCode",
+							assetVocabulary.getExternalReferenceCode())
+					).put(
+						"viewableBy", "Anyone"
+					));
+		}
+
+		for (Map.Entry<String, String> entry :
+				taxonomyCategoryNamesMap.entrySet()) {
+
+			liferayCommercePIMClient.
+				putSiteTaxonomyCategoryByExternalReferenceCode(
+					entry.getKey(),
+					JSONUtil.put(
+						"name", entry.getValue()
+					).put(
+						"parentTaxonomyCategory",
+						JSONUtil.put(
+							"id",
+							AssetCategoryConstants.DEFAULT_PARENT_CATEGORY_ID)
+					).put(
+						"parentTaxonomyVocabulary",
+						JSONUtil.put(
+							"externalReferenceCode",
+							AssetVocabularyConstants.
+								EXTERNAL_REFERENCE_CODE_TOPIC)
+					).put(
+						"viewableBy", "Anyone"
+					));
+		}
+	}
+
+	private void _putSiteTaxonomyVocabularies(
+			Collection<AssetCategory> assetCategories, long companyId,
+			LiferayCommercePIMClient liferayCommercePIMClient,
+			Map<String, String> taxonomyCategoryNamesMap)
+		throws Exception {
+
+		Map<String, AssetVocabulary> assetVocabulariesMap = new TreeMap<>();
+
+		for (AssetCategory assetCategory : assetCategories) {
+			AssetVocabulary assetVocabulary =
+				_assetVocabularyLocalService.getVocabulary(
+					assetCategory.getVocabularyId());
+
+			assetVocabulariesMap.putIfAbsent(
+				assetVocabulary.getExternalReferenceCode(), assetVocabulary);
+		}
+
+		if (!taxonomyCategoryNamesMap.isEmpty()) {
+			Group companyGroup = _groupLocalService.getCompanyGroup(companyId);
+
+			assetVocabulariesMap.putIfAbsent(
+				AssetVocabularyConstants.EXTERNAL_REFERENCE_CODE_TOPIC,
+				_assetVocabularyLocalService.
+					getAssetVocabularyByExternalReferenceCode(
+						AssetVocabularyConstants.EXTERNAL_REFERENCE_CODE_TOPIC,
+						companyGroup.getGroupId()));
+		}
+
+		for (Map.Entry<String, AssetVocabulary> entry :
+				assetVocabulariesMap.entrySet()) {
+
+			if (Objects.equals(
+					entry.getKey(),
+					AssetVocabularyConstants.EXTERNAL_REFERENCE_CODE_TOPIC) &&
+				liferayCommercePIMClient.hasSiteTaxonomyVocabulary(
+					entry.getKey())) {
+
+				continue;
+			}
+
+			AssetVocabulary assetVocabulary = entry.getValue();
+
+			liferayCommercePIMClient.
+				putSiteTaxonomyVocabularyByExternalReferenceCode(
+					entry.getKey(),
+					JSONUtil.put(
+						"multiValued", assetVocabulary.isMultiValued()
+					).put(
+						"name", assetVocabulary.getTitle(LocaleUtil.US)
+					).put(
+						"viewableBy", "Anyone"
+					).put(
+						"visibilityType", "PUBLIC"
+					));
+		}
 	}
 
 	private JSONArray _toJSONArray(
@@ -415,8 +938,10 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 				}
 
 				String sourceFieldName = _friendlyURLNormalizer.normalize(
-					MapUtil.getString(
-						objectEntry.getValues(), "sourceFieldName"));
+					StringUtil.replace(
+						MapUtil.getString(
+							objectEntry.getValues(), "sourceFieldName"),
+						CharPool.SLASH, CharPool.DASH));
 
 				if (!sourceFieldNames.add(sourceFieldName)) {
 					return null;
@@ -442,9 +967,16 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 	}
 
 	private static final PIMConnectorChannelField
-		_PIM_CONNECTOR_CHANNEL_FIELD_CATALOG_ID = new PIMConnectorChannelField(
-			"catalog-id", false, "catalogId", true,
-			ObjectFieldConstants.BUSINESS_TYPE_LONG_INTEGER);
+		_PIM_CONNECTOR_CHANNEL_FIELD_CATALOG_EXTERNAL_REFERENCE_CODE =
+			new PIMConnectorChannelField(
+				"catalog-external-reference-code", false,
+				"catalogExternalReferenceCode", true,
+				ObjectFieldConstants.BUSINESS_TYPE_TEXT);
+
+	private static final PIMConnectorChannelField
+		_PIM_CONNECTOR_CHANNEL_FIELD_CATEGORIES = new PIMConnectorChannelField(
+			Collections.singletonList("categories"), "categories", true,
+			"categories", false, ObjectFieldConstants.BUSINESS_TYPE_TEXT);
 
 	private static final PIMConnectorChannelField
 		_PIM_CONNECTOR_CHANNEL_FIELD_DEPTH = new PIMConnectorChannelField(
@@ -496,7 +1028,7 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 
 	private static final PIMConnectorChannelField
 		_PIM_CONNECTOR_CHANNEL_FIELD_TAGS = new PIMConnectorChannelField(
-			"tags", true, "tags", false,
+			Collections.singletonList("tags"), "tags", true, "tags", false,
 			ObjectFieldConstants.BUSINESS_TYPE_TEXT);
 
 	private static final PIMConnectorChannelField
@@ -523,6 +1055,24 @@ public class LiferayCommercePIMConnector extends BasePIMConnector {
 			ObjectFieldConstants.BUSINESS_TYPE_DECIMAL);
 
 	@Reference
+	private AssetCategoryLocalService _assetCategoryLocalService;
+
+	@Reference
+	private AssetTagLocalService _assetTagLocalService;
+
+	@Reference
+	private AssetVocabularyLocalService _assetVocabularyLocalService;
+
+	@Reference
 	private FriendlyURLNormalizer _friendlyURLNormalizer;
+
+	@Reference
+	private GroupLocalService _groupLocalService;
+
+	@Reference
+	private Http _http;
+
+	@Reference
+	private JSONFactory _jsonFactory;
 
 }

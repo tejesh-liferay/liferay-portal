@@ -1,4 +1,4 @@
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import CriteriaSidebarItem from './CriteriaSidebarItem';
 import EmptyState from '@clayui/empty-state';
@@ -36,7 +36,7 @@ export const renderProperties = (
 					description: Liferay.Language.get(
 						'review-your-search-and-try-again'
 					),
-					title: Liferay.Language.get('no-results-found'),
+					title: Liferay.Language.get('no-results-were-found'),
 				}
 			: emptyState;
 

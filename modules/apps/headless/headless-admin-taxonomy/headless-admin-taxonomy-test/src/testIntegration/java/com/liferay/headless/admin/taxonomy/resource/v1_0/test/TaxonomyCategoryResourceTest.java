@@ -68,7 +68,6 @@ import com.liferay.portal.odata.entity.EntityField;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
-import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.vulcan.scope.Scope;
 
@@ -99,7 +98,7 @@ public class TaxonomyCategoryResourceTest
 	@Rule
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
-			LazyReferencingTestRule.INSTANCE, new LiferayIntegrationTestRule(),
+			LazyReferencingTestRule.INSTANCE,
 			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@Before
@@ -259,6 +258,41 @@ public class TaxonomyCategoryResourceTest
 		_scopeType = Scope.Type.ASSET_LIBRARY;
 
 		super.testGetAssetLibraryTaxonomyCategoryByExternalReferenceCode();
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-108724")
+	public void testGetTaxonomyCategoriesRankedPage() throws Exception {
+		super.testGetTaxonomyCategoriesRankedPage();
+
+		Page<TaxonomyCategory> page =
+			taxonomyCategoryResource.getTaxonomyCategoriesRankedPage(
+				testGroup.getGroupId(), Pagination.of(1, 10));
+
+		long totalCount = page.getTotalCount();
+
+		TaxonomyCategory taxonomyCategory1 =
+			testGetTaxonomyCategoriesRankedPage_addTaxonomyCategory(
+				randomTaxonomyCategory());
+		TaxonomyCategory taxonomyCategory2 =
+			testPostTaxonomyCategoryTaxonomyCategory_addTaxonomyCategory(
+				randomTaxonomyCategory());
+
+		page = taxonomyCategoryResource.getTaxonomyCategoriesRankedPage(
+			testGroup.getGroupId(), Pagination.of(1, (int)totalCount + 2));
+
+		Assert.assertEquals(totalCount + 2, page.getTotalCount());
+
+		assertContains(
+			taxonomyCategory1, (List<TaxonomyCategory>)page.getItems());
+		assertContains(
+			taxonomyCategory2, (List<TaxonomyCategory>)page.getItems());
+
+		taxonomyCategoryResource.deleteTaxonomyCategory(
+			taxonomyCategory1.getId());
+		taxonomyCategoryResource.deleteTaxonomyCategory(
+			taxonomyCategory2.getId());
 	}
 
 	@Override
@@ -1142,6 +1176,20 @@ public class TaxonomyCategoryResourceTest
 	private void _testGetAssetLibraryTaxonomyCategoriesPage(int depotEntryType)
 		throws Exception {
 
+		DepotEntry depotEntry1 = _depotEntryLocalService.addDepotEntry(
+			Collections.singletonMap(
+				LocaleUtil.getDefault(), RandomTestUtil.randomString()),
+			null, depotEntryType,
+			ServiceContextTestUtil.getServiceContext(
+				testGroup.getGroupId(), TestPropsValues.getUserId()));
+
+		Page<TaxonomyCategory> page =
+			taxonomyCategoryResource.getAssetLibraryTaxonomyCategoriesPage(
+				depotEntry1.getDepotEntryId(), null, null, null,
+				Pagination.of(1, 10), null);
+
+		long totalCount = page.getTotalCount();
+
 		AssetVocabulary assetVocabulary1 =
 			_assetVocabularyLocalService.addVocabulary(
 				TestPropsValues.getUserId(), testGroup.getGroupId(),
@@ -1168,19 +1216,11 @@ public class TaxonomyCategoryResourceTest
 			ServiceContextTestUtil.getServiceContext(
 				testGroup.getGroupId(), TestPropsValues.getUserId()));
 
-		DepotEntry depotEntry1 = _depotEntryLocalService.addDepotEntry(
-			Collections.singletonMap(
-				LocaleUtil.getDefault(), RandomTestUtil.randomString()),
-			null, depotEntryType,
-			ServiceContextTestUtil.getServiceContext(
-				testGroup.getGroupId(), TestPropsValues.getUserId()));
+		page = taxonomyCategoryResource.getAssetLibraryTaxonomyCategoriesPage(
+			depotEntry1.getDepotEntryId(), null, null, null,
+			Pagination.of(1, 10), null);
 
-		Page<TaxonomyCategory> page =
-			taxonomyCategoryResource.getAssetLibraryTaxonomyCategoriesPage(
-				depotEntry1.getDepotEntryId(), null, null, null,
-				Pagination.of(1, 10), null);
-
-		Assert.assertEquals(2, page.getTotalCount());
+		Assert.assertEquals(totalCount + 2, page.getTotalCount());
 
 		_assetVocabularyGroupRelLocalService.
 			deleteAssetVocabularyGroupRelsByVocabularyId(
@@ -1199,17 +1239,27 @@ public class TaxonomyCategoryResourceTest
 
 		page = taxonomyCategoryResource.getAssetLibraryTaxonomyCategoriesPage(
 			depotEntry1.getDepotEntryId(), null, null, null,
-			Pagination.of(1, 10), null);
+			Pagination.of(1, (int)totalCount + 2), null);
 
-		Assert.assertEquals(1, page.getTotalCount());
+		Assert.assertEquals(totalCount + 1, page.getTotalCount());
 
-		List<TaxonomyCategory> items = (List<TaxonomyCategory>)page.getItems();
+		List<TaxonomyCategory> items = ListUtil.filter(
+			(List<TaxonomyCategory>)page.getItems(),
+			item ->
+				Objects.equals(
+					item.getTaxonomyVocabularyId(),
+					assetVocabulary1.getVocabularyId()) ||
+				Objects.equals(
+					item.getTaxonomyVocabularyId(),
+					assetVocabulary2.getVocabularyId()));
 
 		TaxonomyCategory taxonomyCategory = items.get(0);
 
 		Assert.assertEquals(
 			String.valueOf(assetCategory.getCategoryId()),
 			taxonomyCategory.getId());
+
+		Assert.assertEquals(items.toString(), 1, items.size());
 
 		_assetVocabularyLocalService.deleteVocabulary(assetVocabulary1);
 		_assetVocabularyLocalService.deleteVocabulary(assetVocabulary2);
@@ -1975,14 +2025,14 @@ public class TaxonomyCategoryResourceTest
 					assetVocabulary.getVocabularyId(),
 					DepotConstants.TYPE_PROJECT);
 
-		Assert.assertEquals(
-			assetVocabularyGroupRels.toString(), 1,
-			assetVocabularyGroupRels.size());
-
 		AssetVocabularyGroupRel assetVocabularyGroupRel =
 			assetVocabularyGroupRels.get(0);
 
 		Assert.assertEquals(-1L, assetVocabularyGroupRel.getGroupId());
+
+		Assert.assertEquals(
+			assetVocabularyGroupRels.toString(), 1,
+			assetVocabularyGroupRels.size());
 
 		assetVocabularyGroupRels =
 			_assetVocabularyGroupRelLocalService.
@@ -1990,13 +2040,13 @@ public class TaxonomyCategoryResourceTest
 					assetVocabulary.getVocabularyId(),
 					DepotConstants.TYPE_SPACE);
 
-		Assert.assertEquals(
-			assetVocabularyGroupRels.toString(), 1,
-			assetVocabularyGroupRels.size());
-
 		assetVocabularyGroupRel = assetVocabularyGroupRels.get(0);
 
 		Assert.assertEquals(-1L, assetVocabularyGroupRel.getGroupId());
+
+		Assert.assertEquals(
+			assetVocabularyGroupRels.toString(), 1,
+			assetVocabularyGroupRels.size());
 
 		irrelevantGroup = originalIrrelevantGroup;
 		testGroup = originalTestGroup;

@@ -9,6 +9,7 @@ import com.liferay.jenkins.results.parser.Build;
 import com.liferay.jenkins.results.parser.BuildDatabase;
 import com.liferay.jenkins.results.parser.JenkinsMaster;
 import com.liferay.jenkins.results.parser.TopLevelBuild;
+import com.liferay.jenkins.results.parser.TopLevelBuildReport;
 
 import java.net.URL;
 
@@ -26,22 +27,6 @@ public class BuildTestrayContext extends BaseTestrayContext {
 		super(buildDatabase);
 
 		_topLevelBuild = topLevelBuild;
-	}
-
-	@Override
-	protected int getBuildNumber() {
-		return _topLevelBuild.getBuildNumber();
-	}
-
-	@Override
-	protected synchronized Map<String, String> getBuildParameters() {
-		if (_buildParameters != null) {
-			return _buildParameters;
-		}
-
-		_buildParameters = _topLevelBuild.getParameters();
-
-		return _buildParameters;
 	}
 
 	@Override
@@ -80,27 +65,48 @@ public class BuildTestrayContext extends BaseTestrayContext {
 	}
 
 	@Override
-	protected JenkinsMaster getJenkinsMaster() {
-		return _topLevelBuild.getJenkinsMaster();
-	}
-
-	@Override
-	protected String getJobName() {
-		return _topLevelBuild.getJobName();
-	}
-
-	@Override
-	protected Date getStartDate() {
-		return new Date(_topLevelBuild.getStartTime());
-	}
-
-	@Override
 	protected String getTestSuiteName() {
 		return _topLevelBuild.getTestSuiteName();
 	}
 
 	@Override
-	protected URL getTestrayAttachmentURLBySuffix(String suffix) {
+	protected int getTopLevelBuildNumber() {
+		return _topLevelBuild.getBuildNumber();
+	}
+
+	@Override
+	protected synchronized Map<String, String> getTopLevelBuildParameters() {
+		if (_buildParameters != null) {
+			return _buildParameters;
+		}
+
+		_buildParameters = _topLevelBuild.getParameters();
+
+		return _buildParameters;
+	}
+
+	@Override
+	protected TopLevelBuildReport getTopLevelBuildReport() {
+		return _topLevelBuild.getTopLevelBuildReport();
+	}
+
+	@Override
+	protected JenkinsMaster getTopLevelJenkinsMaster() {
+		return _topLevelBuild.getJenkinsMaster();
+	}
+
+	@Override
+	protected String getTopLevelJobName() {
+		return _topLevelBuild.getJobName();
+	}
+
+	@Override
+	protected Date getTopLevelStartDate() {
+		return new Date(_topLevelBuild.getStartTime());
+	}
+
+	@Override
+	protected URL getTopLevelTestrayAttachmentURLBySuffix(String suffix) {
 		for (URL testrayAttachmentURL :
 				_topLevelBuild.getTestrayAttachmentURLs()) {
 
@@ -122,6 +128,11 @@ public class BuildTestrayContext extends BaseTestrayContext {
 		}
 
 		return true;
+	}
+
+	@Override
+	protected boolean isTopLevelBuildCompleted() {
+		return _topLevelBuild.isCompleted();
 	}
 
 	private Map<String, String> _buildParameters;

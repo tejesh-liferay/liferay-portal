@@ -12,12 +12,11 @@ CommerceCatalogDisplayContext commerceCatalogDisplayContext = (CommerceCatalogDi
 
 CommerceCatalog commerceCatalog = commerceCatalogDisplayContext.getCommerceCatalog();
 List<CommerceCurrency> commerceCurrencies = commerceCatalogDisplayContext.getCommerceCurrencies();
-FileEntry fileEntry = commerceCatalogDisplayContext.getDefaultFileEntry();
 
 CommercePriceList baseCommercePriceList = commerceCatalogDisplayContext.getBaseCommercePriceList(CommercePriceListConstants.TYPE_PRICE_LIST);
 CommercePriceList basePromotionCommercePriceList = commerceCatalogDisplayContext.getBaseCommercePriceList(CommercePriceListConstants.TYPE_PROMOTION);
 
-long fileEntryId = BeanParamUtil.getLong(fileEntry, request, "fileEntryId");
+long fileEntryId = ParamUtil.getLong(request, "fileEntryId", commerceCatalogDisplayContext.getDefaultFileEntryId());
 
 boolean viewOnly = !commerceCatalogDisplayContext.hasModelResourcePermission(commerceCatalog.getCommerceCatalogId(), ActionKeys.UPDATE);
 %>
@@ -75,20 +74,6 @@ boolean viewOnly = !commerceCatalogDisplayContext.hasModelResourcePermission(com
 						%>
 
 							<aui:option label="<%= HtmlUtil.escape(commerceCurrency.getName(locale)) %>" selected="<%= (commerceCatalog == null) ? commerceCurrency.isPrimary() : commerceCurrencyCode.equals(commerceCatalog.getCommerceCurrencyCode()) %>" value="<%= HtmlUtil.escape(commerceCurrencyCode) %>" />
-
-						<%
-						}
-						%>
-
-					</aui:select>
-
-					<aui:select label="inventory-method-key" name="inventorySettings--inventoryMethodKey--" required="<%= true %>">
-
-						<%
-						for (CommerceInventoryMethod commerceInventoryMethod : commerceCatalogDisplayContext.getCommerceInventoryMethods()) {
-						%>
-
-							<aui:option label="<%= commerceInventoryMethod.getLabel(locale) %>" selected="<%= commerceCatalogDisplayContext.isCommerceInventoryMethodSelected(commerceCatalog.getGroupId(), commerceInventoryMethod.getKey()) %>" value="<%= commerceInventoryMethod.getKey() %>" />
 
 						<%
 						}
@@ -198,8 +183,6 @@ boolean viewOnly = !commerceCatalogDisplayContext.hasModelResourcePermission(com
 			>
 				<div class="row">
 					<div class="col-12 h-100">
-						<aui:model-context bean="<%= fileEntry %>" model="<%= FileEntry.class %>" />
-
 						<div class="lfr-attachment-cover-image-selector">
 							<portlet:actionURL name="/commerce_catalogs/upload_commerce_media_default_image" var="uploadCommerceMediaDefaultImageActionURL" />
 

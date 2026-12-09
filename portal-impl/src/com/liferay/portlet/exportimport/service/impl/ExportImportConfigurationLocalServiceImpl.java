@@ -6,31 +6,22 @@
 package com.liferay.portlet.exportimport.service.impl;
 
 import com.liferay.exportimport.kernel.configuration.constants.ExportImportConfigurationConstants;
+import com.liferay.exportimport.kernel.exception.ExportImportConfigurationNameException;
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.bean.BeanReference;
 import com.liferay.portal.kernel.change.tracking.CTAware;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
+import com.liferay.portal.kernel.model.ModelHintsUtil;
 import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
-import com.liferay.portal.kernel.search.BaseModelSearchResult;
-import com.liferay.portal.kernel.search.Document;
-import com.liferay.portal.kernel.search.Field;
-import com.liferay.portal.kernel.search.Hits;
 import com.liferay.portal.kernel.search.Indexable;
 import com.liferay.portal.kernel.search.IndexableType;
-import com.liferay.portal.kernel.search.Indexer;
-import com.liferay.portal.kernel.search.IndexerRegistryUtil;
-import com.liferay.portal.kernel.search.QueryConfig;
-import com.liferay.portal.kernel.search.SearchContext;
-import com.liferay.portal.kernel.search.SearchException;
-import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.persistence.UserPersistence;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.GetterUtil;
-import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
@@ -38,7 +29,6 @@ import com.liferay.portlet.exportimport.service.base.ExportImportConfigurationLo
 
 import java.io.Serializable;
 
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -92,6 +82,8 @@ public class ExportImportConfigurationLocalServiceImpl
 			int type, Map<String, Serializable> settingsMap, int status,
 			ServiceContext serviceContext)
 		throws PortalException {
+
+		_validate(name);
 
 		User user = _userPersistence.findByPrimaryKey(userId);
 
@@ -179,58 +171,10 @@ public class ExportImportConfigurationLocalServiceImpl
 
 	@Override
 	public List<ExportImportConfiguration> getExportImportConfigurations(
-			Hits hits)
-		throws PortalException {
-
-		List<Document> documents = hits.toList();
-
-		List<ExportImportConfiguration> exportImportConfigurations =
-			new ArrayList<>(documents.size());
-
-		for (Document document : documents) {
-			long exportImportConfigurationId = GetterUtil.getLong(
-				document.get("exportImportConfigurationId"));
-
-			ExportImportConfiguration exportImportConfiguration =
-				exportImportConfigurationLocalService.
-					getExportImportConfiguration(exportImportConfigurationId);
-
-			if (exportImportConfiguration == null) {
-				exportImportConfigurations = null;
-
-				Indexer<ExportImportConfiguration> indexer =
-					IndexerRegistryUtil.getIndexer(
-						ExportImportConfiguration.class);
-
-				long companyId = GetterUtil.getLong(
-					document.get(Field.COMPANY_ID));
-
-				indexer.delete(companyId, document.getUID());
-			}
-			else if (exportImportConfigurations != null) {
-				exportImportConfigurations.add(exportImportConfiguration);
-			}
-		}
-
-		return exportImportConfigurations;
-	}
-
-	@Override
-	public List<ExportImportConfiguration> getExportImportConfigurations(
 		long groupId, int type) {
 
 		return exportImportConfigurationPersistence.findByG_T_S(
 			groupId, type, WorkflowConstants.STATUS_APPROVED);
-	}
-
-	@Override
-	public List<ExportImportConfiguration> getExportImportConfigurations(
-		long groupId, int type, int start, int end,
-		OrderByComparator<ExportImportConfiguration> orderByComparator) {
-
-		return exportImportConfigurationPersistence.findByG_T_S(
-			groupId, type, WorkflowConstants.STATUS_APPROVED, start, end,
-			orderByComparator);
 	}
 
 	@Override
@@ -242,24 +186,6 @@ public class ExportImportConfigurationLocalServiceImpl
 		return exportImportConfigurationFinder.findByKeywords(
 			companyId, groupId, keywords, type,
 			WorkflowConstants.STATUS_APPROVED, start, end, orderByComparator);
-	}
-
-	@Override
-	public List<ExportImportConfiguration> getExportImportConfigurations(
-		long companyId, long groupId, String name, String description, int type,
-		boolean andSearch, int start, int end,
-		OrderByComparator<ExportImportConfiguration> orderByComparator) {
-
-		return exportImportConfigurationFinder.findByC_G_N_D_T(
-			companyId, groupId, name, description, type,
-			WorkflowConstants.STATUS_APPROVED, andSearch, start, end,
-			orderByComparator);
-	}
-
-	@Override
-	public int getExportImportConfigurationsCount(long groupId) {
-		return exportImportConfigurationPersistence.countByG_S(
-			groupId, WorkflowConstants.STATUS_APPROVED);
 	}
 
 	@Override
@@ -275,16 +201,6 @@ public class ExportImportConfigurationLocalServiceImpl
 		return exportImportConfigurationFinder.countByKeywords(
 			companyId, groupId, keywords, type,
 			WorkflowConstants.STATUS_APPROVED);
-	}
-
-	@Override
-	public int getExportImportConfigurationsCount(
-		long companyId, long groupId, String name, String description, int type,
-		boolean andSearch) {
-
-		return exportImportConfigurationFinder.countByC_G_N_D_T(
-			companyId, groupId, name, description, type,
-			WorkflowConstants.STATUS_APPROVED, andSearch);
 	}
 
 	@Indexable(type = IndexableType.REINDEX)
@@ -307,63 +223,6 @@ public class ExportImportConfigurationLocalServiceImpl
 			exportImportConfigurationId);
 	}
 
-	@Override
-	public BaseModelSearchResult<ExportImportConfiguration>
-			searchExportImportConfigurations(
-				long companyId, long groupId, int type, String keywords,
-				int start, int end, Sort sort)
-		throws PortalException {
-
-		String description = null;
-		String name = null;
-		boolean andOperator = false;
-
-		if (Validator.isNotNull(keywords)) {
-			description = keywords;
-			name = keywords;
-		}
-		else {
-			andOperator = true;
-		}
-
-		return searchExportImportConfigurations(
-			companyId, groupId, type, name, description, andOperator, start,
-			end, sort);
-	}
-
-	@Override
-	public BaseModelSearchResult<ExportImportConfiguration>
-			searchExportImportConfigurations(
-				long companyId, long groupId, int type, String name,
-				String description, boolean andSearch, int start, int end,
-				Sort sort)
-		throws PortalException {
-
-		Indexer<ExportImportConfiguration> indexer =
-			IndexerRegistryUtil.nullSafeGetIndexer(
-				ExportImportConfiguration.class);
-
-		SearchContext searchContext = buildSearchContext(
-			companyId, groupId, type, name, description, andSearch, start, end,
-			sort);
-
-		for (int i = 0; i < 10; i++) {
-			Hits hits = indexer.search(searchContext);
-
-			List<ExportImportConfiguration> exportImportConfigurations =
-				exportImportConfigurationLocalService.
-					getExportImportConfigurations(hits);
-
-			if (exportImportConfigurations != null) {
-				return new BaseModelSearchResult<>(
-					exportImportConfigurations, hits.getLength());
-			}
-		}
-
-		throw new SearchException(
-			"Unable to fix the search index after 10 attempts");
-	}
-
 	@Indexable(type = IndexableType.REINDEX)
 	@Override
 	public ExportImportConfiguration updateExportImportConfiguration(
@@ -371,6 +230,8 @@ public class ExportImportConfigurationLocalServiceImpl
 			String description, Map<String, Serializable> settingsMap,
 			ServiceContext serviceContext)
 		throws PortalException {
+
+		_validate(name);
 
 		User user = _userPersistence.findByPrimaryKey(userId);
 
@@ -413,40 +274,17 @@ public class ExportImportConfigurationLocalServiceImpl
 			exportImportConfiguration);
 	}
 
-	protected SearchContext buildSearchContext(
-		long companyId, long groupId, int type, String name, String description,
-		boolean andSearch, int start, int end, Sort sort) {
+	private void _validate(String name)
+		throws ExportImportConfigurationNameException.
+			MustNotExceedMaximumLength {
 
-		SearchContext searchContext = new SearchContext();
+		int nameMaxLength = ModelHintsUtil.getMaxLength(
+			ExportImportConfiguration.class.getName(), "name");
 
-		searchContext.setAndSearch(andSearch);
-		searchContext.setAttributes(
-			HashMapBuilder.<String, Serializable>put(
-				Field.STATUS, WorkflowConstants.STATUS_APPROVED
-			).put(
-				"description", description
-			).put(
-				"groupId", groupId
-			).put(
-				"name", name
-			).put(
-				"type", type
-			).build());
-		searchContext.setCompanyId(companyId);
-		searchContext.setEnd(end);
-
-		if (sort != null) {
-			searchContext.setSorts(sort);
+		if (Validator.isNotNull(name) && (name.length() > nameMaxLength)) {
+			throw new ExportImportConfigurationNameException.
+				MustNotExceedMaximumLength(name, nameMaxLength);
 		}
-
-		searchContext.setStart(start);
-
-		QueryConfig queryConfig = searchContext.getQueryConfig();
-
-		queryConfig.setHighlightEnabled(false);
-		queryConfig.setScoreEnabled(false);
-
-		return searchContext;
 	}
 
 	@BeanReference(type = UserPersistence.class)

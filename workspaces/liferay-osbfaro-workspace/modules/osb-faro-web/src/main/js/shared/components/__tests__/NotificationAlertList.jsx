@@ -6,9 +6,7 @@ import React from 'react';
 import {fireEvent, render} from '@testing-library/react';
 import {Provider} from 'react-redux';
 import {range} from 'lodash';
-import {MemoryRouter} from 'react-router';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 jest.mock('shared/hooks/useTimeZone', () => ({
 	useTimeZone: () => ({
@@ -30,11 +28,9 @@ describe('NotificationAlertList', () => {
 
 	it('should render', () => {
 		const {container} = render(
-			<Provider store={mockStore()}>
-				<MemoryRouter>
-					<NotificationAlertList {...defaultProps} />
-				</MemoryRouter>
-			</Provider>
+			<WorkspacePage><Provider store={mockStore()}>
+				<NotificationAlertList {...defaultProps} />
+			</Provider></WorkspacePage>
 		);
 
 		jest.runAllTimers();
@@ -44,11 +40,9 @@ describe('NotificationAlertList', () => {
 
 	it('should hide notification when click on close button', () => {
 		const {container, queryByText} = render(
-			<Provider store={mockStore()}>
-				<MemoryRouter>
-					<NotificationAlertList {...defaultProps} />
-				</MemoryRouter>
-			</Provider>
+			<WorkspacePage><Provider store={mockStore()}>
+				<NotificationAlertList {...defaultProps} />
+			</Provider></WorkspacePage>
 		);
 
 		jest.runAllTimers();

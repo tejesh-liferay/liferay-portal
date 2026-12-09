@@ -69,6 +69,7 @@ exports[`DeleteDataSource should render 1`] = `
           class=""
         >
           <input
+            aria-label="Copy the following: Remove Liferay1"
             class="input-root form-control"
             data-testid="confirmation-input"
             id="delete"
@@ -82,14 +83,14 @@ exports[`DeleteDataSource should render 1`] = `
         class="sheet-footer"
       >
         <button
-          class="button-root delete-button btn btn-warning"
+          class="button-root delete-button mr-4 btn btn-warning"
           type="submit"
         >
           Delete Data Source
         </button>
         <a
           class="button-root btn btn-secondary"
-          href="/workspace/23/settings/data-source/123"
+          href="/data-source?id=123"
         >
           Cancel
         </a>

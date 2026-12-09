@@ -275,9 +275,11 @@ public class OpenAPIUtil {
 						Schema curSchema = allSchemas.putIfAbsent(
 							schemaKey, oneOfSchema);
 
-						if (curSchema == null) {
-							queue.add(schemas);
+						if (curSchema != null) {
+							continue;
 						}
+
+						queue.add(schemas);
 					}
 				}
 
@@ -311,16 +313,17 @@ public class OpenAPIUtil {
 				propertySchemas = schema.getPropertySchemas();
 			}
 
-			if ((propertySchemas == null) && (schema.getEnumValues() != null)) {
-				String schemaName = StringUtil.upperCaseFirstLetter(
-					entry.getKey());
-
-				if (items != null) {
-					schemaName = formatSingular(configYAML, schemaName);
-				}
-
-				globalEnumSchemas.put(schemaName, schema);
+			if ((propertySchemas != null) || (schema.getEnumValues() == null)) {
+				continue;
 			}
+
+			String schemaName = StringUtil.upperCaseFirstLetter(entry.getKey());
+
+			if (items != null) {
+				schemaName = formatSingular(configYAML, schemaName);
+			}
+
+			globalEnumSchemas.put(schemaName, schema);
 		}
 
 		return globalEnumSchemas;
@@ -388,6 +391,13 @@ public class OpenAPIUtil {
 			// clauses to clause
 
 			s = s.substring(0, s.length() - 1);
+		}
+		else if ((s.endsWith("ches") || s.endsWith("shes")) &&
+				 ConfigUtil.isVersionCompatible(configYAML, 17)) {
+
+			// launches to launch
+
+			s = s.substring(0, s.length() - 2);
 		}
 		else if (s.endsWith("ouses") &&
 				 ConfigUtil.isVersionCompatible(configYAML, 16)) {

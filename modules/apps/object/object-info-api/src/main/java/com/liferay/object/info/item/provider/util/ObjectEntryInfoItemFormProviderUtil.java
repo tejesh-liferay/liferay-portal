@@ -37,6 +37,7 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.template.info.item.provider.TemplateInfoItemFieldSetProvider;
@@ -45,6 +46,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -80,6 +82,9 @@ public class ObjectEntryInfoItemFormProviderUtil {
 				objectDefinitionId, objectDefinitionLocalService);
 		}
 
+		List<ObjectRelationship> objectRelationships = _getObjectRelationships(
+			objectDefinitionId, objectRelationshipLocalService);
+
 		return InfoForm.builder(
 		).infoFieldSetEntry(
 			basicInformationInfoFieldSet
@@ -101,7 +106,8 @@ public class ObjectEntryInfoItemFormProviderUtil {
 							currentObjectDefinition,
 							objectDefinitionLocalService,
 							objectFieldInfoFieldConverter,
-							objectRelationshipLocalService, null));
+							objectRelationshipLocalService, objectRelationships,
+							null));
 				}
 			}
 		).infoFieldSetEntry(
@@ -216,9 +222,7 @@ public class ObjectEntryInfoItemFormProviderUtil {
 		).infoFieldSetEntry(
 			unsafeConsumer -> {
 				for (ObjectRelationship objectRelationship :
-						objectRelationshipLocalService.getObjectRelationships(
-							objectDefinitionId,
-							ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+						objectRelationships) {
 
 					if (!FeatureFlagManagerUtil.isEnabled(
 							objectDefinition.getCompanyId(), "LPD-60546")) {
@@ -273,7 +277,11 @@ public class ObjectEntryInfoItemFormProviderUtil {
 							relatedObjectDefinition,
 							objectDefinitionLocalService,
 							objectFieldInfoFieldConverter,
-							objectRelationshipLocalService, objectDefinition));
+							objectRelationshipLocalService,
+							_getObjectRelationships(
+								relatedObjectDefinition.getObjectDefinitionId(),
+								objectRelationshipLocalService),
+							objectDefinition));
 				}
 			}
 		).infoFieldSetEntry(
@@ -338,6 +346,7 @@ public class ObjectEntryInfoItemFormProviderUtil {
 		ObjectDefinitionLocalService objectDefinitionLocalService,
 		ObjectFieldInfoFieldConverter objectFieldInfoFieldConverter,
 		ObjectRelationshipLocalService objectRelationshipLocalService,
+		List<ObjectRelationship> oneToManyObjectRelationships,
 		ObjectDefinition parentObjectDefinition) {
 
 		return InfoFieldSet.builder(
@@ -409,11 +418,13 @@ public class ObjectEntryInfoItemFormProviderUtil {
 									DELETION_TYPE_DISASSOCIATE,
 								false)) {
 
-					if (objectRelationship.compareType(
+					if (!objectRelationship.compareType(
 							ObjectRelationshipConstants.TYPE_MANY_TO_MANY)) {
 
-						objectRelationships.add(objectRelationship);
+						continue;
 					}
+
+					objectRelationships.add(objectRelationship);
 				}
 
 				for (ObjectRelationship objectRelationship :
@@ -456,9 +467,7 @@ public class ObjectEntryInfoItemFormProviderUtil {
 					objectDefinition.getObjectDefinitionId());
 
 				for (ObjectRelationship objectRelationship :
-						objectRelationshipLocalService.getObjectRelationships(
-							objectDefinition.getObjectDefinitionId(),
-							ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+						oneToManyObjectRelationships) {
 
 					if (objectRelationship.isSelf() ||
 						objectDefinitionIds.contains(
@@ -525,7 +534,11 @@ public class ObjectEntryInfoItemFormProviderUtil {
 							relatedObjectDefinition,
 							objectDefinitionLocalService,
 							objectFieldInfoFieldConverter,
-							objectRelationshipLocalService, objectDefinition));
+							objectRelationshipLocalService,
+							_getObjectRelationships(
+								relatedObjectDefinition.getObjectDefinitionId(),
+								objectRelationshipLocalService),
+							objectDefinition));
 				}
 			}
 		).labelInfoLocalizedValue(
@@ -559,6 +572,19 @@ public class ObjectEntryInfoItemFormProviderUtil {
 		}
 
 		return objectDefinition;
+	}
+
+	private static List<ObjectRelationship> _getObjectRelationships(
+		long objectDefinitionId,
+		ObjectRelationshipLocalService objectRelationshipLocalService) {
+
+		return ListUtil.concat(
+			objectRelationshipLocalService.getObjectRelationships(
+				objectDefinitionId,
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY),
+			objectRelationshipLocalService.getObjectRelationships(
+				objectDefinitionId,
+				ObjectRelationshipConstants.TYPE_ONE_TO_ONE));
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

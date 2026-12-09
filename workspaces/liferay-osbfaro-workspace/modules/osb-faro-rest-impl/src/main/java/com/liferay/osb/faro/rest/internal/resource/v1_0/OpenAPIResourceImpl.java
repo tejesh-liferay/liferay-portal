@@ -42,7 +42,7 @@ import org.osgi.service.component.annotations.Reference;
 )
 @Generated("")
 @OpenAPIDefinition(
-	info = @Info(description = "Read-only headless REST API for Liferay Analytics Cloud. Exposes accounts, asset-summary metrics, events, individuals, individual segments, page metrics, properties, and search terms for use as MCP tools and external integrations. All endpoints are scoped to a provisioned Analytics Cloud workspace. A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.osb.faro.rest.client', and version '1.0.0'.", license = @License(name = "Apache 2.0", url = "http://www.apache.org/licenses/LICENSE-2.0.html"), title = "Liferay Analytics Cloud Headless REST API", version = "v1.0")
+	info = @Info(description = "Read only headless REST API for LDP (Liferay Data Platform). Exposes account lifecycles, accounts, acquisitions, asset summary metrics, data sources, event attribute definitions, event definitions, events, individuals, individual segments, interests, page metrics, properties, search terms, visit frequency metrics, and visitor metrics for use as MCP tools and external integrations. All endpoints are scoped to a provisioned LDP workspace. Every tool accepts a `fields` input: request only the fields you need, especially on lists, and leave out the heavy fields `demographics`, `events` and `attributes` unless the question needs them. A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.osb.faro.rest.client', and version '1.0.0'.", license = @License(name = "Apache 2.0", url = "http://www.apache.org/licenses/LICENSE-2.0.html"), title = "LDP Headless REST API", version = "v1.0")
 )
 @Path("/v1.0")
 public class OpenAPIResourceImpl {
@@ -87,13 +87,31 @@ public class OpenAPIResourceImpl {
 		{
 			add(AccountResourceImpl.class);
 
+			add(AccountLifecycleResourceImpl.class);
+
+			add(AccountLifecycleHistoryResourceImpl.class);
+
+			add(AccountLifecycleStageMetricResourceImpl.class);
+
 			add(AccountLifecycleStageTransitionResourceImpl.class);
+
+			add(AcquisitionResourceImpl.class);
 
 			add(AssetSummaryMetricResourceImpl.class);
 
+			add(CampaignResourceImpl.class);
+
+			add(CampaignMetricResourceImpl.class);
+
 			add(ChannelResourceImpl.class);
 
+			add(DataSourceResourceImpl.class);
+
 			add(EventResourceImpl.class);
+
+			add(EventAttributeDefinitionResourceImpl.class);
+
+			add(EventDefinitionResourceImpl.class);
 
 			add(EventMetricResourceImpl.class);
 
@@ -107,11 +125,17 @@ public class OpenAPIResourceImpl {
 
 			add(IndividualSegmentMembershipChangeMetricResourceImpl.class);
 
+			add(InterestResourceImpl.class);
+
 			add(PageMetricResourceImpl.class);
 
 			add(SearchTermResourceImpl.class);
 
 			add(UserSessionResourceImpl.class);
+
+			add(VisitFrequencyMetricResourceImpl.class);
+
+			add(VisitorMetricResourceImpl.class);
 
 			add(WorkspaceResourceImpl.class);
 
@@ -120,4 +144,4 @@ public class OpenAPIResourceImpl {
 	};
 
 }
-// LIFERAY-REST-BUILDER-HASH:1174181246
+// LIFERAY-REST-BUILDER-HASH:1028912440

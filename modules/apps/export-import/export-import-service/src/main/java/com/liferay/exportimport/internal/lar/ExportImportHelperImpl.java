@@ -5,6 +5,9 @@
 
 package com.liferay.exportimport.internal.lar;
 
+import com.liferay.depot.constants.DepotConstants;
+import com.liferay.depot.model.DepotEntry;
+import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.document.library.kernel.service.DLFileEntryLocalService;
 import com.liferay.exportimport.constants.ExportImportBackgroundTaskContextMapConstants;
 import com.liferay.exportimport.internal.data.handler.BatchEnginePortletDataHandler;
@@ -44,16 +47,15 @@ import com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery;
 import com.liferay.portal.kernel.dao.orm.DynamicQuery;
 import com.liferay.portal.kernel.dao.orm.Property;
 import com.liferay.portal.kernel.dao.orm.PropertyFactoryUtil;
-import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.NoSuchLayoutException;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
-import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.GroupedModel;
@@ -82,12 +84,9 @@ import com.liferay.portal.kernel.util.DigesterUtil;
 import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.LinkedHashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.MimeTypesUtil;
-import com.liferay.portal.kernel.util.OrderByComparator;
-import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.SystemProperties;
 import com.liferay.portal.kernel.util.TempFileEntryUtil;
@@ -99,9 +98,7 @@ import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.ElementHandler;
 import com.liferay.portal.kernel.xml.ElementProcessor;
 import com.liferay.portal.kernel.zip.ZipReader;
-import com.liferay.portal.kernel.zip.ZipReaderFactory;
 import com.liferay.portal.kernel.zip.ZipWriter;
-import com.liferay.portal.kernel.zip.ZipWriterFactory;
 import com.liferay.portal.model.impl.LayoutImpl;
 import com.liferay.staging.StagingGroupHelper;
 import com.liferay.staging.StagingGroupHelperUtil;
@@ -246,7 +243,7 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 		try (InputStream inputStream = _dlFileEntryLocalService.getFileAsStream(
 				fileEntry.getFileEntryId(), fileEntry.getVersion(), false);
 
-			ZipReader zipReader = _zipReaderFactory.getZipReader(inputStream)) {
+			ZipReader zipReader = new ZipReader(inputStream)) {
 
 			return _getExportImportGroups(
 				zipReader, ManifestXMLFilePathUtil.MANIFEST_XML_FILE_PATH);
@@ -300,6 +297,21 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 			return _getPortlets(
 				companyId, new DataLevel[] {DataLevel.PORTAL},
 				excludeDataAlwaysStaged, groupId);
+		}
+
+		if (FeatureFlagManagerUtil.isEnabled(companyId, "LPD-57655") &&
+			_isSpaceDepotEntry(groupId)) {
+
+			return ListUtil.filter(
+				_getPortlets(
+					companyId, new DataLevel[] {DataLevel.SITE},
+					excludeDataAlwaysStaged, groupId),
+				portlet -> {
+					PortletDataHandler portletDataHandler =
+						portlet.getPortletDataHandlerInstance();
+
+					return portletDataHandler.isBatch();
+				});
 		}
 
 		return _getPortlets(
@@ -470,9 +482,11 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 			}
 
 			for (Layout parentLayout : parentLayouts) {
-				if (!layouts.contains(parentLayout)) {
-					layouts.add(parentLayout);
+				if (layouts.contains(parentLayout)) {
+					continue;
 				}
+
+				layouts.add(parentLayout);
 			}
 
 			boolean includeChildren = entry.getValue();
@@ -482,9 +496,11 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 			}
 
 			for (Layout childLayout : layout.getAllChildren()) {
-				if (!layouts.contains(childLayout)) {
-					layouts.add(childLayout);
+				if (layouts.contains(childLayout)) {
+					continue;
 				}
+
+				layouts.add(childLayout);
 			}
 		}
 
@@ -580,7 +596,7 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 			String userIdStrategy = MapUtil.getString(
 				parameterMap, PortletDataHandlerKeys.USER_ID_STRATEGY);
 
-			try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+			try (ZipReader zipReader = new ZipReader(file)) {
 				PortletDataContext portletDataContext =
 					_portletDataContextFactory.createImportPortletDataContext(
 						group.getCompanyId(), groupId, parameterMap,
@@ -737,25 +753,6 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 	}
 
 	@Override
-	public List<Group> getSupportedGroups(
-			long companyId, String keywords,
-			OrderByComparator<Group> orderByComparator)
-		throws PortalException {
-
-		return ListUtil.filter(
-			_groupService.search(
-				companyId, _getSupportedExportImportGroupClassNameIds(),
-				keywords,
-				LinkedHashMapBuilder.<String, Object>put(
-					"active", Boolean.TRUE
-				).put(
-					"site", Boolean.TRUE
-				).build(),
-				QueryUtil.ALL_POS, QueryUtil.ALL_POS, orderByComparator),
-			this::isGroupSupported);
-	}
-
-	@Override
 	public FileEntry getTempFileEntry(
 			long groupId, long userId, String folderName)
 		throws PortalException {
@@ -862,15 +859,42 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 	}
 
 	@Override
+	public boolean isGroupMatching(
+		ExportImportGroup exportImportGroup, Group group) {
+
+		if (exportImportGroup.isDepot() != group.isDepot()) {
+			return false;
+		}
+
+		if (!group.isDepot()) {
+			return true;
+		}
+
+		DepotEntry depotEntry = _depotEntryLocalService.fetchGroupDepotEntry(
+			group.getGroupId());
+
+		if ((depotEntry != null) &&
+			(depotEntry.getType() == exportImportGroup.getDepotType())) {
+
+			return true;
+		}
+
+		return false;
+	}
+
+	@Override
 	public boolean isGroupSupported(Group group) {
 		StagingGroupHelper stagingGroupHelper =
 			StagingGroupHelperUtil.getStagingGroupHelper();
 
-		if (ArrayUtil.contains(
-				_getSupportedExportImportGroupClassNameIds(),
-				group.getClassNameId()) &&
-			group.isActive() && !group.isCMS() && !group.isDepot() &&
-			group.isSite() && !group.isStaged() && !group.isStagingGroup() &&
+		if (((group.isRegularSite() && group.isSite() &&
+			  FeatureFlagManagerUtil.isEnabled(
+				  group.getCompanyId(), "LPD-85946")) ||
+			 (group.isDepot() &&
+			  FeatureFlagManagerUtil.isEnabled(
+				  group.getCompanyId(), "LPD-57655"))) &&
+			group.isActive() && !group.isCMS() && !group.isStaged() &&
+			!group.isStagingGroup() &&
 			!stagingGroupHelper.isCompanyGroup(group)) {
 
 			return true;
@@ -1192,10 +1216,12 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 			long modelDeletionCount = manifestSummary.getModelDeletionCount(
 				manifestSummaryKey);
 
-			if (modelDeletionCount > 0) {
-				element.addAttribute(
-					"deletion-count", String.valueOf(modelDeletionCount));
+			if (modelDeletionCount <= 0) {
+				continue;
 			}
+
+			element.addAttribute(
+				"deletion-count", String.valueOf(modelDeletionCount));
 		}
 	}
 
@@ -1296,10 +1322,10 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 			(_stagingConfiguration.stagingDeleteTempLAROnFailure() &&
 			 _stagingConfiguration.stagingDeleteTempLAROnSuccess())) {
 
-			return _zipWriterFactory.getZipWriter();
+			return new ZipWriter();
 		}
 
-		return _zipWriterFactory.getZipWriter(
+		return new ZipWriter(
 			new File(
 				SystemProperties.get(SystemProperties.TMP_DIR) +
 					StringPool.SLASH + fileName));
@@ -1600,13 +1626,6 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 		return portlets;
 	}
 
-	private long[] _getSupportedExportImportGroupClassNameIds() {
-		return new long[] {
-			_portal.getClassNameId(Company.class.getName()),
-			_portal.getClassNameId(Group.class.getName())
-		};
-	}
-
 	private String _getZipWriterFileName(String id) {
 		return StringBundler.concat(
 			id, StringPool.DASH, Time.getTimestamp(), ".lar");
@@ -1651,6 +1670,25 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 				PortletIdCodec.decodePortletName(sourcePortletId));
 	}
 
+	private boolean _isSpaceDepotEntry(long groupId) {
+		Group group = _groupLocalService.fetchGroup(groupId);
+
+		if ((group == null) || !group.isDepot()) {
+			return false;
+		}
+
+		DepotEntry depotEntry = _depotEntryLocalService.fetchGroupDepotEntry(
+			groupId);
+
+		if ((depotEntry != null) &&
+			(depotEntry.getType() == DepotConstants.TYPE_SPACE)) {
+
+			return true;
+		}
+
+		return false;
+	}
+
 	private boolean _isStagedPortlet(PortletDataContext portletDataContext) {
 		Group group = _groupLocalService.fetchGroup(
 			portletDataContext.getGroupId());
@@ -1673,12 +1711,14 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 			childLayoutsJSONArray = _jsonFactory.createJSONArray();
 
 			for (Layout childLayout : childLayouts) {
-				if (!_populateLayoutsJSON(
+				if (_populateLayoutsJSON(
 						childLayoutsJSONArray, childLayout,
 						selectedLayoutIds)) {
 
-					includeChildren = false;
+					continue;
 				}
+
+				includeChildren = false;
 			}
 		}
 
@@ -1728,6 +1768,8 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 
 		return new ExportImportGroup(
 			GetterUtil.getInteger(element.attributeValue("child-groups-count")),
+			GetterUtil.getBoolean(element.attributeValue("depot")),
+			GetterUtil.getInteger(element.attributeValue("depot-type")),
 			element.attributeValue("descriptive-name"), externalReferenceCode,
 			GetterUtil.getLong(element.attributeValue("group-id")),
 			element.attributeValue("parent-group-external-reference-code"),
@@ -1777,6 +1819,9 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 	private ConfigurationProvider _configurationProvider;
 
 	@Reference
+	private DepotEntryLocalService _depotEntryLocalService;
+
+	@Reference
 	private DLFileEntryLocalService _dlFileEntryLocalService;
 
 	@Reference
@@ -1798,9 +1843,6 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 	private LayoutService _layoutService;
 
 	@Reference
-	private Portal _portal;
-
-	@Reference
 	private PortletDataContextFactory _portletDataContextFactory;
 
 	@Reference
@@ -1819,12 +1861,6 @@ public class ExportImportHelperImpl implements ExportImportHelper {
 
 	@Reference
 	private UserLocalService _userLocalService;
-
-	@Reference
-	private ZipReaderFactory _zipReaderFactory;
-
-	@Reference
-	private ZipWriterFactory _zipWriterFactory;
 
 	private class ManifestSummaryElementProcessor implements ElementProcessor {
 

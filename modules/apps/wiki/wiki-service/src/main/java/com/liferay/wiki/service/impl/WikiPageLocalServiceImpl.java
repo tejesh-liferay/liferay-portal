@@ -12,7 +12,7 @@ import com.liferay.asset.kernel.service.AssetTagLocalService;
 import com.liferay.asset.link.constants.AssetLinkConstants;
 import com.liferay.asset.link.model.AssetLink;
 import com.liferay.asset.link.service.AssetLinkLocalService;
-import com.liferay.diff.DiffHtml;
+import com.liferay.diff.util.DiffHtmlUtil;
 import com.liferay.document.library.kernel.model.DLFolderConstants;
 import com.liferay.expando.kernel.model.ExpandoBridge;
 import com.liferay.expando.kernel.service.ExpandoRowLocalService;
@@ -65,7 +65,6 @@ import com.liferay.portal.kernel.settings.LocalizedValuesMap;
 import com.liferay.portal.kernel.social.SocialActivityManagerUtil;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.systemevent.SystemEventHierarchyEntryThreadLocal;
-import com.liferay.portal.kernel.util.CalendarFactoryUtil;
 import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.FileUtil;
@@ -100,7 +99,7 @@ import com.liferay.trash.model.TrashVersion;
 import com.liferay.trash.service.TrashEntryLocalService;
 import com.liferay.trash.service.TrashVersionLocalService;
 import com.liferay.wiki.configuration.WikiFileUploadConfiguration;
-import com.liferay.wiki.configuration.WikiGroupServiceOverriddenConfiguration;
+import com.liferay.wiki.configuration.WikiGroupServiceConfiguration;
 import com.liferay.wiki.constants.WikiConstants;
 import com.liferay.wiki.constants.WikiPageConstants;
 import com.liferay.wiki.constants.WikiPortletKeys;
@@ -128,9 +127,9 @@ import com.liferay.wiki.service.base.WikiPageLocalServiceBaseImpl;
 import com.liferay.wiki.service.persistence.WikiNodePersistence;
 import com.liferay.wiki.service.persistence.WikiPageResourcePersistence;
 import com.liferay.wiki.social.WikiActivityKeys;
+import com.liferay.wiki.util.WikiPageTitleValidatorUtil;
 import com.liferay.wiki.util.comparator.PageCreateDateComparator;
 import com.liferay.wiki.util.comparator.PageVersionComparator;
-import com.liferay.wiki.validator.WikiPageTitleValidator;
 
 import jakarta.portlet.PortletRequest;
 import jakarta.portlet.PortletURL;
@@ -142,10 +141,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.Serializable;
 
-import java.sql.Timestamp;
-
 import java.util.ArrayList;
-import java.util.Calendar;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashMap;
@@ -217,14 +213,13 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 		WikiNode node = _wikiNodePersistence.findByPrimaryKey(nodeId);
 
-		WikiGroupServiceOverriddenConfiguration
-			wikiGroupServiceOverriddenConfiguration =
-				_configurationProvider.getConfiguration(
-					WikiGroupServiceOverriddenConfiguration.class,
-					new GroupServiceSettingsLocator(
-						node.getGroupId(), WikiConstants.SERVICE_NAME));
+		WikiGroupServiceConfiguration wikiGroupServiceConfiguration =
+			_configurationProvider.getConfiguration(
+				WikiGroupServiceConfiguration.class,
+				new GroupServiceSettingsLocator(
+					node.getGroupId(), WikiConstants.SERVICE_NAME));
 
-		String format = wikiGroupServiceOverriddenConfiguration.defaultFormat();
+		String format = wikiGroupServiceConfiguration.defaultFormat();
 
 		boolean head = false;
 		String parentTitle = null;
@@ -450,16 +445,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 		}
 
 		return fileEntries;
-	}
-
-	@Override
-	public void addPageResources(
-			long nodeId, String title, boolean addGroupPermissions,
-			boolean addGuestPermissions)
-		throws PortalException {
-
-		addPageResources(
-			getPage(nodeId, title), addGroupPermissions, addGuestPermissions);
 	}
 
 	@Override
@@ -797,13 +782,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 	}
 
 	@Override
-	public void discardDraft(long nodeId, String title, double version)
-		throws PortalException {
-
-		wikiPagePersistence.removeByN_T_V(nodeId, title, version);
-	}
-
-	@Override
 	public WikiPage fetchLatestPage(
 		long resourcePrimKey, int status, boolean preferApproved) {
 
@@ -1091,18 +1069,22 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 		List<WikiPage> pages = wikiPagePersistence.findByN_H(nodeId, true);
 
 		for (WikiPage page : pages) {
-			if (_isLinkedTo(page, title)) {
-				links.add(page);
+			if (!_isLinkedTo(page, title)) {
+				continue;
 			}
+
+			links.add(page);
 		}
 
 		List<WikiPage> redirectorPages = getRedirectorPages(nodeId, title);
 
 		for (WikiPage redirectorPage : redirectorPages) {
 			for (WikiPage page : pages) {
-				if (_isLinkedTo(page, redirectorPage.getTitle())) {
-					links.add(page);
+				if (!_isLinkedTo(page, redirectorPage.getTitle())) {
+					continue;
 				}
+
+				links.add(page);
 			}
 		}
 
@@ -1163,25 +1145,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 				"}"));
 	}
 
-	/**
-	 * Returns the latest wiki page matching the group and the external
-	 * reference code
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  externalReferenceCode the wiki page's external reference code
-	 * @return the latest matching wiki page
-	 * @throws PortalException if a portal exception occurred
-	 */
-	@Override
-	public WikiPage getLatestPageByExternalReferenceCode(
-			long groupId, String externalReferenceCode)
-		throws PortalException {
-
-		return wikiPagePersistence.findByG_ERC_First(
-			groupId, externalReferenceCode,
-			PageVersionComparator.getInstance(false));
-	}
-
 	@Override
 	public List<WikiPage> getOrphans(List<WikiPage> pages)
 		throws PortalException {
@@ -1211,9 +1174,11 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 		List<WikiPage> orphans = new ArrayList<>();
 
 		for (WikiPage page : pages) {
-			if (!notOrphans.contains(page)) {
-				orphans.add(page);
+			if (notOrphans.contains(page)) {
+				continue;
 			}
+
+			orphans.add(page);
 		}
 
 		return ListUtil.sort(orphans);
@@ -1437,21 +1402,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 	@Override
 	public List<WikiPage> getPages(
-		long userId, long nodeId, int status, int start, int end) {
-
-		if (userId > 0) {
-			return wikiPagePersistence.findByU_N_S(
-				userId, nodeId, status, start, end,
-				PageCreateDateComparator.getInstance(false));
-		}
-
-		return wikiPagePersistence.findByN_S(
-			nodeId, status, start, end,
-			PageCreateDateComparator.getInstance(false));
-	}
-
-	@Override
-	public List<WikiPage> getPages(
 		long groupId, long nodeId, int status, long statusByUserId) {
 
 		return dslQuery(
@@ -1500,11 +1450,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 	}
 
 	@Override
-	public List<WikiPage> getPages(String format) {
-		return wikiPagePersistence.findByFormat(format);
-	}
-
-	@Override
 	public int getPagesCount(long nodeId) {
 		return wikiPagePersistence.countByNodeId(nodeId);
 	}
@@ -1526,20 +1471,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 	}
 
 	@Override
-	public int getPagesCount(long nodeId, int status) {
-		return wikiPagePersistence.countByN_S(nodeId, status);
-	}
-
-	@Override
-	public int getPagesCount(long userId, long nodeId, int status) {
-		if (userId > 0) {
-			return wikiPagePersistence.countByU_N_S(userId, nodeId, status);
-		}
-
-		return wikiPagePersistence.countByN_S(nodeId, status);
-	}
-
-	@Override
 	public int getPagesCount(long nodeId, String title) {
 		return wikiPagePersistence.countByN_T(nodeId, title);
 	}
@@ -1547,11 +1478,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 	@Override
 	public int getPagesCount(long nodeId, String title, boolean head) {
 		return wikiPagePersistence.countByN_T_H(nodeId, title, head);
-	}
-
-	@Override
-	public int getPagesCount(String format) {
-		return wikiPagePersistence.countByFormat(format);
 	}
 
 	@Override
@@ -1565,29 +1491,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 		}
 
 		return getPage(page.getNodeId(), page.getTitle(), previousVersion);
-	}
-
-	@Override
-	public List<WikiPage> getRecentChanges(
-		long groupId, long nodeId, int start, int end) {
-
-		Calendar cal = CalendarFactoryUtil.getCalendar();
-
-		cal.add(Calendar.WEEK_OF_YEAR, -1);
-
-		return wikiPageFinder.findByModifiedDate(
-			groupId, nodeId, new Timestamp(cal.getTimeInMillis()), false, start,
-			end);
-	}
-
-	@Override
-	public int getRecentChangesCount(long groupId, long nodeId) {
-		Calendar cal = CalendarFactoryUtil.getCalendar();
-
-		cal.add(Calendar.WEEK_OF_YEAR, -1);
-
-		return wikiPageFinder.countByModifiedDate(
-			groupId, nodeId, cal.getTime(), false);
 	}
 
 	@Override
@@ -1611,18 +1514,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 		throws PortalException {
 
 		return TempFileEntryUtil.getTempFileNames(groupId, userId, folderName);
-	}
-
-	@Override
-	public boolean hasDraftPage(long nodeId, String title) {
-		int count = wikiPagePersistence.countByN_T_S(
-			nodeId, title, WorkflowConstants.STATUS_DRAFT);
-
-		if (count > 0) {
-			return true;
-		}
-
-		return false;
 	}
 
 	@Override
@@ -1698,16 +1589,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 		}
 
 		return null;
-	}
-
-	@Override
-	public WikiPage movePageToTrash(
-			long userId, long nodeId, String title, double version)
-		throws PortalException {
-
-		WikiPage page = wikiPagePersistence.findByN_T_V(nodeId, title, version);
-
-		return movePageToTrash(userId, page);
 	}
 
 	@Override
@@ -1855,7 +1736,7 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 		newTitle = StringUtil.replace(
 			newTitle, CharPool.NO_BREAK_SPACE, CharPool.SPACE);
 
-		_wikiPageTitleValidator.validate(newTitle);
+		WikiPageTitleValidatorUtil.validate(newTitle);
 
 		if (StringUtil.equalsIgnoreCase(title, newTitle)) {
 			throw new DuplicatePageException(newTitle);
@@ -1996,27 +1877,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 			WikiPageConstants.REVERTED + " to " + version, false,
 			oldPage.getFormat(), _getParentPageTitle(oldPage),
 			oldPage.getRedirectTitle(), serviceContext);
-	}
-
-	@Override
-	public void subscribePage(long userId, long nodeId, String title)
-		throws PortalException {
-
-		WikiPage page = getPage(nodeId, title);
-
-		_subscriptionLocalService.addSubscription(
-			userId, page.getGroupId(), WikiPage.class.getName(),
-			page.getResourcePrimKey());
-	}
-
-	@Override
-	public void unsubscribePage(long userId, long nodeId, String title)
-		throws PortalException {
-
-		WikiPage page = getPage(nodeId, title);
-
-		_subscriptionLocalService.deleteSubscription(
-			userId, WikiPage.class.getName(), page.getResourcePrimKey());
 	}
 
 	@Override
@@ -2176,9 +2036,11 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 					pageVersion = wikiPagePersistence.update(pageVersion);
 
-					if (pageVersion.equals(page)) {
-						page = pageVersion;
+					if (!pageVersion.equals(page)) {
+						continue;
 					}
+
+					page = pageVersion;
 				}
 			}
 			else if (cmd.equals(Constants.RENAME)) {
@@ -2248,16 +2110,15 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 			// Social
 
-			WikiGroupServiceOverriddenConfiguration
-				wikiGroupServiceOverriddenConfiguration =
-					_configurationProvider.getConfiguration(
-						WikiGroupServiceOverriddenConfiguration.class,
-						new GroupServiceSettingsLocator(
-							page.getGroupId(), WikiConstants.SERVICE_NAME));
+			WikiGroupServiceConfiguration wikiGroupServiceConfiguration =
+				_configurationProvider.getConfiguration(
+					WikiGroupServiceConfiguration.class,
+					new GroupServiceSettingsLocator(
+						page.getGroupId(), WikiConstants.SERVICE_NAME));
 
 			if ((oldStatus != WorkflowConstants.STATUS_IN_TRASH) &&
 				(!page.isMinorEdit() ||
-				 wikiGroupServiceOverriddenConfiguration.
+				 wikiGroupServiceConfiguration.
 					 pageMinorEditAddSocialActivity())) {
 
 				JSONObject extraDataJSONObject = JSONUtil.put(
@@ -2280,8 +2141,7 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 			if (NotificationThreadLocal.isEnabled() &&
 				(!page.isMinorEdit() ||
-				 wikiGroupServiceOverriddenConfiguration.
-					 pageMinorEditSendEmail())) {
+				 wikiGroupServiceConfiguration.pageMinorEditSendEmail())) {
 
 				_notifySubscribers(
 					userId, page,
@@ -2306,11 +2166,13 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 				page.getNodeId(), page.getTitle(), true);
 
 			for (WikiPage curPage : pages) {
-				if (!curPage.equals(page)) {
-					curPage.setHead(false);
-
-					wikiPagePersistence.update(curPage);
+				if (curPage.equals(page)) {
+					continue;
 				}
+
+				curPage.setHead(false);
+
+				wikiPagePersistence.update(curPage);
 			}
 		}
 		else if (status != WorkflowConstants.STATUS_IN_TRASH) {
@@ -2576,11 +2438,12 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 			childPage = wikiPagePersistence.update(childPage);
 
-			if (_trashHelper.isInTrashImplicitly(childPage)) {
-				_moveDependentFromTrash(
-					childPage, newParentPage.getNodeId(),
-					newParentPage.getTitle());
+			if (!_trashHelper.isInTrashImplicitly(childPage)) {
+				continue;
 			}
+
+			_moveDependentFromTrash(
+				childPage, newParentPage.getNodeId(), newParentPage.getTitle());
 		}
 	}
 
@@ -2599,10 +2462,11 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 			childPage = wikiPagePersistence.update(childPage);
 
-			if (!childPage.isInTrash()) {
-				_moveDependentToTrash(
-					childPage, trashEntryId, createTrashVersion);
+			if (childPage.isInTrash()) {
+				continue;
 			}
+
+			_moveDependentToTrash(childPage, trashEntryId, createTrashVersion);
 		}
 	}
 
@@ -2684,9 +2548,11 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 			// Trash
 
-			if (trashVersion != null) {
-				_trashVersionLocalService.deleteTrashVersion(trashVersion);
+			if (trashVersion == null) {
+				continue;
 			}
+
+			_trashVersionLocalService.deleteTrashVersion(trashVersion);
 		}
 
 		// Asset
@@ -2737,11 +2603,13 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 			redirectorPage = wikiPagePersistence.update(redirectorPage);
 
-			if (_trashHelper.isInTrashImplicitly(redirectorPage)) {
-				_moveDependentFromTrash(
-					redirectorPage, newRedirectPage.getNodeId(),
-					redirectorPage.getParentTitle());
+			if (!_trashHelper.isInTrashImplicitly(redirectorPage)) {
+				continue;
 			}
+
+			_moveDependentFromTrash(
+				redirectorPage, newRedirectPage.getNodeId(),
+				redirectorPage.getParentTitle());
 		}
 	}
 
@@ -2761,10 +2629,12 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 			redirectorPage = wikiPagePersistence.update(redirectorPage);
 
-			if (!redirectorPage.isInTrash()) {
-				_moveDependentToTrash(
-					redirectorPage, trashEntryId, createTrashVersion);
+			if (redirectorPage.isInTrash()) {
+				continue;
 			}
+
+			_moveDependentToTrash(
+				redirectorPage, trashEntryId, createTrashVersion);
 		}
 	}
 
@@ -2834,11 +2704,13 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 				status = WorkflowConstants.STATUS_DRAFT;
 			}
 
-			if (versionPageOldStatus != WorkflowConstants.STATUS_APPROVED) {
-				_trashVersionLocalService.addTrashVersion(
-					trashEntryId, WikiPage.class.getName(),
-					versionPage.getPageId(), status, null);
+			if (versionPageOldStatus == WorkflowConstants.STATUS_APPROVED) {
+				continue;
 			}
+
+			_trashVersionLocalService.addTrashVersion(
+				trashEntryId, WikiPage.class.getName(), versionPage.getPageId(),
+				status, null);
 		}
 
 		// Asset
@@ -3038,12 +2910,11 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 			return;
 		}
 
-		WikiGroupServiceOverriddenConfiguration
-			wikiGroupServiceOverriddenConfiguration =
-				_configurationProvider.getConfiguration(
-					WikiGroupServiceOverriddenConfiguration.class,
-					new GroupServiceSettingsLocator(
-						page.getGroupId(), WikiConstants.SERVICE_NAME));
+		WikiGroupServiceConfiguration wikiGroupServiceConfiguration =
+			_configurationProvider.getConfiguration(
+				WikiGroupServiceConfiguration.class,
+				new GroupServiceSettingsLocator(
+					page.getGroupId(), WikiConstants.SERVICE_NAME));
 
 		boolean update = false;
 
@@ -3051,12 +2922,10 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 			update = true;
 		}
 
-		if (!update &&
-			wikiGroupServiceOverriddenConfiguration.emailPageAddedEnabled()) {
+		if (!update && wikiGroupServiceConfiguration.emailPageAddedEnabled()) {
 		}
 		else if (update &&
-				 wikiGroupServiceOverriddenConfiguration.
-					 emailPageUpdatedEnabled()) {
+				 wikiGroupServiceConfiguration.emailPageUpdatedEnabled()) {
 		}
 		else {
 			return;
@@ -3094,26 +2963,23 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 		String pageTitle = page.getTitle();
 
-		String fromName =
-			wikiGroupServiceOverriddenConfiguration.emailFromName();
-		String fromAddress =
-			wikiGroupServiceOverriddenConfiguration.emailFromAddress();
+		String fromName = wikiGroupServiceConfiguration.emailFromName();
+		String fromAddress = wikiGroupServiceConfiguration.emailFromAddress();
 
 		LocalizedValuesMap subjectLocalizedValuesMap = null;
 		LocalizedValuesMap bodyLocalizedValuesMap = null;
 
 		if (update) {
 			subjectLocalizedValuesMap =
-				wikiGroupServiceOverriddenConfiguration.
-					emailPageUpdatedSubject();
+				wikiGroupServiceConfiguration.emailPageUpdatedSubject();
 			bodyLocalizedValuesMap =
-				wikiGroupServiceOverriddenConfiguration.emailPageUpdatedBody();
+				wikiGroupServiceConfiguration.emailPageUpdatedBody();
 		}
 		else {
 			subjectLocalizedValuesMap =
-				wikiGroupServiceOverriddenConfiguration.emailPageAddedSubject();
+				wikiGroupServiceConfiguration.emailPageAddedSubject();
 			bodyLocalizedValuesMap =
-				wikiGroupServiceOverriddenConfiguration.emailPageAddedBody();
+				wikiGroupServiceConfiguration.emailPageAddedBody();
 		}
 
 		SubscriptionSender subscriptionSender = new SubscriptionSender();
@@ -3123,7 +2989,7 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 		subscriptionSender.setContextAttribute(
 			"[$PAGE_CONTENT$]", pageContent, false);
 		subscriptionSender.setContextAttribute(
-			"[$PAGE_DIFFS$]", _diffHtml.replaceStyles(pageDiffs), false);
+			"[$PAGE_DIFFS$]", DiffHtmlUtil.replaceStyles(pageDiffs), false);
 
 		WikiNode node = page.getNode();
 
@@ -3234,9 +3100,11 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 			versionPage = wikiPagePersistence.update(versionPage);
 
-			if (versionPage.equals(page)) {
-				page = versionPage;
+			if (!versionPage.equals(page)) {
+				continue;
 			}
+
+			page = versionPage;
 		}
 
 		// Page resource
@@ -3496,7 +3364,7 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 			throw new DuplicatePageException("{nodeId=" + nodeId + "}");
 		}
 
-		_wikiPageTitleValidator.validate(title);
+		WikiPageTitleValidatorUtil.validate(title);
 
 		_validate(nodeId, content, format);
 	}
@@ -3542,9 +3410,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 	@Reference
 	private ConfigurationProvider _configurationProvider;
-
-	@Reference
-	private DiffHtml _diffHtml;
 
 	@Reference
 	private ExpandoRowLocalService _expandoRowLocalService;
@@ -3612,9 +3477,6 @@ public class WikiPageLocalServiceImpl extends WikiPageLocalServiceBaseImpl {
 
 	@Reference
 	private WikiPageResourcePersistence _wikiPageResourcePersistence;
-
-	@Reference
-	private WikiPageTitleValidator _wikiPageTitleValidator;
 
 	@Reference
 	private WorkflowInstanceLinkLocalService _workflowInstanceLinkLocalService;

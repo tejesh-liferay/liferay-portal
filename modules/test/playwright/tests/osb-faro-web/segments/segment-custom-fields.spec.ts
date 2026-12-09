@@ -74,11 +74,13 @@ async function waitForCustomFieldAttribute({
 async function waitForKnownIndividual({
 	apiHelpers,
 	channelId,
+	filter = '',
 	groupId,
 	name,
 }: {
 	apiHelpers: ApiHelpers;
 	channelId: string;
+	filter?: string;
 	groupId: string;
 	name: string;
 }) {
@@ -87,7 +89,7 @@ async function waitForKnownIndividual({
 			`${faroConfig.environment.baseUrl}/o/faro/contacts/${groupId}` +
 				`/individual/search`,
 			{
-				form: {channelId, cur: 1, delta: 500, query: name},
+				form: {channelId, cur: 1, delta: 500, filter, query: name},
 				headers: await apiHelpers.getCSRFTokenHeader(),
 			}
 		);
@@ -199,6 +201,7 @@ test(
 			await waitForKnownIndividual({
 				apiHelpers,
 				channelId: channel.id,
+				filter: `(contains(custom/${customFieldName}/value, 'VIP AC'))`,
 				groupId: project.groupId,
 				name: `${user.givenName} ${user.familyName}`,
 			});
@@ -221,6 +224,7 @@ test(
 			await addSegmentField({
 				criterionName: customFieldName,
 				criterionType: 'Individual',
+				customField: true,
 				page,
 			});
 
@@ -237,7 +241,7 @@ test(
 
 			await clickAndExpectToBeVisible({
 				target: page.getByText('Known Segment Members'),
-				trigger: page.getByTitle('View Members'),
+				trigger: page.getByRole('button', {name: 'View Members'}),
 			});
 
 			await viewNameOnTableList({
@@ -358,6 +362,7 @@ test(
 			await addSegmentField({
 				criterionName: customFieldName,
 				criterionType: 'Organization',
+				customField: true,
 				page,
 			});
 
@@ -366,12 +371,17 @@ test(
 				page,
 			});
 
+			// Close the value suggestions so the rest of the page is exposed to the
+			// accessibility tree
+
+			await page.keyboard.press('Escape');
+
 			// Preview the segment and verify the user matches the organization
 			// criterion
 
 			await clickAndExpectToBeVisible({
-				target: page.getByText('Known Segment Members'),
-				trigger: page.getByTitle('View Members'),
+				target: page.getByText('Segment Membership'),
+				trigger: page.getByRole('button', {name: 'View Members'}),
 			});
 
 			await viewNameOnTableList({

@@ -12,6 +12,8 @@ import com.liferay.petra.executor.PortalExecutorManager;
 import com.liferay.petra.lang.CentralizedThreadLocal;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.aop.AopService;
+import com.liferay.portal.kernel.audit.AuditRequestContext;
+import com.liferay.portal.kernel.audit.AuditRequestContextThreadLocal;
 import com.liferay.portal.kernel.change.tracking.CTAware;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -68,7 +70,7 @@ import org.osgi.service.component.annotations.Reference;
 @CTAware
 @Transactional(
 	isolation = Isolation.PORTAL, propagation = Propagation.SUPPORTS,
-	rollbackFor = Exception.class
+	readOnly = true, rollbackFor = Exception.class
 )
 public class DefaultKaleoSignaler
 	extends BaseKaleoBean implements AopService, KaleoSignaler {
@@ -104,19 +106,6 @@ public class DefaultKaleoSignaler
 			KaleoNode currentKaleoNode, ExecutionContext executionContext)
 		throws PortalException {
 
-		signalExecute(currentKaleoNode, executionContext, false);
-	}
-
-	@Override
-	@Transactional(
-		isolation = Isolation.PORTAL, propagation = Propagation.REQUIRED,
-		rollbackFor = Exception.class
-	)
-	public void signalExecute(
-			KaleoNode currentKaleoNode, ExecutionContext executionContext,
-			boolean waitForCompletion)
-		throws PortalException {
-
 		NodeExecutor nodeExecutor = NodeExecutorRegistryUtil.getNodeExecutor(
 			currentKaleoNode.getType());
 
@@ -128,7 +117,7 @@ public class DefaultKaleoSignaler
 		_executionContextHelper.checkKaleoInstanceComplete(executionContext);
 
 		for (PathElement remainingPathElement : remainingPathElements) {
-			_execute(remainingPathElement, waitForCompletion);
+			_execute(remainingPathElement, false);
 		}
 	}
 
@@ -180,12 +169,22 @@ public class DefaultKaleoSignaler
 			return;
 		}
 
+		AuditRequestContext currentAuditRequestContext =
+			AuditRequestContextThreadLocal.getAuditRequestContext();
+
+		AuditRequestContext auditRequestContext =
+			currentAuditRequestContext.clone();
+
 		long ctCollectionId = CTCollectionThreadLocal.getCTCollectionId();
 
 		_noticeableExecutorService.submit(
 			new CompanyInheritableThreadLocalCallable<>(
 				() -> {
-					try (SafeCloseable safeCloseable =
+					try (SafeCloseable safeCloseable1 =
+							AuditRequestContextThreadLocal.
+								setAuditRequestContextWithSafeCloseable(
+									auditRequestContext);
+						SafeCloseable safeCloseable2 =
 							CTCollectionThreadLocal.
 								setCTCollectionIdWithSafeCloseable(
 									ctCollectionId)) {
@@ -256,9 +255,11 @@ public class DefaultKaleoSignaler
 						curPathElement.getTargetNode(), remainingPathElements,
 						curPathElement.getExecutionContext());
 
-					if (!remainingPathElements.isEmpty()) {
-						queue.add(remainingPathElements);
+					if (remainingPathElements.isEmpty()) {
+						continue;
 					}
+
+					queue.add(remainingPathElements);
 				}
 			}
 		}

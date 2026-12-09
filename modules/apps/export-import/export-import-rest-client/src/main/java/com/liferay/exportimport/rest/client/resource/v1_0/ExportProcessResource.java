@@ -7,6 +7,7 @@ package com.liferay.exportimport.rest.client.resource.v1_0;
 
 import com.liferay.exportimport.rest.client.dto.v1_0.ExportProcess;
 import com.liferay.exportimport.rest.client.dto.v1_0.ExportProcessRequest;
+import com.liferay.exportimport.rest.client.dto.v1_0.InstanceExportProcessRequest;
 import com.liferay.exportimport.rest.client.dto.v1_0.ProcessProgress;
 import com.liferay.exportimport.rest.client.http.HttpInvoker;
 import com.liferay.exportimport.rest.client.pagination.Page;
@@ -95,37 +96,37 @@ public interface ExportProcessResource {
 
 	public Page<ExportProcess> getSiteExportProcessesPage(
 			String siteExternalReferenceCode, Long creatorId, String portletId,
-			String search, Integer status, Pagination pagination,
-			String sortString)
+			String search, String sitePageExternalReferenceCode, Integer status,
+			Pagination pagination, String sortString)
 		throws Exception;
 
 	public HttpInvoker.HttpResponse getSiteExportProcessesPageHttpResponse(
 			String siteExternalReferenceCode, Long creatorId, String portletId,
-			String search, Integer status, Pagination pagination,
-			String sortString)
+			String search, String sitePageExternalReferenceCode, Integer status,
+			Pagination pagination, String sortString)
 		throws Exception;
 
 	public ExportProcess postAssetLibraryExportProcess(
-			String assetLibraryExternalReferenceCode, Long plid,
-			String portletId, ExportProcessRequest exportProcessRequest)
+			String assetLibraryExternalReferenceCode, String portletId,
+			ExportProcessRequest exportProcessRequest)
 		throws Exception;
 
 	public HttpInvoker.HttpResponse postAssetLibraryExportProcessHttpResponse(
-			String assetLibraryExternalReferenceCode, Long plid,
-			String portletId, ExportProcessRequest exportProcessRequest)
+			String assetLibraryExternalReferenceCode, String portletId,
+			ExportProcessRequest exportProcessRequest)
 		throws Exception;
 
 	public void postAssetLibraryExportProcessBatch(
-			String assetLibraryExternalReferenceCode, Long plid,
-			String portletId, ExportProcessRequest exportProcessRequest,
-			String callbackURL, Object object)
+			String assetLibraryExternalReferenceCode, String portletId,
+			ExportProcessRequest exportProcessRequest, String callbackURL,
+			Object object)
 		throws Exception;
 
 	public HttpInvoker.HttpResponse
 			postAssetLibraryExportProcessBatchHttpResponse(
-				String assetLibraryExternalReferenceCode, Long plid,
-				String portletId, ExportProcessRequest exportProcessRequest,
-				String callbackURL, Object object)
+				String assetLibraryExternalReferenceCode, String portletId,
+				ExportProcessRequest exportProcessRequest, String callbackURL,
+				Object object)
 		throws Exception;
 
 	public void postAssetLibraryExportProcessesPageExportBatch(
@@ -143,25 +144,25 @@ public interface ExportProcessResource {
 		throws Exception;
 
 	public ExportProcess postExportProcess(
-			Long plid, String portletId,
-			ExportProcessRequest exportProcessRequest)
+			String portletId,
+			InstanceExportProcessRequest instanceExportProcessRequest)
 		throws Exception;
 
 	public HttpInvoker.HttpResponse postExportProcessHttpResponse(
-			Long plid, String portletId,
-			ExportProcessRequest exportProcessRequest)
+			String portletId,
+			InstanceExportProcessRequest instanceExportProcessRequest)
 		throws Exception;
 
 	public void postExportProcessBatch(
-			Long plid, String portletId,
-			ExportProcessRequest exportProcessRequest, String callbackURL,
-			Object object)
+			String portletId,
+			InstanceExportProcessRequest instanceExportProcessRequest,
+			String callbackURL, Object object)
 		throws Exception;
 
 	public HttpInvoker.HttpResponse postExportProcessBatchHttpResponse(
-			Long plid, String portletId,
-			ExportProcessRequest exportProcessRequest, String callbackURL,
-			Object object)
+			String portletId,
+			InstanceExportProcessRequest instanceExportProcessRequest,
+			String callbackURL, Object object)
 		throws Exception;
 
 	public ExportProcess postExportProcessRelaunch(Long exportProcessId)
@@ -185,37 +186,43 @@ public interface ExportProcessResource {
 		throws Exception;
 
 	public ExportProcess postSiteExportProcess(
-			String siteExternalReferenceCode, Long plid, String portletId,
+			String siteExternalReferenceCode, String portletId,
+			String sitePageExternalReferenceCode,
 			ExportProcessRequest exportProcessRequest)
 		throws Exception;
 
 	public HttpInvoker.HttpResponse postSiteExportProcessHttpResponse(
-			String siteExternalReferenceCode, Long plid, String portletId,
+			String siteExternalReferenceCode, String portletId,
+			String sitePageExternalReferenceCode,
 			ExportProcessRequest exportProcessRequest)
 		throws Exception;
 
 	public void postSiteExportProcessBatch(
-			String siteExternalReferenceCode, Long plid, String portletId,
+			String siteExternalReferenceCode, String portletId,
+			String sitePageExternalReferenceCode,
 			ExportProcessRequest exportProcessRequest, String callbackURL,
 			Object object)
 		throws Exception;
 
 	public HttpInvoker.HttpResponse postSiteExportProcessBatchHttpResponse(
-			String siteExternalReferenceCode, Long plid, String portletId,
+			String siteExternalReferenceCode, String portletId,
+			String sitePageExternalReferenceCode,
 			ExportProcessRequest exportProcessRequest, String callbackURL,
 			Object object)
 		throws Exception;
 
 	public void postSiteExportProcessesPageExportBatch(
 			String siteExternalReferenceCode, Long creatorId, String portletId,
-			String search, Integer status, String sortString,
-			String callbackURL, String contentType, String fieldNames)
+			String search, String sitePageExternalReferenceCode, Integer status,
+			String sortString, String callbackURL, String contentType,
+			String fieldNames)
 		throws Exception;
 
 	public HttpInvoker.HttpResponse
 			postSiteExportProcessesPageExportBatchHttpResponse(
 				String siteExternalReferenceCode, Long creatorId,
-				String portletId, String search, Integer status,
+				String portletId, String search,
+				String sitePageExternalReferenceCode, Integer status,
 				String sortString, String callbackURL, String contentType,
 				String fieldNames)
 		throws Exception;
@@ -311,6 +318,12 @@ public interface ExportProcessResource {
 			return this;
 		}
 
+		public Builder timeout(int timeout) {
+			_timeout = timeout;
+
+			return this;
+		}
+
 		private Builder() {
 		}
 
@@ -323,6 +336,7 @@ public interface ExportProcessResource {
 		private Map<String, String> _parameters = new LinkedHashMap<>();
 		private int _port = 8080;
 		private String _scheme = "http";
+		private int _timeout;
 
 	}
 
@@ -409,13 +423,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+			httpInvoker.timeout(_builder._timeout);
 
 			httpInvoker.path(
 				_builder._scheme + "://" + _builder._host + ":" +
@@ -505,13 +521,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+			httpInvoker.timeout(_builder._timeout);
 
 			if (callbackURL != null) {
 				httpInvoker.parameter(
@@ -621,13 +639,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+			httpInvoker.timeout(_builder._timeout);
 
 			if (creatorId != null) {
 				httpInvoker.parameter("creatorId", String.valueOf(creatorId));
@@ -755,13 +775,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+			httpInvoker.timeout(_builder._timeout);
 
 			httpInvoker.path(
 				_builder._scheme + "://" + _builder._host + ":" +
@@ -849,13 +871,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+			httpInvoker.timeout(_builder._timeout);
 
 			httpInvoker.path(
 				_builder._scheme + "://" + _builder._host + ":" +
@@ -954,13 +978,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+			httpInvoker.timeout(_builder._timeout);
 
 			httpInvoker.path(
 				_builder._scheme + "://" + _builder._host + ":" +
@@ -1064,13 +1090,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+			httpInvoker.timeout(_builder._timeout);
 
 			if (creatorId != null) {
 				httpInvoker.parameter("creatorId", String.valueOf(creatorId));
@@ -1114,14 +1142,16 @@ public interface ExportProcessResource {
 
 		public Page<ExportProcess> getSiteExportProcessesPage(
 				String siteExternalReferenceCode, Long creatorId,
-				String portletId, String search, Integer status,
+				String portletId, String search,
+				String sitePageExternalReferenceCode, Integer status,
 				Pagination pagination, String sortString)
 			throws Exception {
 
 			HttpInvoker.HttpResponse httpResponse =
 				getSiteExportProcessesPageHttpResponse(
 					siteExternalReferenceCode, creatorId, portletId, search,
-					status, pagination, sortString);
+					sitePageExternalReferenceCode, status, pagination,
+					sortString);
 
 			String content = httpResponse.getContent();
 
@@ -1184,7 +1214,8 @@ public interface ExportProcessResource {
 
 		public HttpInvoker.HttpResponse getSiteExportProcessesPageHttpResponse(
 				String siteExternalReferenceCode, Long creatorId,
-				String portletId, String search, Integer status,
+				String portletId, String search,
+				String sitePageExternalReferenceCode, Integer status,
 				Pagination pagination, String sortString)
 			throws Exception {
 
@@ -1201,13 +1232,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+			httpInvoker.timeout(_builder._timeout);
 
 			if (creatorId != null) {
 				httpInvoker.parameter("creatorId", String.valueOf(creatorId));
@@ -1219,6 +1252,12 @@ public interface ExportProcessResource {
 
 			if (search != null) {
 				httpInvoker.parameter("search", String.valueOf(search));
+			}
+
+			if (sitePageExternalReferenceCode != null) {
+				httpInvoker.parameter(
+					"sitePageExternalReferenceCode",
+					String.valueOf(sitePageExternalReferenceCode));
 			}
 
 			if (status != null) {
@@ -1253,13 +1292,13 @@ public interface ExportProcessResource {
 		}
 
 		public ExportProcess postAssetLibraryExportProcess(
-				String assetLibraryExternalReferenceCode, Long plid,
-				String portletId, ExportProcessRequest exportProcessRequest)
+				String assetLibraryExternalReferenceCode, String portletId,
+				ExportProcessRequest exportProcessRequest)
 			throws Exception {
 
 			HttpInvoker.HttpResponse httpResponse =
 				postAssetLibraryExportProcessHttpResponse(
-					assetLibraryExternalReferenceCode, plid, portletId,
+					assetLibraryExternalReferenceCode, portletId,
 					exportProcessRequest);
 
 			String content = httpResponse.getContent();
@@ -1323,8 +1362,8 @@ public interface ExportProcessResource {
 
 		public HttpInvoker.HttpResponse
 				postAssetLibraryExportProcessHttpResponse(
-					String assetLibraryExternalReferenceCode, Long plid,
-					String portletId, ExportProcessRequest exportProcessRequest)
+					String assetLibraryExternalReferenceCode, String portletId,
+					ExportProcessRequest exportProcessRequest)
 			throws Exception {
 
 			HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
@@ -1343,17 +1382,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
-
-			if (plid != null) {
-				httpInvoker.parameter("plid", String.valueOf(plid));
-			}
+			httpInvoker.timeout(_builder._timeout);
 
 			if (portletId != null) {
 				httpInvoker.parameter("portletId", String.valueOf(portletId));
@@ -1377,14 +1414,14 @@ public interface ExportProcessResource {
 		}
 
 		public void postAssetLibraryExportProcessBatch(
-				String assetLibraryExternalReferenceCode, Long plid,
-				String portletId, ExportProcessRequest exportProcessRequest,
-				String callbackURL, Object object)
+				String assetLibraryExternalReferenceCode, String portletId,
+				ExportProcessRequest exportProcessRequest, String callbackURL,
+				Object object)
 			throws Exception {
 
 			HttpInvoker.HttpResponse httpResponse =
 				postAssetLibraryExportProcessBatchHttpResponse(
-					assetLibraryExternalReferenceCode, plid, portletId,
+					assetLibraryExternalReferenceCode, portletId,
 					exportProcessRequest, callbackURL, object);
 
 			String content = httpResponse.getContent();
@@ -1437,8 +1474,8 @@ public interface ExportProcessResource {
 
 		public HttpInvoker.HttpResponse
 				postAssetLibraryExportProcessBatchHttpResponse(
-					String assetLibraryExternalReferenceCode, Long plid,
-					String portletId, ExportProcessRequest exportProcessRequest,
+					String assetLibraryExternalReferenceCode, String portletId,
+					ExportProcessRequest exportProcessRequest,
 					String callbackURL, Object object)
 			throws Exception {
 
@@ -1457,17 +1494,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
-
-			if (plid != null) {
-				httpInvoker.parameter("plid", String.valueOf(plid));
-			}
+			httpInvoker.timeout(_builder._timeout);
 
 			if (portletId != null) {
 				httpInvoker.parameter("portletId", String.valueOf(portletId));
@@ -1579,13 +1614,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+			httpInvoker.timeout(_builder._timeout);
 
 			if (creatorId != null) {
 				httpInvoker.parameter("creatorId", String.valueOf(creatorId));
@@ -1639,13 +1676,13 @@ public interface ExportProcessResource {
 		}
 
 		public ExportProcess postExportProcess(
-				Long plid, String portletId,
-				ExportProcessRequest exportProcessRequest)
+				String portletId,
+				InstanceExportProcessRequest instanceExportProcessRequest)
 			throws Exception {
 
 			HttpInvoker.HttpResponse httpResponse =
 				postExportProcessHttpResponse(
-					plid, portletId, exportProcessRequest);
+					portletId, instanceExportProcessRequest);
 
 			String content = httpResponse.getContent();
 
@@ -1707,14 +1744,14 @@ public interface ExportProcessResource {
 		}
 
 		public HttpInvoker.HttpResponse postExportProcessHttpResponse(
-				Long plid, String portletId,
-				ExportProcessRequest exportProcessRequest)
+				String portletId,
+				InstanceExportProcessRequest instanceExportProcessRequest)
 			throws Exception {
 
 			HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
 
 			httpInvoker.body(
-				exportProcessRequest.toString(), "application/json");
+				instanceExportProcessRequest.toString(), "application/json");
 
 			if (_builder._locale != null) {
 				httpInvoker.header(
@@ -1727,17 +1764,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
-
-			if (plid != null) {
-				httpInvoker.parameter("plid", String.valueOf(plid));
-			}
+			httpInvoker.timeout(_builder._timeout);
 
 			if (portletId != null) {
 				httpInvoker.parameter("portletId", String.valueOf(portletId));
@@ -1757,14 +1792,15 @@ public interface ExportProcessResource {
 		}
 
 		public void postExportProcessBatch(
-				Long plid, String portletId,
-				ExportProcessRequest exportProcessRequest, String callbackURL,
-				Object object)
+				String portletId,
+				InstanceExportProcessRequest instanceExportProcessRequest,
+				String callbackURL, Object object)
 			throws Exception {
 
 			HttpInvoker.HttpResponse httpResponse =
 				postExportProcessBatchHttpResponse(
-					plid, portletId, exportProcessRequest, callbackURL, object);
+					portletId, instanceExportProcessRequest, callbackURL,
+					object);
 
 			String content = httpResponse.getContent();
 
@@ -1815,9 +1851,9 @@ public interface ExportProcessResource {
 		}
 
 		public HttpInvoker.HttpResponse postExportProcessBatchHttpResponse(
-				Long plid, String portletId,
-				ExportProcessRequest exportProcessRequest, String callbackURL,
-				Object object)
+				String portletId,
+				InstanceExportProcessRequest instanceExportProcessRequest,
+				String callbackURL, Object object)
 			throws Exception {
 
 			HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
@@ -1835,17 +1871,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
-
-			if (plid != null) {
-				httpInvoker.parameter("plid", String.valueOf(plid));
-			}
+			httpInvoker.timeout(_builder._timeout);
 
 			if (portletId != null) {
 				httpInvoker.parameter("portletId", String.valueOf(portletId));
@@ -1953,13 +1987,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+			httpInvoker.timeout(_builder._timeout);
 
 			httpInvoker.path(
 				_builder._scheme + "://" + _builder._host + ":" +
@@ -2057,13 +2093,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+			httpInvoker.timeout(_builder._timeout);
 
 			if (creatorId != null) {
 				httpInvoker.parameter("creatorId", String.valueOf(creatorId));
@@ -2113,14 +2151,15 @@ public interface ExportProcessResource {
 		}
 
 		public ExportProcess postSiteExportProcess(
-				String siteExternalReferenceCode, Long plid, String portletId,
+				String siteExternalReferenceCode, String portletId,
+				String sitePageExternalReferenceCode,
 				ExportProcessRequest exportProcessRequest)
 			throws Exception {
 
 			HttpInvoker.HttpResponse httpResponse =
 				postSiteExportProcessHttpResponse(
-					siteExternalReferenceCode, plid, portletId,
-					exportProcessRequest);
+					siteExternalReferenceCode, portletId,
+					sitePageExternalReferenceCode, exportProcessRequest);
 
 			String content = httpResponse.getContent();
 
@@ -2182,7 +2221,8 @@ public interface ExportProcessResource {
 		}
 
 		public HttpInvoker.HttpResponse postSiteExportProcessHttpResponse(
-				String siteExternalReferenceCode, Long plid, String portletId,
+				String siteExternalReferenceCode, String portletId,
+				String sitePageExternalReferenceCode,
 				ExportProcessRequest exportProcessRequest)
 			throws Exception {
 
@@ -2202,20 +2242,24 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
-
-			if (plid != null) {
-				httpInvoker.parameter("plid", String.valueOf(plid));
-			}
+			httpInvoker.timeout(_builder._timeout);
 
 			if (portletId != null) {
 				httpInvoker.parameter("portletId", String.valueOf(portletId));
+			}
+
+			if (sitePageExternalReferenceCode != null) {
+				httpInvoker.parameter(
+					"sitePageExternalReferenceCode",
+					String.valueOf(sitePageExternalReferenceCode));
 			}
 
 			httpInvoker.path(
@@ -2235,15 +2279,17 @@ public interface ExportProcessResource {
 		}
 
 		public void postSiteExportProcessBatch(
-				String siteExternalReferenceCode, Long plid, String portletId,
+				String siteExternalReferenceCode, String portletId,
+				String sitePageExternalReferenceCode,
 				ExportProcessRequest exportProcessRequest, String callbackURL,
 				Object object)
 			throws Exception {
 
 			HttpInvoker.HttpResponse httpResponse =
 				postSiteExportProcessBatchHttpResponse(
-					siteExternalReferenceCode, plid, portletId,
-					exportProcessRequest, callbackURL, object);
+					siteExternalReferenceCode, portletId,
+					sitePageExternalReferenceCode, exportProcessRequest,
+					callbackURL, object);
 
 			String content = httpResponse.getContent();
 
@@ -2294,7 +2340,8 @@ public interface ExportProcessResource {
 		}
 
 		public HttpInvoker.HttpResponse postSiteExportProcessBatchHttpResponse(
-				String siteExternalReferenceCode, Long plid, String portletId,
+				String siteExternalReferenceCode, String portletId,
+				String sitePageExternalReferenceCode,
 				ExportProcessRequest exportProcessRequest, String callbackURL,
 				Object object)
 			throws Exception {
@@ -2314,20 +2361,24 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
-
-			if (plid != null) {
-				httpInvoker.parameter("plid", String.valueOf(plid));
-			}
+			httpInvoker.timeout(_builder._timeout);
 
 			if (portletId != null) {
 				httpInvoker.parameter("portletId", String.valueOf(portletId));
+			}
+
+			if (sitePageExternalReferenceCode != null) {
+				httpInvoker.parameter(
+					"sitePageExternalReferenceCode",
+					String.valueOf(sitePageExternalReferenceCode));
 			}
 
 			if (callbackURL != null) {
@@ -2353,7 +2404,8 @@ public interface ExportProcessResource {
 
 		public void postSiteExportProcessesPageExportBatch(
 				String siteExternalReferenceCode, Long creatorId,
-				String portletId, String search, Integer status,
+				String portletId, String search,
+				String sitePageExternalReferenceCode, Integer status,
 				String sortString, String callbackURL, String contentType,
 				String fieldNames)
 			throws Exception {
@@ -2361,7 +2413,8 @@ public interface ExportProcessResource {
 			HttpInvoker.HttpResponse httpResponse =
 				postSiteExportProcessesPageExportBatchHttpResponse(
 					siteExternalReferenceCode, creatorId, portletId, search,
-					status, sortString, callbackURL, contentType, fieldNames);
+					sitePageExternalReferenceCode, status, sortString,
+					callbackURL, contentType, fieldNames);
 
 			String content = httpResponse.getContent();
 
@@ -2414,7 +2467,8 @@ public interface ExportProcessResource {
 		public HttpInvoker.HttpResponse
 				postSiteExportProcessesPageExportBatchHttpResponse(
 					String siteExternalReferenceCode, Long creatorId,
-					String portletId, String search, Integer status,
+					String portletId, String search,
+					String sitePageExternalReferenceCode, Integer status,
 					String sortString, String callbackURL, String contentType,
 					String fieldNames)
 			throws Exception {
@@ -2434,13 +2488,15 @@ public interface ExportProcessResource {
 				httpInvoker.header(entry.getKey(), entry.getValue());
 			}
 
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+
 			for (Map.Entry<String, String> entry :
 					_builder._parameters.entrySet()) {
 
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.POST);
+			httpInvoker.timeout(_builder._timeout);
 
 			if (creatorId != null) {
 				httpInvoker.parameter("creatorId", String.valueOf(creatorId));
@@ -2452,6 +2508,12 @@ public interface ExportProcessResource {
 
 			if (search != null) {
 				httpInvoker.parameter("search", String.valueOf(search));
+			}
+
+			if (sitePageExternalReferenceCode != null) {
+				httpInvoker.parameter(
+					"sitePageExternalReferenceCode",
+					String.valueOf(sitePageExternalReferenceCode));
 			}
 
 			if (status != null) {
@@ -2504,4 +2566,4 @@ public interface ExportProcessResource {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-519095865
+// LIFERAY-REST-BUILDER-HASH:2047616267

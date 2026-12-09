@@ -1,22 +1,56 @@
 import InviteUsersModal from '../InviteUsersModal';
 import React from 'react';
+import {cleanup, fireEvent, screen} from '@testing-library/react';
 import {noop} from 'lodash';
-import {render} from '@testing-library/react';
-
-jest.unmock('react-dom');
+import {renderModal} from 'test/render-modal';
+import {WorkspacePage} from 'test/mock-page-context';
 
 describe('InviteUsersModal', () => {
-	it('should render', () => {
-		const {container} = render(<InviteUsersModal onClose={noop} />);
+	afterEach(cleanup);
 
-		expect(container).toMatchSnapshot();
+	it('should render', async () => {
+		await renderModal(observer => (
+			<InviteUsersModal observer={observer} onClose={noop} />
+		));
+
+		expect(document.body).toMatchSnapshot();
 	});
 
-	it('should render with custom class', () => {
-		const {container} = render(
-			<InviteUsersModal className='custom-class' onClose={noop} />
-		);
+	it('should render with custom class', async () => {
+		await renderModal(observer => (
+			<InviteUsersModal
+				className='custom-class'
+				observer={observer}
+				onClose={noop}
+			/>
+		));
 
-		expect(container.querySelector('.custom-class')).toBeTruthy();
+		expect(document.querySelector('.custom-class')).toBeTruthy();
+	});
+
+	it('should close when cancel is clicked', async () => {
+		const onClose = jest.fn();
+
+		await renderModal(observer => (
+			<InviteUsersModal observer={observer} onClose={onClose} />
+		));
+
+		fireEvent.click(screen.getByText(/^cancel$/i));
+
+		expect(onClose).toHaveBeenCalledTimes(1);
+	});
+
+	it('asks to invite people to Liferay Data Platform in an LDP workspace', async () => {
+		await renderModal(observer => (
+			<WorkspacePage ldpEnabled>
+				<InviteUsersModal observer={observer} onClose={noop} />
+			</WorkspacePage>
+		));
+
+		expect(
+			screen.getByText(
+				/invite to liferay data platform\. separate each address/i
+			)
+		).toBeInTheDocument();
 	});
 });

@@ -7,7 +7,7 @@ import {
 	ObjectDefinitionAPI,
 	ObjectField,
 	ObjectRelationshipAPI,
-} from '@liferay/object-admin-rest-client-js';
+} from '@liferay/object-admin-rest-client-js/v1_0';
 import {expect, mergeTests} from '@playwright/test';
 
 import {apiHelpersTest} from '../../../fixtures/apiHelpersTest';
@@ -859,15 +859,15 @@ test.describe('Manage custom layouts through object layout tab', () => {
 
 			await objectLayoutsPage.setObjectLayoutAsDefault();
 
-			await objectLayoutsPage.iframeLocator
-				.getByRole('button', {name: 'Save'})
-				.first()
-				.click();
+			const {reload} =
+				await objectLayoutsPage.saveObjectLayoutReturningReload();
 
 			await waitForAlert(
 				page,
 				'The object layout was updated successfully'
 			);
+
+			await reload;
 
 			await page.getByRole('link', {name: objectLayoutName}).click();
 

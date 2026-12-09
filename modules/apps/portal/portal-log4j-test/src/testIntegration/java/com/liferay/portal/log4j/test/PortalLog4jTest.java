@@ -15,7 +15,6 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.StringUtil;
 
 import java.io.IOException;
@@ -216,8 +215,9 @@ public class PortalLog4jTest {
 
 			Map<String, String> context = ThreadContext.getContext();
 
-			Assert.assertEquals(context.toString(), 1, context.size());
 			Assert.assertEquals(value2, context.get(key2));
+
+			Assert.assertEquals(context.toString(), 1, context.size());
 		}
 		finally {
 			ThreadContext.remove(key2);
@@ -749,7 +749,7 @@ public class PortalLog4jTest {
 					}
 
 				},
-				new HashMapDictionary());
+				null);
 
 		PatternLayout.Builder patternLayoutBuilder = PatternLayout.newBuilder();
 

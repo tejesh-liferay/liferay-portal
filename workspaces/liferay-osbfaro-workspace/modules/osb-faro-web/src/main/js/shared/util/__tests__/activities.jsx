@@ -1,704 +1,532 @@
-import * as data from 'test/data';
+import {formatPayloadTables} from '../payloadTables';
 import {
-	buildLegendItems,
+	ACTIVITY_PAYLOAD_LAYOUT,
 	buildCampaignUrls,
 	buildTouchIndividualUrls,
 	formatEvents,
 	formatGroupingTime,
 	formatSessions,
 	getActivityLabel,
-	getEventCampaign,
+	getDisplayableFields,
 	getSafeRangeKey,
 	groupEventsByPage,
 	groupSessionsByDay,
-	isWebhookUserAgent,
 	mapEventMetricToActivityHistory,
 	mergeCampaignDays,
+	SESSION_PAYLOAD_LAYOUT,
 	toDayKey
 } from '../activities';
+import {mockPageConfig} from 'test/mock-page-context';
+
+const config = mockPageConfig();
+
+const CONTEXT = {channelId: '456', groupId: '23'};
+
+const CAMPAIGN_ENTITY_ID = '6beeaea355642c82e8bb7f9c049f58e8';
+
+const CAMPAIGN_URL = `/campaign?id=${CAMPAIGN_ENTITY_ID}`;
+
+const CAMPAIGN = {
+	campaignEntityId: CAMPAIGN_ENTITY_ID,
+	campaignId: '7013a000002QwErtAAG',
+	campaignName: 'Spring Compactor Promo 2026'
+};
+
+const UNRESOLVED_CAMPAIGN = {
+	campaignEntityId: null,
+	campaignId: '7013a000002XyZbAAK',
+	campaignName: null
+};
+
+const HOME_URL = 'https://liferay.com/home';
+
+const buildEvent = (overrides = {}) => ({
+	applicationId: 'CustomEvent',
+	createDate: '2026-07-16T10:00:00.000Z',
+	eventId: 'customEvent',
+	name: 'customEvent',
+	...overrides
+});
+
+const buildPageView = (overrides = {}) =>
+	buildEvent({
+		applicationId: 'Page',
+		canonicalUrl: HOME_URL,
+		eventId: 'pageViewed',
+		name: 'pageViewed',
+		pageGroupId: HOME_URL,
+		pageTitle: 'Home',
+		...overrides
+	});
+
+const buildSession = (overrides = {}) => ({
+	becameKnown: false,
+	browserName: 'Chrome',
+	completeDate: '2026-07-16T11:00:00.000Z',
+	createDate: '2026-07-16T10:00:00.000Z',
+	deviceType: 'Desktop',
+	events: [
+		buildPageView(),
+		buildPageView({createDate: '2026-07-16T10:05:00.000Z'})
+	],
+	languageId: 'pt-BR',
+	userAgent: 'Mozilla/5.0',
+	...overrides
+});
 
 describe('activities', () => {
-	describe('buildLegendItems', () => {
-		it('should return an array formatted for use as items in ChangeLegend', () => {
-			const mockChangeData = {
-				activityChange: 20,
-				activityCount: 10
-			};
-
-			const result = buildLegendItems(mockChangeData);
-
-			expect(Array.isArray(result)).toBe(true);
-			expect(result.length).toBe(1);
-			expect(result[0].change).toBe(20);
-			expect(result[0].id).toBe('activities');
-			expect(result[0].secondaryInfo).toContain('30');
-			expect(result[0].title).toContain('10');
-		});
+	it('maps each interval of the event metric histogram into a point', () => {
+		expect(
+			mapEventMetricToActivityHistory({
+				totalCampaignActivitiesMetric: {
+					histogram: {metrics: [{value: 5}]}
+				},
+				totalEventsMetric: {
+					histogram: {metrics: [{key: '2026-09-07T00:00:00Z', value: 7}]}
+				},
+				totalSessionsMetric: {histogram: {metrics: [{value: 3}]}}
+			})
+		).toEqual([
+			{
+				intervalInitDate: Date.UTC(2026, 8, 7),
+				totalCampaignResponses: 5,
+				totalEvents: 7,
+				totalSessions: 3
+			}
+		]);
 	});
 
-	describe('formatGroupingTime', () => {
-		it('should format grouping time', () => {
-			const result = formatGroupingTime(data.getTimestamp());
-
-			expect(typeof result).toBe('string');
-			expect(result.length).toBeGreaterThan(0);
-		});
-
-		describe('with the current time frozen', () => {
-			afterEach(() => {
-				jest.useRealTimers();
-			});
-
-			beforeEach(() => {
-				jest.useFakeTimers().setSystemTime(
-					new Date('2026-06-20T12:00:00Z')
-				);
-			});
-
-			it('formats a past day in the custom date format, in UTC', () => {
-				expect(formatGroupingTime('2026-06-10T01:30:00Z')).toBe(
-					'Jun 10, 2026'
-				);
-			});
-
-			it('formats a past day in the custom date format, in the given time zone', () => {
-				expect(
-					formatGroupingTime('2026-06-10T01:30:00Z', 'America/Recife')
-				).toBe('Jun 9, 2026');
-			});
-
-			it('labels the current day as today', () => {
-				expect(formatGroupingTime('2026-06-20T08:00:00Z')).toBe('Today');
-			});
-		});
-	});
-
-	describe('isWebhookUserAgent', () => {
-		it('returns true when the user agent names a webhook', () => {
-			expect(isWebhookUserAgent('HubSpot Webhook')).toBe(true);
-			expect(isWebhookUserAgent('Marketo Webhook')).toBe(true);
-		});
-
-		it('returns false for a regular browser user agent, or when absent', () => {
-			expect(isWebhookUserAgent('Mozilla/5.0')).toBe(false);
-			expect(isWebhookUserAgent(undefined)).toBe(false);
+	it('keeps every displayable field, even unknown or falsy ones, and drops empty values, lists and Apollo\'s typename', () => {
+		expect(
+			getDisplayableFields({
+				__typename: 'UserSession',
+				becameKnown: false,
+				browserName: 'Chrome',
+				contentLanguageId: null,
+				devicePixelRatio: '',
+				events: [buildPageView()],
+				languageId: undefined,
+				screenHeight: 0,
+				someNewField: 'someValue'
+			})
+		).toEqual({
+			becameKnown: false,
+			browserName: 'Chrome',
+			screenHeight: 0,
+			someNewField: 'someValue'
 		});
 	});
 
 	describe('formatEvents', () => {
-		it('carries a campaign onto an event that is not page bound', () => {
-			const [withCampaign, withoutCampaign] = formatEvents([
-				{
-					applicationId: 'CustomEvent',
-					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'eventName',
-					campaignId: '7013a000002QwErtAAG',
-					campaignName: 'Spring Compactor Promo 2026'
-				},
-				{
-					applicationId: 'CustomEvent',
-					createDate: '2026-07-16T10:01:00.000Z',
-					name: 'eventName'
-				}
+		it('turns an event into a row named, described and timed after it, with its decoded url', () => {
+			const [row] = formatEvents(config, [
+				buildPageView({
+					assetTitle: 'Asset',
+					canonicalUrl: 'http://localhost:7400/%e6%96%b0'
+				})
 			]);
 
-			expect(withCampaign.campaign).toEqual({
-				campaignId: '7013a000002QwErtAAG',
-				campaignName: 'Spring Compactor Promo 2026'
+			expect(row).toMatchObject({
+				description: 'Asset',
+				subtitle: 'http://localhost:7400/新',
+				title: 'pageViewed'
 			});
-			expect(withoutCampaign.campaign).toBeUndefined();
+			expect(row.time.toISOString()).toBe('2026-07-16T10:00:00.000Z');
 		});
 
-		it('includes the raw experience id and name in attributes when the event carries one', () => {
-			const result = formatEvents([
-				{
-					applicationId: 'Page',
-					createDate: '2026-07-16T10:00:00.000Z',
-					experienceId: '39201',
-					experienceName: 'Q3 Promo Experience',
-					name: 'pageViewed'
-				}
-			]);
-
-			expect(result[0].attributes.experienceId).toBe('39201');
-			expect(result[0].attributes.experienceName).toBe(
-				'Q3 Promo Experience'
-			);
-		});
-
-		it('omits the experience attributes when the event carries none', () => {
-			const result = formatEvents([
-				{
-					applicationId: 'Page',
-					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'pageViewed'
-				}
-			]);
-
-			expect(result[0].attributes).not.toHaveProperty('experienceId');
-			expect(result[0].attributes).not.toHaveProperty('experienceName');
-		});
-
-		it('should decode canonicalUrl into subtitle for DXP events', () => {
-			const result = formatEvents([
-				{
-					applicationId: 'Page',
-					assetTitle: 'this is a page title',
-					canonicalUrl:
-						'http://localhost:7400/%e6%96%b0%e3%81%97%e3%81%84%e3%82%b5%e3%82%a4%e3%83%88',
-					eventId: 'pageViewed',
-					name: 'eventName',
-					pageDescription: 'this is a page description',
-					pageTitle: 'this is a page title',
-					referrer:
-						'http://localhost:7400/%e6%96%b0%e3%81%97%e3%81%84%e3%82%b5%e3%82%a4%e3%83%88',
-					url: 'http://localhost:7400/%e6%96%b0%e3%81%97%e3%81%84%e3%82%b5%e3%82%a4%e3%83%88'
-				}
-			]);
-
-			expect(result).toMatchObject([
-				{
-					attributes: {
-						applicationId: 'Page',
-						eventId: 'pageViewed'
-					},
-					description: 'this is a page title',
-					subtitle: 'http://localhost:7400/新しいサイト',
-					title: 'eventName'
-				}
-			]);
-		});
-
-		it('should not set subtitle for webhook events regardless of provider', () => {
-			const hubSpotResult = formatEvents(
-				[
-					{
-						applicationId: 'HubSpot',
-						assetTitle: null,
-						canonicalUrl: 'https://hubspot.com',
-						eventId: 'emailView',
-						name: 'emailView'
-					}
-				],
-				'HubSpot Webhook'
+		it('gives a webhook event neither a subtitle nor a dashboard link', () => {
+			const [row] = formatEvents(
+				config, [buildEvent({canonicalUrl: 'https://hubspot.com'})],
+				'HubSpot Webhook',
+				CONTEXT
 			);
 
-			const marketoResult = formatEvents(
-				[
-					{
-						applicationId: 'Marketo',
-						assetTitle: null,
-						canonicalUrl: 'https://marketo.com',
-						eventId: 'emailView',
-						name: 'emailView'
-					}
-				],
-				'Marketo Webhook'
-			);
-
-			expect(hubSpotResult[0].subtitle).toBeUndefined();
-			expect(marketoResult[0].subtitle).toBeUndefined();
+			expect(row.subtitle).toBeUndefined();
+			expect(row.descriptionUrl).toBeUndefined();
 		});
 
-		it('should transform properties array into an object in attributes', () => {
-			const result = formatEvents([
-				{
-					applicationId: 'HubSpot',
-					eventId: 'formSubmit',
-					name: 'formSubmit',
-					properties: [
-						{name: 'formId', value: 'abc123'},
-						{name: 'pageUrl', value: 'https://hubspot.com/landing'}
-					]
-				}
+		it('lays the attributes out as the event\'s displayable fields, with its properties and utm parameters as groups of their own', () => {
+			const [{attributes}] = formatEvents(config, [
+				buildEvent({
+					acquisitionProperties: [{name: 'utm_medium', value: 'ppc'}],
+					properties: [{name: 'formId', value: 'abc123'}]
+				})
 			]);
 
-			expect(result[0].attributes.properties).toEqual({
-				formId: 'abc123',
-				pageUrl: 'https://hubspot.com/landing'
+			expect(attributes).toEqual({
+				acquisitionProperties: {utm_medium: 'ppc'},
+				applicationId: 'CustomEvent',
+				createDate: '2026-07-16T10:00:00.000Z',
+				eventId: 'customEvent',
+				name: 'customEvent',
+				properties: {formId: 'abc123'}
 			});
 		});
 
-		it('should include eventDate in attributes only when present', () => {
-			const withDate = formatEvents([
-				{
-					applicationId: 'Page',
-					eventDate: '2026-05-07T19:57:21.000Z',
-					eventId: 'pageViewed',
-					name: 'pageViewed'
-				}
-			]);
+		it('carries the campaign the touch resolved to, linked to its page', () => {
+			const [row] = formatEvents(config, [buildEvent(CAMPAIGN)], undefined, CONTEXT);
 
-			const withoutDate = formatEvents([
-				{
-					applicationId: 'Page',
-					eventId: 'pageViewed',
-					name: 'pageViewed'
-				}
-			]);
+			expect(row.campaign).toEqual({
+				campaignId: CAMPAIGN.campaignId,
+				campaignName: CAMPAIGN.campaignName
+			});
+			expect(row.attributes.campaign).toEqual({
+				campaignName: CAMPAIGN.campaignName,
+				campaignUrl: CAMPAIGN_URL
+			});
+		});
 
-			expect(withDate[0].attributes.eventDate).toBe(
-				'2026-05-07T19:57:21.000Z'
+		it('keeps an unresolved campaign unlinked rather than linking its utm_cid', () => {
+			const [row] = formatEvents(
+				config, [buildEvent(UNRESOLVED_CAMPAIGN)],
+				undefined,
+				CONTEXT
 			);
-			expect(withoutDate[0].attributes).not.toHaveProperty('eventDate');
+
+			expect(row.campaign).toEqual({
+				campaignId: UNRESOLVED_CAMPAIGN.campaignId,
+				campaignName: null
+			});
+			expect(row.attributes.campaign).toEqual({campaignName: null});
+		});
+
+		it('carries no campaign for an event without one', () => {
+			const [row] = formatEvents(config, [buildEvent()], undefined, CONTEXT);
+
+			expect(row).not.toHaveProperty('campaign');
+			expect(row.attributes).not.toHaveProperty('campaign');
 		});
 	});
 
-	describe('getEventCampaign', () => {
-		it('reads a resolved touch as its campaign id and name', () => {
+	describe('payload layouts', () => {
+		it('lays a session out as a single table of its attributes', () => {
+			const [{attributes}] = formatSessions(config, [buildSession()])[0].items;
+
 			expect(
-				getEventCampaign({
-					campaignId: '7013a000002QwErtAAG',
-					campaignName: 'Spring Compactor Promo 2026'
-				})
-			).toEqual({
-				campaignId: '7013a000002QwErtAAG',
-				campaignName: 'Spring Compactor Promo 2026'
-			});
+				formatPayloadTables(attributes, SESSION_PAYLOAD_LAYOUT)
+			).toEqual([
+				{
+					rows: [
+						{property: 'becameKnown', value: 'false'},
+						{property: 'browserName', value: 'Chrome'},
+						{
+							property: 'completeDate',
+							value: '2026-07-16T11:00:00.000Z'
+						},
+						{property: 'createDate', value: '2026-07-16T10:00:00.000Z'},
+						{property: 'deviceType', value: 'Desktop'},
+						{property: 'languageId', value: 'pt-BR'},
+						{property: 'userAgent', value: 'Mozilla/5.0'}
+					],
+					title: 'Session Attributes'
+				}
+			]);
 		});
 
-		it('keeps the raw id of a touch that resolved to no campaign', () => {
-			expect(
-				getEventCampaign({
-					campaignId: '7013a000002XyZbAAK',
-					campaignName: null
-				})
-			).toEqual({
-				campaignId: '7013a000002XyZbAAK',
-				campaignName: null
+		it('lays an event out as its attributes, its linked campaign, then its utm parameters', () => {
+			const [{attributes}] = formatEvents(
+				config, [
+					buildPageView({
+						...CAMPAIGN,
+						acquisitionProperties: [
+							{name: 'utm_medium', value: 'email'}
+						],
+						properties: [{name: 'utm_source', value: 'newsletter'}]
+					})
+				],
+				undefined,
+				CONTEXT
+			);
+
+			const [attributesTable, campaignTable, utmTable] =
+				formatPayloadTables(attributes, ACTIVITY_PAYLOAD_LAYOUT);
+
+			expect(attributesTable).toEqual({
+				rows: [
+					{property: 'applicationId', value: 'Page'},
+					{property: 'createDate', value: '2026-07-16T10:00:00.000Z'},
+					{property: 'eventId', value: 'pageViewed'},
+					{property: 'name', value: 'pageViewed'},
+					{property: 'canonicalUrl', value: HOME_URL},
+					{property: 'pageGroupId', value: HOME_URL},
+					{property: 'pageTitle', value: 'Home'},
+					{property: 'campaignEntityId', value: CAMPAIGN_ENTITY_ID},
+					{property: 'campaignId', value: CAMPAIGN.campaignId},
+					{property: 'campaignName', value: CAMPAIGN.campaignName},
+					{property: 'utm_source', value: 'newsletter'}
+				],
+				title: 'Event Attributes'
 			});
-		});
-
-		it('reads an event that carried no campaign identity as no campaign', () => {
-			expect(
-				getEventCampaign({
-					campaignId: null,
-					campaignName: null
-				})
-			).toBeUndefined();
-
-			expect(getEventCampaign({})).toBeUndefined();
+			expect(campaignTable).toEqual({
+				rows: [
+					{
+						href: CAMPAIGN_URL,
+						property: 'campaignName',
+						value: CAMPAIGN.campaignName
+					}
+				],
+				title: 'Campaign'
+			});
+			expect(utmTable).toEqual({
+				rows: [{property: 'utm_medium', value: 'email'}],
+				title: 'UTM Parameters'
+			});
 		});
 	});
 
 	describe('groupEventsByPage', () => {
-		it('groups events that share a page group key into a single page entry', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home',
-					pageTitle: 'Home'
-				},
-				{
-					applicationId: 'Form',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:01:00.000Z',
-					name: 'formSubmitted',
-					pageGroupId: 'https://liferay.com/home'
-				}
-			]);
+		it('collapses the events of a page into one group named, timed and linked after its page view', () => {
+			const [group, ...rest] = groupEventsByPage(
+				config, [
+					buildEvent({assetTitle: 'Contact Form', pageGroupId: HOME_URL}),
+					buildPageView({createDate: '2026-07-16T10:05:00.000Z'})
+				],
+				undefined,
+				CONTEXT
+			);
 
-			expect(result).toHaveLength(1);
-			expect(result[0]).toMatchObject({
+			expect(rest).toEqual([]);
+			expect(group).toMatchObject({
+				descriptionUrl:
+					'/page-overview?touchpoint=https%3A%2F%2Fliferay.com%2Fhome&title=Home',
 				pageGroup: true,
-				subtitle: 'https://liferay.com/home',
+				subtitle: HOME_URL,
 				title: 'Home',
 				totalEvents: 2
 			});
-			expect(result[0].nestedItems).toHaveLength(2);
-		});
-
-		it('carries the campaign of the touch that led to the page onto the group', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home',
-					campaignId: '7013a000002QwErtAAG',
-					campaignName: 'Spring Compactor Promo 2026'
-				}
+			expect(group.time.toISOString()).toBe('2026-07-16T10:00:00.000Z');
+			expect(group.nestedItems.map(({subtitle}) => subtitle)).toEqual([
+				undefined,
+				undefined
 			]);
-
-			expect(result[0].campaign).toEqual({
-				campaignId: '7013a000002QwErtAAG',
-				campaignName: 'Spring Compactor Promo 2026'
-			});
-		});
-
-		it('keeps an unresolved campaign on the group rather than dropping it', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home',
-					campaignId: '7013a000002XyZbAAK',
-					campaignName: null
-				}
-			]);
-
-			expect(result[0].campaign).toEqual({
-				campaignId: '7013a000002XyZbAAK',
-				campaignName: null
-			});
-		});
-
-		it('leaves a page nobody reached through a campaign without one', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home'
-				}
-			]);
-
-			expect(result[0].campaign).toBeUndefined();
-		});
-
-		it('does not repeat the group\'s campaign on its own nested events', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home',
-					campaignId: '7013a000002QwErtAAG',
-					campaignName: 'Spring Compactor Promo 2026'
-				}
-			]);
-
-			expect(result[0].nestedItems[0].campaign).toBeUndefined();
-		});
-
-		it('adds the experience a page view was served by onto the group', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					experienceId: '39201',
-					experienceName: 'Q3 Promo Experience',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home'
-				}
-			]);
-
-			expect(result[0].experienceNames).toEqual(['Q3 Promo Experience']);
-		});
-
-		it('falls back to the raw id when the group\'s experience has no name', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					experienceId: '39201',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home'
-				}
-			]);
-
-			expect(result[0].experienceNames).toEqual(['39201']);
-		});
-
-		it('excludes the default experience from the group', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					experienceId: 'DEFAULT',
-					experienceName: 'Default',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home'
-				}
-			]);
-
-			expect(result[0].experienceNames).toBeUndefined();
-		});
-
-		it('leaves a page no view specified an experience for without one', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home'
-				}
-			]);
-
-			expect(result[0].experienceNames).toBeUndefined();
-		});
-
-		it('collapses the same experience seen on more than one view of the group into a single name', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					experienceId: '39201',
-					experienceName: 'Q3 Promo Experience',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home'
-				},
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:05:00.000Z',
-					experienceId: '39201',
-					experienceName: 'Q3 Promo Experience',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home'
-				}
-			]);
-
-			expect(result[0].experienceNames).toEqual(['Q3 Promo Experience']);
-		});
-
-		it('keeps every distinct experience a group\'s views were served by, in the order they were seen', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					experienceId: '39201',
-					experienceName: 'Q3 Promo Experience',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home'
-				},
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:05:00.000Z',
-					experienceId: '39202',
-					experienceName: 'Winter Sale Experience',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home'
-				}
-			]);
-
-			expect(result[0].experienceNames).toEqual([
-				'Q3 Promo Experience',
-				'Winter Sale Experience'
-			]);
-		});
-
-		it('does not repeat the page subtitle on the group\'s own nested events', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/home',
-					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/home'
-				}
-			]);
-
-			expect(result[0].nestedItems[0].subtitle).toBeUndefined();
 		});
 
 		it('leaves an event the API gave no page group key ungrouped', () => {
-			const result = groupEventsByPage(
-				[
-					{
-						applicationId: 'HubSpot',
-						canonicalUrl: 'https://hubspot.com',
-						createDate: '2026-07-16T10:00:00.000Z',
-						name: 'emailViewed'
-					}
-				],
-				'HubSpot Webhook'
-			);
-
-			expect(result).toHaveLength(1);
-			expect(result[0].pageGroup).toBeUndefined();
-			expect(result[0].title).toBe('emailViewed');
-		});
-
-		it('leaves a DXP event with no page group key ungrouped', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: null,
-					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'somethingHappened',
-					pageGroupId: null,
-					url: null
-				}
+			const [item] = groupEventsByPage(config, [
+				buildPageView({pageGroupId: null})
 			]);
 
-			expect(result).toHaveLength(1);
-			expect(result[0].pageGroup).toBeUndefined();
+			expect(item.pageGroup).toBeUndefined();
+			expect(item.title).toBe('pageViewed');
 		});
 
 		it('orders groups and loose events by their most recent event, newest first', () => {
-			const result = groupEventsByPage([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/older-page',
+			const result = groupEventsByPage(config, [
+				buildPageView({
 					createDate: '2026-07-16T09:00:00.000Z',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/older-page',
+					pageGroupId: 'https://liferay.com/older',
 					pageTitle: 'Older Page'
-				},
-				{
-					applicationId: 'HubSpot',
-					canonicalUrl: 'https://hubspot.com',
+				}),
+				buildEvent({
 					createDate: '2026-07-16T11:00:00.000Z',
 					name: 'emailViewed'
-				},
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://liferay.com/newer-page',
+				}),
+				buildPageView({
 					createDate: '2026-07-16T10:00:00.000Z',
-					name: 'pageViewed',
-					pageGroupId: 'https://liferay.com/newer-page',
+					pageGroupId: 'https://liferay.com/newer',
 					pageTitle: 'Newer Page'
-				}
+				}),
+				buildPageView({
+					createDate: '2026-07-16T12:00:00.000Z',
+					pageGroupId: 'https://liferay.com/older',
+					pageTitle: 'Older Page'
+				})
 			]);
 
-			expect(result.map((item) => item.title)).toEqual([
+			expect(result.map(({title}) => title)).toEqual([
+				'Older Page',
 				'emailViewed',
-				'Newer Page',
-				'Older Page'
+				'Newer Page'
 			]);
+		});
+
+		it.each([
+			[
+				'the page view\'s campaign over the ones around it',
+				[
+					buildEvent({...UNRESOLVED_CAMPAIGN, pageGroupId: HOME_URL}),
+					buildPageView(CAMPAIGN),
+					buildEvent({...UNRESOLVED_CAMPAIGN, pageGroupId: HOME_URL})
+				]
+			],
+			[
+				'another event\'s campaign when the page view carried none',
+				[
+					buildPageView(),
+					buildEvent({...CAMPAIGN, pageGroupId: HOME_URL})
+				]
+			]
+		])('carries %s onto the group', (_, events) => {
+			const [group] = groupEventsByPage(config, events);
+
+			expect(group.campaign.campaignId).toBe(CAMPAIGN.campaignId);
+		});
+
+		it('keeps the campaign in the details of the nested events, not on their rows', () => {
+			const [
+				{
+					nestedItems: [nestedEvent]
+				}
+			] = groupEventsByPage(config, [buildPageView(CAMPAIGN)], undefined, CONTEXT);
+
+			expect(nestedEvent.campaign).toBeUndefined();
+			expect(nestedEvent.attributes.campaign).toEqual({
+				campaignName: CAMPAIGN.campaignName,
+				campaignUrl: CAMPAIGN_URL
+			});
+		});
+
+		it('lists each distinct experience the page views were served by once, by name or raw id, without the default', () => {
+			const [group] = groupEventsByPage(
+				config, [
+					{experienceId: '39201', experienceName: 'Q3 Promo'},
+					{experienceId: '39202'},
+					{experienceId: '39201', experienceName: 'Q3 Promo'},
+					{experienceId: 'DEFAULT', experienceName: 'Default'}
+				].map((experience) => buildPageView(experience))
+			);
+
+			expect(group.experienceNames).toEqual(['Q3 Promo', '39202']);
+		});
+	});
+
+	describe('formatGroupingTime', () => {
+		beforeEach(() => {
+			jest.useFakeTimers().setSystemTime(new Date('2026-06-20T12:00:00Z'));
+		});
+
+		afterEach(() => {
+			jest.useRealTimers();
+		});
+
+		it('formats a past day in the custom date format, in the given time zone', () => {
+			expect(
+				formatGroupingTime('2026-06-10T01:30:00Z', 'America/Recife')
+			).toBe('Jun 9, 2026');
+		});
+
+		it('labels the current day as today', () => {
+			expect(formatGroupingTime('2026-06-20T08:00:00Z')).toBe('Today');
 		});
 	});
 
 	describe('groupSessionsByDay', () => {
-		it('groups sessions by the day they started and sorts each day newest first', () => {
+		it('groups sessions by the day they started, newest day and newest session first', () => {
 			const result = groupSessionsByDay([
+				{createDate: '2026-07-15T10:00:00.000Z'},
 				{createDate: '2026-07-16T08:00:00.000Z'},
-				{createDate: '2026-07-16T10:00:00.000Z'},
-				{createDate: '2026-07-15T10:00:00.000Z'}
+				{createDate: '2026-07-16T10:00:00.000Z'}
 			]);
 
-			expect(result).toHaveLength(2);
-			expect(result[0].daySessions.map((session) => session.createDate)).toEqual([
-				'2026-07-16T10:00:00.000Z',
-				'2026-07-16T08:00:00.000Z'
+			expect(
+				result.map(({date, daySessions}) => [
+					date,
+					daySessions.map(({createDate}) => createDate)
+				])
+			).toEqual([
+				[
+					'2026-07-16',
+					['2026-07-16T10:00:00.000Z', '2026-07-16T08:00:00.000Z']
+				],
+				['2026-07-15', ['2026-07-15T10:00:00.000Z']]
 			]);
 		});
 
-		it('orders days most-recent first and sums each day\'s event totals in the header', () => {
-			const result = groupSessionsByDay([
-				{createDate: '2026-07-15T10:00:00.000Z', events: [{}, {}]},
-				{createDate: '2026-07-16T10:00:00.000Z', events: [{}]}
+		it('heads each day with its title and the total events of its sessions', () => {
+			const [day] = groupSessionsByDay([
+				{createDate: '2026-07-16T08:00:00.000Z', events: [{}, {}]},
+				{createDate: '2026-07-16T10:00:00.000Z', events: null}
 			]);
 
-			expect(result[0].header.totalEvents).toBe(1);
-			expect(result[1].header.totalEvents).toBe(2);
-			expect(result[0].header.header).toBe(true);
+			expect(day.header).toEqual({
+				header: true,
+				title: 'Jul 16, 2026',
+				totalEvents: 2
+			});
 		});
 	});
 
 	describe('formatSessions', () => {
-		it('should format sessions', () => {
-			const result = formatSessions([
-				data.mockSession(2, {}, {assetType: 'foo'})
+		it('turns each session into a timeline row under its day', () => {
+			const [day, ...rest] = formatSessions(config, [
+				buildSession({becameKnown: true})
 			]);
 
-			expect(Array.isArray(result)).toBe(true);
-			expect(result.length).toBeGreaterThan(0);
-
-			const [{header, items}] = result;
-			expect(header.header).toBe(true);
-			expect(typeof header.title).toBe('string');
-			expect(typeof header.totalEvents).toBe('number');
-
-			const [session] = items;
-			expect(session.session).toBe(true);
-			expect(session).toHaveProperty('attributes');
-			expect(session).toHaveProperty('device');
-			expect(session).toHaveProperty('nestedItems');
-			expect(Array.isArray(session.nestedItems)).toBe(true);
+			expect(rest).toEqual([]);
+			expect(day.date).toBe('2026-07-16');
+			expect(day.items).toEqual([
+				{
+					applicationId: 'Page',
+					attributes: expect.objectContaining({languageId: 'pt-BR'}),
+					becameKnown: true,
+					browserName: 'Chrome',
+					device: 'Desktop',
+					endTime: '2026-07-16T11:00:00.000Z',
+					nestedItems: [
+						expect.objectContaining({pageGroup: true, totalEvents: 2})
+					],
+					noTimestamps: false,
+					session: true,
+					time: '2026-07-16T10:00:00.000Z',
+					totalEvents: 2,
+					userAgent: 'Mozilla/5.0'
+				}
+			]);
 		});
 
-		it('does not carry a duration, since it is not developed yet', () => {
-			const [{items: [session]}] = formatSessions([data.mockSession(0)]);
-
-			expect(session.duration).toBeUndefined();
-		});
-
-		it('marks the session the individual became known in', () => {
-			const [{items: [session]}] = formatSessions([
-				data.mockSession(0, {becameKnown: true})
+		it('shows no timestamps for a webhook session', () => {
+			const [
+				{
+					items: [row]
+				}
+			] = formatSessions(config, [
+				buildSession({
+					events: [buildEvent({applicationId: 'HubSpot'})],
+					userAgent: 'HubSpot Webhook'
+				})
 			]);
 
-			expect(session.becameKnown).toBe(true);
-		});
-
-		it('leaves the sessions unmarked when the individual is still anonymous', () => {
-			const [{items: [session]}] = formatSessions([
-				data.mockSession(0, {becameKnown: false})
-			]);
-
-			expect(session.becameKnown).toBe(false);
+			expect(row.noTimestamps).toBe(true);
 		});
 	});
 
-	describe('getActivityLabel', () => {
-		it('should get singular label', () => {
-			const result = getActivityLabel(1);
-
-			expect(Array.isArray(result)).toBe(true);
-			expect(result.length).toBe(2);
-			expect(result[0]).toContain('Event');
-		});
-
-		it('should plural label', () => {
-			const result = getActivityLabel(2);
-
-			expect(Array.isArray(result)).toBe(true);
-			expect(result.length).toBe(2);
-			expect(result[0]).toContain('Events');
-		});
-	});
-
-	describe('mapEventMetricToActivityHistory', () => {
-		const buildEventMetric = (extra = {}) => ({
-			totalEventsMetric: {
-				histogram: {
-					metrics: [
-						{key: '2026-09-07T00:00:00Z', value: 7},
-						{key: '2026-09-08T00:00:00Z', value: 4}
+	describe.each([
+		[
+			'buildTouchIndividualUrls',
+			buildTouchIndividualUrls,
+			{
+				'2026-07-16': {
+					campaigns: [
+						{touches: [{individualId: 'ind-1'}, {individualId: null}]}
 					]
 				}
 			},
-			totalSessionsMetric: {
-				histogram: {metrics: [{value: 3}, {value: 2}]}
+			{
+				'ind-1':
+					'/individual?id=ind-1'
+			}
+		],
+		[
+			'buildCampaignUrls',
+			buildCampaignUrls,
+			{
+				'2026-07-15': {campaigns: [{campaignId: 'c1', visible: true}]},
+				'2026-07-16': {
+					campaigns: [
+						{campaignId: 'c1', visible: true},
+						{campaignId: 'c2', visible: false}
+					]
+				}
 			},
-			...extra
+			{c1: '/campaign?id=c1'}
+		]
+	])('%s', (_, buildUrls, campaignDays, expected) => {
+		it('routes each linkable id in the campaign days, once', () => {
+			expect(buildUrls(config, campaignDays, CONTEXT)).toEqual(expected);
 		});
 
-		it('carries the campaign activities of each interval', () => {
-			const points = mapEventMetricToActivityHistory(
-				buildEventMetric({
-					totalCampaignActivitiesMetric: {
-						histogram: {metrics: [{value: 5}, {value: 1}]}
-					}
-				})
-			);
-
-			expect(points.map(({totalCampaignResponses}) => totalCampaignResponses)).toEqual([5, 1]);
-		});
-
-		it('leaves the campaign activities undefined while the metric is absent', () => {
-			const points = mapEventMetricToActivityHistory(buildEventMetric());
-
-			expect(points[0].totalCampaignResponses).toBeUndefined();
-			expect(points[0].totalEvents).toBe(7);
-			expect(points[0].totalSessions).toBe(3);
+		it('routes nothing without a channel and a group', () => {
+			expect(buildUrls(config, campaignDays, {})).toEqual({});
 		});
 	});
 
@@ -711,196 +539,91 @@ describe('activities', () => {
 
 		const campaignDay = {campaigns: [{campaignId: 'c1'}]};
 
-		it('adds a day that only campaigns reached, newest first', () => {
-			const days = mergeCampaignDays(
-				[buildDay('2026-07-15T00:00:00Z')],
-				{'2026-07-16': campaignDay}
-			);
+		const dayKeysOf = (days) => days.map(({date}) => toDayKey(date));
 
-			expect(days.map(({date}) => toDayKey(date))).toEqual([
-				'2026-07-16',
-				'2026-07-15'
-			]);
-			expect(days[0].items).toEqual([]);
-			expect(days[0].header.totalEvents).toBeUndefined();
-		});
-
-		it('keys an added day by its calendar date, so its header cannot drift', () => {
-			const [day] = mergeCampaignDays([], {
+		it('adds an empty day that only campaigns reached, newest first', () => {
+			const days = mergeCampaignDays([buildDay('2026-07-15T00:00:00Z')], {
 				'2026-07-16': campaignDay
 			});
 
-			expect(day.date).toBe('2026-07-16');
-			expect(day.header.title).toBe(formatGroupingTime(day.date));
-		});
-
-		it('titles an added day in the project time zone it was given', () => {
-			const [day] = mergeCampaignDays(
-				[],
-				{'2026-07-16': campaignDay},
-				{timeZoneId: 'Asia/Tokyo'}
-			);
-
-			expect(day.header.title).toBe(
-				formatGroupingTime('2026-07-16', 'Asia/Tokyo')
-			);
-		});
-
-		it('does not repeat a day the sessions already cover', () => {
-			const days = mergeCampaignDays(
-				[buildDay('2026-07-16T10:00:00Z')],
-				{'2026-07-16': campaignDay}
-			);
-
-			expect(days).toHaveLength(1);
-			expect(days[0].items).toHaveLength(1);
-		});
-
-		it('ignores a day whose campaigns came back empty', () => {
-			const days = mergeCampaignDays([buildDay('2026-07-16T10:00:00Z')], {
-				'2026-07-14': {campaigns: []}
+			expect(dayKeysOf(days)).toEqual(['2026-07-16', '2026-07-15']);
+			expect(days[0]).toEqual({
+				date: '2026-07-16',
+				header: {header: true, title: 'Jul 16, 2026'},
+				items: []
 			});
-
-			expect(days).toHaveLength(1);
 		});
 
-		it('leaves a campaign day to the page whose own days cover it', () => {
-			const middlePage = [
+		it.each([
+			['a day the sessions already cover', {'2026-07-16': campaignDay}],
+			['a day whose campaigns came back empty', {'2026-07-14': {campaigns: []}}]
+		])('adds no day for %s', (_, campaignDays) => {
+			const sessionDays = [buildDay('2026-07-16T10:00:00Z')];
+
+			expect(mergeCampaignDays(sessionDays, campaignDays)).toEqual(
+				sessionDays
+			);
+		});
+
+		describe('across pages', () => {
+			const campaignDays = {
+				'2026-07-01': campaignDay,
+				'2026-07-13': campaignDay,
+				'2026-07-20': campaignDay
+			};
+
+			const sessionDays = [
 				buildDay('2026-07-15T10:00:00Z'),
 				buildDay('2026-07-12T10:00:00Z')
 			];
 
-			const campaigns = {
-				'2026-07-13': campaignDay,
-				'2026-07-20': campaignDay,
-				'2026-07-01': campaignDay
-			};
-
-			const days = mergeCampaignDays(middlePage, campaigns, {
-				isFirstPage: false,
-				isLastPage: false
-			});
-
-			expect(days.map(({date}) => toDayKey(date))).toEqual([
-				'2026-07-15',
-				'2026-07-13',
-				'2026-07-12'
-			]);
-		});
-
-		it('gives the first page every day above it, so today is never dropped', () => {
-			const days = mergeCampaignDays(
-				[buildDay('2026-07-15T10:00:00Z')],
-				{'2026-07-20': campaignDay},
-				{isFirstPage: true, isLastPage: false}
-			);
-
-			expect(days.map(({date}) => toDayKey(date))).toEqual([
-				'2026-07-20',
-				'2026-07-15'
-			]);
-		});
-
-		it('gives the last page every day below it', () => {
-			const days = mergeCampaignDays(
-				[buildDay('2026-07-15T10:00:00Z')],
-				{'2026-07-01': campaignDay},
-				{isFirstPage: false, isLastPage: true}
-			);
-
-			expect(days.map(({date}) => toDayKey(date))).toEqual([
-				'2026-07-15',
-				'2026-07-01'
-			]);
-		});
-
-		it('returns the days untouched when nothing was fetched', () => {
-			const sessionDays = [buildDay('2026-07-16T10:00:00Z')];
-
-			expect(mergeCampaignDays(sessionDays)).toEqual(sessionDays);
-		});
-	});
-
-	describe('buildCampaignUrls', () => {
-		const campaignDays = {
-			'2026-07-16': {campaigns: [{campaignId: 'c1'}, {campaignId: 'c2'}]},
-			'2026-07-15': {campaigns: [{campaignId: 'c1'}]}
-		};
-
-		it('links every campaign to its page, once per campaign', () => {
-			expect(
-				buildCampaignUrls(campaignDays, {channelId: '456', groupId: '23'})
-			).toEqual({
-				c1: '/workspace/23/456/campaigns/c1',
-				c2: '/workspace/23/456/campaigns/c2'
-			});
-		});
-
-		it('links nothing without a channel and a group', () => {
-			expect(buildCampaignUrls(campaignDays, {})).toEqual({});
-			expect(buildCampaignUrls(campaignDays, {groupId: '23'})).toEqual({});
-		});
-
-		it('links nothing when there are no days', () => {
-			expect(
-				buildCampaignUrls(undefined, {channelId: '456', groupId: '23'})
-			).toEqual({});
-		});
-	});
-
-	describe('buildTouchIndividualUrls', () => {
-		const campaignDays = {
-			'2026-07-16': {
-				campaigns: [
-					{
-						touches: [
-							{individualId: 'ind-1'},
-							{individualId: null}
-						]
-					},
-					{touches: [{individualId: 'ind-2'}]}
+			it.each([
+				[
+					'a middle page only the days between its own',
+					sessionDays,
+					{isFirstPage: false, isLastPage: false},
+					['2026-07-15', '2026-07-13', '2026-07-12']
+				],
+				[
+					'the first page every day above it, so today is never dropped',
+					sessionDays,
+					{isFirstPage: true, isLastPage: false},
+					['2026-07-20', '2026-07-15', '2026-07-13', '2026-07-12']
+				],
+				[
+					'the last page every day below it',
+					sessionDays,
+					{isFirstPage: false, isLastPage: true},
+					['2026-07-15', '2026-07-13', '2026-07-12', '2026-07-01']
+				],
+				[
+					'a page without sessions no day unless it is the only page',
+					[],
+					{isFirstPage: true, isLastPage: false},
+					[]
 				]
-			}
-		};
-
-		it('routes every touch that matched an individual', () => {
-			const urls = buildTouchIndividualUrls(campaignDays, {
-				channelId: '456',
-				groupId: '23'
+			])('gives %s', (_, days, pages, expected) => {
+				expect(
+					dayKeysOf(mergeCampaignDays(days, campaignDays, pages))
+				).toEqual(expected);
 			});
-
-			expect(Object.keys(urls)).toEqual(['ind-1', 'ind-2']);
-			expect(urls['ind-1']).toContain('ind-1');
-		});
-
-		it('routes nothing without a channel and a group to route within', () => {
-			expect(buildTouchIndividualUrls(campaignDays, {})).toEqual({});
-			expect(
-				buildTouchIndividualUrls(campaignDays, {channelId: '456'})
-			).toEqual({});
-		});
-
-		it('routes nothing when no day was fetched', () => {
-			expect(
-				buildTouchIndividualUrls(undefined, {
-					channelId: '456',
-					groupId: '23'
-				})
-			).toEqual({});
 		});
 	});
 
-	describe('getSafeRangeKey', () => {
-		it('should return the rangeKey when it is different of CUSTOM', () => {
-			const rangeKey = getSafeRangeKey('30');
+	it.each([
+		[1, 'Event: '],
+		[2, 'Events: ']
+	])('labels %p events with the right plural', (totalEvents, label) => {
+		const [text, count] = getActivityLabel(totalEvents);
 
-			expect(rangeKey).toBe('30');
-		});
+		expect(text).toBe(label);
+		expect(count.props.children).toBe(totalEvents);
+	});
 
-		it('should return null when it is CUSTOM', () => {
-			const rangeKey = getSafeRangeKey('CUSTOM');
-
-			expect(rangeKey).toBe(null);
-		});
+	it.each([
+		['30', '30'],
+		['CUSTOM', null]
+	])('keeps the range key %p as %p, since a custom range has no key', (rangeKey, expected) => {
+		expect(getSafeRangeKey(rangeKey)).toBe(expected);
 	});
 });

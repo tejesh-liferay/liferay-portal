@@ -7,14 +7,11 @@ package com.liferay.portal.service.impl;
 
 import com.liferay.exportimport.kernel.empty.model.EmptyModelManagerUtil;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.account.configuration.manager.AccountEntryAddressSubtypeConfigurationManagerUtil;
 import com.liferay.portal.kernel.bean.BeanReference;
 import com.liferay.portal.kernel.exception.AddressCityException;
 import com.liferay.portal.kernel.exception.AddressStreetException;
-import com.liferay.portal.kernel.exception.AddressSubtypeException;
 import com.liferay.portal.kernel.exception.AddressZipException;
 import com.liferay.portal.kernel.exception.PortalException;
-import com.liferay.portal.kernel.list.type.manager.ListTypeEntryManagerUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Address;
@@ -88,7 +85,7 @@ public class AddressLocalServiceImpl extends AddressLocalServiceBaseImpl {
 		if (!EmptyModelManagerUtil.isEmptyModel()) {
 			validate(
 				0, city, classNameId, classPK, user.getCompanyId(), countryId,
-				listTypeId, mailing, primary, regionId, street1, subtype, zip);
+				listTypeId, mailing, primary, regionId, street1, zip);
 		}
 
 		long addressId = counterLocalService.increment();
@@ -132,27 +129,6 @@ public class AddressLocalServiceImpl extends AddressLocalServiceBaseImpl {
 		_reindexUser(address.getClassName(), address.getClassPK());
 
 		return address;
-	}
-
-	@Override
-	public Address copyAddress(
-			long sourceAddressId, String className, long classPK,
-			ServiceContext serviceContext)
-		throws PortalException {
-
-		Address sourceAddress = addressPersistence.findByPrimaryKey(
-			sourceAddressId);
-
-		return addressLocalService.addAddress(
-			null, serviceContext.getUserId(), className, classPK,
-			sourceAddress.getCountryId(), sourceAddress.getListTypeId(),
-			sourceAddress.getRegionId(), sourceAddress.getCity(),
-			sourceAddress.getDescription(), sourceAddress.isMailing(),
-			sourceAddress.getName(), sourceAddress.isPrimary(),
-			sourceAddress.getStreet1(), sourceAddress.getStreet2(),
-			sourceAddress.getStreet3(), sourceAddress.getSubtype(),
-			sourceAddress.getZip(), sourceAddress.getPhoneNumber(),
-			serviceContext);
 	}
 
 	@Indexable(type = IndexableType.DELETE)
@@ -212,11 +188,6 @@ public class AddressLocalServiceImpl extends AddressLocalServiceBaseImpl {
 	}
 
 	@Override
-	public List<Address> getAddresses() {
-		return addressPersistence.findAll();
-	}
-
-	@Override
 	public List<Address> getAddresses(
 		long companyId, String className, long classPK) {
 
@@ -251,16 +222,6 @@ public class AddressLocalServiceImpl extends AddressLocalServiceBaseImpl {
 		return addressPersistence.findByC_C_C_L(
 			companyId, _classNameLocalService.getClassNameId(className),
 			classPK, listTypeIds);
-	}
-
-	@Override
-	public List<Address> getListTypeAddresses(
-		long companyId, String className, long classPK, long[] listTypeIds,
-		int start, int end, OrderByComparator<Address> orderByComparator) {
-
-		return addressPersistence.findByC_C_C_L(
-			companyId, _classNameLocalService.getClassNameId(className),
-			classPK, listTypeIds, start, end, orderByComparator);
 	}
 
 	public Address getOrAddEmptyAddress(
@@ -304,7 +265,7 @@ public class AddressLocalServiceImpl extends AddressLocalServiceBaseImpl {
 
 		validate(
 			addressId, city, 0, 0, 0, countryId, listTypeId, mailing, primary,
-			regionId, street1, subtype, zip);
+			regionId, street1, zip);
 
 		Address address = addressPersistence.findByPrimaryKey(addressId);
 
@@ -356,8 +317,7 @@ public class AddressLocalServiceImpl extends AddressLocalServiceBaseImpl {
 
 	@Override
 	public Address updateExternalReferenceCode(
-			Address address, String externalReferenceCode)
-		throws PortalException {
+		Address address, String externalReferenceCode) {
 
 		address.setExternalReferenceCode(externalReferenceCode);
 
@@ -483,11 +443,13 @@ public class AddressLocalServiceImpl extends AddressLocalServiceBaseImpl {
 				companyId, classNameId, classPK, mailing);
 
 			for (Address address : addresses) {
-				if ((addressId <= 0) || (address.getAddressId() != addressId)) {
-					address.setMailing(false);
-
-					addressPersistence.update(address);
+				if ((addressId > 0) && (address.getAddressId() == addressId)) {
+					continue;
 				}
+
+				address.setMailing(false);
+
+				addressPersistence.update(address);
 			}
 		}
 
@@ -499,11 +461,13 @@ public class AddressLocalServiceImpl extends AddressLocalServiceBaseImpl {
 				companyId, classNameId, classPK, primary);
 
 			for (Address address : addresses) {
-				if ((addressId <= 0) || (address.getAddressId() != addressId)) {
-					address.setPrimary(false);
-
-					addressPersistence.update(address);
+				if ((addressId > 0) && (address.getAddressId() == addressId)) {
+					continue;
 				}
+
+				address.setPrimary(false);
+
+				addressPersistence.update(address);
 			}
 		}
 	}
@@ -511,8 +475,7 @@ public class AddressLocalServiceImpl extends AddressLocalServiceBaseImpl {
 	protected void validate(
 			long addressId, String city, long classNameId, long classPK,
 			long companyId, long countryId, long listTypeId, boolean mailing,
-			boolean primary, long regionId, String street1, String subtype,
-			String zip)
+			boolean primary, long regionId, String street1, String zip)
 		throws PortalException {
 
 		if (Validator.isNull(street1)) {
@@ -546,34 +509,6 @@ public class AddressLocalServiceImpl extends AddressLocalServiceBaseImpl {
 
 			_listTypeLocalService.validate(
 				listTypeId, classNameId, ListTypeConstants.ADDRESS);
-		}
-
-		if (Validator.isNotNull(subtype) &&
-			((classNameId == _classNameLocalService.getClassNameId(
-				"com.liferay.account.model.AccountEntry")) ||
-			 (classNameId == _classNameLocalService.getClassNameId(
-				 "com.liferay.commerce.model.CommerceOrder")))) {
-
-			ListType listType = _listTypePersistence.findByPrimaryKey(
-				listTypeId);
-
-			String externalReferenceCode =
-				AccountEntryAddressSubtypeConfigurationManagerUtil.
-					getAddressSubtypeListTypeDefinitionExternalReferenceCode(
-						companyId, listType.getName());
-
-			if (Validator.isNull(externalReferenceCode)) {
-				throw new AddressSubtypeException();
-			}
-
-			long listTypeEntryId =
-				ListTypeEntryManagerUtil.
-					getListTypeEntryIdByListTypeDefinitionExternalReferenceCode(
-						externalReferenceCode, companyId, subtype);
-
-			if (listTypeEntryId == 0) {
-				throw new AddressSubtypeException();
-			}
 		}
 
 		validate(addressId, companyId, classNameId, classPK, mailing, primary);

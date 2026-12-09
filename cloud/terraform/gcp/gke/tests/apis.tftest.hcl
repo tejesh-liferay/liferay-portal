@@ -1,7 +1,5 @@
 mock_provider "google" {}
 mock_provider "google-beta" {}
-mock_provider "helm" {}
-mock_provider "kubernetes" {}
 mock_provider "null" {}
 mock_provider "time" {}
 override_data {
@@ -38,7 +36,7 @@ run "should_enable_required_project_apis" {
 		error_message="Project APIs must not be disabled on destroy"
 	}
 	assert {
-		condition=length(google_project_service.apis) == 20
+		condition=length(google_project_service.apis) == 21
 		error_message="All required project APIs must be enabled"
 	}
 	command=plan
@@ -55,8 +53,8 @@ run "should_grant_storage_transfer_agent_roles" {
 	command=plan
 }
 variables {
+	database_engine="postgresql"
 	deployment_name="liferay-test"
-	envoy_gateway_helm_chart_version="1.6.3"
 	project_id="liferay-test-project"
 	region="us-central1"
 }

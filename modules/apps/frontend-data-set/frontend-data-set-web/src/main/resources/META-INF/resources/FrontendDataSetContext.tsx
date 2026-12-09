@@ -9,6 +9,7 @@ import {
 	EConfigInURLKeys,
 	IConfigInURLUpdaterThunk,
 	IDataSetData,
+	IDataSetPageData,
 	IFDSState,
 	IInlineEditingSettings,
 	IInternalRenderer,
@@ -80,6 +81,10 @@ export interface IFrontendDataSetContext {
 	openModal: Function;
 	openSidePanel: Function;
 	portletId?: string;
+	requestPage?: (
+		page: number,
+		signal?: AbortSignal
+	) => Promise<IDataSetPageData>;
 	saveDataSetUserConfigurationURL?: string;
 	searchAsYouType: boolean;
 	searchParam?: string;
@@ -92,11 +97,13 @@ export interface IFrontendDataSetContext {
 	selectionType?: 'single' | 'multiple';
 	showBulkActionsManagementBar: boolean;
 	showBulkActionsManagementBarActions: boolean;
+	showColumnsVisibility: boolean;
 	showInfoPanel: boolean;
 	sidePanelId?: string;
 	sorts?: Array<TSort>;
 	style?: string;
 	toggleItemInlineEdit: Function;
+	total?: number;
 	uniformActionsDisplay?: boolean;
 	updateActiveSorts: IConfigInURLUpdaterThunk<EConfigInURLKeys.ACTIVE_SORTS>;
 	updateAdditionalAPIURLParameters: (parameters: string) => void;
@@ -140,6 +147,7 @@ const FrontendDataSetContext = React.createContext({
 	selectable: false,
 	selectedItems: [],
 	selectedItemsValue: [],
+	showColumnsVisibility: true,
 	toggleItemInlineEdit: () => {},
 	updateAdditionalAPIURLParameters: () => {},
 	updateDataSetItems: () => {},

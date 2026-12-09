@@ -2,55 +2,48 @@ import * as API from 'shared/api';
 import BasePage from 'settings/components/base-page/BasePage';
 import Card from 'shared/components/Card';
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import CrossPageSelect from 'shared/hoc/CrossPageSelect';
 import Nav from 'shared/components/Nav';
 import NoResultsDisplay, {
 	getFormattedTitle,
 } from 'shared/components/NoResultsDisplay';
-import React from 'react';
+import ConfirmationModal from 'shared/components/ConfirmationModal';
+import InterestTopicsModal from 'shared/components/modals/InterestTopicsModal';
+import React, {useState} from 'react';
 import URLConstants from 'shared/util/url-constants';
 import {
 	ActionTypes,
 	useSelectionContext,
 	withSelectionProvider,
 } from 'shared/context/selection';
-import {addAlert} from 'shared/actions/alerts';
+import {addAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
-import {close, modalTypes, open} from 'shared/actions/modals';
 import {compose} from 'shared/hoc';
-import {connect, ConnectedProps} from 'react-redux';
 import {CREATE_DATE, createOrderIOMap, KEYWORD} from 'shared/util/pagination';
 import {formatDateToTimeZone, getCustomDateFormat} from 'shared/util/date';
 import {getDefinitions} from 'shared/util/breadcrumbs';
 import {partition} from 'lodash';
-import {Routes, toRoute} from 'shared/util/router';
 import {Sizes} from 'shared/util/constants';
 import {sub} from 'shared/util/lang';
 import {UNAUTHORIZED_ACCESS} from 'shared/util/request';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
+import {useModal} from '@clayui/modal';
 import {useQueryPagination} from 'shared/hooks/useQueryPagination';
 import {useRequest} from 'shared/hooks/useRequest';
 import {useTimeZone} from 'shared/hooks/useTimeZone';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 const INITIAL_PAGE = 1;
 
-const connector = connect(null, {addAlert, close, open});
-
-type PropsFromRedux = ConnectedProps<typeof connector>;
-
-interface IInterestTopicsProps extends PropsFromRedux {
+interface IInterestTopicsProps {
 	groupId: string;
 }
 
-const InterestTopics: React.FC<IInterestTopicsProps> = ({
-	addAlert,
-	close,
-	groupId,
-	open,
-}) => {
-	const currentUser = useCurrentUser();
+const InterestTopics: React.FC<IInterestTopicsProps> = ({groupId}) => {
+	const config = usePageConfig();
+
+	const {currentUser, interestTopicsURL, ldpEnabled} = config;
 	const {timeZoneId} = useTimeZone();
 	const {selectedItems, selectionDispatch} = useSelectionContext();
 
@@ -70,10 +63,7 @@ const InterestTopics: React.FC<IInterestTopicsProps> = ({
 	});
 
 	const handleInsertModal = () => {
-		open(modalTypes.INSERT_BLOCKED_KEYWORDS, {
-			onClose: close,
-			onSubmit: handleAddKeywords,
-		});
+		insertModal.onOpenChange(true);
 	};
 
 	const handleAddKeywords = (keywords: string[]) => {
@@ -108,21 +98,16 @@ const InterestTopics: React.FC<IInterestTopicsProps> = ({
 
 					addAlert({
 						alertType: Alert.Types.Success,
-						message: sub(
-							nonDuplicatedMessage,
-							[
-								<b key="nonDuplicateCount">
-									{nonDuplicate.length}
-								</b>,
-							],
-							false
-						),
+						messageHTML: sub(
+							Liferay.Util.escapeHTML(nonDuplicatedMessage),
+							[`<b>${nonDuplicate.length}</b>`]
+						) as string,
 					});
 				}
 
 				refetch();
 
-				close();
+				insertModal.onOpenChange(false);
 			})
 			.catch(() => {
 				addAlert({
@@ -132,61 +117,15 @@ const InterestTopics: React.FC<IInterestTopicsProps> = ({
 			});
 	};
 
+	const deleteModal = useModal();
+	const insertModal = useModal();
+
+	const [keywordIdsToDelete, setKeywordIdsToDelete] = useState<string[]>([]);
+
 	const handleDeleteKeyword = (ids: string[]) => () => {
-		open(modalTypes.CONFIRMATION_MODAL, {
-			message: sub(
-				Liferay.Language.get(
-					'are-you-sure-you-want-to-delete-x-keywords'
-				),
-				[<b key="confirmDeleteCount">{ids.length}</b>],
-				false
-			),
-			modalVariant: 'modal-warning',
-			onClose: close,
-			onSubmit: () =>
-				API.blockedKeywords
-					.delete({
-						groupId,
-						ids,
-					})
-					.then(() => {
-						const deletedMessage =
-							ids.length > 1
-								? Liferay.Language.get(
-										'x-keywords-have-been-deleted'
-									)
-								: Liferay.Language.get(
-										'x-keyword-have-been-deleted'
-									);
+		setKeywordIdsToDelete(ids);
 
-						addAlert({
-							alertType: Alert.Types.Success,
-							message: sub(
-								deletedMessage,
-								[<b key="deleteCount">{ids.length}</b>],
-								false
-							),
-						});
-
-						selectionDispatch?.({type: ActionTypes.ClearAll});
-
-						refetch();
-					})
-					.catch((err) =>
-						addAlert({
-							alertType: Alert.Types.Error,
-							message:
-								err.message === UNAUTHORIZED_ACCESS
-									? Liferay.Language.get(
-											'unauthorized-access'
-										)
-									: Liferay.Language.get('error'),
-							timeout: false,
-						})
-					),
-			title: Liferay.Language.get('delete-keyword'),
-			titleIcon: 'warning-full',
-		});
+		deleteModal.onOpenChange(true);
 	};
 
 	const renderNav = () => {
@@ -253,14 +192,14 @@ const InterestTopics: React.FC<IInterestTopicsProps> = ({
 				title={getFormattedTitle(Liferay.Language.get('keywords'))}
 			/>
 		) : page > INITIAL_PAGE ? (
-			<NoResultsDisplay title={Liferay.Language.get('page-not-found')}>
+			<NoResultsDisplay
+				title={Liferay.Language.get('page-was-not-found')}
+			>
 				<ClayLink
 					button
 					className="button-root"
 					displayType="secondary"
-					href={toRoute(Routes.SETTINGS_DEFINITIONS_INTEREST_TOPICS, {
-						groupId,
-					})}
+					href={interestTopicsURL}
 				>
 					{Liferay.Language.get('back-to-interest-topics')}
 				</ClayLink>
@@ -274,7 +213,7 @@ const InterestTopics: React.FC<IInterestTopicsProps> = ({
 					symbol: 'ac_satellite',
 				}}
 				primary
-				title={Liferay.Language.get('no-keywords-found')}
+				title={Liferay.Language.get('no-keywords-were-found')}
 			/>
 		);
 	};
@@ -306,79 +245,162 @@ const InterestTopics: React.FC<IInterestTopicsProps> = ({
 					'approximates-what-topics-individuals-are-interested-in-based-on-their-interactions-with-registered-touchpoints'
 				)}
 				<br />
-				{Liferay.Language.get(
-					'liferay-analytics-cloud-automatically-associates-registered-touchpoints-with-keywords-based-on-their-meta-tags-titles-and-descriptions'
-				)}
+				{ldpEnabled
+					? Liferay.Language.get(
+							'liferay-data-platform-automatically-associates-registered-touchpoints-with-keywords-based-on-their-meta-tags-titles-and-descriptions'
+						)
+					: Liferay.Language.get(
+							'liferay-analytics-cloud-automatically-associates-registered-touchpoints-with-keywords-based-on-their-meta-tags-titles-and-descriptions'
+						)}
 			</p>
 
 			<div className="h4">
 				{Liferay.Language.get('keywords-blocklist')}
 			</div>
 			<p>
-				{Liferay.Language.get(
-					'keywords-can-be-excluded-by-adding-them-to-a-blocklist-manage-the-keywords-that-you-dont-want-listed-in-liferay-analytics-cloud-and-dont-want-them-to-be-used-to-generate-content-recommendation-in-liferay-dxp'
-				)}
+				{ldpEnabled
+					? Liferay.Language.get(
+							'keywords-can-be-excluded-by-adding-them-to-a-blocklist-manage-the-keywords-that-you-dont-want-listed-in-liferay-data-platform-and-dont-want-them-to-be-used-to-generate-content-recommendation-in-liferay-dxp'
+						)
+					: Liferay.Language.get(
+							'keywords-can-be-excluded-by-adding-them-to-a-blocklist-manage-the-keywords-that-you-dont-want-listed-in-liferay-analytics-cloud-and-dont-want-them-to-be-used-to-generate-content-recommendation-in-liferay-dxp'
+						)}
 			</p>
 		</>
 	);
 
 	return (
-		<BasePage
-			breadcrumbItems={[
-				getDefinitions({groupId}),
-				{
-					active: true,
-					label: Liferay.Language.get('interest-topics'),
-				},
-			]}
-			key="interestTopicsPage"
-			pageDescription={renderPageDescription()}
-			pageTitle={Liferay.Language.get('interest-topics')}
-		>
-			<Card pageDisplay>
-				<CrossPageSelect
-					columns={[
-						{
-							accessor: KEYWORD,
-							className: 'table-cell-expand',
-							label: Liferay.Language.get('keyword'),
-							title: true,
-						},
-						{
-							accessor: CREATE_DATE,
-							dataFormatter: (date: string) =>
-								formatDateToTimeZone(
-									date,
-									getCustomDateFormat(),
-									timeZoneId
-								),
-							label: Liferay.Language.get('added'),
-						},
-					]}
-					delta={delta}
-					entityLabel={Liferay.Language.get('keywords')}
-					error={error}
-					items={data?.items}
-					loading={loading}
-					maxLength={900}
-					noResultsRenderer={renderNoResults()}
-					orderIOMap={orderIOMap}
-					page={page}
-					query={query}
-					renderInlineRowActions={
-						currentUser.isAdmin() ? renderInlineRowActions : null
-					}
-					renderNav={currentUser.isAdmin() ? renderNav : null}
-					rowIdentifier="id"
-					showCheckbox={currentUser.isAdmin()}
-					total={data?.total}
+		<>
+			<BasePage
+				breadcrumbItems={[
+					getDefinitions(config),
+					{
+						active: true,
+						label: Liferay.Language.get('interest-topics'),
+					},
+				]}
+				key="interestTopicsPage"
+				pageDescription={renderPageDescription()}
+				pageTitle={Liferay.Language.get('interest-topics')}
+			>
+				<Card pageDisplay>
+					<CrossPageSelect
+						columns={[
+							{
+								accessor: KEYWORD,
+								className: 'table-cell-expand',
+								label: Liferay.Language.get('keyword'),
+								title: true,
+							},
+							{
+								accessor: CREATE_DATE,
+								dataFormatter: (date: string) =>
+									formatDateToTimeZone(
+										date,
+										getCustomDateFormat(),
+										timeZoneId
+									),
+								label: Liferay.Language.get('added'),
+							},
+						]}
+						delta={delta}
+						entityLabel={Liferay.Language.get('keywords')}
+						error={error}
+						items={data?.items}
+						loading={loading}
+						maxLength={900}
+						noResultsRenderer={renderNoResults()}
+						orderIOMap={orderIOMap}
+						page={page}
+						query={query}
+						renderInlineRowActions={
+							currentUser.isAdmin()
+								? renderInlineRowActions
+								: null
+						}
+						renderNav={currentUser.isAdmin() ? renderNav : null}
+						rowIdentifier="id"
+						showCheckbox={currentUser.isAdmin()}
+						total={data?.total}
+					/>
+				</Card>
+			</BasePage>
+
+			{insertModal.open && (
+				<InterestTopicsModal
+					className="insert-keywords-modal"
+					observer={insertModal.observer}
+					onClose={() => insertModal.onOpenChange(false)}
+					onSubmit={handleAddKeywords}
 				/>
-			</Card>
-		</BasePage>
+			)}
+
+			{deleteModal.open && (
+				<ConfirmationModal
+					message={sub(
+						Liferay.Language.get(
+							'are-you-sure-you-want-to-delete-x-keywords'
+						),
+						[
+							<b key="confirmDeleteCount">
+								{keywordIdsToDelete.length}
+							</b>,
+						],
+						false
+					)}
+					observer={deleteModal.observer}
+					onClose={() => deleteModal.onOpenChange(false)}
+					onSubmit={() =>
+						API.blockedKeywords
+							.delete({
+								groupId,
+								ids: keywordIdsToDelete,
+							})
+							.then(() => {
+								const deletedMessage =
+									keywordIdsToDelete.length > 1
+										? Liferay.Language.get(
+												'x-keywords-have-been-deleted'
+											)
+										: Liferay.Language.get(
+												'x-keyword-have-been-deleted'
+											);
+
+								addAlert({
+									alertType: Alert.Types.Success,
+									messageHTML: sub(
+										Liferay.Util.escapeHTML(deletedMessage),
+										[`<b>${keywordIdsToDelete.length}</b>`]
+									) as string,
+								});
+
+								selectionDispatch?.({
+									type: ActionTypes.ClearAll,
+								});
+
+								refetch();
+							})
+							.catch((err) =>
+								addAlert({
+									alertType: Alert.Types.Error,
+									message:
+										err.message === UNAUTHORIZED_ACCESS
+											? Liferay.Language.get(
+													'unauthorized-access'
+												)
+											: Liferay.Language.get('error'),
+									timeout: false,
+								})
+							)
+					}
+					title={Liferay.Language.get('delete-keyword')}
+					type="warning"
+				/>
+			)}
+		</>
 	);
 };
 
-export default compose<React.ComponentType<any>>(
-	connector,
-	withSelectionProvider
-)(InterestTopics);
+export default compose<React.ComponentType<any>>(withSelectionProvider)(
+	InterestTopics
+);

@@ -1,9 +1,8 @@
 Bundle-Name: Liferay SAML Web
 Bundle-SymbolicName: com.liferay.saml.web
-Bundle-Version: 5.0.98
+Bundle-Version: 5.0.100
 Import-Package:\
 	javax.net.ssl;resolution:=optional,\
 	\
 	*
 Web-ContextPath: /saml-web
--dsannotations-options: inherit

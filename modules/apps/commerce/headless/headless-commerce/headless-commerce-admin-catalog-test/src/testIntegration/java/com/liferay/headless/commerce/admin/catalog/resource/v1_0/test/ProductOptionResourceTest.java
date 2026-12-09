@@ -15,6 +15,7 @@ import com.liferay.commerce.product.model.CommerceCatalog;
 import com.liferay.commerce.product.service.CPDefinitionLocalService;
 import com.liferay.commerce.product.service.CPDefinitionOptionRelLocalService;
 import com.liferay.commerce.product.service.CPOptionLocalService;
+import com.liferay.commerce.product.test.util.CPDefinitionTestUtil;
 import com.liferay.commerce.product.test.util.CPTestUtil;
 import com.liferay.exportimport.test.util.LazyReferencingTestUtil;
 import com.liferay.headless.commerce.admin.catalog.client.dto.v1_0.ProductOption;
@@ -379,7 +380,7 @@ public class ProductOptionResourceTest
 
 			Assert.assertEquals(
 				1,
-				_cpDefinitionLocalService.getCProductCPDefinitionsCount(
+				CPDefinitionTestUtil.getCProductCPDefinitionsCount(
 					cpDefinition1.getCProductId(),
 					WorkflowConstants.STATUS_APPROVED));
 
@@ -402,7 +403,7 @@ public class ProductOptionResourceTest
 
 			Assert.assertEquals(
 				1,
-				_cpDefinitionLocalService.getCProductCPDefinitionsCount(
+				CPDefinitionTestUtil.getCProductCPDefinitionsCount(
 					cpDefinition1.getCProductId(),
 					WorkflowConstants.STATUS_APPROVED));
 
@@ -413,13 +414,10 @@ public class ProductOptionResourceTest
 						cpDefinition1.getCPDefinitionId()));
 
 			List<CPDefinition> cpDefinitions =
-				_cpDefinitionLocalService.getCProductCPDefinitions(
+				CPDefinitionTestUtil.getCProductCPDefinitions(
 					cpDefinition1.getCProductId(),
 					WorkflowConstants.STATUS_DRAFT, QueryUtil.ALL_POS,
 					QueryUtil.ALL_POS);
-
-			Assert.assertEquals(
-				cpDefinitions.toString(), 1, cpDefinitions.size());
 
 			CPDefinition cpDefinition2 = cpDefinitions.get(0);
 
@@ -430,6 +428,9 @@ public class ProductOptionResourceTest
 				_cpDefinitionOptionRelLocalService.
 					getCPDefinitionOptionRelsCount(
 						cpDefinition2.getCPDefinitionId()));
+
+			Assert.assertEquals(
+				cpDefinitions.toString(), 1, cpDefinitions.size());
 
 			CPOption cpOption2 = CPTestUtil.addCPOption(
 				commerceCatalog.getGroupId(), true);
@@ -444,13 +445,13 @@ public class ProductOptionResourceTest
 
 			Assert.assertEquals(
 				1,
-				_cpDefinitionLocalService.getCProductCPDefinitionsCount(
+				CPDefinitionTestUtil.getCProductCPDefinitionsCount(
 					cpDefinition1.getCProductId(),
 					WorkflowConstants.STATUS_APPROVED));
 
 			Assert.assertEquals(
 				1,
-				_cpDefinitionLocalService.getCProductCPDefinitionsCount(
+				CPDefinitionTestUtil.getCProductCPDefinitionsCount(
 					cpDefinition1.getCProductId(),
 					WorkflowConstants.STATUS_DRAFT));
 

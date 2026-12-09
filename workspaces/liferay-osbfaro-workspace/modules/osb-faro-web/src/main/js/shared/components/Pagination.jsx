@@ -1,14 +1,14 @@
 import autobind from 'autobind-decorator';
 import ClayButton from '@clayui/button';
 import ClayDropDown, {Align} from '@clayui/drop-down';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import FaroConstants from 'shared/util/constants';
 import getCN from 'classnames';
 import React from 'react';
 import {isFunction, times} from 'lodash';
 import {PropTypes} from 'prop-types';
-import {setUriQueryValue} from 'shared/util/router';
+import {setUriQueryValue} from 'shared/util/url';
 
 const DEFAULT_PAGE = FaroConstants.pagination.cur;
 

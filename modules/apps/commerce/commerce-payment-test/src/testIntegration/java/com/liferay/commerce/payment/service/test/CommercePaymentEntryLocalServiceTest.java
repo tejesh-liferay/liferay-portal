@@ -33,7 +33,6 @@ import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
-import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -53,7 +52,6 @@ import org.junit.runner.RunWith;
 /**
  * @author Crescenzo Rega
  */
-@FeatureFlag("LPD-10562")
 @RunWith(Arquillian.class)
 public class CommercePaymentEntryLocalServiceTest {
 
@@ -299,10 +297,6 @@ public class CommercePaymentEntryLocalServiceTest {
 				_commerceOrder.getCommerceOrderId(), QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			refundCommercePaymentEntries.toString(), 1,
-			refundCommercePaymentEntries.size());
-
 		CommercePaymentEntry refundCommercePaymentEntry2 =
 			refundCommercePaymentEntries.get(0);
 
@@ -310,6 +304,10 @@ public class CommercePaymentEntryLocalServiceTest {
 
 		Assert.assertEquals(
 			refundCommercePaymentEntry1, refundCommercePaymentEntry2);
+
+		Assert.assertEquals(
+			refundCommercePaymentEntries.toString(), 1,
+			refundCommercePaymentEntries.size());
 	}
 
 	@Test

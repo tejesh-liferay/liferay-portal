@@ -84,9 +84,11 @@ public class ListUtil {
 		int count = 0;
 
 		for (E element : list) {
-			if (predicate.test(element)) {
-				count++;
+			if (!predicate.test(element)) {
+				continue;
 			}
+
+			count++;
 		}
 
 		return count;
@@ -106,9 +108,11 @@ public class ListUtil {
 		while (iterator.hasNext()) {
 			E object = iterator.next();
 
-			if (!set.add(object)) {
-				iterator.remove();
+			if (set.add(object)) {
+				continue;
 			}
+
+			iterator.remove();
 		}
 
 		if (comparator != null) {
@@ -141,9 +145,11 @@ public class ListUtil {
 		Predicate<T> predicate) {
 
 		for (T item : inputList) {
-			if (predicate.test(item)) {
-				outputList.add(item);
+			if (!predicate.test(item)) {
+				continue;
 			}
+
+			outputList.add(item);
 		}
 
 		return outputList;
@@ -396,6 +402,22 @@ public class ListUtil {
 		return previousAndNext;
 	}
 
+	public static <E> int indexOf(
+		List<? extends E> list, Predicate<E> predicate) {
+
+		if (isEmpty(list)) {
+			return -1;
+		}
+
+		for (int i = 0; i < list.size(); i++) {
+			if (predicate.test(list.get(i))) {
+				return i;
+			}
+		}
+
+		return -1;
+	}
+
 	public static boolean isEmpty(List<?> list) {
 		if ((list == null) || list.isEmpty()) {
 			return true;
@@ -622,9 +644,43 @@ public class ListUtil {
 				sb.append(attribute);
 			}
 
-			if ((i + 1) != list.size()) {
-				sb.append(delimiter);
+			if ((i + 1) == list.size()) {
+				continue;
 			}
+
+			sb.append(delimiter);
+		}
+
+		return sb.toString();
+	}
+
+	public static <T> String toString(
+		List<? extends T> list, Function<T, ?> function) {
+
+		return toString(list, function, StringPool.COMMA);
+	}
+
+	public static <T> String toString(
+		List<? extends T> list, Function<T, ?> function, String delimiter) {
+
+		if (isEmpty(list)) {
+			return StringPool.BLANK;
+		}
+
+		StringBundler sb = new StringBundler((2 * list.size()) - 1);
+
+		for (int i = 0; i < list.size(); i++) {
+			Object value = function.apply(list.get(i));
+
+			if (value != null) {
+				sb.append(value);
+			}
+
+			if ((i + 1) == list.size()) {
+				continue;
+			}
+
+			sb.append(delimiter);
 		}
 
 		return sb.toString();
@@ -665,9 +721,11 @@ public class ListUtil {
 				sb.append(value);
 			}
 
-			if ((i + 1) != list.size()) {
-				sb.append(delimiter);
+			if ((i + 1) == list.size()) {
+				continue;
 			}
+
+			sb.append(delimiter);
 		}
 
 		return sb.toString();

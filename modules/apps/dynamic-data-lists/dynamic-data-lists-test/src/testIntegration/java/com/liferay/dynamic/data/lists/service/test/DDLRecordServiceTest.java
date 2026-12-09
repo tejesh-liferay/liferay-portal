@@ -15,7 +15,6 @@ import com.liferay.dynamic.data.lists.model.DDLRecord;
 import com.liferay.dynamic.data.lists.model.DDLRecordSet;
 import com.liferay.dynamic.data.lists.model.DDLRecordVersion;
 import com.liferay.dynamic.data.lists.service.DDLRecordLocalServiceUtil;
-import com.liferay.dynamic.data.lists.service.DDLRecordVersionLocalServiceUtil;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
@@ -96,18 +95,16 @@ public class DDLRecordServiceTest {
 		serviceContext.setAttribute("status", WorkflowConstants.STATUS_DRAFT);
 		serviceContext.setAttribute("validateDDMFormValues", Boolean.FALSE);
 
-		DDLRecordLocalServiceUtil.addRecord(
+		DDLRecord record = DDLRecordLocalServiceUtil.addRecord(
 			TestPropsValues.getUserId(), _group.getGroupId(),
 			recordSet.getRecordSetId(),
 			DDLRecordConstants.DISPLAY_INDEX_DEFAULT, expectedDDMFormValues,
 			serviceContext);
 
-		DDLRecordVersion recordVersion =
-			DDLRecordVersionLocalServiceUtil.fetchLatestRecordVersion(
-				TestPropsValues.getUserId(), recordSet.getRecordSetId(),
-				recordSet.getVersion(), WorkflowConstants.STATUS_DRAFT);
+		DDLRecordVersion recordVersion = record.getLatestRecordVersion();
 
-		Assert.assertNotNull(recordVersion);
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_DRAFT, recordVersion.getStatus());
 
 		DDMFormValues ddmFormValues = recordVersion.getDDMFormValues();
 
@@ -454,14 +451,14 @@ public class DDLRecordServiceTest {
 		List<DDMFormFieldValue> ddmFormFieldValues =
 			record.getDDMFormFieldValues(fieldName);
 
-		Assert.assertEquals(
-			ddmFormFieldValues.toString(), 1, ddmFormFieldValues.size());
-
 		DDMFormFieldValue ddmFormFieldValue = ddmFormFieldValues.get(0);
 
 		Value value = ddmFormFieldValue.getValue();
 
 		Assert.assertEquals(expectedValue, value.getString(_defaultLocale));
+
+		Assert.assertEquals(
+			ddmFormFieldValues.toString(), 1, ddmFormFieldValues.size());
 	}
 
 	protected DDMForm createDDMForm() {

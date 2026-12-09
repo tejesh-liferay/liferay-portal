@@ -31,6 +31,7 @@ import com.liferay.expando.kernel.service.ExpandoRowLocalService;
 import com.liferay.petra.sql.dsl.DSLQueryFactoryUtil;
 import com.liferay.petra.sql.dsl.query.FromStep;
 import com.liferay.petra.sql.dsl.query.GroupByStep;
+import com.liferay.petra.sql.dsl.query.LimitStep;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
@@ -69,6 +70,8 @@ import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.vulcan.dto.converter.DTOConverter;
 import com.liferay.portal.vulcan.dto.converter.DTOConverterRegistry;
 import com.liferay.portal.vulcan.dto.converter.DefaultDTOConverterContext;
+
+import java.math.BigDecimal;
 
 import java.util.ArrayList;
 import java.util.Date;
@@ -320,6 +323,22 @@ public class CommerceShipmentLocalServiceImpl
 	}
 
 	@Override
+	public List<CommerceShipment> getCommerceShipmentsByCommerceAccountId(
+		long groupId, long commerceAccountId, int start, int end,
+		OrderByComparator<CommerceShipment> orderByComparator) {
+
+		GroupByStep groupByStep = _getCommerceAccountGroupByStep(
+			commerceAccountId,
+			DSLQueryFactoryUtil.select(CommerceShipmentTable.INSTANCE),
+			groupId);
+
+		LimitStep limitStep = groupByStep.orderBy(
+			CommerceShipmentTable.INSTANCE, orderByComparator);
+
+		return dslQuery(limitStep.limit(start, end));
+	}
+
+	@Override
 	public int getCommerceShipmentsCount(long commerceOrderId) {
 		return dslQueryCount(
 			_getGroupByStep(DSLQueryFactoryUtil.count(), commerceOrderId));
@@ -359,6 +378,15 @@ public class CommerceShipmentLocalServiceImpl
 
 		return commerceShipmentPersistence.countByG_C(
 			groupIds, commerceAddressId);
+	}
+
+	@Override
+	public int getCommerceShipmentsCountByCommerceAccountId(
+		long groupId, long commerceAccountId) {
+
+		return dslQueryCount(
+			_getCommerceAccountGroupByStep(
+				commerceAccountId, DSLQueryFactoryUtil.count(), groupId));
 	}
 
 	@Indexable(type = IndexableType.REINDEX)
@@ -660,8 +688,8 @@ public class CommerceShipmentLocalServiceImpl
 		}
 
 		int validCommerceShipmentItemsCount =
-			_commerceShipmentItemLocalService.
-				getValidCommerceShipmentItemsCount(commerceShipmentId);
+			_commerceShipmentItemPersistence.countByC_NotC_GteQ(
+				commerceShipmentId, 0, BigDecimal.ONE);
 
 		if (validCommerceShipmentItemsCount != commerceShipmentItemsCount) {
 			throw new CommerceShipmentStatusException();
@@ -761,6 +789,21 @@ public class CommerceShipmentLocalServiceImpl
 		queryConfig.setScoreEnabled(false);
 
 		return searchContext;
+	}
+
+	private GroupByStep _getCommerceAccountGroupByStep(
+		long commerceAccountId, FromStep fromStep, long groupId) {
+
+		return fromStep.from(
+			CommerceShipmentTable.INSTANCE
+		).where(
+			CommerceShipmentTable.INSTANCE.groupId.eq(
+				groupId
+			).and(
+				CommerceShipmentTable.INSTANCE.commerceAccountId.eq(
+					commerceAccountId)
+			)
+		);
 	}
 
 	private List<CommerceShipment> _getCommerceShipments(Hits hits)

@@ -21,8 +21,11 @@ export async function addNestedSegmentField({
 	nestedSegmentField: string;
 	page: Page;
 }) {
-	await page.locator('button.dropdown-toggle.btn-outline-secondary').click();
-	await page.getByRole('menuitem', {name: criterionType}).click();
+	await clickAndExpectToBeVisible({
+		autoClick: true,
+		target: page.getByRole('option', {name: criterionType}),
+		trigger: page.getByRole('combobox', {name: 'Condition Type'}),
+	});
 
 	await dragAndDropCriteriaItem({
 		nestedSegmentField,
@@ -34,17 +37,23 @@ export async function addNestedSegmentField({
 export async function addSegmentField({
 	criterionName,
 	criterionType,
+	customField = false,
 	page,
 }: {
 	criterionName: string;
 	criterionType: string;
+	customField?: boolean;
 	page: Page;
 }) {
 	await clickAndExpectToBeVisible({
 		autoClick: true,
 		target: page.getByRole('option', {name: criterionType}),
-		trigger: page.getByRole('combobox'),
+		trigger: page.getByRole('combobox', {name: 'Condition Type'}),
 	});
+
+	if (customField) {
+		await page.getByRole('tab', {name: 'Custom'}).click();
+	}
 
 	await dragAndDropCriteriaItem({
 		page,
@@ -52,49 +61,12 @@ export async function addSegmentField({
 	});
 }
 
-export async function addStaticMember({
-	memberNames,
-	page,
-}: {
-	memberNames: string[] | string;
-	page: Page;
-}) {
-	await page.getByRole('button', {name: 'Add Members'}).click();
-
-	const memberNamesArray = Array.isArray(memberNames)
-		? memberNames
-		: [memberNames];
-
-	for (const memberName of memberNamesArray) {
-		await searchByTerm({
-			page,
-			searchTerm: memberName,
-		});
-
-		await page.locator('.clickable').getByText(memberName).first().click();
-	}
-
-	await page.getByRole('button', {exact: true, name: 'Add'}).click();
-}
-
 export async function createBatchSegment(page: Page) {
 	await clickAndExpectToBeVisible({
 		autoClick: true,
 		target: page.getByTestId('batch-segment-dropdown-item'),
-		trigger: page
-			.getByRole('button', {name: 'Menu'})
-			.filter({hasText: 'New Segment'}),
+		trigger: page.getByRole('button', {name: 'New Segment'}),
 	});
-}
-
-export async function createDynamicSegment(page: Page) {
-	await page.getByRole('banner').getByLabel('Menu').click();
-	await page.getByRole('menuitem', {name: 'Dynamic Segment'}).click();
-}
-
-export async function createStaticSegment(page: Page) {
-	await page.getByRole('banner').getByLabel('Menu').click();
-	await page.getByRole('menuitem', {name: 'Static Segment'}).click();
 }
 
 export async function deleteSegment({
@@ -167,11 +139,22 @@ export async function editCriteriaConjunction({
 	index?: number;
 	page: Page;
 }) {
-	await page.locator('.conjunction-button').nth(index).click();
+	await page
+		.getByRole('combobox', {name: 'All of these criteria are met.'})
+		.nth(index)
+		.click();
+
+	await page.getByRole('option', {name: 'Any'}).click();
 }
 
 export async function editSegment(page: Page) {
-	await page.getByRole('link', {name: 'Edit Segment'}).click();
+	await clickAndExpectToBeVisible({
+		autoClick: true,
+		target: page.getByRole('menuitem', {name: 'Edit Segment'}),
+		trigger: page
+			.locator('.page-actions-toolbar')
+			.getByRole('button', {name: 'Menu'}),
+	});
 
 	await expect(
 		page.getByRole('heading', {level: 1, name: 'Edit Segment'})
@@ -196,7 +179,7 @@ export async function includeAnonymousToggle({
 }
 
 export async function saveSegment(page: Page) {
-	await page.locator('button[type="submit"]').click();
+	await page.getByRole('button', {name: 'Save Segment'}).click();
 
 	await waitForAlert(page, 'Success:Changes to segment saved.', {
 		autoClose: false,
@@ -214,13 +197,69 @@ export async function selectAsset({
 }) {
 	await page.getByRole('button', {name: 'Select'}).nth(index).click();
 
-	await page.getByPlaceholder('Search').first().click();
-	await page.getByPlaceholder('Search').first().fill(assetName);
-	await page.getByPlaceholder('Search').first().press('Enter');
+	await page.getByRole('dialog').getByPlaceholder('Search').click();
+	await page.getByRole('dialog').getByPlaceholder('Search').fill(assetName);
+	await page.getByRole('dialog').getByPlaceholder('Search').press('Enter');
 
 	await page.locator('.table-title').getByText(assetName).click();
 
 	await page.getByRole('button', {name: 'Add'}).click();
+}
+
+export async function selectBehaviorAsset({
+	assetName,
+	assetType,
+	page,
+}: {
+	assetName: string;
+	assetType: string;
+	page: Page;
+}) {
+	await clickAndExpectToBeVisible({
+		autoClick: true,
+		target: page.getByRole('option', {name: assetType}),
+		trigger: page.getByRole('combobox', {exact: true, name: 'Asset Type'}),
+	});
+
+	await page.getByRole('button', {name: 'Add Assets'}).click();
+
+	await page
+		.getByRole('dialog')
+		.getByRole('row', {name: assetName})
+		.getByRole('checkbox')
+		.check();
+
+	await page
+		.getByRole('dialog')
+		.getByRole('button', {exact: true, name: 'Add'})
+		.click();
+}
+
+export async function selectBehaviorPage({
+	page,
+	pageName,
+}: {
+	page: Page;
+	pageName: string;
+}) {
+	await clickAndExpectToBeVisible({
+		autoClick: true,
+		target: page.getByRole('option', {exact: true, name: 'Page'}),
+		trigger: page.getByRole('combobox', {name: 'Page or Asset Type'}),
+	});
+
+	await page.getByRole('button', {name: 'Add Pages'}).click();
+
+	await page
+		.getByRole('dialog')
+		.getByRole('row', {name: pageName})
+		.getByRole('checkbox')
+		.check();
+
+	await page
+		.getByRole('dialog')
+		.getByRole('button', {exact: true, name: 'Add'})
+		.click();
 }
 
 export async function selectOperator({

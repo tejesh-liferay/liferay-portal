@@ -14,32 +14,19 @@ import {
 import {MockedProvider} from '@apollo/client/testing';
 import {Provider} from 'react-redux';
 import {RangeKeyTimeRanges} from 'shared/util/constants';
-import {MemoryRouter} from 'react-router-dom';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
-
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useParams: () => ({
-		assetId: 'myBlogId',
-		channelId: '123',
-		groupId: '456',
-		query: {
-			rangeKey: RangeKeyTimeRanges.Last30Days,
-		},
-		title: 'Blog Title',
-	}),
-}));
+import {WorkspacePage} from 'test/mock-page-context';
 
 const WrappedComponent = ({
 	accessors,
+	assetAppearsOnMock,
 	assetType,
 	empty = false,
 	emptyStateLink,
 	emptyStateText,
 }: {
 	accessors: Accessor[];
+	assetAppearsOnMock?: ReturnType<typeof mockAssetAppearsOnReq>;
 	assetType: AssetTypes;
 	empty?: boolean;
 	emptyStateLink: EmptyStateLink;
@@ -47,18 +34,27 @@ const WrappedComponent = ({
 }) => (
 	<Provider store={mockStore()}>
 		<ApolloProvider client={client}>
-			<MemoryRouter>
+			<WorkspacePage
+				channelId="123"
+				groupId="456"
+				params={{
+					assetId: 'myBlogId',
+					rangeKey: RangeKeyTimeRanges.Last30Days,
+					title: 'Blog Title',
+				}}
+			>
 				<MockedProvider
 					mocks={[
 						mockTimeRangeReq(),
 						mockPreferenceReq(),
-						mockAssetAppearsOnReq(
-							{
-								assetType: assetType.toUpperCase(),
-								selectedMetrics: accessors,
-							},
-							empty
-						),
+						assetAppearsOnMock ??
+							mockAssetAppearsOnReq(
+								{
+									assetType: assetType.toUpperCase(),
+									selectedMetrics: accessors,
+								},
+								empty
+							),
 					]}
 				>
 					<AssetAppearsOnCard
@@ -68,13 +64,75 @@ const WrappedComponent = ({
 						emptyStateText={emptyStateText}
 					/>
 				</MockedProvider>
-			</MemoryRouter>
+			</WorkspacePage>
 		</ApolloProvider>
 	</Provider>
 );
 
 describe('AssetAppearsOnCard', () => {
 	afterEach(cleanup);
+
+	it('should render a missing page name and canonical URL as no data', async () => {
+		const assetAppearsOnMock = mockAssetAppearsOnReq({
+			assetType: AssetTypes.Blog.toUpperCase(),
+			selectedMetrics: [Accessor.ViewsMetric],
+		});
+
+		assetAppearsOnMock.result.data.assetPages.assetMetrics = [
+			{
+				__typename: 'BlogMetric',
+				assetId: null,
+				assetTitle: null,
+				selectedMetrics: [
+					{
+						__typename: 'AssetMetric',
+						name: 'viewsMetric',
+						value: 0,
+					},
+				],
+			},
+		] as any;
+
+		const {container, getAllByText} = render(
+			<WrappedComponent
+				accessors={[Accessor.ViewsMetric]}
+				assetAppearsOnMock={assetAppearsOnMock}
+				assetType={AssetTypes.Blog}
+				emptyStateLink={EmptyStateLink.Blog}
+				emptyStateText={EmptyStateText.Blog}
+			/>
+		);
+
+		await waitForLoadingToBeRemoved(container);
+
+		const noDataValues = getAllByText('–');
+
+		expect(noDataValues).toHaveLength(2);
+
+		expect(container.querySelector('tbody')).toHaveTextContent('0');
+	});
+
+	it('should render the page name and canonical URL', async () => {
+		const {container, getByText} = render(
+			<WrappedComponent
+				accessors={[Accessor.ViewsMetric]}
+				assetType={AssetTypes.Blog}
+				emptyStateLink={EmptyStateLink.Blog}
+				emptyStateText={EmptyStateText.Blog}
+			/>
+		);
+
+		await waitForLoadingToBeRemoved(container);
+
+		expect(
+			getByText('a42d8ae1-d145-40da-8150-3fe28deb04ad')
+		).toBeInTheDocument();
+		expect(
+			getByText(
+				'http://liferay.com/web/test/abc/123/a42d8ae1-d145-40da-8150-3fe28deb04ad'
+			)
+		).toBeInTheDocument();
+	});
 
 	it('should render', async () => {
 		const {getByText} = render(
@@ -88,8 +146,8 @@ describe('AssetAppearsOnCard', () => {
 
 		await waitForLoadingToBeRemoved(document.body);
 
-		expect(getByText('Asset Appears On')).toBeInTheDocument();
-		expect(getByText('Views')).toBeInTheDocument();
+		expect(getByText(/^asset appears on$/i)).toBeInTheDocument();
+		expect(getByText(/^views$/i)).toBeInTheDocument();
 	});
 
 	it('should have a Views column for Blog', async () => {
@@ -104,7 +162,7 @@ describe('AssetAppearsOnCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(getByText('Views')).toBeInTheDocument();
+		expect(getByText(/^views$/i)).toBeInTheDocument();
 	});
 
 	it('should have [Downloads, Impressions] columns for Document', async () => {
@@ -122,8 +180,8 @@ describe('AssetAppearsOnCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(getByText('Downloads')).toBeInTheDocument();
-		expect(getByText('Impressions')).toBeInTheDocument();
+		expect(getByText(/^downloads$/i)).toBeInTheDocument();
+		expect(getByText(/^impressions$/i)).toBeInTheDocument();
 	});
 
 	it('should have a [Submissions, Views] column for Forms', async () => {
@@ -138,8 +196,8 @@ describe('AssetAppearsOnCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(getByText('Submissions')).toBeInTheDocument();
-		expect(getByText('Views')).toBeInTheDocument();
+		expect(getByText(/^submissions$/i)).toBeInTheDocument();
+		expect(getByText(/^views$/i)).toBeInTheDocument();
 	});
 
 	it('should have a Views column for WebContent', async () => {
@@ -154,7 +212,7 @@ describe('AssetAppearsOnCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(getByText('Views')).toBeInTheDocument();
+		expect(getByText(/^views$/i)).toBeInTheDocument();
 	});
 
 	it('should render empty state for Blog', async () => {
@@ -170,14 +228,14 @@ describe('AssetAppearsOnCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		const linkText = getByText('Learn more about blogs.');
+		const linkText = getByText(/^learn more about blogs\.$/i);
 
 		expect(
-			getByText('There are no assets on the selected period.')
+			getByText(/^there are no assets on the selected period\.$/i)
 		).toBeInTheDocument();
 		expect(
 			getByText(
-				'Check back later to verify if data has been received from your data sources.'
+				/^check back later to verify if data has been received from your data sources\.$/i
 			)
 		).toBeInTheDocument();
 		expect(linkText).toBeInTheDocument();
@@ -197,14 +255,14 @@ describe('AssetAppearsOnCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		const linkText = getByText('Learn more about documents and media.');
+		const linkText = getByText(/^learn more about documents and media\.$/i);
 
 		expect(
-			getByText('There are no assets on the selected period.')
+			getByText(/^there are no assets on the selected period\.$/i)
 		).toBeInTheDocument();
 		expect(
 			getByText(
-				'Check back later to verify if data has been received from your data sources.'
+				/^check back later to verify if data has been received from your data sources\.$/i
 			)
 		).toBeInTheDocument();
 		expect(linkText).toBeInTheDocument();
@@ -224,14 +282,14 @@ describe('AssetAppearsOnCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		const linkText = getByText('Learn more about forms.');
+		const linkText = getByText(/^learn more about forms\.$/i);
 
 		expect(
-			getByText('There are no assets on the selected period.')
+			getByText(/^there are no assets on the selected period\.$/i)
 		).toBeInTheDocument();
 		expect(
 			getByText(
-				'Check back later to verify if data has been received from your data sources.'
+				/^check back later to verify if data has been received from your data sources\.$/i
 			)
 		).toBeInTheDocument();
 		expect(linkText).toBeInTheDocument();
@@ -251,14 +309,14 @@ describe('AssetAppearsOnCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		const linkText = getByText('Learn more about web content.');
+		const linkText = getByText(/^learn more about web content\.$/i);
 
 		expect(
-			getByText('There are no assets on the selected period.')
+			getByText(/^there are no assets on the selected period\.$/i)
 		).toBeInTheDocument();
 		expect(
 			getByText(
-				'Check back later to verify if data has been received from your data sources.'
+				/^check back later to verify if data has been received from your data sources\.$/i
 			)
 		).toBeInTheDocument();
 		expect(linkText).toBeInTheDocument();

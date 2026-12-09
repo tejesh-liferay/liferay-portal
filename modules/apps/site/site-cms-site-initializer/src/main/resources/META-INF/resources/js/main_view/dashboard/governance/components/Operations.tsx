@@ -14,14 +14,24 @@ import {
 	LongStandingDraftsCard,
 	LongStandingDraftsList,
 } from './LongStandingDrafts';
+import {OverdueTasksCard, OverdueTasksList} from './OverdueTasks';
+import {SLABreachesCard, SLABreachesList} from './SLABreaches';
+
+type ExpandedList =
+	| 'longStandingDrafts'
+	| 'overdueTasks'
+	| 'slaBreaches'
+	| null;
 
 export function Operations({
 	additionalProps,
 }: {
 	additionalProps: GovernanceAdditionalProps;
 }) {
-	const [longStandingDraftsExpanded, setLongStandingDraftsExpanded] =
-		useState(false);
+	const [expandedList, setExpandedList] = useState<ExpandedList>(null);
+
+	const toggleList = (list: ExpandedList) =>
+		setExpandedList((expanded) => (expanded === list ? null : list));
 
 	const title = Liferay.Language.get('operations');
 
@@ -31,21 +41,43 @@ export function Operations({
 
 			<ClayLayout.Row className="mt-4">
 				<ClayLayout.Col className="mb-4" md={4}>
-					<LongStandingDraftsCard
-						expanded={longStandingDraftsExpanded}
-						onClick={() =>
-							setLongStandingDraftsExpanded(
-								(expanded) => !expanded
-							)
-						}
+					<OverdueTasksCard
+						expanded={expandedList === 'overdueTasks'}
+						onClick={() => toggleList('overdueTasks')}
 					/>
 				</ClayLayout.Col>
 
-				{longStandingDraftsExpanded ? (
+				<ClayLayout.Col className="mb-4" md={4}>
+					<LongStandingDraftsCard
+						expanded={expandedList === 'longStandingDrafts'}
+						onClick={() => toggleList('longStandingDrafts')}
+					/>
+				</ClayLayout.Col>
+
+				<ClayLayout.Col className="mb-4" md={4}>
+					<SLABreachesCard
+						expanded={expandedList === 'slaBreaches'}
+						onClick={() => toggleList('slaBreaches')}
+					/>
+				</ClayLayout.Col>
+
+				{expandedList === 'overdueTasks' ? (
+					<ClayLayout.Col className="mb-4" size={12}>
+						<OverdueTasksList additionalProps={additionalProps} />
+					</ClayLayout.Col>
+				) : null}
+
+				{expandedList === 'longStandingDrafts' ? (
 					<ClayLayout.Col className="mb-4" size={12}>
 						<LongStandingDraftsList
 							additionalProps={additionalProps}
 						/>
+					</ClayLayout.Col>
+				) : null}
+
+				{expandedList === 'slaBreaches' ? (
+					<ClayLayout.Col className="mb-4" size={12}>
+						<SLABreachesList additionalProps={additionalProps} />
 					</ClayLayout.Col>
 				) : null}
 			</ClayLayout.Row>

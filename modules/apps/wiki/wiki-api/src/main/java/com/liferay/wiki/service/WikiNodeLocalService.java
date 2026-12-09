@@ -247,9 +247,6 @@ public interface WikiNodeLocalService
 	public WikiNode fetchNode(long groupId, String name);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public WikiNode fetchNodeByUuidAndGroupId(String uuid, long groupId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public WikiNode fetchWikiNode(long nodeId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
@@ -268,19 +265,6 @@ public interface WikiNodeLocalService
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ActionableDynamicQuery getActionableDynamicQuery();
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<WikiNode> getCompanyNodes(long companyId, int start, int end);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<WikiNode> getCompanyNodes(
-		long companyId, int status, int start, int end);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getCompanyNodesCount(long companyId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getCompanyNodesCount(long companyId, int status);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ExportActionableDynamicQuery getExportActionableDynamicQuery(
@@ -304,18 +288,7 @@ public interface WikiNodeLocalService
 		throws PortalException;
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<WikiNode> getNodes(long groupId, int start, int end)
-		throws PortalException;
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<WikiNode> getNodes(long groupId, int status, int start, int end)
-		throws PortalException;
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getNodesCount(long groupId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getNodesCount(long groupId, int status);
 
 	/**
 	 * Returns the OSGi service identifier.
@@ -464,4 +437,4 @@ public interface WikiNodeLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1267846443
+// LIFERAY-SERVICE-BUILDER-HASH:646469890

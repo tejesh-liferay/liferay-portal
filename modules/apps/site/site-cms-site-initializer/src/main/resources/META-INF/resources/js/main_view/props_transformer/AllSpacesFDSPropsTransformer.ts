@@ -9,6 +9,7 @@ import {
 } from '@liferay/frontend-data-set-web';
 import {navigate, sessionStorage, sub} from 'frontend-js-web';
 
+import {DEPOT_CLASS_NAME} from '../../common/utils/constants';
 import {openCMSModal} from '../../common/utils/openCMSModal';
 import {defaultPermissionsBulkAction} from '../default_permission/BulkDefaultPermissionModalContent';
 import DefaultPermissionModalContent from '../default_permission/DefaultPermissionModalContent';
@@ -27,7 +28,6 @@ import styleDeleteAction from './utils/styleDeleteAction';
 import transformFDSBulkActions from './utils/transformFDSBulkActions';
 
 const ACTIONS = {};
-const DEPOT_CLASS_NAME = 'com.liferay.depot.model.DepotEntry';
 
 export default function AllSpacesFDSPropsTransformer({
 	additionalProps,
@@ -111,6 +111,7 @@ export default function AllSpacesFDSPropsTransformer({
 				};
 				creatorUserId: string;
 				externalReferenceCode: string;
+				friendlyURL: string;
 				id: string;
 				name: string;
 				siteId: string;
@@ -167,6 +168,22 @@ export default function AllSpacesFDSPropsTransformer({
 						itemData.name
 					),
 				});
+			}
+			else if (action.data.id === 'export') {
+				navigate(
+					additionalProps.exportURL.replace(
+						'{friendlyURL}',
+						itemData.friendlyURL
+					)
+				);
+			}
+			else if (action.data.id === 'import') {
+				navigate(
+					additionalProps.importURL.replace(
+						'{friendlyURL}',
+						itemData.friendlyURL
+					)
+				);
 			}
 			else if (action.data.id === 'pin' || action.data.id === 'unpin') {
 				event?.preventDefault();

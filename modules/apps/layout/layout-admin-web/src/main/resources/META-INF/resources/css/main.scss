@@ -1,12 +1,24 @@
 @import 'atlas-custom-properties/_variables';
 @import 'atlas-variables';
 
+@import 'DesignLibraryMasterLayoutCard';
 @import 'LayoutPageTemplateEntryCard';
 
 @import 'miller_columns/MillerColumns';
 
 @import '../js/layout/look_and_feel/GlobalCSSCETsConfiguration';
 @import '../js/layout/look_and_feel/GlobalJSCETsConfiguration';
+
+.dropdown-item.generate-with-ai {
+	color: $purple;
+
+	&.focus,
+	&:focus-visible,
+	&:hover {
+		background-color: $purple-l5;
+		color: $purple;
+	}
+}
 
 .style-book-selector-card {
 	.aspect-ratio {
@@ -28,6 +40,13 @@
 
 	.add-layout-form .sheet-footer {
 		position: absolute;
+	}
+}
+
+.design-library-master-layout {
+	.sticker {
+		background-color: $teal-l5;
+		color: $teal-d2;
 	}
 }
 

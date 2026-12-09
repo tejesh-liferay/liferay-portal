@@ -85,6 +85,16 @@ public class SiteSerDes {
 			sb.append(site.getContentSharingWithChildrenEnabled());
 		}
 
+		if (site.getCreator() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"creator\": ");
+
+			sb.append(site.getCreator());
+		}
+
 		if (site.getDefaultLanguageId() != null) {
 			if (sb.length() > 1) {
 				sb.append(", ");
@@ -195,6 +205,16 @@ public class SiteSerDes {
 			sb.append(site.getId());
 		}
 
+		if (site.getInheritContent() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"inheritContent\": ");
+
+			sb.append(site.getInheritContent());
+		}
+
 		if (site.getInheritLocales() != null) {
 			if (sb.length() > 1) {
 				sb.append(", ");
@@ -251,6 +271,16 @@ public class SiteSerDes {
 			sb.append(_escape(site.getLogo()));
 
 			sb.append("\"");
+		}
+
+		if (site.getMaintenanceMode() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"maintenanceMode\": ");
+
+			sb.append(site.getMaintenanceMode());
 		}
 
 		if (site.getManualMembership() != null) {
@@ -483,6 +513,13 @@ public class SiteSerDes {
 				String.valueOf(site.getContentSharingWithChildrenEnabled()));
 		}
 
+		if (site.getCreator() == null) {
+			map.put("creator", null);
+		}
+		else {
+			map.put("creator", String.valueOf(site.getCreator()));
+		}
+
 		if (site.getDefaultLanguageId() == null) {
 			map.put("defaultLanguageId", null);
 		}
@@ -557,6 +594,13 @@ public class SiteSerDes {
 			map.put("id", String.valueOf(site.getId()));
 		}
 
+		if (site.getInheritContent() == null) {
+			map.put("inheritContent", null);
+		}
+		else {
+			map.put("inheritContent", String.valueOf(site.getInheritContent()));
+		}
+
 		if (site.getInheritLocales() == null) {
 			map.put("inheritLocales", null);
 		}
@@ -583,6 +627,14 @@ public class SiteSerDes {
 		}
 		else {
 			map.put("logo", String.valueOf(site.getLogo()));
+		}
+
+		if (site.getMaintenanceMode() == null) {
+			map.put("maintenanceMode", null);
+		}
+		else {
+			map.put(
+				"maintenanceMode", String.valueOf(site.getMaintenanceMode()));
 		}
 
 		if (site.getManualMembership() == null) {
@@ -734,6 +786,9 @@ public class SiteSerDes {
 
 				return false;
 			}
+			else if (Objects.equals(jsonParserFieldName, "creator")) {
+				return false;
+			}
 			else if (Objects.equals(jsonParserFieldName, "defaultLanguageId")) {
 				return false;
 			}
@@ -767,6 +822,9 @@ public class SiteSerDes {
 			else if (Objects.equals(jsonParserFieldName, "id")) {
 				return false;
 			}
+			else if (Objects.equals(jsonParserFieldName, "inheritContent")) {
+				return false;
+			}
 			else if (Objects.equals(jsonParserFieldName, "inheritLocales")) {
 				return false;
 			}
@@ -777,6 +835,9 @@ public class SiteSerDes {
 				return false;
 			}
 			else if (Objects.equals(jsonParserFieldName, "logo")) {
+				return false;
+			}
+			else if (Objects.equals(jsonParserFieldName, "maintenanceMode")) {
 				return false;
 			}
 			else if (Objects.equals(jsonParserFieldName, "manualMembership")) {
@@ -871,6 +932,12 @@ public class SiteSerDes {
 						(Boolean)jsonParserFieldValue);
 				}
 			}
+			else if (Objects.equals(jsonParserFieldName, "creator")) {
+				if (jsonParserFieldValue != null) {
+					site.setCreator(
+						CreatorSerDes.toDTO((String)jsonParserFieldValue));
+				}
+			}
 			else if (Objects.equals(jsonParserFieldName, "defaultLanguageId")) {
 				if (jsonParserFieldValue != null) {
 					site.setDefaultLanguageId((String)jsonParserFieldValue);
@@ -925,6 +992,11 @@ public class SiteSerDes {
 					site.setId(Long.valueOf((String)jsonParserFieldValue));
 				}
 			}
+			else if (Objects.equals(jsonParserFieldName, "inheritContent")) {
+				if (jsonParserFieldValue != null) {
+					site.setInheritContent((Boolean)jsonParserFieldValue);
+				}
+			}
 			else if (Objects.equals(jsonParserFieldName, "inheritLocales")) {
 				if (jsonParserFieldValue != null) {
 					site.setInheritLocales((Boolean)jsonParserFieldValue);
@@ -943,6 +1015,11 @@ public class SiteSerDes {
 			else if (Objects.equals(jsonParserFieldName, "logo")) {
 				if (jsonParserFieldValue != null) {
 					site.setLogo((String)jsonParserFieldValue);
+				}
+			}
+			else if (Objects.equals(jsonParserFieldName, "maintenanceMode")) {
+				if (jsonParserFieldValue != null) {
+					site.setMaintenanceMode((Boolean)jsonParserFieldValue);
 				}
 			}
 			else if (Objects.equals(jsonParserFieldName, "manualMembership")) {
@@ -1139,4 +1216,4 @@ public class SiteSerDes {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:504885770
+// LIFERAY-REST-BUILDER-HASH:1581467216

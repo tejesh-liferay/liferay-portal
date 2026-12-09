@@ -30,6 +30,7 @@ info:
         url: http://www.apache.org/licenses/LICENSE-2.0.html
     title: Liferay Admin Configuration Headless API
     version: v1.0
+    x-feature-flag: LPD-65399
 openapi: 3.0.1
 paths:
     "/instance-configurations":
@@ -57,7 +58,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/InstanceConfiguration"
                                 type: array
-            tags: ["InstanceConfiguration"]
+            tags:
+                -   InstanceConfiguration
         post:
             operationId: postInstanceConfiguration
             requestBody:
@@ -77,7 +79,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/InstanceConfiguration"
-            tags: ["InstanceConfiguration"]
+            tags:
+                -   InstanceConfiguration
     "/instance-configurations/{instanceConfigurationExternalReferenceCode}":
         get:
             operationId: getInstanceConfiguration
@@ -96,7 +99,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/InstanceConfiguration"
-            tags: ["InstanceConfiguration"]
+            tags:
+                -   InstanceConfiguration
         put:
             operationId: putInstanceConfiguration
             parameters:
@@ -122,7 +126,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/InstanceConfiguration"
-            tags: ["InstanceConfiguration"]
+            tags:
+                -   InstanceConfiguration
     "/sites/{siteExternalReferenceCode}/site-configurations":
         get:
             operationId: getSiteSiteConfigurationsPage
@@ -153,7 +158,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/SiteConfiguration"
                                 type: array
-            tags: ["SiteConfiguration"]
+            tags:
+                -   SiteConfiguration
         post:
             operationId: postSiteSiteConfiguration
             parameters:
@@ -179,7 +185,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/SiteConfiguration"
-            tags: ["SiteConfiguration"]
+            tags:
+                -   SiteConfiguration
     "/sites/{siteExternalReferenceCode}/site-configurations/{siteConfigurationExternalReferenceCode}":
         get:
             operationId: getSiteSiteConfiguration
@@ -203,7 +210,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/SiteConfiguration"
-            tags: ["SiteConfiguration"]
+            tags:
+                -   SiteConfiguration
         put:
             operationId: putSiteSiteConfiguration
             parameters:
@@ -234,7 +242,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/SiteConfiguration"
-            tags: ["SiteConfiguration"]
+            tags:
+                -   SiteConfiguration
     "/system-configurations":
         get:
             operationId: getSystemConfigurationsPage
@@ -260,7 +269,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/SystemConfiguration"
                                 type: array
-            tags: ["SystemConfiguration"]
+            tags:
+                -   SystemConfiguration
         post:
             operationId: postSystemConfiguration
             requestBody:
@@ -280,7 +290,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/SystemConfiguration"
-            tags: ["SystemConfiguration"]
+            tags:
+                -   SystemConfiguration
     "/system-configurations/{systemConfigurationExternalReferenceCode}":
         get:
             operationId: getSystemConfiguration
@@ -299,7 +310,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/SystemConfiguration"
-            tags: ["SystemConfiguration"]
+            tags:
+                -   SystemConfiguration
         put:
             operationId: putSystemConfiguration
             parameters:
@@ -325,4 +337,5 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/SystemConfiguration"
-            tags: ["SystemConfiguration"]
+            tags:
+                -   SystemConfiguration

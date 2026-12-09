@@ -5,7 +5,6 @@
 
 package com.liferay.document.library.kernel.service;
 
-import com.liferay.document.library.kernel.exception.NoSuchFileEntryTypeException;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.model.DLFileEntryType;
 import com.liferay.document.library.kernel.model.DLFolder;
@@ -197,10 +196,6 @@ public interface DLFileEntryTypeLocalService
 	public void deleteFileEntryType(long fileEntryTypeId)
 		throws PortalException;
 
-	public void deleteFileEntryTypeByExternalReferenceCode(
-			String externalReferenceCode, long groupId)
-		throws PortalException;
-
 	public void deleteFileEntryTypes(long groupId) throws PortalException;
 
 	/**
@@ -315,8 +310,7 @@ public interface DLFileEntryTypeLocalService
 	public ActionableDynamicQuery getActionableDynamicQuery();
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public DLFileEntryType getBasicDocumentDLFileEntryType()
-		throws NoSuchFileEntryTypeException;
+	public DLFileEntryType getBasicDocumentDLFileEntryType();
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public long getDefaultFileEntryTypeId(long folderId) throws PortalException;
@@ -534,4 +528,4 @@ public interface DLFileEntryTypeLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-751307731
+// LIFERAY-SERVICE-BUILDER-HASH:-386300189

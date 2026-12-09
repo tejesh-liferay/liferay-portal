@@ -7,28 +7,39 @@ package com.liferay.analytics.settings.internal.scheduler;
 
 import com.liferay.analytics.settings.configuration.AnalyticsConfiguration;
 import com.liferay.analytics.settings.configuration.AnalyticsConfigurationRegistry;
-import com.liferay.analytics.settings.data.control.tasks.UsersDataControlTasks;
-import com.liferay.analytics.settings.internal.client.AnalyticsCloudClient;
 import com.liferay.petra.function.UnsafeRunnable;
+import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.json.JSONUtil;
+import com.liferay.portal.kernel.log.Log;
+import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.scheduler.SchedulerJobConfiguration;
 import com.liferay.portal.kernel.scheduler.TimeUnit;
 import com.liferay.portal.kernel.scheduler.TriggerConfiguration;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.SetUtil;
+import com.liferay.portal.security.key.secret.SecretResolverUtil;
+
+import java.net.HttpURLConnection;
 
 import java.util.Map;
 import java.util.Set;
 
-import org.osgi.service.component.annotations.Activate;
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Reference;
-
 /**
  * @author Marcos Martins
  */
-@Component(service = SchedulerJobConfiguration.class)
 public class AnalyticsDataControlTasksSchedulerJobConfiguration
 	implements SchedulerJobConfiguration {
+
+	public AnalyticsDataControlTasksSchedulerJobConfiguration(
+		AnalyticsConfigurationRegistry analyticsConfigurationRegistry,
+		Map<Long, Set<String>> emailAddresses, Http http) {
+
+		_analyticsConfigurationRegistry = analyticsConfigurationRegistry;
+		_emailAddresses = emailAddresses;
+		_http = http;
+	}
 
 	@Override
 	public UnsafeRunnable<Exception> getJobExecutorUnsafeRunnable() {
@@ -43,17 +54,15 @@ public class AnalyticsDataControlTasksSchedulerJobConfiguration
 			for (Map.Entry<Long, AnalyticsConfiguration> entry :
 					analyticsConfigurations.entrySet()) {
 
-				Set<String> emailAddresses =
-					_usersDataControlTasks.getEmailAddresses(entry.getKey());
+				Set<String> emailAddresses = _emailAddresses.remove(
+					entry.getKey());
 
-				if (emailAddresses.isEmpty()) {
+				if (SetUtil.isEmpty(emailAddresses)) {
 					continue;
 				}
 
-				_usersDataControlTasks.clean(entry.getKey());
-
-				_analyticsCloudClient.createDataControlTasks(
-					entry.getValue(), emailAddresses,
+				_createDataControlTasks(
+					entry.getValue(), entry.getKey(), emailAddresses,
 					SetUtil.fromArray(new String[] {"DELETE", "SUPPRESS"}));
 			}
 		};
@@ -65,20 +74,66 @@ public class AnalyticsDataControlTasksSchedulerJobConfiguration
 			1, TimeUnit.MINUTE);
 	}
 
-	@Activate
-	protected void activate() {
-		_analyticsCloudClient = new AnalyticsCloudClient(_http);
+	private void _createDataControlTasks(
+			AnalyticsConfiguration analyticsConfiguration, long companyId,
+			Set<String> emailAddresses, Set<String> types)
+		throws Exception {
+
+		Http.Options options = _getOptions(analyticsConfiguration, companyId);
+
+		options.addHeader("Content-Type", ContentTypes.APPLICATION_JSON);
+		options.setBody(
+			JSONUtil.put(
+				"emailAddresses", emailAddresses
+			).put(
+				"types", types
+			).toString(),
+			ContentTypes.APPLICATION_JSON, StringPool.UTF8);
+		options.setLocation(
+			analyticsConfiguration.liferayAnalyticsFaroBackendURL() +
+				"/api/1.0/data-control-tasks");
+		options.setPost(true);
+
+		_http.URLtoString(options);
+
+		Http.Response response = options.getResponse();
+
+		if (response.getResponseCode() == HttpURLConnection.HTTP_NO_CONTENT) {
+			return;
+		}
+
+		if (_log.isDebugEnabled()) {
+			_log.debug("Response code " + response.getResponseCode());
+		}
+
+		throw new PortalException("Unable to add data control tasks");
 	}
 
-	private AnalyticsCloudClient _analyticsCloudClient;
+	private Http.Options _getOptions(
+			AnalyticsConfiguration analyticsConfiguration, long companyId)
+		throws Exception {
 
-	@Reference
-	private AnalyticsConfigurationRegistry _analyticsConfigurationRegistry;
+		Http.Options options = new Http.Options();
 
-	@Reference
-	private Http _http;
+		options.addHeader(
+			"OSB-Asah-Faro-Backend-Security-Signature",
+			SecretResolverUtil.resolve(
+				companyId,
+				analyticsConfiguration.
+					liferayAnalyticsFaroBackendSecuritySignature()));
+		options.addHeader(
+			"OSB-Asah-Project-ID",
+			analyticsConfiguration.liferayAnalyticsProjectId());
 
-	@Reference
-	private UsersDataControlTasks _usersDataControlTasks;
+		return options;
+	}
+
+	private static final Log _log = LogFactoryUtil.getLog(
+		AnalyticsDataControlTasksSchedulerJobConfiguration.class);
+
+	private final AnalyticsConfigurationRegistry
+		_analyticsConfigurationRegistry;
+	private final Map<Long, Set<String>> _emailAddresses;
+	private final Http _http;
 
 }

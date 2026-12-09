@@ -3,6 +3,7 @@
 	box-shadow: none;
 	display: flex;
 	flex-direction: column;
+	overflow: hidden;
 
 	&:hover {
 		box-shadow: none;
@@ -10,12 +11,6 @@
 
 	&.page-display {
 		min-height: 70vh;
-	}
-
-	&.transparent {
-		background: transparent;
-		border-width: 0;
-		box-shadow: none;
 	}
 
 	.card-footer {
@@ -74,5 +69,12 @@
 		color: $main;
 		font-size: 18px;
 		font-weight: $fontWeightSemiBold;
+	}
+
+	// The card hides overflow, which would clip an outer focus ring
+
+	.panel-header-link:focus-visible {
+		border-radius: inherit;
+		box-shadow: $cadmin-component-focus-inset-box-shadow;
 	}
 }

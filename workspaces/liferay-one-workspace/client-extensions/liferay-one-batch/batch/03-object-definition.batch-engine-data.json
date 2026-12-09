@@ -14,8 +14,6 @@
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_ACCOUNT_INVITATION",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_ACCOUNT_INVITATION",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -284,14 +282,12 @@
 				"en_US": "Account Invitations"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/accountinvitations",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "emailAddress"
 		},
 		{
@@ -299,7 +295,6 @@
 			"className": "com.liferay.object.model.ObjectDefinition#C_ACCOUNT_NOTE",
 			"enableCategorization": true,
 			"enableComments": true,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_ACCOUNT_NOTE",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -572,21 +567,18 @@
 				"en_US": "Account Notes"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/accountnotes",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "content"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_ACTIVATION_KEY",
 			"enableCategorization": false,
-			"enableComments": false,
 			"enableObjectEntryHistory": true,
 			"externalReferenceCode": "C_ACTIVATION_KEY",
 			"friendlyURLSeparator": "l",
@@ -635,6 +627,24 @@
 					"state": false,
 					"system": false,
 					"type": "Date"
+				},
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_ACTIVATION_KEY_LICENSE_KEY_FAMILY",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "License Key Family"
+					},
+					"name": "licenseKeyFamily",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
 				},
 				{
 					"DBType": "Date",
@@ -733,141 +743,17 @@
 				"en_US": "Activation Keys"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/activationkeys",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
-			"titleObjectFieldName": "name"
-		},
-		{
-			"active": true,
-			"className": "com.liferay.object.model.ObjectDefinition#C_AI_HUB_APPLICATION",
-			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
-			"externalReferenceCode": "C_AI_HUB_APPLICATION",
-			"friendlyURLSeparator": "l",
-			"label": {
-				"en_US": "AI Hub Application"
-			},
-			"name": "AIHubApplication",
-			"objectFields": [
-				{
-					"DBType": "Long",
-					"businessType": "LongInteger",
-					"externalReferenceCode": "C_AI_HUB_APPLICATION_ACCOUNT_ENTRY_ID",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "",
-					"label": {
-						"en_US": "AI Hub Account Entry ID"
-					},
-					"name": "accountEntryId",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "Long"
-				},
-				{
-					"DBType": "String",
-					"businessType": "Text",
-					"externalReferenceCode": "C_AI_HUB_APPLICATION_ACCOUNT_NAME",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "en_US",
-					"label": {
-						"en_US": "Account Name"
-					},
-					"name": "accountName",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "String"
-				},
-				{
-					"DBType": "String",
-					"businessType": "Text",
-					"externalReferenceCode": "C_AI_HUB_APPLICATION_ADMINISTRATOR_EMAIL_ADDRESS",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "en_US",
-					"label": {
-						"en_US": "Administrator Email Address"
-					},
-					"name": "administratorEmailAddress",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "String"
-				}
-			],
-			"objectFolderExternalReferenceCode": "C_LIFERAY_ONE_FOLDER",
-			"objectRelationships": [
-			],
-			"objectValidationRules": [
-			],
-			"objectViews": [
-				{
-					"defaultObjectView": true,
-					"name": {
-						"en_US": "Default View"
-					},
-					"objectDefinitionExternalReferenceCode": "C_AI_HUB_APPLICATION",
-					"objectViewColumns": [
-						{
-							"label": {
-								"en_US": "ERC"
-							},
-							"objectFieldName": "externalReferenceCode",
-							"priority": 0
-						},
-						{
-							"label": {
-								"en_US": "Account Name"
-							},
-							"objectFieldName": "accountName",
-							"priority": 1
-						},
-						{
-							"label": {
-								"en_US": "Administrator Email Address"
-							},
-							"objectFieldName": "administratorEmailAddress",
-							"priority": 2
-						}
-					]
-				}
-			],
-			"panelCategoryKey": "applications_menu.applications.content",
-			"pluralLabel": {
-				"en_US": "AI Hub Applications"
-			},
-			"portlet": true,
-			"restContextPath": "/o/c/aihubapplications",
-			"scope": "company",
-			"status": {
-				"code": 0,
-				"label": "approved",
-				"label_i18n": "Approved"
-			},
-			"system": false,
-			"titleObjectFieldName": "accountName"
+			"titleObjectFieldName": "id"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_AI_HUB_BETA_PRIVATE_ACCESS_REQUEST",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -1137,22 +1023,18 @@
 				"en_US": "AI Hub Beta Private Access Requests"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/aihubbetaprivateaccessrequests",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "fullName"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_COMMON_LICENSE_KEY",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_COMMON_LICENSE_KEY",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -1378,21 +1260,18 @@
 				"en_US": "Common License Keys"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/commonlicensekeys",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "fileContent"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_CONTRACT",
 			"enableCategorization": true,
-			"enableComments": false,
 			"enableObjectEntryHistory": true,
 			"externalReferenceCode": "C_CONTRACT",
 			"friendlyURLSeparator": "l",
@@ -1477,6 +1356,24 @@
 					"state": false,
 					"system": false,
 					"type": "Date"
+				},
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_CONTRACT_NAME",
+					"indexed": true,
+					"indexedAsKeyword": false,
+					"indexedLanguageId": "en_US",
+					"label": {
+						"en_US": "Name"
+					},
+					"name": "name",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
 				},
 				{
 					"DBType": "String",
@@ -1665,21 +1562,17 @@
 				"en_US": "Contracts"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/contracts",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "ownerEmailAddress"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_DSR_REQUEST",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -2003,21 +1896,17 @@
 				"en_US": "DSR Requests"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/dsrrequests",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "name"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_DXP_FREE_ACTIVATION_KEY_REQUEST",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -2287,22 +2176,18 @@
 				"en_US": "DXP Free Activation Key Requests"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/dxpfreeactivationkeyrequests",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "fullName"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_ENTITLEMENT",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_ENTITLEMENT",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -2310,6 +2195,28 @@
 			},
 			"name": "Entitlement",
 			"objectFields": [
+				{
+					"DBType": "Date",
+					"businessType": "DateTime",
+					"externalReferenceCode": "C_ENTITLEMENT_EFFECTIVE_END_DATE",
+					"indexed": true,
+					"indexedAsKeyword": false,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "Effective End Date"
+					},
+					"name": "effectiveEndDate",
+					"objectFieldSettings": [
+						{
+							"name": "timeStorage",
+							"value": "convertToUTC"
+						}
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "Date"
+				},
 				{
 					"DBType": "Date",
 					"businessType": "DateTime",
@@ -2333,6 +2240,25 @@
 					"type": "Date"
 				},
 				{
+					"DBType": "Boolean",
+					"businessType": "Boolean",
+					"defaultValue": "false",
+					"externalReferenceCode": "C_ENTITLEMENT_GENERATES_ACTIVATION_KEY",
+					"indexed": true,
+					"indexedAsKeyword": false,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "Generates Activation Key"
+					},
+					"name": "generatesActivationKey",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "Boolean"
+				},
+				{
 					"DBType": "String",
 					"businessType": "Text",
 					"externalReferenceCode": "C_ENTITLEMENT_GRANT_TYPE",
@@ -2343,6 +2269,60 @@
 						"en_US": "Grant Type"
 					},
 					"name": "grantType",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
+				},
+				{
+					"DBType": "Integer",
+					"businessType": "Integer",
+					"externalReferenceCode": "C_ENTITLEMENT_LICENSE_KEY_DURATION_DAYS",
+					"indexed": true,
+					"indexedAsKeyword": false,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "License Key Duration Days"
+					},
+					"name": "licenseKeyDurationDays",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "Integer"
+				},
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_ENTITLEMENT_LICENSE_KEY_FAMILY",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "License Key Family"
+					},
+					"name": "licenseKeyFamily",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
+				},
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_ENTITLEMENT_LICENSE_KEY_TYPE",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "License Key Type"
+					},
+					"name": "licenseKeyType",
 					"objectFieldSettings": [
 					],
 					"required": false,
@@ -2459,6 +2439,24 @@
 					"type": "Double"
 				},
 				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_ENTITLEMENT_SKU_EXTERNAL_REFERENCE_CODE",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "SKU External Reference Code"
+					},
+					"name": "skuExternalReferenceCode",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
+				},
+				{
 					"DBType": "Date",
 					"businessType": "DateTime",
 					"externalReferenceCode": "C_ENTITLEMENT_START_DATE",
@@ -2507,14 +2505,27 @@
 					"active": true,
 					"engine": "ddm",
 					"errorLabel": {
-						"en_US": "Overage Rate and Overage SKU External Reference Code must be set together or not at all."
+						"en_US": "License Key Duration Days cannot be negative. Leave it empty for a key that expires with its entitlement."
+					},
+					"externalReferenceCode": "C_ENTITLEMENT_LICENSE_KEY_DURATION_RANGE",
+					"name": {
+						"en_US": "Entitlement License Key Duration Range"
+					},
+					"outputType": "fullValidation",
+					"script": "licenseKeyDurationDays >= 0"
+				},
+				{
+					"active": true,
+					"engine": "ddm",
+					"errorLabel": {
+						"en_US": "An Overage Rate requires an Overage SKU External Reference Code."
 					},
 					"externalReferenceCode": "C_ENTITLEMENT_OVERAGE_PRICING_PAIR",
 					"name": {
 						"en_US": "Entitlement Overage Pricing Pair"
 					},
 					"outputType": "fullValidation",
-					"script": "(overageRate <= 0) == isEmpty(overageSkuExternalReferenceCode)"
+					"script": "(overageRate <= 0) OR NOT isEmpty(overageSkuExternalReferenceCode)"
 				}
 			],
 			"objectViews": [
@@ -2575,22 +2586,18 @@
 				"en_US": "Entitlements"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/entitlements",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "name"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_ENTITLEMENT_DEFINITION",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_ENTITLEMENT_DEFINITION",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -2835,24 +2842,6 @@
 				{
 					"DBType": "String",
 					"businessType": "Text",
-					"externalReferenceCode": "C_ENTITLEMENT_DEFINITION_SKU_EXTERNAL_REFERENCE_CODE",
-					"indexed": true,
-					"indexedAsKeyword": true,
-					"indexedLanguageId": "",
-					"label": {
-						"en_US": "SKU External Reference Code"
-					},
-					"name": "skuExternalReferenceCode",
-					"objectFieldSettings": [
-					],
-					"required": true,
-					"state": false,
-					"system": false,
-					"type": "String"
-				},
-				{
-					"DBType": "String",
-					"businessType": "Text",
 					"externalReferenceCode": "C_ENTITLEMENT_DEFINITION_UNIT",
 					"indexed": true,
 					"indexedAsKeyword": true,
@@ -2877,14 +2866,27 @@
 					"active": true,
 					"engine": "ddm",
 					"errorLabel": {
-						"en_US": "Overage Rate and Overage SKU External Reference Code must be set together or not at all."
+						"en_US": "License Key Duration Days cannot be negative. Leave it empty for a key that expires with its entitlement."
+					},
+					"externalReferenceCode": "C_ENTITLEMENT_DEFINITION_LICENSE_KEY_DURATION_RANGE",
+					"name": {
+						"en_US": "Entitlement Definition License Key Duration Range"
+					},
+					"outputType": "fullValidation",
+					"script": "licenseKeyDurationDays >= 0"
+				},
+				{
+					"active": true,
+					"engine": "ddm",
+					"errorLabel": {
+						"en_US": "An Overage Rate requires an Overage SKU External Reference Code."
 					},
 					"externalReferenceCode": "C_ENTITLEMENT_DEFINITION_OVERAGE_PRICING_PAIR",
 					"name": {
 						"en_US": "Entitlement Definition Overage Pricing Pair"
 					},
 					"outputType": "fullValidation",
-					"script": "(overageRate <= 0) == isEmpty(overageSkuExternalReferenceCode)"
+					"script": "(overageRate <= 0) OR NOT isEmpty(overageSkuExternalReferenceCode)"
 				}
 			],
 			"objectViews": [
@@ -2945,21 +2947,91 @@
 				"en_US": "Entitlement Definitions"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/entitlementdefinitions",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "name"
+		},
+		{
+			"active": true,
+			"className": "com.liferay.object.model.ObjectDefinition#C_ENTITLEMENT_DEFINITION_SKU",
+			"enableCategorization": false,
+			"externalReferenceCode": "C_ENTITLEMENT_DEFINITION_SKU",
+			"friendlyURLSeparator": "l",
+			"label": {
+				"en_US": "Entitlement Definition SKU"
+			},
+			"name": "EntitlementDefinitionSku",
+			"objectFields": [
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_ENTITLEMENT_DEFINITION_SKU_SKU_EXTERNAL_REFERENCE_CODE",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "SKU External Reference Code"
+					},
+					"name": "skuExternalReferenceCode",
+					"objectFieldSettings": [
+					],
+					"required": true,
+					"state": false,
+					"system": false,
+					"type": "String"
+				}
+			],
+			"objectFolderExternalReferenceCode": "C_LIFERAY_ONE_FOLDER",
+			"objectRelationships": [
+			],
+			"objectValidationRules": [
+			],
+			"objectViews": [
+				{
+					"defaultObjectView": true,
+					"name": {
+						"en_US": "Default View"
+					},
+					"objectDefinitionExternalReferenceCode": "C_ENTITLEMENT_DEFINITION_SKU",
+					"objectViewColumns": [
+						{
+							"label": {
+								"en_US": "ERC"
+							},
+							"objectFieldName": "externalReferenceCode",
+							"priority": 0
+						},
+						{
+							"label": {
+								"en_US": "SKU External Reference Code"
+							},
+							"objectFieldName": "skuExternalReferenceCode",
+							"priority": 1
+						}
+					]
+				}
+			],
+			"panelCategoryKey": "applications_menu.applications.content",
+			"pluralLabel": {
+				"en_US": "Entitlement Definition SKUs"
+			},
+			"portlet": true,
+			"scope": "company",
+			"status": {
+				"code": 0,
+				"label": "approved",
+				"label_i18n": "Approved"
+			},
+			"titleObjectFieldName": "skuExternalReferenceCode"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_ENVIRONMENT",
 			"enableCategorization": true,
-			"enableComments": false,
 			"enableObjectEntryHistory": true,
 			"externalReferenceCode": "C_ENVIRONMENT",
 			"friendlyURLSeparator": "cpdp",
@@ -3177,6 +3249,24 @@
 						"en_US": "Domains"
 					},
 					"name": "domains",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
+				},
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_ENVIRONMENT_EXTERNAL_ENVIRONMENT_ID",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "External Environment ID"
+					},
+					"name": "externalEnvironmentId",
 					"objectFieldSettings": [
 					],
 					"required": false,
@@ -3576,22 +3666,18 @@
 				"en_US": "Environments"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/environments",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "hostName"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_ENVIRONMENT_ADMIN",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_ENVIRONMENT_ADMIN",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -3728,21 +3814,17 @@
 				"en_US": "Environment Admins"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/environmentadmins",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "emailAddress"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_GET_APP_INFORMATION",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -3904,21 +3986,18 @@
 				"en_US": "Get App Information"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/getappinformations",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "orderId"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_LICENSE_KEY",
 			"enableCategorization": false,
-			"enableComments": false,
 			"enableObjectEntryHistory": true,
 			"externalReferenceCode": "C_LICENSE_KEY",
 			"friendlyURLSeparator": "l",
@@ -4040,24 +4119,6 @@
 					"state": false,
 					"system": false,
 					"type": "Date"
-				},
-				{
-					"DBType": "String",
-					"businessType": "Text",
-					"externalReferenceCode": "C_LICENSE_KEY_DATA_CENTER_LOCATION",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "en_US",
-					"label": {
-						"en_US": "Data Center Location"
-					},
-					"name": "dataCenterLocation",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "String"
 				},
 				{
 					"DBType": "String",
@@ -4184,6 +4245,24 @@
 					"state": false,
 					"system": false,
 					"type": "Clob"
+				},
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_LICENSE_KEY_LICENSE_KEY_FAMILY",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "License Key Family"
+					},
+					"name": "licenseKeyFamily",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
 				},
 				{
 					"DBType": "String",
@@ -4530,42 +4609,6 @@
 					"state": false,
 					"system": false,
 					"type": "Date"
-				},
-				{
-					"DBType": "String",
-					"businessType": "Text",
-					"externalReferenceCode": "C_LICENSE_KEY_WORKSPACE_NAME",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "en_US",
-					"label": {
-						"en_US": "Workspace Name"
-					},
-					"name": "workspaceName",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "String"
-				},
-				{
-					"DBType": "String",
-					"businessType": "Text",
-					"externalReferenceCode": "C_LICENSE_KEY_WORKSPACE_OWNER_EMAIL",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "en_US",
-					"label": {
-						"en_US": "Workspace Owner Email"
-					},
-					"name": "workspaceOwnerEmail",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "String"
 				}
 			],
 			"objectFolderExternalReferenceCode": "C_LIFERAY_ONE_FOLDER",
@@ -4631,122 +4674,17 @@
 				"en_US": "License Keys"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/licensekeys",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "name"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
-			"externalReferenceCode": "C_LIFERAY_BUNDLE",
-			"friendlyURLSeparator": "l",
-			"label": {
-				"en_US": "Liferay Bundle"
-			},
-			"name": "LiferayBundle",
-			"objectFields": [
-				{
-					"DBType": "String",
-					"businessType": "Text",
-					"externalReferenceCode": "C_LIFERAY_BUNDLE_BUNDLE_LINK",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "en_US",
-					"label": {
-						"en_US": "Bundle Link"
-					},
-					"name": "bundleLink",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "String"
-				},
-				{
-					"DBType": "String",
-					"businessType": "Text",
-					"externalReferenceCode": "C_LIFERAY_BUNDLE_BUNDLE_NAME",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "en_US",
-					"label": {
-						"en_US": "Bundle Name"
-					},
-					"name": "bundleName",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "String"
-				}
-			],
-			"objectFolderExternalReferenceCode": "C_LIFERAY_ONE_FOLDER",
-			"objectRelationships": [
-			],
-			"objectValidationRules": [
-			],
-			"objectViews": [
-				{
-					"defaultObjectView": true,
-					"name": {
-						"en_US": "Default View"
-					},
-					"objectDefinitionExternalReferenceCode": "C_LIFERAY_BUNDLE",
-					"objectViewColumns": [
-						{
-							"label": {
-								"en_US": "ERC"
-							},
-							"objectFieldName": "externalReferenceCode",
-							"priority": 0
-						},
-						{
-							"label": {
-								"en_US": "Bundle Name"
-							},
-							"objectFieldName": "bundleName",
-							"priority": 1
-						},
-						{
-							"label": {
-								"en_US": "Bundle Link"
-							},
-							"objectFieldName": "bundleLink",
-							"priority": 2
-						}
-					]
-				}
-			],
-			"panelCategoryKey": "applications_menu.applications.content",
-			"pluralLabel": {
-				"en_US": "Liferay Bundles"
-			},
-			"portlet": true,
-			"restContextPath": "/o/c/liferaybundles",
-			"scope": "company",
-			"status": {
-				"code": 0,
-				"label": "approved",
-				"label_i18n": "Approved"
-			},
-			"system": false,
-			"titleObjectFieldName": "bundleName"
-		},
-		{
-			"active": true,
-			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_OAUTH2_DXP_AUTHORIZATION",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -4808,21 +4746,17 @@
 				"en_US": "OAuth2 DXP Authorizations"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/oauth2dxpauthorizations",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "connectionSource"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_PRODUCT_FEEDBACK",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -5110,28 +5044,61 @@
 				"en_US": "Product Feedbacks"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/productfeedbacks",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "fullName"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_PRODUCT_VERSION",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_PRODUCT_VERSION",
 			"label": {
 				"en_US": "Product Version"
 			},
 			"name": "ProductVersion",
 			"objectFields": [
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_PRODUCT_VERSION_BUNDLE_URL",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "Bundle URL"
+					},
+					"name": "bundleURL",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
+				},
+				{
+					"DBType": "Boolean",
+					"businessType": "Boolean",
+					"defaultValue": "false",
+					"externalReferenceCode": "C_PRODUCT_VERSION_FREE_TIER",
+					"indexed": true,
+					"indexedAsKeyword": false,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "Free Tier"
+					},
+					"name": "freeTier",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "Boolean"
+				},
 				{
 					"DBType": "String",
 					"businessType": "Text",
@@ -5298,6 +5265,20 @@
 							},
 							"objectFieldName": "supported",
 							"priority": 5
+						},
+						{
+							"label": {
+								"en_US": "Bundle URL"
+							},
+							"objectFieldName": "bundleURL",
+							"priority": 6
+						},
+						{
+							"label": {
+								"en_US": "Free Tier"
+							},
+							"objectFieldName": "freeTier",
+							"priority": 7
 						}
 					]
 				}
@@ -5307,22 +5288,18 @@
 				"en_US": "Product Versions"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/productversions",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "productVersion"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_PROJECT",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_PROJECT",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -5492,28 +5469,46 @@
 				"en_US": "Projects"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/projects",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "name"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_PROJECT_MEMBERSHIP",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_PROJECT_MEMBERSHIP",
 			"friendlyURLSeparator": "l",
 			"label": {
 				"en_US": "Project Membership"
 			},
 			"name": "ProjectMembership",
+			"objectActions": [
+				{
+					"active": true,
+					"description": "Triggers Spring Boot CX to update the member's Support Customers and Partners user groups when a project membership is created.",
+					"externalReferenceCode": "OA_PROJECT_MEMBERSHIP_USER_GROUP_ADD",
+					"name": "UserGroupAdd",
+					"objectActionExecutorKey": "function#liferay-one-etc-spring-boot-object-action-project-membership-user-group-add",
+					"objectActionTriggerKey": "onAfterAdd",
+					"parameters": {
+					}
+				},
+				{
+					"active": true,
+					"description": "Triggers Spring Boot CX to update the member's Support Customers and Partners user groups when a project membership is deleted. Skips users that no longer exist.",
+					"externalReferenceCode": "OA_PROJECT_MEMBERSHIP_USER_GROUP_REMOVE",
+					"name": "UserGroupRemove",
+					"objectActionExecutorKey": "function#liferay-one-etc-spring-boot-object-action-project-membership-user-group-remove",
+					"objectActionTriggerKey": "onAfterDelete",
+					"parameters": {
+					}
+				}
+			],
 			"objectFields": [
 				{
 					"DBType": "String",
@@ -5569,22 +5564,18 @@
 				"en_US": "Project Memberships"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/projectmemberships",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "roleExternalReferenceCode"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_PROPERTY",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_PROPERTY",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -5771,21 +5762,17 @@
 				"en_US": "Properties"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/properties",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "name"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_PUBLISHER_ACCOUNT_REQUEST",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -6022,21 +6009,17 @@
 				"en_US": "Publisher Account Requests"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/publisheraccountrequests",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "emailAddress"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_PUBLISHER_ASSET",
 			"label": {
 				"en_US": "Publisher Asset"
@@ -6097,21 +6080,17 @@
 				"en_US": "Publisher Assets"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/publisherassets",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "version"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_PUBLISHER_ASSET_ATTACHMENT",
 			"label": {
 				"en_US": "Publisher Asset Attachment"
@@ -6257,26 +6236,22 @@
 				"en_US": "Publisher Asset Attachments"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/publisherassetattachments",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "name"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_PUBLISHER_DETAILS",
 			"label": {
-				"en_US": "Publisher Details"
+				"en_US": "Publisher Detail"
 			},
-			"name": "PublisherDetails",
+			"name": "PublisherDetail",
 			"objectFields": [
 				{
 					"DBType": "String",
@@ -6379,60 +6354,6 @@
 						"en_US": "Location"
 					},
 					"name": "location",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "String"
-				},
-				{
-					"DBType": "String",
-					"businessType": "Text",
-					"externalReferenceCode": "C_PUBLISHER_DETAILS_PAYPAL_ACCOUNT",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "",
-					"label": {
-						"en_US": "PayPal Account"
-					},
-					"name": "paypalAccount",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "String"
-				},
-				{
-					"DBType": "String",
-					"businessType": "Text",
-					"externalReferenceCode": "C_PUBLISHER_DETAILS_PHONE",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "",
-					"label": {
-						"en_US": "Phone"
-					},
-					"name": "phone",
-					"objectFieldSettings": [
-					],
-					"required": false,
-					"state": false,
-					"system": false,
-					"type": "String"
-				},
-				{
-					"DBType": "String",
-					"businessType": "Text",
-					"externalReferenceCode": "C_PUBLISHER_DETAILS_PRIVATE_EMAIL",
-					"indexed": true,
-					"indexedAsKeyword": false,
-					"indexedLanguageId": "",
-					"label": {
-						"en_US": "Private Email"
-					},
-					"name": "privateEmail",
 					"objectFieldSettings": [
 					],
 					"required": false,
@@ -6656,21 +6577,17 @@
 				"en_US": "Publisher Details"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/publisherdetailses",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "catalogExternalId"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_PUBLISHER_SALES_SUMMARY",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -6833,21 +6750,17 @@
 				"en_US": "Publisher Sales Summaries"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/publishersalessummaries",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "publisherName"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_REPORT",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -6934,21 +6847,17 @@
 				"en_US": "Reports"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/reports",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "name"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_SALES_REQUEST",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -7096,22 +7005,18 @@
 				"en_US": "Sales Requests"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/salesrequests",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "email"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_SUBSCRIPTION_ENTRY",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_SUBSCRIPTION_ENTRY",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -7223,23 +7128,19 @@
 				"en_US": "Subscription Entries"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/subscriptionentries",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "classPK"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_TICKET_ATTACHMENT",
 			"enableCategorization": false,
-			"enableComments": false,
 			"enableObjectEntryDraft": true,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_TICKET_ATTACHMENT",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -7509,21 +7410,17 @@
 				"en_US": "Ticket Attachments"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/ticketattachments",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "fileName"
 		},
 		{
 			"active": true,
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableObjectEntryHistory": false,
 			"externalReferenceCode": "C_TRIAL_EXTENSION_REQUEST",
 			"friendlyURLSeparator": "l",
 			"label": {
@@ -7661,21 +7558,18 @@
 				"en_US": "Trial Extension Requests"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/trialextensionrequests",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "projectId"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_USAGE_DEFINITION",
 			"enableCategorization": true,
-			"enableComments": false,
 			"enableObjectEntryHistory": true,
 			"externalReferenceCode": "C_USAGE_DEFINITION",
 			"friendlyURLSeparator": "cpud",
@@ -7755,6 +7649,60 @@
 					"state": false,
 					"system": false,
 					"type": "String"
+				},
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_USAGE_DEFINITION_USAGE_SOURCE",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "Usage Source"
+					},
+					"name": "usageSource",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
+				},
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_USAGE_DEFINITION_USAGE_SOURCE_METRIC_KEY",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "Usage Source Metric Key"
+					},
+					"name": "usageSourceMetricKey",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
+				},
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_USAGE_DEFINITION_USAGE_SOURCE_UNIT",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "Usage Source Unit"
+					},
+					"name": "usageSourceUnit",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
 				}
 			],
 			"objectFolderExternalReferenceCode": "C_LIFERAY_ONE_FOLDER",
@@ -7806,21 +7754,18 @@
 				"en_US": "UsageDefinitions"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/usagedefinitions",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "unit"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_USAGE_EVENT",
 			"enableCategorization": true,
-			"enableComments": false,
 			"enableObjectEntryHistory": true,
 			"externalReferenceCode": "C_USAGE_EVENT",
 			"friendlyURLSeparator": "cpue",
@@ -7937,21 +7882,18 @@
 				"en_US": "UsageEvents"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/usageevents",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "dedupeKey"
 		},
 		{
 			"active": true,
 			"className": "com.liferay.object.model.ObjectDefinition#C_USAGE_REPORT",
 			"enableCategorization": true,
-			"enableComments": false,
 			"enableObjectEntryHistory": true,
 			"externalReferenceCode": "C_USAGE_REPORT",
 			"friendlyURLSeparator": "cpur",
@@ -8220,6 +8162,42 @@
 				},
 				{
 					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_USAGE_REPORT_PRODUCT_EXTERNAL_REFERENCE_CODE",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "Product External Reference Code"
+					},
+					"name": "productExternalReferenceCode",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
+				},
+				{
+					"DBType": "String",
+					"businessType": "Text",
+					"externalReferenceCode": "C_USAGE_REPORT_PRODUCT_NAME",
+					"indexed": true,
+					"indexedAsKeyword": true,
+					"indexedLanguageId": "",
+					"label": {
+						"en_US": "Product Name"
+					},
+					"name": "productName",
+					"objectFieldSettings": [
+					],
+					"required": false,
+					"state": false,
+					"system": false,
+					"type": "String"
+				},
+				{
+					"DBType": "String",
 					"businessType": "Picklist",
 					"defaultValue": "readyForReview",
 					"externalReferenceCode": "C_USAGE_REPORT_REVIEW_STATUS",
@@ -8417,6 +8395,13 @@
 							},
 							"objectFieldName": "generatedAt",
 							"priority": 8
+						},
+						{
+							"label": {
+								"en_US": "Product Name"
+							},
+							"objectFieldName": "productName",
+							"priority": 9
 						}
 					]
 				}
@@ -8426,14 +8411,12 @@
 				"en_US": "Usage Reports"
 			},
 			"portlet": true,
-			"restContextPath": "/o/c/usagereports",
 			"scope": "company",
 			"status": {
 				"code": 0,
 				"label": "approved",
 				"label_i18n": "Approved"
 			},
-			"system": false,
 			"titleObjectFieldName": "generatorClassName"
 		}
 	]

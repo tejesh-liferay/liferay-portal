@@ -18,6 +18,7 @@ import com.liferay.jenkins.results.parser.test.clazz.group.FunctionalSegmentTest
 import com.liferay.jenkins.results.parser.test.clazz.group.PlaywrightSegmentTestClassGroup;
 import com.liferay.jenkins.results.parser.test.clazz.group.SegmentTestClassGroup;
 import com.liferay.jenkins.results.parser.test.clazz.group.TestClassGroupFactory;
+import com.liferay.jenkins.results.parser.testray.TestrayContext;
 
 import java.io.File;
 import java.io.IOException;
@@ -41,6 +42,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeoutException;
 
 import org.apache.commons.lang3.StringUtils;
+import org.apache.http.client.utils.URIBuilder;
 
 import org.dom4j.Document;
 import org.dom4j.DocumentException;
@@ -59,9 +61,11 @@ public abstract class BaseJob implements Job {
 		for (BatchTestClassGroup batchTestClassGroup :
 				getBatchTestClassGroups()) {
 
-			if (batchTestClassGroup.isTestAnalyticsCloud()) {
-				batchNames.add(batchTestClassGroup.getBatchName());
+			if (!batchTestClassGroup.isTestAnalyticsCloud()) {
+				continue;
 			}
+
+			batchNames.add(batchTestClassGroup.getBatchName());
 		}
 
 		return batchNames;
@@ -73,9 +77,11 @@ public abstract class BaseJob implements Job {
 		for (SegmentTestClassGroup segmentTestClassGroup :
 				getSegmentTestClassGroups()) {
 
-			if (segmentTestClassGroup.isTestAnalyticsCloud()) {
-				segmentNames.add(segmentTestClassGroup.getSegmentName());
+			if (!segmentTestClassGroup.isTestAnalyticsCloud()) {
+				continue;
 			}
+
+			segmentNames.add(segmentTestClassGroup.getSegmentName());
 		}
 
 		return segmentNames;
@@ -196,25 +202,38 @@ public abstract class BaseJob implements Job {
 
 	@Override
 	public List<Build> getBuildHistory(JenkinsMaster jenkinsMaster) {
+		List<Build> builds = new ArrayList<>();
+
+		for (String buildURL : getBuildHistoryURLs(jenkinsMaster)) {
+			if (!JenkinsAPIUtil.isBuildAvailable(buildURL)) {
+				continue;
+			}
+
+			builds.add(BuildFactory.newBuild(buildURL, null));
+		}
+
+		return builds;
+	}
+
+	@Override
+	public List<String> getBuildHistoryURLs(JenkinsMaster jenkinsMaster) {
 		JSONObject jobJSONObject = getJobJSONObject(
 			jenkinsMaster, "builds[number]");
 
 		JSONArray buildsJSONArray = jobJSONObject.getJSONArray("builds");
 
-		List<Build> builds = new ArrayList<>(buildsJSONArray.length());
+		List<String> buildURLs = new ArrayList<>(buildsJSONArray.length());
 
 		for (int i = 0; i < buildsJSONArray.length(); i++) {
 			JSONObject buildJSONObject = buildsJSONArray.getJSONObject(i);
 
-			builds.add(
-				BuildFactory.newBuild(
-					JenkinsResultsParserUtil.combine(
-						jenkinsMaster.getURL(), "/job/", getJobName(), "/",
-						String.valueOf(buildJSONObject.getInt("number"))),
-					null));
+			buildURLs.add(
+				JenkinsResultsParserUtil.combine(
+					jenkinsMaster.getURL(), "/job/", getJobName(), "/",
+					String.valueOf(buildJSONObject.getInt("number"))));
 		}
 
-		return builds;
+		return buildURLs;
 	}
 
 	@Override
@@ -421,9 +440,11 @@ public abstract class BaseJob implements Job {
 
 			String batchName = batchTestClassGroup.getBatchName();
 
-			if (!standaloneTestBatchNames.contains(batchName)) {
-				batchNames.add(batchName);
+			if (standaloneTestBatchNames.contains(batchName)) {
+				continue;
 			}
+
+			batchNames.add(batchName);
 		}
 
 		return batchNames;
@@ -494,6 +515,8 @@ public abstract class BaseJob implements Job {
 				"build_profile", String.valueOf(getBuildProfile())
 			).put(
 				"company_default_locale", getCompanyDefaultLocale()
+			).put(
+				"job_key", JobFactory.getKey(this)
 			).put(
 				"job_name", getJobName()
 			).put(
@@ -665,9 +688,11 @@ public abstract class BaseJob implements Job {
 
 			String batchName = batchTestClassGroup.getBatchName();
 
-			if (standaloneTestBatchNames.contains(batchName)) {
-				batchNames.add(batchName);
+			if (!standaloneTestBatchNames.contains(batchName)) {
+				continue;
 			}
+
+			batchNames.add(batchName);
 		}
 
 		return batchNames;
@@ -689,11 +714,13 @@ public abstract class BaseJob implements Job {
 		for (SegmentTestClassGroup segmentTestClassGroup :
 				getSegmentTestClassGroups()) {
 
-			if (standaloneTestBatchNames.contains(
+			if (!standaloneTestBatchNames.contains(
 					segmentTestClassGroup.getBatchName())) {
 
-				segmentNames.add(segmentTestClassGroup.getSegmentName());
+				continue;
 			}
+
+			segmentNames.add(segmentTestClassGroup.getSegmentName());
 		}
 
 		return segmentNames;
@@ -849,6 +876,7 @@ public abstract class BaseJob implements Job {
 		return sb.toString();
 	}
 
+	@Override
 	public String getTestSuiteName() {
 		if (this instanceof TestSuiteJob) {
 			TestSuiteJob testSuiteJob = (TestSuiteJob)this;
@@ -857,6 +885,11 @@ public abstract class BaseJob implements Job {
 		}
 
 		return null;
+	}
+
+	@Override
+	public TestrayContext getTestrayContext() {
+		return _testrayContext;
 	}
 
 	@Override
@@ -883,9 +916,11 @@ public abstract class BaseJob implements Job {
 			String workspaceName =
 				playwrightSegmentTestClassGroup.getWorkspaceName();
 
-			if (!JenkinsResultsParserUtil.isNullOrEmpty(workspaceName)) {
-				workspaceNames.add(workspaceName);
+			if (JenkinsResultsParserUtil.isNullOrEmpty(workspaceName)) {
+				continue;
 			}
+
+			workspaceNames.add(workspaceName);
 		}
 
 		return workspaceNames;
@@ -1065,6 +1100,11 @@ public abstract class BaseJob implements Job {
 	@Override
 	public boolean isValidationRequired() {
 		return false;
+	}
+
+	@Override
+	public void setTestrayContext(TestrayContext testrayContext) {
+		_testrayContext = testrayContext;
 	}
 
 	protected BaseJob(BuildProfile buildProfile, String jobName) {
@@ -1451,19 +1491,19 @@ public abstract class BaseJob implements Job {
 			return null;
 		}
 
-		StringBuffer sb = new StringBuffer();
-
-		sb.append(
-			JenkinsResultsParserUtil.getLocalURL(getJobURL(jenkinsMaster)));
-		sb.append("/api/json?pretty");
-
-		if (tree != null) {
-			sb.append("&tree=");
-			sb.append(tree);
-		}
-
 		try {
-			return JenkinsResultsParserUtil.toJSONObject(sb.toString(), false);
+			URIBuilder uriBuilder = JenkinsResultsParserUtil.newURIBuilder(
+				JenkinsResultsParserUtil.getLocalURL(getJobURL(jenkinsMaster)) +
+					"/api/json");
+
+			uriBuilder.addParameter("pretty", null);
+
+			if (tree != null) {
+				uriBuilder.addParameter("tree", tree);
+			}
+
+			return JenkinsResultsParserUtil.toJSONObject(
+				uriBuilder.toString(), false);
 		}
 		catch (IOException ioException) {
 			throw new RuntimeException("Unable to get job JSON", ioException);
@@ -1660,6 +1700,13 @@ public abstract class BaseJob implements Job {
 	}
 
 	private String _getPortalUpstreamBranchName() {
+		if (this instanceof PortalGitRepositoryJob) {
+			PortalGitRepositoryJob portalGitRepositoryJob =
+				(PortalGitRepositoryJob)this;
+
+			return portalGitRepositoryJob.getUpstreamBranchName();
+		}
+
 		if (!(this instanceof PortalTestClassJob)) {
 			return null;
 		}
@@ -1728,5 +1775,6 @@ public abstract class BaseJob implements Job {
 	private JobHistory _jobHistory;
 	private final String _jobName;
 	private Boolean _testAnalyticsCloud;
+	private TestrayContext _testrayContext;
 
 }

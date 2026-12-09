@@ -4,7 +4,6 @@ const fs = require('fs');
 const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const NormalizeCharsetPlugin = require('postcss-normalize-charset');
 const path = require('path');
-const SpriteLoaderPlugin = require('svg-sprite-loader/plugin');
 const webpack = require('webpack');
 
 const PUBLIC_PATH = '/o/osb-faro-web/dist/';
@@ -15,28 +14,27 @@ function resolveModule(name = '') {
 
 const include = [resolveModule()];
 
-const FAVICONS_DIR = path.resolve(
-	__dirname,
-	'src',
-	'main',
-	'images',
-	'favicons'
-);
-
-const STATES_DIR = path.resolve(__dirname, 'src', 'main', 'images', 'states');
-
-const ASSET_SVG_DIRS = [FAVICONS_DIR, STATES_DIR];
+const POLYFILLS = [
+	'core-js/fn/array/fill',
+	'core-js/fn/string/code-point-at',
+	'core-js/fn/typed',
+	'custom-event-polyfill',
+	'unorm',
+	'whatwg-fetch',
+];
 
 const config = {
-	entry: [
-		'core-js/fn/array/fill',
-		'core-js/fn/string/code-point-at',
-		'core-js/fn/typed',
-		'custom-event-polyfill',
-		'unorm',
-		'whatwg-fetch',
-		resolveModule('main.jsx'),
-	],
+	entry: {
+		'external-scripts': resolveModule('external-scripts.js'),
+		index: {
+			filename: '../__liferay__/index.js',
+			import: [...POLYFILLS, resolveModule('index.ts')],
+			library: {
+				type: 'module',
+			},
+		},
+		main: path.resolve(__dirname, 'src', 'main', 'css', 'main.scss'),
+	},
 	experiments: {
 		outputModule: true,
 	},
@@ -66,6 +64,7 @@ const config = {
 				resolve: {
 					alias: {
 						assets: resolveModule('assets'),
+						campaigns: resolveModule('campaigns'),
 						'cerebro-shared': resolveModule('cerebro-shared'),
 						contacts: resolveModule('contacts'),
 						'custom-types': resolveModule('custom-types'),
@@ -152,45 +151,82 @@ const config = {
 				],
 			},
 			{
-
-				// Favicons and empty state illustrations are referenced by URL,
-				// so they are emitted as standalone files instead of sprite
-				// symbols. The illustrations also keep their own style rules,
-				// which would collide with other symbols inside the sprite.
-
-				include: ASSET_SVG_DIRS,
-				test: /\.svg$/,
-				type: 'asset/resource',
-			},
-			{
-				exclude: ASSET_SVG_DIRS,
-				test: /\.svg$/,
-				use: [
+				oneOf: [
 					{
-						loader: 'svg-sprite-loader',
-						options: {
-							extract: true,
-							spriteFilename: 'sprite.svg',
+
+						// An SVG imported with `?url`, such as the Clay sprite,
+						// is emitted as a standalone file.
+
+						generator: {
+							filename: 'images/[name].[contenthash:8][ext]',
 						},
+						resourceQuery: /url/,
+						type: 'asset/resource',
 					},
 					{
-						loader: 'svgo-loader',
-						options: {
-							plugins: [
-								{
-									name: 'preset-default',
-									params: {
-										overrides: {
-											removeUselessStrokeAndFill: false,
+
+						// So is an SVG the CSS references as a background. Its
+						// dimensions are removed, as they were when it lived
+						// in the sprite, so that it scales to the element.
+
+						generator: {
+							filename: 'images/[name].[contenthash:8][ext]',
+						},
+						issuer: /\.s?css$/,
+						type: 'asset/resource',
+						use: [
+							{
+								loader: 'svgo-loader',
+								options: {
+									plugins: [
+										{
+											name: 'preset-default',
+											params: {
+												overrides: {
+													removeUselessStrokeAndFill: false,
+												},
+											},
 										},
+										'removeDimensions',
+										'removeTitle',
+									],
+								},
+							},
+						],
+					},
+					{
+
+						// Every other SVG the app imports is an Analytics Cloud
+						// icon, bundled as a React component.
+
+						use: [
+							{
+								loader: '@svgr/webpack',
+								options: {
+									dimensions: false,
+									ref: true,
+									svgoConfig: {
+										plugins: [
+											{
+												name: 'preset-default',
+												params: {
+													overrides: {
+														removeUselessStrokeAndFill: false,
+														removeViewBox: false,
+													},
+												},
+											},
+											'prefixIds',
+											'removeDimensions',
+											'removeTitle',
+										],
 									},
 								},
-								'removeDimensions',
-								'removeTitle',
-							],
-						},
+							},
+						],
 					},
 				],
+				test: /\.svg$/,
 			},
 			{
 				test: /\.(eot|ttf|woff|woff2)(\?v=\d+\.\d+\.\d+)?$/,
@@ -199,7 +235,7 @@ const config = {
 		],
 	},
 	output: {
-		filename: 'main.js',
+		filename: '[name].js',
 		module: true,
 		path: path.resolve('src/main/resources/META-INF/resources/dist'),
 		pathinfo: false,
@@ -207,7 +243,7 @@ const config = {
 	},
 	plugins: [
 		new MiniCssExtractPlugin({
-			filename: 'main.css',
+			filename: '[name].css',
 		}),
 		new ForkTsCheckerWebpackPlugin({
 			issue: {
@@ -215,7 +251,6 @@ const config = {
 			},
 			logger: 'webpack-infrastructure',
 		}),
-		new SpriteLoaderPlugin(),
 		new webpack.DefinePlugin({
 			FARO_ENV: JSON.stringify(process.env.FARO_ENVIRONMENT_NAME || ''),
 		}),

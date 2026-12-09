@@ -35,6 +35,7 @@ import org.osgi.service.component.ComponentServiceObjects;
  * @author Thiago Buarque
  * @generated
  */
+@com.liferay.portal.vulcan.feature.flag.FeatureFlag("LPD-49852")
 @Generated("")
 public class Query {
 
@@ -68,11 +69,12 @@ public class Query {
 	/**
 	 * Invoke this method with the command line:
 	 *
-	 * curl -H 'Content-Type: text/plain; charset=utf-8' -X 'POST' 'http://localhost:8080/o/graphql' -d $'{"query": "query {languageOverrides(page: ___, pageSize: ___, search: ___, sorts: ___){items {__}, page, pageSize, totalCount}}"}' -u 'test@liferay.com:test'
+	 * curl -H 'Content-Type: text/plain; charset=utf-8' -X 'POST' 'http://localhost:8080/o/graphql' -d $'{"query": "query {languageOverrides(filter: ___, page: ___, pageSize: ___, search: ___, sorts: ___){items {__}, page, pageSize, totalCount}}"}' -u 'test@liferay.com:test'
 	 */
 	@GraphQLField
 	public LanguageOverridePage languageOverrides(
 			@GraphQLName("search") String search,
+			@GraphQLName("filter") String filterString,
 			@GraphQLName("pageSize") int pageSize,
 			@GraphQLName("page") int page,
 			@GraphQLName("sort") String sortsString)
@@ -83,7 +85,10 @@ public class Query {
 			this::_populateResourceContext,
 			languageOverrideResource -> new LanguageOverridePage(
 				languageOverrideResource.getLanguageOverridesPage(
-					search, Pagination.of(page, pageSize),
+					search,
+					_filterBiFunction.apply(
+						languageOverrideResource, filterString),
+					Pagination.of(page, pageSize),
 					_sortsBiFunction.apply(
 						languageOverrideResource, sortsString))));
 	}
@@ -180,4 +185,4 @@ public class Query {
 	private com.liferay.portal.kernel.model.User _user;
 
 }
-// LIFERAY-REST-BUILDER-HASH:-2035292836
+// LIFERAY-REST-BUILDER-HASH:429408555

@@ -37,6 +37,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -71,11 +72,11 @@ public class DBMigrationImportProcess {
 			_targetJDBCURL, _targetPassword, _targetUser);
 	}
 
-	public String getDataSourceInfos() {
+	public String getDataSourceInfos() throws Exception {
 		StringBundler sb = new StringBundler(_dataSourceInfos.size() * 2);
 
-		for (String dataSourceInfo : _dataSourceInfos) {
-			sb.append(dataSourceInfo);
+		for (Callable<String> dataSourceInfoCallable : _dataSourceInfos) {
+			sb.append(dataSourceInfoCallable.call());
 			sb.append(StringPool.NEW_LINE);
 		}
 
@@ -142,14 +143,19 @@ public class DBMigrationImportProcess {
 			_executorService.submit(
 				() -> {
 					try {
-						new DBCopyTablesProcess(
-							_sourceDataSource, _targetDataSource
-						).run();
+						DBCopyTablesProcess dbCopyTablesProcess =
+							new DBCopyTablesProcess(
+								_sourceDataSource, _targetDataSource);
+
+						dbCopyTablesProcess.run();
+
+						_dbCopyTablesProcesses.add(dbCopyTablesProcess);
 
 						_dataSourceInfos.add(
 							0,
-							_getDataSourceInfo(
-								null, _sourceDataSource, _targetDataSource));
+							() -> _getDataSourceInfo(
+								dbCopyTablesProcess, null, _sourceDataSource,
+								_targetDataSource));
 					}
 					catch (Exception exception) {
 						throwableCollector.collect(exception);
@@ -172,15 +178,19 @@ public class DBMigrationImportProcess {
 									_targetJDBCURL, _targetPassword,
 									_targetUser, partitionName);
 
-							new DBCopyTablesProcess(
-								partitionName, sourceDataSource,
-								targetDataSource
-							).run();
+							DBCopyTablesProcess dbCopyTablesProcess =
+								new DBCopyTablesProcess(
+									partitionName, sourceDataSource,
+									targetDataSource);
+
+							dbCopyTablesProcess.run();
+
+							_dbCopyTablesProcesses.add(dbCopyTablesProcess);
 
 							_dataSourceInfos.add(
-								_getDataSourceInfo(
-									partitionName, sourceDataSource,
-									targetDataSource));
+								() -> _getDataSourceInfo(
+									dbCopyTablesProcess, partitionName,
+									sourceDataSource, targetDataSource));
 						}
 						catch (Exception exception) {
 							throwableCollector.collect(exception);
@@ -205,6 +215,22 @@ public class DBMigrationImportProcess {
 
 	private void _createIndexes() throws Exception {
 		_executeFilesSQL("indexes.sql");
+
+		List<Future<?>> futures = new ArrayList<>();
+
+		for (DBCopyTablesProcess dbCopyTablesProcess : _dbCopyTablesProcesses) {
+			futures.add(
+				_executorService.submit(
+					() -> {
+						dbCopyTablesProcess.addCustomPrimaryKeysAndIndexes();
+
+						return null;
+					}));
+		}
+
+		for (Future<?> future : futures) {
+			future.get();
+		}
 	}
 
 	private void _createTables() throws Exception {
@@ -224,11 +250,13 @@ public class DBMigrationImportProcess {
 		for (File file : files) {
 			sb.append(_readFile(file));
 
-			if ((++count % _COMPANY_BATCH_SIZE) == 0) {
-				_runSQLTemplate(_targetDataSource, sb.toString());
-
-				sb.setIndex(0);
+			if ((++count % _COMPANY_BATCH_SIZE) != 0) {
+				continue;
 			}
+
+			_runSQLTemplate(_targetDataSource, sb.toString());
+
+			sb.setIndex(0);
 		}
 
 		if (sb.index() > 0) {
@@ -237,13 +265,17 @@ public class DBMigrationImportProcess {
 	}
 
 	private String _getDataSourceInfo(
-			String partitionName, DataSource sourceDataSource,
-			DataSource targetDataSource)
+			DBCopyTablesProcess dbCopyTablesProcess, String partitionName,
+			DataSource sourceDataSource, DataSource targetDataSource)
 		throws Exception {
 
 		if (Validator.isNull(partitionName)) {
 			partitionName = "Default";
 		}
+
+		String customTableAndColumnInfos = StringUtil.merge(
+			dbCopyTablesProcess.getCustomTableAndColumnInfos(),
+			StringPool.NEW_LINE + partitionName + " partition ");
 
 		Set<String> sourceTableNames = _getNames(sourceDataSource, "TABLE");
 		Set<String> sourceViewNames = _getNames(sourceDataSource, "VIEW");
@@ -268,6 +300,7 @@ public class DBMigrationImportProcess {
 					_asymmetricDifference(sourceTableNames, targetTableNames),
 				partitionName + " partition missing target views: " +
 					_asymmetricDifference(sourceViewNames, targetViewNames),
+				partitionName + " partition " + customTableAndColumnInfos,
 				StringPool.NEW_LINE
 			},
 			StringPool.NEW_LINE);
@@ -340,29 +373,31 @@ public class DBMigrationImportProcess {
 				sb.append(line);
 				sb.append(StringPool.NEW_LINE);
 
-				if (line.endsWith(";")) {
-					String sql = sb.toString();
+				if (!line.endsWith(";")) {
+					continue;
+				}
 
-					sb.setIndex(0);
+				String sql = sb.toString();
 
-					if (StringUtil.startsWith(sql, "create or replace rule")) {
-						_syncFinalSQLs.add(sql);
-					}
-					else if (StringUtil.startsWith(
-								sql, "create schema if not exists")) {
+				sb.setIndex(0);
 
-						String[] parts = StringUtil.split(sql, CharPool.SPACE);
+				if (StringUtil.startsWith(sql, "create or replace rule")) {
+					_syncFinalSQLs.add(sql);
+				}
+				else if (StringUtil.startsWith(
+							sql, "create schema if not exists")) {
 
-						String partitionName = StringUtil.removeChar(
-							parts[5], CharPool.SEMICOLON);
+					String[] parts = StringUtil.split(sql, CharPool.SPACE);
 
-						_partitionNames.add(partitionName);
+					String partitionName = StringUtil.removeChar(
+						parts[5], CharPool.SEMICOLON);
 
-						_syncInitialSQLs.add(sql);
-					}
-					else {
-						_asyncSQLs.add(sql);
-					}
+					_partitionNames.add(partitionName);
+
+					_syncInitialSQLs.add(sql);
+				}
+				else {
+					_asyncSQLs.add(sql);
 				}
 			}
 		}
@@ -454,8 +489,10 @@ public class DBMigrationImportProcess {
 	private static final int _COMPANY_BATCH_SIZE = 5;
 
 	private final List<String> _asyncSQLs = new ArrayList<>();
-	private final List<String> _dataSourceInfos = Collections.synchronizedList(
-		new ArrayList<>());
+	private final List<Callable<String>> _dataSourceInfos =
+		Collections.synchronizedList(new ArrayList<>());
+	private final List<DBCopyTablesProcess> _dbCopyTablesProcesses =
+		Collections.synchronizedList(new ArrayList<>());
 	private final ExecutorService _executorService =
 		Executors.newFixedThreadPool(5);
 	private final List<String> _partitionNames = new ArrayList<>();

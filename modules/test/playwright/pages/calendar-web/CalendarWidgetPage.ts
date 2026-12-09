@@ -5,6 +5,7 @@
 
 import {Locator, Page} from '@playwright/test';
 
+import {clickAndExpectToBeVisible} from '../../utils/clickAndExpectToBeVisible';
 import {waitForAlert} from '../../utils/waitForAlert';
 import {ModalRecurrencePage} from './ModalRecurrencePage';
 
@@ -119,7 +120,7 @@ export class CalendarWidgetPage {
 			.last();
 		this.eventDetailsWorkflowStatus = page
 			.frameLocator('iframe')
-			.locator('.panel-body .workflow-value');
+			.locator('.property-list .label');
 		this.hideSidebarIcon = page.locator(
 			'.calendar-portlet-column-toggler .lexicon-icon-caret-left'
 		);
@@ -338,15 +339,17 @@ export class CalendarWidgetPage {
 	}
 
 	async deleteEvent(title: string) {
-		await this.page
-			.locator('.scheduler-event-content', {hasText: title})
-			.click();
-
 		this.page.once('dialog', async (dialog) => {
 			await dialog.accept();
 		});
 
-		await this.page.getByRole('button', {name: 'Delete'}).click();
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: this.page.getByRole('button', {name: 'Delete'}),
+			trigger: this.page.locator('.scheduler-event-content', {
+				hasText: title,
+			}),
+		});
 	}
 
 	async fillEventWithRecurrenceAndAllDay(
@@ -393,11 +396,13 @@ export class CalendarWidgetPage {
 	}
 
 	async openEventDetails(title: string) {
-		await this.page
-			.locator('.scheduler-event-content', {hasText: title})
-			.click();
-
-		await this.page.getByRole('button', {name: 'View Details'}).click();
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: this.page.getByRole('button', {name: 'View Details'}),
+			trigger: this.page.locator('.scheduler-event-content', {
+				hasText: title,
+			}),
+		});
 
 		await this.page.waitForLoadState('networkidle');
 	}

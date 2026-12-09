@@ -14,6 +14,8 @@ import com.liferay.commerce.constants.CommercePaymentMethodConstants;
 import com.liferay.commerce.currency.model.CommerceCurrency;
 import com.liferay.commerce.currency.service.CommerceCurrencyLocalService;
 import com.liferay.commerce.model.CommerceOrder;
+import com.liferay.commerce.payment.model.CommercePaymentMethodGroupRel;
+import com.liferay.commerce.payment.service.CommercePaymentMethodGroupRelLocalService;
 import com.liferay.commerce.product.model.CommerceChannel;
 import com.liferay.commerce.service.CommerceOrderLocalService;
 import com.liferay.commerce.test.util.CommerceTestUtil;
@@ -24,7 +26,6 @@ import com.liferay.list.type.service.ListTypeDefinitionLocalService;
 import com.liferay.list.type.service.ListTypeEntryLocalService;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.test.util.CompanyConfigurationTemporarySwapper;
-import com.liferay.portal.kernel.bean.BeanPropertiesUtil;
 import com.liferay.portal.kernel.model.Address;
 import com.liferay.portal.kernel.model.Country;
 import com.liferay.portal.kernel.model.Region;
@@ -34,6 +35,7 @@ import com.liferay.portal.kernel.service.CountryLocalService;
 import com.liferay.portal.kernel.service.RegionLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.rule.DataGuard;
+import com.liferay.portal.kernel.test.util.CountryTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -90,12 +92,22 @@ public class BillingAddressResourceTest
 		CommerceChannel commerceChannel = CommerceTestUtil.addCommerceChannel(
 			testGroup.getGroupId(), commerceCurrency.getCode());
 
+		CommercePaymentMethodGroupRel commercePaymentMethodGroupRel =
+			_commercePaymentMethodGroupRelLocalService.
+				addCommercePaymentMethodGroupRel(
+					_user.getUserId(), commerceChannel.getGroupId(),
+					RandomTestUtil.randomLocaleStringMap(),
+					RandomTestUtil.randomLocaleStringMap(), true, null,
+					RandomTestUtil.randomString(), RandomTestUtil.nextDouble(),
+					null);
+
 		_commerceOrder = _commerceOrderLocalService.addCommerceOrder(
 			_user.getUserId(), commerceChannel.getGroupId(), 0,
 			_accountEntry.getAccountEntryId(), commerceCurrency.getCode(),
 			CommerceOrderConstants.TYPE_PK_FULFILLMENT, 0, 0,
-			RandomTestUtil.randomString(), RandomTestUtil.randomString(), 1, 1,
-			2022, 0, 0, CommerceOrderConstants.ORDER_STATUS_OPEN,
+			commercePaymentMethodGroupRel.getPaymentIntegrationKey(),
+			RandomTestUtil.randomString(), 1, 1, 2022, 0, 0,
+			CommerceOrderConstants.ORDER_STATUS_OPEN,
 			CommercePaymentMethodConstants.TYPE_OFFLINE,
 			RandomTestUtil.randomString(), BigDecimal.ONE,
 			RandomTestUtil.randomString(), BigDecimal.ONE, BigDecimal.ONE,
@@ -103,9 +115,11 @@ public class BillingAddressResourceTest
 			_serviceContext);
 
 		_country = _countryLocalService.addCountry(
-			null, "XY", "XYZ", true, true, RandomTestUtil.randomString(),
+			null, CountryTestUtil.randomA2(testCompany.getCompanyId()),
+			CountryTestUtil.randomA3(testCompany.getCompanyId()), true, true,
 			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			RandomTestUtil.nextDouble(), true, true, false, _serviceContext);
+			RandomTestUtil.randomString(), RandomTestUtil.nextDouble(), true,
+			true, false, _serviceContext);
 
 		_region = _regionLocalService.addRegion(
 			null, _country.getCountryId(), true, RandomTestUtil.randomString(),
@@ -159,9 +173,6 @@ public class BillingAddressResourceTest
 		BillingAddress expectedPatchBillingAddress =
 			randomPatchBillingAddress.clone();
 
-		BeanPropertiesUtil.copyProperties(
-			expectedPatchBillingAddress, randomPatchBillingAddress);
-
 		BillingAddress getBillingAddress =
 			billingAddressResource.
 				getOrderByExternalReferenceCodeBillingAddress(
@@ -182,9 +193,6 @@ public class BillingAddressResourceTest
 		BillingAddress expectedPatchBillingAddress =
 			randomPatchBillingAddress.clone();
 
-		BeanPropertiesUtil.copyProperties(
-			expectedPatchBillingAddress, randomPatchBillingAddress);
-
 		BillingAddress getBillingAddress =
 			billingAddressResource.getOrderIdBillingAddress(
 				_commerceOrder.getCommerceOrderId());
@@ -198,8 +206,8 @@ public class BillingAddressResourceTest
 	@Override
 	protected String[] getAdditionalAssertFieldNames() {
 		return new String[] {
-			"city", "description", "name", "phoneNumber", "street1", "street2",
-			"street3", "subtype", "zip"
+			"city", "description", "externalReferenceCode", "name",
+			"phoneNumber", "street1", "street2", "street3", "subtype", "zip"
 		};
 	}
 
@@ -335,6 +343,10 @@ public class BillingAddressResourceTest
 
 	@Inject
 	private CommerceOrderLocalService _commerceOrderLocalService;
+
+	@Inject
+	private CommercePaymentMethodGroupRelLocalService
+		_commercePaymentMethodGroupRelLocalService;
 
 	private Country _country;
 

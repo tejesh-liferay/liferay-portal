@@ -349,16 +349,6 @@ public class BookmarksFolderLocalServiceUtil {
 		return getService().getBookmarksFoldersCount();
 	}
 
-	public static List<BookmarksFolder> getCompanyFolders(
-		long companyId, int start, int end) {
-
-		return getService().getCompanyFolders(companyId, start, end);
-	}
-
-	public static int getCompanyFoldersCount(long companyId) {
-		return getService().getCompanyFoldersCount(companyId);
-	}
-
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
 		getExportActionableDynamicQuery(
 			com.liferay.exportimport.kernel.lar.PortletDataContext
@@ -371,16 +361,6 @@ public class BookmarksFolderLocalServiceUtil {
 		throws PortalException {
 
 		return getService().getFolder(folderId);
-	}
-
-	public static List<BookmarksFolder> getFolders(long groupId) {
-		return getService().getFolders(groupId);
-	}
-
-	public static List<BookmarksFolder> getFolders(
-		long groupId, long parentFolderId) {
-
-		return getService().getFolders(groupId, parentFolderId);
 	}
 
 	public static List<BookmarksFolder> getFolders(
@@ -406,13 +386,6 @@ public class BookmarksFolderLocalServiceUtil {
 		long groupId, long folderId, int status) {
 
 		return getService().getFoldersAndEntries(groupId, folderId, status);
-	}
-
-	public static List<Object> getFoldersAndEntries(
-		long groupId, long folderId, int status, int start, int end) {
-
-		return getService().getFoldersAndEntries(
-			groupId, folderId, status, start, end);
 	}
 
 	public static List<Object> getFoldersAndEntries(
@@ -588,4 +561,4 @@ public class BookmarksFolderLocalServiceUtil {
 			BookmarksFolderLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:153036870
+// LIFERAY-SERVICE-BUILDER-HASH:662307455

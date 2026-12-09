@@ -12,12 +12,13 @@ import com.liferay.portal.kernel.cache.PortalCacheException;
 import com.liferay.portal.kernel.cache.PortalCacheHelperUtil;
 import com.liferay.portal.kernel.cache.PortalCacheListener;
 import com.liferay.portal.kernel.cache.PortalCacheManagerNames;
-import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.model.UserGroup;
 import com.liferay.portal.kernel.service.UserGroupLocalServiceUtil;
 import com.liferay.portal.kernel.test.rule.TomcatClusterTestRule;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserGroupTestUtil;
+import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.test.cluster.tomcat.TomcatCluster;
 import com.liferay.portal.test.cluster.tomcat.TomcatNode;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
@@ -108,6 +109,9 @@ public class ClusterCacheReplicationTest implements Serializable {
 						PortalCacheHelperUtil.getPortalCache(
 							PortalCacheManagerNames.MULTI_VM, testCacheName);
 
+					portalCache.registerPortalCacheListener(
+						new TestPortalCacheListener());
+
 					String value = portalCache.get(testKey);
 
 					portalCache.put(testKey, testValue1);
@@ -166,6 +170,10 @@ public class ClusterCacheReplicationTest implements Serializable {
 						PortalCacheHelperUtil.getPortalCache(
 							PortalCacheManagerNames.MULTI_VM, testCacheName);
 
+					TestPortalCacheListener.await(
+						portalCache,
+						TestPortalCacheListener::getRemoveCountDownLatch);
+
 					return portalCache.get(testKey);
 				}));
 	}
@@ -181,9 +189,11 @@ public class ClusterCacheReplicationTest implements Serializable {
 
 		TomcatNode.ClusterExecutable<ArrayList<UserGroup>>
 			getUserGroupsClusterExecutable = () -> new ArrayList<>(
-				UserGroupLocalServiceUtil.getUserGroups(
-					TestPropsValues.getCompanyId(), userGroupNamePrefix + "%",
-					QueryUtil.ALL_POS, QueryUtil.ALL_POS));
+				ListUtil.filter(
+					UserGroupLocalServiceUtil.getUserGroups(
+						TestPropsValues.getCompanyId()),
+					userGroup -> StringUtil.startsWith(
+						userGroup.getName(), userGroupNamePrefix)));
 
 		List<UserGroup> userGroups = _tomcatNode1.syncExecute(
 			getUserGroupsClusterExecutable);
@@ -209,8 +219,9 @@ public class ClusterCacheReplicationTest implements Serializable {
 
 		userGroups = _tomcatNode2.syncExecute(getUserGroupsClusterExecutable);
 
-		Assert.assertEquals(userGroups.toString(), 1, userGroups.size());
 		Assert.assertEquals(userGroup1, userGroups.get(0));
+
+		Assert.assertEquals(userGroups.toString(), 1, userGroups.size());
 
 		// Add user group 2 on node 1
 
@@ -231,9 +242,10 @@ public class ClusterCacheReplicationTest implements Serializable {
 
 		userGroups = _tomcatNode2.syncExecute(getUserGroupsClusterExecutable);
 
-		Assert.assertEquals(userGroups.toString(), 2, userGroups.size());
 		Assert.assertEquals(userGroup1, userGroups.get(0));
 		Assert.assertEquals(userGroup2, userGroups.get(1));
+
+		Assert.assertEquals(userGroups.toString(), 2, userGroups.size());
 
 		// Remove user group 1 and user group 2 on node 2
 

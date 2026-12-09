@@ -5,6 +5,7 @@
 
 package com.liferay.fragment.service.impl;
 
+import com.liferay.batch.engine.thread.local.BatchEngineThreadLocal;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.model.DepotEntryGroupRel;
 import com.liferay.depot.service.DepotEntryGroupRelLocalService;
@@ -16,18 +17,30 @@ import com.liferay.fragment.configuration.FragmentServiceConfiguration;
 import com.liferay.fragment.constants.FragmentPortletKeys;
 import com.liferay.fragment.exception.DuplicateFragmentEntryKeyException;
 import com.liferay.fragment.exception.FragmentEntryNameException;
-import com.liferay.fragment.exception.NoSuchEntryException;
+import com.liferay.fragment.exception.FragmentEntryPreviewFileEntryIdException;
 import com.liferay.fragment.exception.RequiredFragmentEntryException;
 import com.liferay.fragment.model.FragmentCollection;
+import com.liferay.fragment.model.FragmentCompositionTable;
 import com.liferay.fragment.model.FragmentEntry;
 import com.liferay.fragment.model.FragmentEntryLink;
+import com.liferay.fragment.model.FragmentEntryTable;
 import com.liferay.fragment.model.FragmentEntryVersion;
 import com.liferay.fragment.processor.FragmentEntryProcessorRegistry;
 import com.liferay.fragment.service.FragmentEntryLinkLocalService;
 import com.liferay.fragment.service.base.FragmentEntryLocalServiceBaseImpl;
 import com.liferay.fragment.service.persistence.FragmentCollectionPersistence;
+import com.liferay.fragment.service.persistence.FragmentCompositionPersistence;
 import com.liferay.fragment.validator.FragmentEntryValidator;
 import com.liferay.petra.function.transform.TransformUtil;
+import com.liferay.petra.sql.dsl.Column;
+import com.liferay.petra.sql.dsl.DSLFunctionFactoryUtil;
+import com.liferay.petra.sql.dsl.DSLQueryFactoryUtil;
+import com.liferay.petra.sql.dsl.Table;
+import com.liferay.petra.sql.dsl.base.BaseTable;
+import com.liferay.petra.sql.dsl.expression.Predicate;
+import com.liferay.petra.sql.dsl.query.DSLQuery;
+import com.liferay.petra.sql.dsl.query.GroupByStep;
+import com.liferay.petra.sql.dsl.spi.expression.Scalar;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
@@ -43,6 +56,7 @@ import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.ModelHintsUtil;
 import com.liferay.portal.kernel.model.Repository;
@@ -50,7 +64,6 @@ import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepository;
-import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.repository.model.Folder;
 import com.liferay.portal.kernel.search.Indexable;
@@ -61,6 +74,7 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
+import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.GroupThreadLocal;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.OrderByComparator;
@@ -70,6 +84,9 @@ import com.liferay.portal.kernel.util.UniqueUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 
+import java.sql.Types;
+
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -316,7 +333,9 @@ public class FragmentEntryLocalServiceImpl
 	public FragmentEntry deleteFragmentEntry(FragmentEntry fragmentEntry)
 		throws PortalException {
 
-		if (!GroupThreadLocal.isDeleteInProcess() &&
+		if ((!BatchEngineThreadLocal.isBatchImportInProcess() ||
+			 !ExportImportThreadLocal.isLayoutDataDeletionImportInProcess()) &&
+			!GroupThreadLocal.isDeleteInProcess() &&
 			(fragmentEntry.getUsageCount() > 0)) {
 
 			throw new RequiredFragmentEntryException();
@@ -330,29 +349,8 @@ public class FragmentEntryLocalServiceImpl
 		_fragmentEntryLinkLocalService.deleteFragmentEntryLinksByFragmentEntry(
 			fragmentEntry, true);
 
-		if (fragmentEntry.getPreviewFileEntryId() > 0) {
-			boolean deletePreviewFileEntry = true;
-
-			if (fragmentEntry.isDraft() &&
-				(fragmentEntry.getHeadId() !=
-					fragmentEntry.getFragmentEntryId())) {
-
-				FragmentEntry publishedFragmentEntry = fetchFragmentEntry(
-					fragmentEntry.getHeadId());
-
-				if ((publishedFragmentEntry != null) &&
-					(fragmentEntry.getPreviewFileEntryId() ==
-						publishedFragmentEntry.getPreviewFileEntryId())) {
-
-					deletePreviewFileEntry = false;
-				}
-			}
-
-			if (deletePreviewFileEntry) {
-				PortletFileRepositoryUtil.deletePortletFileEntry(
-					fragmentEntry.getPreviewFileEntryId());
-			}
-		}
+		_deletePreviewFileEntry(
+			fragmentEntry, fragmentEntry.getPreviewFileEntryId());
 
 		if (fragmentEntry.isDraft()) {
 			return deleteDraft(fragmentEntry);
@@ -456,6 +454,114 @@ public class FragmentEntryLocalServiceImpl
 	}
 
 	@Override
+	public List<Object> getFragmentCompositionsAndFragmentEntries(
+		long groupId, long fragmentCollectionId, int status, int start, int end,
+		OrderByComparator<?> orderByComparator) {
+
+		return getFragmentCompositionsAndFragmentEntries(
+			groupId, fragmentCollectionId, StringPool.BLANK, status, start, end,
+			orderByComparator);
+	}
+
+	@Override
+	public List<Object> getFragmentCompositionsAndFragmentEntries(
+		long groupId, long fragmentCollectionId, String name, int status,
+		int start, int end, OrderByComparator<?> orderByComparator) {
+
+		List<Object> fragmentCompositionsAndFragmentEntries = new ArrayList<>();
+
+		Table<?> fragmentCompositionsAndFragmentEntriesTable =
+			_getFragmentCompositionGroupByStep(
+				groupId, fragmentCollectionId, name, status
+			).unionAll(
+				_getFragmentEntryGroupByStep(
+					groupId, fragmentCollectionId, name, status)
+			).as(
+				"TEMP_TABLE",
+				FragmentCompositionsAndFragmentEntriesTable.INSTANCE
+			);
+
+		DSLQuery dslQuery = DSLQueryFactoryUtil.select(
+			fragmentCompositionsAndFragmentEntriesTable
+		).from(
+			fragmentCompositionsAndFragmentEntriesTable
+		).orderBy(
+			fragmentCompositionsAndFragmentEntriesTable, orderByComparator
+		).limit(
+			start, end
+		);
+
+		for (Object[] array :
+				fragmentEntryPersistence.<List<Object[]>>dslQuery(dslQuery)) {
+
+			long fragmentCompositionId = GetterUtil.getLong(array[0]);
+
+			if (fragmentCompositionId > 0) {
+				fragmentCompositionsAndFragmentEntries.add(
+					_fragmentCompositionPersistence.fetchByPrimaryKey(
+						fragmentCompositionId));
+
+				continue;
+			}
+
+			fragmentCompositionsAndFragmentEntries.add(
+				fragmentEntryPersistence.fetchByPrimaryKey(
+					GetterUtil.getLong(array[1])));
+		}
+
+		return fragmentCompositionsAndFragmentEntries;
+	}
+
+	@Override
+	public int getFragmentCompositionsAndFragmentEntriesCount(
+		long groupId, long fragmentCollectionId, int status) {
+
+		return getFragmentCompositionsAndFragmentEntriesCount(
+			groupId, fragmentCollectionId, null, status);
+	}
+
+	@Override
+	public int getFragmentCompositionsAndFragmentEntriesCount(
+		long groupId, long fragmentCollectionId, String name, int status) {
+
+		Table<?> fragmentCompositionsAndFragmentEntriesTable =
+			DSLQueryFactoryUtil.countDistinct(
+				FragmentCompositionTable.INSTANCE.fragmentCompositionId
+			).from(
+				FragmentCompositionTable.INSTANCE
+			).where(
+				_getFragmentCompositionWherePredicate(
+					groupId, fragmentCollectionId, name, status)
+			).unionAll(
+				DSLQueryFactoryUtil.countDistinct(
+					FragmentEntryTable.INSTANCE.fragmentEntryId
+				).from(
+					FragmentEntryTable.INSTANCE
+				).where(
+					_getFragmentEntryWherePredicate(
+						groupId, fragmentCollectionId, name, status)
+				)
+			).as(
+				"TEMP_TABLE"
+			);
+
+		DSLQuery dslQuery = DSLQueryFactoryUtil.select(
+		).from(
+			fragmentCompositionsAndFragmentEntriesTable
+		);
+
+		int count = 0;
+
+		for (Object countValue :
+				fragmentEntryPersistence.<List<Object>>dslQuery(dslQuery)) {
+
+			count += GetterUtil.getInteger(countValue);
+		}
+
+		return count;
+	}
+
+	@Override
 	public List<FragmentEntry> getFragmentEntries(long fragmentCollectionId) {
 		return fragmentEntryPersistence.findByFragmentCollectionId(
 			fragmentCollectionId);
@@ -485,15 +591,6 @@ public class FragmentEntryLocalServiceImpl
 		return fragmentEntryPersistence.findByG_FCI_S(
 			groupId, fragmentCollectionId, status, start, end,
 			orderByComparator);
-	}
-
-	@Override
-	public List<FragmentEntry> getFragmentEntries(
-		long groupId, long fragmentCollectionId, int start, int end,
-		OrderByComparator<FragmentEntry> orderByComparator) {
-
-		return fragmentEntryPersistence.findByG_FCI(
-			groupId, fragmentCollectionId, start, end, orderByComparator);
 	}
 
 	@Override
@@ -532,39 +629,11 @@ public class FragmentEntryLocalServiceImpl
 
 	@Override
 	public List<FragmentEntry> getFragmentEntriesByUuidAndCompanyId(
-		String uuid, long companyId) {
-
-		return fragmentEntryPersistence.findByUuid_C(uuid, companyId);
-	}
-
-	@Override
-	public List<FragmentEntry> getFragmentEntriesByUuidAndCompanyId(
 		String uuid, long companyId, int start, int end,
 		OrderByComparator<FragmentEntry> orderByComparator) {
 
 		return fragmentEntryPersistence.findByUuid_C(
 			uuid, companyId, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getFragmentEntriesCount(long fragmentCollectionId) {
-		return fragmentEntryPersistence.countByFragmentCollectionId(
-			fragmentCollectionId);
-	}
-
-	@Override
-	public FragmentEntry getFragmentEntryByUuidAndGroupId(
-			String uuid, long groupId)
-		throws PortalException {
-
-		FragmentEntry fragmentEntry = fetchFragmentEntryByUuidAndGroupId(
-			uuid, groupId);
-
-		if (fragmentEntry == null) {
-			throw new NoSuchEntryException();
-		}
-
-		return fragmentEntry;
 	}
 
 	@Override
@@ -631,6 +700,8 @@ public class FragmentEntryLocalServiceImpl
 	public FragmentEntry publishDraft(FragmentEntry draftFragmentEntry)
 		throws PortalException {
 
+		_validatePreviewFileEntryId(draftFragmentEntry);
+
 		FragmentEntry publishedFragmentEntry = fetchFragmentEntry(
 			draftFragmentEntry.getHeadId());
 
@@ -646,8 +717,22 @@ public class FragmentEntryLocalServiceImpl
 
 	@Indexable(type = IndexableType.REINDEX)
 	@Override
+	public FragmentEntry updateDraft(FragmentEntry draftFragmentEntry)
+		throws PortalException {
+
+		draftFragmentEntry.setStatus(WorkflowConstants.STATUS_DRAFT);
+
+		_validatePreviewFileEntryId(draftFragmentEntry);
+
+		return super.updateDraft(draftFragmentEntry);
+	}
+
+	@Indexable(type = IndexableType.REINDEX)
+	@Override
 	public FragmentEntry updateFragmentEntry(FragmentEntry fragmentEntry)
 		throws PortalException {
+
+		_validatePreviewFileEntryId(fragmentEntry);
 
 		FragmentEntry draftFragmentEntry = null;
 
@@ -662,6 +747,8 @@ public class FragmentEntryLocalServiceImpl
 				draftFragmentEntry = getDraft(fragmentEntry);
 			}
 		}
+
+		draftFragmentEntry.setStatus(WorkflowConstants.STATUS_DRAFT);
 
 		FragmentEntry updatedDraftFragmentEntry =
 			fragmentEntryPersistence.update(draftFragmentEntry);
@@ -696,15 +783,18 @@ public class FragmentEntryLocalServiceImpl
 		FragmentEntry fragmentEntry = fragmentEntryPersistence.findByPrimaryKey(
 			fragmentEntryId);
 
+		_validatePreviewFileEntryId(
+			fragmentEntry.getCompanyId(), fragmentEntry.getGroupId(),
+			previewFileEntryId);
+
 		long previousPreviewFileEntryId = fragmentEntry.getPreviewFileEntryId();
 
 		fragmentEntry.setPreviewFileEntryId(previewFileEntryId);
 
 		fragmentEntry = fragmentEntryPersistence.update(fragmentEntry);
 
-		if ((previewFileEntryId == 0) && (previousPreviewFileEntryId > 0)) {
-			_portletFileRepository.deletePortletFileEntry(
-				previousPreviewFileEntryId);
+		if (previewFileEntryId == 0) {
+			_deletePreviewFileEntry(fragmentEntry, previousPreviewFileEntryId);
 		}
 
 		return fragmentEntry;
@@ -723,6 +813,12 @@ public class FragmentEntryLocalServiceImpl
 			fragmentEntryId);
 
 		_validate(name);
+
+		if (previewFileEntryId != fragmentEntry.getPreviewFileEntryId()) {
+			_validatePreviewFileEntryId(
+				fragmentEntry.getCompanyId(), fragmentEntry.getGroupId(),
+				previewFileEntryId);
+		}
 
 		if (WorkflowConstants.STATUS_APPROVED == status) {
 			JSONObject configurationJSONObject =
@@ -817,21 +913,22 @@ public class FragmentEntryLocalServiceImpl
 				fragmentEntry.getUserId());
 
 			FileEntry existingFileEntry =
-				PortletFileRepositoryUtil.fetchPortletFileEntry(
+				_portletFileRepository.fetchPortletFileEntry(
 					fragmentEntry.getGroupId(), folderId, fileName);
 
-			if (existingFileEntry == null) {
-				FileEntry fileEntry = entry.getValue();
-
-				PortletFileRepositoryUtil.addPortletFileEntry(
-					null, serviceContext.getScopeGroupId(),
-					serviceContext.getUserId(),
-					FragmentCollection.class.getName(),
-					targetFragmentCollection.getFragmentCollectionId(),
-					FragmentPortletKeys.FRAGMENT, folderId,
-					fileEntry.getContentStream(), fileName,
-					fileEntry.getMimeType(), false);
+			if (existingFileEntry != null) {
+				continue;
 			}
+
+			FileEntry fileEntry = entry.getValue();
+
+			_portletFileRepository.addPortletFileEntry(
+				null, serviceContext.getScopeGroupId(),
+				serviceContext.getUserId(), FragmentCollection.class.getName(),
+				targetFragmentCollection.getFragmentCollectionId(),
+				FragmentPortletKeys.FRAGMENT, folderId,
+				fileEntry.getContentStream(), fileName, fileEntry.getMimeType(),
+				false);
 		}
 	}
 
@@ -840,41 +937,29 @@ public class FragmentEntryLocalServiceImpl
 			FragmentEntry targetFragmentEntry)
 		throws PortalException {
 
-		if (sourceFragmentEntry.getPreviewFileEntryId() != 0) {
-			FileEntry fileEntry = _dlAppLocalService.getFileEntry(
-				sourceFragmentEntry.getPreviewFileEntryId());
-
-			Repository repository =
-				PortletFileRepositoryUtil.fetchPortletRepository(
-					groupId, FragmentPortletKeys.FRAGMENT);
-
-			if (repository == null) {
-				ServiceContext addPortletRepositoryServiceContext =
-					new ServiceContext();
-
-				addPortletRepositoryServiceContext.setAddGroupPermissions(true);
-				addPortletRepositoryServiceContext.setAddGuestPermissions(true);
-
-				repository = PortletFileRepositoryUtil.addPortletRepository(
-					groupId, FragmentPortletKeys.FRAGMENT,
-					addPortletRepositoryServiceContext);
-			}
-
-			String fileName =
-				targetFragmentEntry.getFragmentEntryId() + "_preview." +
-					fileEntry.getExtension();
-
-			fileEntry = PortletFileRepositoryUtil.addPortletFileEntry(
-				null, groupId, userId, FragmentEntry.class.getName(),
-				targetFragmentEntry.getFragmentEntryId(),
-				FragmentPortletKeys.FRAGMENT, repository.getDlFolderId(),
-				fileEntry.getContentStream(), fileName, fileEntry.getMimeType(),
-				false);
-
-			updateFragmentEntry(
-				targetFragmentEntry.getFragmentEntryId(),
-				fileEntry.getFileEntryId());
+		if (sourceFragmentEntry.getPreviewFileEntryId() == 0) {
+			return;
 		}
+
+		FileEntry fileEntry = _dlAppLocalService.getFileEntry(
+			sourceFragmentEntry.getPreviewFileEntryId());
+
+		Repository repository = _getRepository(groupId);
+
+		String fileName =
+			targetFragmentEntry.getFragmentEntryId() + "_preview." +
+				fileEntry.getExtension();
+
+		fileEntry = _portletFileRepository.addPortletFileEntry(
+			null, groupId, userId, FragmentEntry.class.getName(),
+			targetFragmentEntry.getFragmentEntryId(),
+			FragmentPortletKeys.FRAGMENT, repository.getDlFolderId(),
+			fileEntry.getContentStream(), fileName, fileEntry.getMimeType(),
+			false);
+
+		updateFragmentEntry(
+			targetFragmentEntry.getFragmentEntryId(),
+			fileEntry.getFileEntryId());
 	}
 
 	private void _copyFragmentEntryResources(
@@ -943,6 +1028,31 @@ public class FragmentEntryLocalServiceImpl
 		}
 	}
 
+	private void _deletePreviewFileEntry(
+			FragmentEntry fragmentEntry, long previewFileEntryId)
+		throws PortalException {
+
+		if (previewFileEntryId <= 0) {
+			return;
+		}
+
+		if (fragmentEntry.isDraft() &&
+			(fragmentEntry.getHeadId() != fragmentEntry.getFragmentEntryId())) {
+
+			FragmentEntry publishedFragmentEntry = fetchFragmentEntry(
+				fragmentEntry.getHeadId());
+
+			if ((publishedFragmentEntry != null) &&
+				(previewFileEntryId ==
+					publishedFragmentEntry.getPreviewFileEntryId())) {
+
+				return;
+			}
+		}
+
+		_portletFileRepository.deletePortletFileEntry(previewFileEntryId);
+	}
+
 	private DepotEntry _fetchGroupDepotEntry(Group group) {
 		if (!group.isDepot()) {
 			return null;
@@ -966,12 +1076,87 @@ public class FragmentEntryLocalServiceImpl
 			FileEntry fileEntry = fragmentCollection.getResource(
 				matcher.group(1));
 
-			if (fileEntry != null) {
-				fileEntries.put(matcher.group(1), fileEntry);
+			if (fileEntry == null) {
+				continue;
 			}
+
+			fileEntries.put(matcher.group(1), fileEntry);
 		}
 
 		return fileEntries;
+	}
+
+	private GroupByStep _getFragmentCompositionGroupByStep(
+		long groupId, long fragmentCollectionId, String name, int status) {
+
+		return DSLQueryFactoryUtil.selectDistinct(
+			FragmentCompositionTable.INSTANCE.fragmentCompositionId,
+			new Scalar<>(
+				0L
+			).as(
+				"fragmentEntryId"
+			),
+			FragmentCompositionTable.INSTANCE.createDate,
+			FragmentCompositionTable.INSTANCE.modifiedDate,
+			FragmentCompositionTable.INSTANCE.name
+		).from(
+			FragmentCompositionTable.INSTANCE
+		).where(
+			_getFragmentCompositionWherePredicate(
+				groupId, fragmentCollectionId, name, status)
+		);
+	}
+
+	private Predicate _getFragmentCompositionWherePredicate(
+		long groupId, long fragmentCollectionId, String name, int status) {
+
+		return FragmentCompositionTable.INSTANCE.groupId.eq(
+			groupId
+		).and(
+			FragmentCompositionTable.INSTANCE.fragmentCollectionId.eq(
+				fragmentCollectionId)
+		).and(
+			() -> {
+				if (Validator.isNull(name)) {
+					return null;
+				}
+
+				return DSLFunctionFactoryUtil.lower(
+					FragmentCompositionTable.INSTANCE.name
+				).like(
+					_customSQL.keywords(name, true, WildcardMode.SURROUND)[0]
+				);
+			}
+		).and(
+			() -> {
+				if (status != WorkflowConstants.STATUS_ANY) {
+					return FragmentCompositionTable.INSTANCE.status.eq(status);
+				}
+
+				return null;
+			}
+		);
+	}
+
+	private GroupByStep _getFragmentEntryGroupByStep(
+		long groupId, long fragmentCollectionId, String name, int status) {
+
+		return DSLQueryFactoryUtil.selectDistinct(
+			new Scalar<>(
+				0L
+			).as(
+				"fragmentCompositionId"
+			),
+			FragmentEntryTable.INSTANCE.fragmentEntryId,
+			FragmentEntryTable.INSTANCE.createDate,
+			FragmentEntryTable.INSTANCE.modifiedDate,
+			FragmentEntryTable.INSTANCE.name
+		).from(
+			FragmentEntryTable.INSTANCE
+		).where(
+			_getFragmentEntryWherePredicate(
+				groupId, fragmentCollectionId, name, status)
+		);
 	}
 
 	private String _getFragmentEntryKey(String fragmentEntryKey) {
@@ -982,6 +1167,44 @@ public class FragmentEntryLocalServiceImpl
 		}
 
 		return StringPool.BLANK;
+	}
+
+	private Predicate _getFragmentEntryWherePredicate(
+		long groupId, long fragmentCollectionId, String name, int status) {
+
+		return FragmentEntryTable.INSTANCE.groupId.eq(
+			groupId
+		).and(
+			FragmentEntryTable.INSTANCE.fragmentCollectionId.eq(
+				fragmentCollectionId)
+		).and(
+			FragmentEntryTable.INSTANCE.head.eq(
+				true
+			).or(
+				FragmentEntryTable.INSTANCE.headId.eq(
+					FragmentEntryTable.INSTANCE.fragmentEntryId)
+			).withParentheses()
+		).and(
+			() -> {
+				if (Validator.isNull(name)) {
+					return null;
+				}
+
+				return DSLFunctionFactoryUtil.lower(
+					FragmentEntryTable.INSTANCE.name
+				).like(
+					_customSQL.keywords(name, true, WildcardMode.SURROUND)[0]
+				);
+			}
+		).and(
+			() -> {
+				if (status != WorkflowConstants.STATUS_ANY) {
+					return FragmentEntryTable.INSTANCE.status.eq(status);
+				}
+
+				return null;
+			}
+		);
 	}
 
 	private long _getOrCreateFolderId(
@@ -1007,7 +1230,7 @@ public class FragmentEntryLocalServiceImpl
 			parentFolderPath = folderPath.substring(0, index);
 		}
 
-		Folder folder = PortletFileRepositoryUtil.addPortletFolder(
+		Folder folder = _portletFileRepository.addPortletFolder(
 			userId, repositoryId,
 			_getOrCreateFolderId(
 				folderIdMap, parentFolderPath, repositoryId, userId),
@@ -1018,10 +1241,9 @@ public class FragmentEntryLocalServiceImpl
 		return folder.getFolderId();
 	}
 
-	private Repository _getRepository(long groupId) throws Exception {
-		Repository repository =
-			PortletFileRepositoryUtil.fetchPortletRepository(
-				groupId, FragmentPortletKeys.FRAGMENT);
+	private Repository _getRepository(long groupId) throws PortalException {
+		Repository repository = _portletFileRepository.fetchPortletRepository(
+			groupId, FragmentPortletKeys.FRAGMENT);
 
 		if (repository == null) {
 			ServiceContext serviceContext = new ServiceContext();
@@ -1029,11 +1251,38 @@ public class FragmentEntryLocalServiceImpl
 			serviceContext.setAddGroupPermissions(true);
 			serviceContext.setAddGuestPermissions(true);
 
-			repository = PortletFileRepositoryUtil.addPortletRepository(
+			repository = _portletFileRepository.addPortletRepository(
 				groupId, FragmentPortletKeys.FRAGMENT, serviceContext);
 		}
 
 		return repository;
+	}
+
+	private boolean _isFragmentRepositoryFileEntry(
+			long companyId, long fileEntryId, long groupId)
+		throws PortalException {
+
+		if (fileEntryId <= 0) {
+			return false;
+		}
+
+		if (groupId == CompanyConstants.SYSTEM) {
+			Group group = _groupLocalService.getCompanyGroup(companyId);
+
+			groupId = group.getGroupId();
+		}
+
+		FileEntry fileEntry = _dlAppLocalService.fetchFileEntry(fileEntryId);
+		Repository repository = _portletFileRepository.fetchPortletRepository(
+			groupId, FragmentPortletKeys.FRAGMENT);
+
+		if ((fileEntry == null) || (repository == null) ||
+			(repository.getRepositoryId() != fileEntry.getRepositoryId())) {
+
+			return false;
+		}
+
+		return true;
 	}
 
 	private void _propagateChanges(FragmentEntry fragmentEntry)
@@ -1187,6 +1436,43 @@ public class FragmentEntryLocalServiceImpl
 		}
 	}
 
+	private void _validatePreviewFileEntryId(FragmentEntry fragmentEntry)
+		throws PortalException {
+
+		FragmentEntry existingFragmentEntry = fetchFragmentEntry(
+			fragmentEntry.getFragmentEntryId());
+
+		if ((existingFragmentEntry == null) && fragmentEntry.isDraft()) {
+			existingFragmentEntry = fetchFragmentEntry(
+				fragmentEntry.getHeadId());
+		}
+
+		if ((existingFragmentEntry != null) &&
+			(existingFragmentEntry.getPreviewFileEntryId() ==
+				fragmentEntry.getPreviewFileEntryId())) {
+
+			return;
+		}
+
+		_validatePreviewFileEntryId(
+			fragmentEntry.getCompanyId(), fragmentEntry.getGroupId(),
+			fragmentEntry.getPreviewFileEntryId());
+	}
+
+	private void _validatePreviewFileEntryId(
+			long companyId, long groupId, long previewFileEntryId)
+		throws PortalException {
+
+		if ((previewFileEntryId > 0) &&
+			!_isFragmentRepositoryFileEntry(
+				companyId, previewFileEntryId, groupId)) {
+
+			throw new FragmentEntryPreviewFileEntryIdException(
+				"Unable to use file entry " + previewFileEntryId +
+					" as a preview");
+		}
+	}
+
 	private static final Log _log = LogFactoryUtil.getLog(
 		FragmentEntryLocalServiceImpl.class);
 
@@ -1212,6 +1498,9 @@ public class FragmentEntryLocalServiceImpl
 	private FragmentCollectionPersistence _fragmentCollectionPersistence;
 
 	@Reference
+	private FragmentCompositionPersistence _fragmentCompositionPersistence;
+
+	@Reference
 	private FragmentEntryLinkLocalService _fragmentEntryLinkLocalService;
 
 	@Reference
@@ -1234,5 +1523,26 @@ public class FragmentEntryLocalServiceImpl
 
 	@Reference
 	private UserLocalService _userLocalService;
+
+	private static class FragmentCompositionsAndFragmentEntriesTable
+		extends BaseTable<FragmentCompositionsAndFragmentEntriesTable> {
+
+		public static final FragmentCompositionsAndFragmentEntriesTable
+			INSTANCE = new FragmentCompositionsAndFragmentEntriesTable();
+
+		public final Column<FragmentCompositionsAndFragmentEntriesTable, Date>
+			modifiedDateColumn = createColumn(
+				"modifiedDate", Date.class, Types.TIMESTAMP,
+				Column.FLAG_DEFAULT);
+		public final Column<FragmentCompositionsAndFragmentEntriesTable, String>
+			nameColumn = createColumn(
+				"name", String.class, Types.VARCHAR, Column.FLAG_DEFAULT);
+
+		private FragmentCompositionsAndFragmentEntriesTable() {
+			super(
+				"TEMP_TABLE", FragmentCompositionsAndFragmentEntriesTable::new);
+		}
+
+	}
 
 }

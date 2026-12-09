@@ -2056,7 +2056,26 @@ jdbc.default.connectionProperties=oracle.jdbc.ReadTimeout=0;oracle.net.CONNECT_T
 
 					Properties gradleProperties = JenkinsResultsParserUtil.getProperties(new File[] {new File("@{workspace.dir}", "gradle.properties")});
 
-					String product = gradleProperties.getProperty("liferay.workspace.product");
+					String workspaceBundleURL = JenkinsResultsParserUtil.getProperty(gradleProperties, "liferay.workspace.bundle.url");
+
+					if (!JenkinsResultsParserUtil.isNullOrEmpty(workspaceBundleURL)) {
+						File bundleFile = new File(mirrorDirName, workspaceBundleURL.replaceFirst("^https?://[^/]+/", ""));
+
+						if (bundleFile.exists()) {
+							project.setProperty("workspace.bundle.url", "file:" + bundleFile.getAbsolutePath());
+
+							System.out.println("Using the mirrored bundle at " + bundleFile);
+						}
+						else {
+							project.setProperty("workspace.bundle.url", workspaceBundleURL);
+
+							System.out.println("Using the workspace bundle at " + workspaceBundleURL);
+						}
+
+						return;
+					}
+
+					String product = JenkinsResultsParserUtil.getProperty(gradleProperties, "liferay.workspace.product");
 
 					if (JenkinsResultsParserUtil.isNullOrEmpty(product)) {
 						return;
@@ -3622,6 +3641,19 @@ include-and-override=${liferay.home}/portal-setup-wizard.properties</echo>
 		</sequential>
 	</macrodef>
 
+	<macrodef name="prepare-portal-search-cluster-health-timeout-osgi-configuration">
+		<sequential>
+			<echo append="true" file="${liferay.home}/osgi/configs/com.liferay.portal.search.elasticsearch8.configuration.ElasticsearchConfiguration.config">${line.separator}clusterHealthTimeout=L"3600000"</echo>
+
+			<if>
+				<available file="${liferay.home}/osgi/configs/com.liferay.portal.search.opensearch2.configuration.OpenSearchConfiguration.config" />
+				<then>
+					<echo append="true" file="${liferay.home}/osgi/configs/com.liferay.portal.search.opensearch2.configuration.OpenSearchConfiguration.config">${line.separator}clusterHealthTimeout=L"3600000"</echo>
+				</then>
+			</if>
+		</sequential>
+	</macrodef>
+
 	<macrodef name="prepare-portal-template-freemarker-osgi-configuration">
 		<sequential>
 			<echo file="${liferay.home}/osgi/configs/com.liferay.portal.template.freemarker.configuration.FreeMarkerEngineConfiguration.config">asyncRenderTimeout=L"7200000"${line.separator}loopCountThreshold=I"2147483647"</echo>
@@ -3659,6 +3691,12 @@ jdbc.read.password=password</echo>
 					<then>
 						<prepare-database-jndi />
 
+						<local name="database.read.url" />
+
+						<condition else="jdbc:mysql://${database.host}/lportal?useUnicode=true&amp;amp;characterEncoding=UTF-8&amp;amp;useFastDateParsing=false&amp;amp;serverTimezone=GMT&amp;amp;dontTrackOpenResources=true&amp;amp;holdResultsOpenOverStatementClose=true" property="database.read.url" value="${database.url}">
+							<equals arg1="${database.type}" arg2="postgresql" />
+						</condition>
+
 						<replace
 							file="${app.server.dir}/conf/context.xml"
 						>
@@ -3688,7 +3726,7 @@ jdbc.read.password=password</echo>
 											name="jdbc/LiferayReadPool"
 											password="password"
 											type="javax.sql.DataSource"
-											url="jdbc:mysql://${database.host}/lportal?useUnicode=true&amp;characterEncoding=UTF-8&amp;useFastDateParsing=false&amp;serverTimezone=GMT&amp;dontTrackOpenResources=true&amp;holdResultsOpenOverStatementClose=true"
+											url="${database.read.url}"
 											username="read_only_user"
 										/>
 								]]>
@@ -4040,6 +4078,36 @@ tell application "Safari" to quit
 							<echo append="true" file="${test.ext.properties.file}">
 								browser.chrome.bin.file=${browser.chrome.bin.file}
 							</echo>
+						</then>
+					</if>
+
+					<get-testcase-property property.name="test.liferay.virtual.instance" />
+
+					<if>
+						<equals arg1="${test.liferay.virtual.instance}" arg2="true" />
+						<then>
+							<propertyregex
+								input="${test.url}"
+								override="true"
+								property="test.url.origin"
+								regexp="(https?:\/\/[^\/]+)"
+								select="\1"
+							/>
+
+							<if>
+								<isset property="test.url.origin" />
+								<then>
+									<if>
+										<isset property="browser.chrome.bin.args" />
+										<then>
+											<var name="browser.chrome.bin.args" value="${browser.chrome.bin.args} --unsafely-treat-insecure-origin-as-secure=${test.url.origin}" />
+										</then>
+										<else>
+											<var name="browser.chrome.bin.args" value="--unsafely-treat-insecure-origin-as-secure=${test.url.origin}" />
+										</else>
+									</if>
+								</then>
+							</if>
 						</then>
 					</if>
 				</then>
@@ -6146,7 +6214,10 @@ ${custom.upgrade.properties}</echo>
 								</elseif>
 								<elseif>
 									<and>
-										<contains string="${database.version}" substring="11.8" />
+										<or>
+											<contains string="${database.version}" substring="11.8" />
+											<contains string="${database.version}" substring="12.3" />
+										</or>
 										<equals arg1="${database.type}" arg2="mariadb" />
 									</and>
 									<then>
@@ -7509,7 +7580,7 @@ log.sanitizer.enabled=false</echo>
 					</then>
 				</elseif>
 				<else>
-					<var name="app.server.tomcat.version" value="10.1.59" />
+					<var name="app.server.tomcat.version" value="10.1.61" />
 				</else>
 			</if>
 
@@ -8299,7 +8370,7 @@ ${docker.start.error}</fail>
 				<elseif>
 					<contains string="${data.archive.type}" substring="partition-large" />
 					<then>
-						<var name="database.docker.database.options.new" value="${database.docker.database.options} --character-set-server=utf8mb4 --innodb_buffer_pool_size=4G --innodb_log_buffer_size=256M --innodb_log_file_size=1G --innodb_write_io_threads=16 --innodb_flush_log_at_trx_commit=0 --innodb-doublewrite=0" />
+						<var name="database.docker.database.options.new" value="${database.docker.database.options} --character-set-server=utf8mb4 --disable-log-bin --innodb-doublewrite=0 --innodb_buffer_pool_size=4G --innodb_flush_log_at_trx_commit=0 --innodb_log_buffer_size=256M --innodb_log_file_size=256M --innodb_write_io_threads=16" />
 					</then>
 				</elseif>
 				<else>
@@ -8365,7 +8436,10 @@ ${docker.start.error}</fail>
 				</elseif>
 				<elseif>
 					<and>
-						<contains string="${database.version}" substring="11.8" />
+						<or>
+							<contains string="${database.version}" substring="11.8" />
+							<contains string="${database.version}" substring="12.3" />
+						</or>
 						<equals arg1="${database.type}" arg2="mariadb" />
 					</and>
 					<then>
@@ -8711,11 +8785,17 @@ ${docker.start.error}</fail>
 				${docker.add.host.hostname.arg} \
 				${docker.add.host.node.name.arg} \
 				--add-host www.able.com:${ip.address} \
+				--add-host www.able.com::: \
 				--add-host www.baker.com:${ip.address} \
+				--add-host www.baker.com::: \
 				--add-host www.charlie.com:${ip.address} \
+				--add-host www.charlie.com::: \
 				--add-host www.dog.com:${ip.address} \
+				--add-host www.dog.com::: \
 				--add-host www.easy.com:${ip.address} \
+				--add-host www.easy.com::: \
 				--add-host www.fox.com:${ip.address} \
+				--add-host www.fox.com::: \
 				${env.ci.arg} \
 				${env.click.to.chat.chatwoot.password} \
 				${env.click.to.chat.crisp.password} \
@@ -9991,10 +10071,39 @@ create database lportal${databases.size} encoding = 'UTF8';</echo>
 							</then>
 						</if>
 
-						<copy
-							file="${sql.dir}${sql.file}"
-							tofile="create.sql"
-						/>
+						<if>
+							<or>
+								<available file="${sql.dir}${sql.file}" />
+								<not>
+									<or>
+										<equals arg1="${database.type}" arg2="mariadb" />
+										<equals arg1="${database.type}" arg2="mysql" />
+										<equals arg1="${database.type}" arg2="postgresql" />
+									</or>
+								</not>
+							</or>
+							<then>
+								<copy
+									file="${sql.dir}${sql.file}"
+									tofile="create.sql"
+								/>
+							</then>
+							<elseif>
+								<equals arg1="${database.type}" arg2="postgresql" />
+								<then>
+									<echo file="create.sql">
+drop database if exists lportal;
+
+create database lportal encoding = 'UTF8';</echo>
+								</then>
+							</elseif>
+							<else>
+								<echo file="create.sql">
+drop database if exists lportal;
+
+create database lportal character set utf8mb4;</echo>
+							</else>
+						</if>
 					</else>
 				</if>
 
@@ -10003,13 +10112,33 @@ create database lportal${databases.size} encoding = 'UTF8';</echo>
 				<if>
 					<isset property="configure.read.write.database" />
 					<then>
-						<echo append="true" file="create.sql">
+						<if>
+							<equals arg1="${database.type}" arg2="postgresql" />
+							<then>
+								<echo append="true" file="create.sql">
+
+\c lportal;
+
+do $do$ begin if not exists (select from pg_roles where rolname = 'read_only_user') then create role read_only_user login password 'password'; end if; end $do$;
+
+grant connect on database lportal to read_only_user;
+
+grant usage on schema public to read_only_user;
+
+grant select on all tables in schema public to read_only_user;
+
+alter default privileges in schema public grant select on tables to read_only_user;</echo>
+							</then>
+							<else>
+								<echo append="true" file="create.sql">
 
 create user 'read_only_user'@'%' identified BY 'password';
 
 grant select ON *.* TO 'read_only_user'@'%';
 
 flush privileges;</echo>
+							</else>
+						</if>
 					</then>
 				</if>
 
@@ -10890,7 +11019,10 @@ org.apache.catalina.ha.session.level=INFO]]>
 					</delete>
 
 					<if>
-						<equals arg1="${database.version}" arg2="2022" />
+						<or>
+							<equals arg1="${database.version}" arg2="2022" />
+							<equals arg1="${database.version}" arg2="2025" />
+						</or>
 						<then>
 							<mirrors-get
 								dest="${todir}"
@@ -12924,7 +13056,7 @@ ${update.properties}</echo>
 		${invoker.filter.helper.log.level}
 		<Logger level="INFO" name="com.liferay.portal.security.audit.router.internal.LoggingAuditMessageProcessor" />
 		<Logger level="${release.local.service.impl.log.level}" name="com.liferay.portal.service.impl.ReleaseLocalServiceImpl" />
-		<Logger level="${dialect.detector.log.level}" name="com.liferay.portal.spring.hibernate.DialectDetector" />
+		<Logger level="${dialect.detector.log.level}" name="com.liferay.portal.spring.hibernate.DialectUtil" />
 		<Logger level="ERROR" name="com.zaxxer.hikari.pool.PoolBase" />
 		<Logger level="ERROR" name="org.apache.http.client.protocol.ResponseProcessCookies" />
 		<Logger level="OFF" name="org.hibernate.engine.jdbc.spi.SqlExceptionHelper" />
@@ -13385,6 +13517,24 @@ enterprise.product.enterprise.search.enabled=false</echo>
 			<then>
 				<echo append="true" file="${project.dir}/portal-test/src/test-portal-impl.properties">
 					object.storage.salesforce.consumer.secret=${object.storage.salesforce.consumer.secret}
+				</echo>
+			</then>
+		</if>
+
+		<if>
+			<isset property="object.storage.salesforce.grant.password.consumer.key" />
+			<then>
+				<echo append="true" file="${project.dir}/portal-test/src/test-portal-impl.properties">
+					object.storage.salesforce.grant.password.consumer.key=${object.storage.salesforce.grant.password.consumer.key}
+				</echo>
+			</then>
+		</if>
+
+		<if>
+			<isset property="object.storage.salesforce.grant.password.consumer.secret" />
+			<then>
+				<echo append="true" file="${project.dir}/portal-test/src/test-portal-impl.properties">
+					object.storage.salesforce.grant.password.consumer.secret=${object.storage.salesforce.grant.password.consumer.secret}
 				</echo>
 			</then>
 		</if>
@@ -14097,28 +14247,12 @@ enterprise.product.enterprise.search.enabled=false</echo>
 	</target>
 
 	<target name="prepare-release-bundle">
-		<ant antfile="build-release-slim.xml" dir="${release.tool.dir}" inheritAll="false" target="dist" useNativeBasedir="true">
-			<property name="override.decrement.module.bnd.versions" value="true" />
+		<ant antfile="build-developer.xml" dir="${release.tool.dir}" inheritAll="false" target="all" useNativeBasedir="true">
+			<property name="build.profile" value="${build.profile}" />
+			<property name="portal.dir" value="${project.dir}" />
 			<property name="project.release.dir.native" value="${release.tool.dir}" />
+			<property name="skip.reset.git" value="true" />
 		</ant>
-
-		<copy
-			overwrite="true"
-			tofile="${project.dir}/liferay-portal-bundle-tomcat.tar.gz"
-		>
-			<fileset
-				dir="dist/"
-				includes="liferay-*-tomcat-*.tar.gz"
-			/>
-		</copy>
-
-		<untar
-			compression="gzip"
-			dest="./bundles"
-			src="liferay-portal-bundle-tomcat.tar.gz"
-		>
-			<cutdirsmapper dirs="1" />
-		</untar>
 
 		<antcall target="deploy-license-xml">
 			<param name="test.build.cmp.license.url" value="${test.cmp.license.url}" />
@@ -14135,6 +14269,7 @@ enterprise.product.enterprise.search.enabled=false</echo>
 		</antcall>
 
 		<prepare-selenium-login-config />
+		<prepare-selenium-required-properties />
 
 		<prepare-selenium-analytics-cloud-properties />
 		<prepare-selenium-app-server-properties />
@@ -14152,7 +14287,6 @@ enterprise.product.enterprise.search.enabled=false</echo>
 		<prepare-selenium-onedrive-properties />
 		<prepare-selenium-openid-properties />
 		<prepare-selenium-recaptcha-properties />
-		<prepare-selenium-required-properties />
 		<prepare-selenium-sharepoint-properties />
 		<prepare-selenium-script-management-config />
 		<prepare-selenium-site-initializer-raylife-d2c-paypal-properties />
@@ -14529,7 +14663,14 @@ ANT_OPTS=${env.ANT_OPTS}</echo>
 	</target>
 
 	<target name="prepare-test-bundle">
-		<setup-libs />
+		<if>
+			<not>
+				<available file="liferay-portal-source.tar.gz" />
+			</not>
+			<then>
+				<setup-libs />
+			</then>
+		</if>
 
 		<if>
 			<not>
@@ -15398,6 +15539,7 @@ cluster.link.bind.addr["cluster-link-udp"]=127.0.0.1</echo>
 		</if>
 
 		<local name="create.bare.mysql.sql.file" />
+		<local name="import.database.stdin.enabled" />
 
 		<if>
 			<or>
@@ -15561,6 +15703,99 @@ cluster.link.bind.addr["cluster-link-udp"]=127.0.0.1</echo>
 					</elseif>
 					<elseif>
 						<and>
+							<contains string="${data.archive.type}" substring="partition-large" />
+							<equals arg1="${database.partition.enabled}" arg2="true" />
+							<equals arg1="${database.type}" arg2="mysql" />
+						</and>
+						<then>
+							<is-less-than arg1="${database.version}" arg2="8.0" property.name="mysql.upgrade" />
+
+							<echo file="${import.database.sh.file.path}">
+								<![CDATA[
+									#!/bin/bash
+
+									mysql --password=${database.password} --user=${database.username}
+
+									if [[ ${mysql.upgrade} == "true" ]]
+									then
+										mysql_upgrade --force --password=${database.password} --user=${database.username}
+									fi
+								]]>
+							</echo>
+
+							<property name="import.database.src.path" value="${liferay.home}/${database.type}.sql" />
+							<property name="import.database.stdin.enabled" value="true" />
+
+							<property location="defer-secondary-keys.awk" name="defer.secondary.keys.awk.file.path" />
+
+							<echo file="${defer.secondary.keys.awk.file.path}">
+								<![CDATA[
+									function addKeys() {
+										if (alterTable != "") {
+											print alterTable ";"
+
+											alterTable = ""
+										}
+									}
+
+									/^(CREATE DATABASE|DROP TABLE IF EXISTS|USE )/ {
+										addKeys()
+									}
+
+									/^CREATE TABLE `/ {
+										print
+
+										keys = ""
+										size = 0
+
+										while ((getline line) > 0) {
+											if (line ~ /^\) /) {
+												break
+											}
+
+											if (line ~ /^ +(UNIQUE )?KEY `/) {
+												sub(/^ +/, "", line)
+												sub(/,$/, "", line)
+
+												keys = keys (keys == "" ? "" : ", ") "ADD " line
+											}
+											else {
+												lines[++size] = line
+											}
+										}
+
+										sub(/,$/, "", lines[size])
+
+										for (i = 1; i <= size; i++) {
+											print lines[i]
+										}
+
+										print line
+
+										if (keys != "") {
+											alterTable = "ALTER TABLE " $3 " " keys
+										}
+
+										next
+									}
+
+									{
+										print
+									}
+
+									/^UNLOCK TABLES;/ {
+										addKeys()
+									}
+
+									END {
+										addKeys()
+									}
+								]]>
+							</echo>
+						</then>
+					</elseif>
+					<elseif>
+						<and>
 							<equals arg1="${database.partition.enabled}" arg2="true" />
 							<equals arg1="${database.type}" arg2="mysql" />
 						</and>
@@ -15712,11 +15947,35 @@ cluster.link.bind.addr["cluster-link-udp"]=127.0.0.1</echo>
 				<execute>
 					<![CDATA[
 						docker cp ${import.database.sh.file.path} ${database.host}:/tmp/import-database.sh
-						docker cp ${import.database.src.path} ${database.host}:${docker.database.dest.path}
-
-						docker exec ${database.host} /bin/bash /tmp/import-database.sh
 					]]>
 				</execute>
+
+				<if>
+					<isset property="import.database.stdin.enabled" />
+					<then>
+						<exec executable="gzip" failonerror="true">
+							<arg value="--fast" />
+							<arg value="${import.database.src.path}" />
+						</exec>
+
+						<exec executable="/bin/bash" failonerror="true">
+							<arg value="-c" />
+							<arg value="set -o pipefail; gzip --decompress --stdout ${import.database.src.path}.gz | LC_ALL=C awk -f ${defer.secondary.keys.awk.file.path} | docker exec --interactive ${database.host} /bin/bash /tmp/import-database.sh" />
+						</exec>
+
+						<delete file="${defer.secondary.keys.awk.file.path}" />
+						<delete file="${import.database.src.path}.gz" />
+					</then>
+					<else>
+						<execute>
+							<![CDATA[
+								docker cp ${import.database.src.path} ${database.host}:${docker.database.dest.path}
+
+								docker exec ${database.host} /bin/bash /tmp/import-database.sh
+							]]>
+						</execute>
+					</else>
+				</if>
 			</then>
 			<else>
 				<if>
@@ -16719,6 +16978,8 @@ sendBlacklist=[]
 			</then>
 		</if>
 
+		<antcall target="deploy-osgi-modules" />
+
 		<get-testcase-property property.name="legacy.database.file" />
 		<get-testcase-property property.name="portal.version" />
 		<get-testcase-property property.name="rebuild.staging.database" />
@@ -16975,8 +17236,6 @@ sendBlacklist=[]
 
 		<antcall target="hot-deploy-osgi-apps" />
 
-		<antcall target="deploy-osgi-modules" />
-
 		<antcall target="deploy-specific-plugins">
 			<param name="test.class" value="${test.class}" />
 		</antcall>
@@ -16993,6 +17252,15 @@ sendBlacklist=[]
 		</if>
 
 		<set-up-search-engine />
+
+		<get-testcase-property property.name="custom.system.properties" />
+
+		<if>
+			<matches multiline="true" pattern="^liferay\.mode=test$" string="${custom.system.properties}" />
+			<then>
+				<prepare-portal-search-cluster-health-timeout-osgi-configuration />
+			</then>
+		</if>
 
 		<get-browser-property property.name="browser.docker.image" />
 

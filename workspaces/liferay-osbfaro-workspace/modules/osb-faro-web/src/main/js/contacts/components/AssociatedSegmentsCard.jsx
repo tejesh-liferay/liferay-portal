@@ -1,6 +1,6 @@
 import autobind from 'autobind-decorator';
 import Card from 'shared/components/Card';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import debounce from 'shared/util/debounce-decorator';
 import EntityList from 'shared/components/EntityList';
@@ -85,7 +85,7 @@ export default class AssociatedSegmentsCard extends React.Component {
 
 	renderList() {
 		const {
-			props: {channelId, groupId, noResultsRenderer},
+			props: {noResultsRenderer},
 			state: {error, items, loading, searchValue}
 		} = this;
 
@@ -116,9 +116,7 @@ export default class AssociatedSegmentsCard extends React.Component {
 			return noResultsRenderer();
 		}
 
-		return (
-			<EntityList channelId={channelId} groupId={groupId} items={items} />
-		);
+		return <EntityList items={items} />;
 	}
 
 	render() {

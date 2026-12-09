@@ -10,14 +10,25 @@ package com.liferay.site.pim.site.initializer.constants;
  */
 public class PIMObjectDefinitionConstants {
 
-	public static final String EXTERNAL_REFERENCE_CODE_BASE_SKU =
-		"L_PIM_BASE_SKU";
+	public static final String EXTERNAL_REFERENCE_CODE_BASIC_PRODUCT =
+		"L_PIM_BASIC_PRODUCT";
+
+	public static final String
+		EXTERNAL_REFERENCE_CODE_BASIC_PRODUCT_ATTACHMENT =
+			"L_PIM_BASIC_PRODUCT_ATTACHMENT";
+
+	public static final String EXTERNAL_REFERENCE_CODE_BASIC_PRODUCT_IMAGE =
+		"L_PIM_BASIC_PRODUCT_IMAGE";
 
 	public static final String EXTERNAL_REFERENCE_CODE_CONNECTOR =
 		"L_PIM_CONNECTOR";
 
 	public static final String EXTERNAL_REFERENCE_CODE_CONNECTOR_FIELD_MAPPING =
 		"L_PIM_CONNECTOR_FIELD_MAPPING";
+
+	public static final String
+		EXTERNAL_REFERENCE_CODE_CONNECTOR_FIELD_MAPPING_RULE =
+			"L_PIM_CONNECTOR_FIELD_MAPPING_RULE";
 
 	public static final String EXTERNAL_REFERENCE_CODE_LINK = "L_PIM_LINK";
 

@@ -27,17 +27,19 @@ const (
 	LabelVirtualInstance = "dxp.lxc.liferay.com/virtualInstanceId"
 )
 
+const MetadataKeyServerProtocol = "com.liferay.lxc.dxp.server.protocol"
+
 const (
 	MetadataTypeDxp          = "dxp"
 	MetadataTypeExtInit      = "ext-init"
 	MetadataTypeExtProvision = "ext-provision"
 )
 
-func allowedNamespaces(namespace *corev1.Namespace) []string {
+func allowedNamespaces(configMap *corev1.ConfigMap) []string {
 	var allowedNamespaces []string
 
 	for _, name := range strings.Split(
-		namespace.Annotations[cxv1alpha1.AnnotationAllowedClientExtensionNamespaces], ",",
+		configMap.Data[cxv1alpha1.ConfigMapKeyAllowedNamespaces], ",",
 	) {
 		if name = strings.TrimSpace(name); name != "" {
 			allowedNamespaces = append(allowedNamespaces, name)

@@ -6,6 +6,8 @@
 package com.liferay.portal.tools.rest.builder.test.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.headless.batch.engine.client.http.HttpInvoker;
+import com.liferay.headless.batch.engine.client.resource.v1_0.ImportTaskResource;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -38,6 +40,16 @@ import org.junit.runner.RunWith;
 @RunWith(Arquillian.class)
 public class SiteTestEntityResourceTest
 	extends BaseSiteTestEntityResourceTestCase {
+
+	@Override
+	@Test
+	public void testDeleteSiteSiteTestEntityByExternalReferenceCode()
+		throws Exception {
+
+		super.testDeleteSiteSiteTestEntityByExternalReferenceCode();
+
+		_testDeleteSiteSiteTestEntityByExternalReferenceCodeBatch();
+	}
 
 	@Override
 	@Test
@@ -235,7 +247,7 @@ public class SiteTestEntityResourceTest
 	}
 
 	private SiteTestEntityResource _createSiteTestEntityResource(
-			String importStrategy, String updateStrategy)
+			String... parameters)
 		throws Exception {
 
 		User testCompanyAdminUser = UserTestUtil.getAdminUser(
@@ -250,11 +262,61 @@ public class SiteTestEntityResourceTest
 			PortalUtil.getPortalServerPort(false), "http"
 		).locale(
 			LocaleUtil.getDefault()
-		).parameter(
-			"importStrategy", importStrategy
-		).parameter(
-			"updateStrategy", updateStrategy
+		).parameters(
+			parameters
 		).build();
+	}
+
+	private void _testDeleteSiteSiteTestEntityByExternalReferenceCodeBatch()
+		throws Exception {
+
+		User testCompanyAdminUser = UserTestUtil.getAdminUser(
+			testCompany.getCompanyId());
+
+		ImportTaskResource importTaskResource = ImportTaskResource.builder(
+		).authentication(
+			testCompanyAdminUser.getEmailAddress(),
+			PropsValues.DEFAULT_ADMIN_PASSWORD
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).parameters(
+			"siteId", String.valueOf(testGroup.getGroupId())
+		).build();
+
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.batch.engine.internal." +
+					"BatchEngineImportTaskExecutorImpl",
+				LoggerTestUtil.ERROR)) {
+
+			HttpInvoker.HttpResponse httpResponse =
+				importTaskResource.deleteImportTaskHttpResponse(
+					"com.liferay.portal.tools.rest.builder.test.dto.v1_0." +
+						"SiteTestEntity",
+					null, "DELETE", null, "ON_ERROR_FAIL", null,
+					JSONUtil.putAll(
+						JSONUtil.put(
+							"externalReferenceCode", externalReferenceCode)));
+
+			_waitForFinish(
+				"FAILED", true,
+				JSONFactoryUtil.createJSONObject(httpResponse.getContent()));
+		}
+
+		HttpInvoker.HttpResponse httpResponse =
+			importTaskResource.deleteImportTaskHttpResponse(
+				"com.liferay.portal.tools.rest.builder.test.dto.v1_0." +
+					"SiteTestEntity",
+				null, "DELETE_IF_EXISTS", null, "ON_ERROR_FAIL", null,
+				JSONUtil.putAll(
+					JSONUtil.put(
+						"externalReferenceCode", externalReferenceCode)));
+
+		_waitForFinish(
+			"COMPLETED", true,
+			JSONFactoryUtil.createJSONObject(httpResponse.getContent()));
 	}
 
 	private void _testPostSiteTestEntityBatch() throws Exception {
@@ -278,6 +340,41 @@ public class SiteTestEntityResourceTest
 									siteTestEntity.toString()))
 						).getContent()));
 		}
+
+		String description = RandomTestUtil.randomString();
+
+		siteTestEntity.setDescription(description);
+
+		SiteTestEntity randomSiteTestEntity = randomSiteTestEntity();
+
+		Page<SiteTestEntity> page =
+			siteTestEntityResource.getSiteSiteTestEntitiesPage(
+				testGroup.getGroupId());
+
+		SiteTestEntityResource siteTestEntityResource =
+			_createSiteTestEntityResource("createStrategy", "UPSERT");
+
+		_waitForFinish(
+			"COMPLETED", true,
+			JSONFactoryUtil.createJSONObject(
+				siteTestEntityResource.postSiteSiteTestEntityBatchHttpResponse(
+					testGroup.getGroupId(), null,
+					JSONUtil.putAll(
+						JSONFactoryUtil.createJSONObject(
+							siteTestEntity.toString()),
+						JSONFactoryUtil.createJSONObject(
+							randomSiteTestEntity.toString()))
+				).getContent()));
+
+		_assertSiteSiteTestEntitiesCount(
+			String.valueOf(testGroup.getGroupId()), page.getTotalCount() + 1);
+
+		SiteTestEntity actualSiteTestEntity =
+			siteTestEntityResource.getSiteSiteTestEntityByExternalReferenceCode(
+				testGroup.getGroupId(),
+				siteTestEntity.getExternalReferenceCode());
+
+		Assert.assertEquals(description, actualSiteTestEntity.getDescription());
 	}
 
 	private void _testPutSiteTestEntityBatch() throws Exception {
@@ -297,7 +394,32 @@ public class SiteTestEntityResourceTest
 				LoggerTestUtil.ERROR)) {
 
 			SiteTestEntityResource siteTestEntityResource =
-				_createSiteTestEntityResource("ON_ERROR_CONTINUE", "UPDATE");
+				_createSiteTestEntityResource(
+					"importStrategy", "ON_ERROR_FAIL", "updateStrategy",
+					"UPDATE");
+
+			_waitForFinish(
+				"FAILED", true,
+				JSONFactoryUtil.createJSONObject(
+					siteTestEntityResource.putSiteTestEntityBatchHttpResponse(
+						null,
+						JSONUtil.putAll(
+							JSONFactoryUtil.createJSONObject(
+								randomSiteTestEntity.toString()),
+							JSONFactoryUtil.createJSONObject(
+								postSiteTestEntity.toString()))
+					).getContent()));
+
+			SiteTestEntity actualSiteTestEntity =
+				siteTestEntityResource.getSiteTestEntity(
+					postSiteTestEntity.getId());
+
+			Assert.assertNotEquals(
+				description, actualSiteTestEntity.getDescription());
+
+			siteTestEntityResource = _createSiteTestEntityResource(
+				"importStrategy", "ON_ERROR_CONTINUE", "updateStrategy",
+				"UPDATE");
 
 			_waitForFinish(
 				"COMPLETED", true,
@@ -324,6 +446,57 @@ public class SiteTestEntityResourceTest
 				getSiteSiteTestEntityByExternalReferenceCodeHttpResponse(
 					testGroup.getGroupId(),
 					randomSiteTestEntity.getExternalReferenceCode()));
+
+		Page<SiteTestEntity> page =
+			siteTestEntityResource.getSiteSiteTestEntitiesPage(
+				testGroup.getGroupId());
+
+		String partialUpdateDescription = RandomTestUtil.randomString();
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.batch.engine.internal." +
+					"BatchEngineImportTaskExecutorImpl",
+				LoggerTestUtil.ERROR)) {
+
+			SiteTestEntityResource siteTestEntityResource =
+				_createSiteTestEntityResource(
+					"importStrategy", "ON_ERROR_FAIL", "updateStrategy",
+					"PARTIAL_UPDATE");
+
+			_waitForFinish(
+				"COMPLETED", true,
+				JSONFactoryUtil.createJSONObject(
+					siteTestEntityResource.putSiteTestEntityBatchHttpResponse(
+						null,
+						JSONUtil.putAll(
+							JSONUtil.put(
+								"description", partialUpdateDescription
+							).put(
+								"id", postSiteTestEntity.getId()
+							))
+					).getContent()));
+
+			_waitForFinish(
+				"FAILED", true,
+				JSONFactoryUtil.createJSONObject(
+					siteTestEntityResource.putSiteTestEntityBatchHttpResponse(
+						null,
+						JSONUtil.putAll(
+							JSONUtil.put("id", RandomTestUtil.randomLong()))
+					).getContent()));
+		}
+
+		actualSiteTestEntity = siteTestEntityResource.getSiteTestEntity(
+			postSiteTestEntity.getId());
+
+		Assert.assertEquals(
+			partialUpdateDescription, actualSiteTestEntity.getDescription());
+		Assert.assertEquals(
+			postSiteTestEntity.getExternalReferenceCode(),
+			actualSiteTestEntity.getExternalReferenceCode());
+
+		_assertSiteSiteTestEntitiesCount(
+			String.valueOf(testGroup.getGroupId()), page.getTotalCount());
 	}
 
 	private JSONObject _waitForFinish(

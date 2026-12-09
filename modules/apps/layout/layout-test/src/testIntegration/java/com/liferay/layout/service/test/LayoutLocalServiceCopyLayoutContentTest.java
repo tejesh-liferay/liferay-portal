@@ -15,6 +15,7 @@ import com.liferay.asset.test.util.AssetTestUtil;
 import com.liferay.change.tracking.configuration.CTSettingsConfiguration;
 import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
+import com.liferay.depot.service.DepotEntryGroupRelLocalService;
 import com.liferay.expando.kernel.model.ExpandoColumn;
 import com.liferay.expando.kernel.model.ExpandoColumnConstants;
 import com.liferay.expando.kernel.model.ExpandoTable;
@@ -43,6 +44,7 @@ import com.liferay.layout.page.template.service.LayoutPageTemplateStructureLocal
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureRelElementVariationAudienceEntryRelLocalService;
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureRelElementVariationLocalService;
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureRelLocalService;
+import com.liferay.layout.page.template.test.util.LayoutPageTemplateTestUtil;
 import com.liferay.layout.provider.LayoutStructureProvider;
 import com.liferay.layout.seo.model.LayoutSEOEntry;
 import com.liferay.layout.seo.model.LayoutSEOEntryCustomMetaTag;
@@ -51,10 +53,12 @@ import com.liferay.layout.seo.service.LayoutSEOEntryLocalService;
 import com.liferay.layout.service.LayoutClassedModelUsageLocalService;
 import com.liferay.layout.test.constants.LayoutPortletKeys;
 import com.liferay.layout.test.util.ContentLayoutTestUtil;
+import com.liferay.layout.test.util.DesignLibraryTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.layout.util.LayoutServiceContextHelper;
 import com.liferay.layout.util.structure.LayoutStructure;
 import com.liferay.layout.util.structure.LayoutStructureItem;
+import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -89,6 +93,7 @@ import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.RoleTestUtil;
@@ -105,10 +110,12 @@ import com.liferay.portal.kernel.util.LoggingTimer;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.ScopeUtil;
+import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -134,6 +141,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import javax.imageio.ImageIO;
@@ -499,6 +507,130 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 	}
 
 	@Test
+	@TestInfo("LPD-110837")
+	public void testCopyLayoutClassedModelUsagesWithWidgetMarkedForDeletion()
+		throws Exception {
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		JSONObject processAddPortletJSONObject1 =
+			ContentLayoutTestUtil.addPortletToLayout(
+				draftLayout, LayoutPortletKeys.LAYOUT_TEST_PORTLET);
+		JSONObject processAddPortletJSONObject2 =
+			ContentLayoutTestUtil.addPortletToLayout(
+				draftLayout,
+				LayoutPortletKeys.LAYOUT_NONINSTANCEABLE_TEST_PORTLET);
+
+		SegmentsExperience segmentsExperience =
+			SegmentsTestUtil.addSegmentsExperience(
+				_group.getGroupId(), draftLayout.getPlid());
+
+		_addLayoutPageTemplateStructureRel(
+			_layoutPageTemplateStructureLocalService.
+				fetchLayoutPageTemplateStructure(
+					_group.getGroupId(), draftLayout.getPlid()),
+			segmentsExperience);
+
+		String instanceId = RandomTestUtil.randomString();
+
+		_addPortletFragmentEntryLink(
+			instanceId, draftLayout, LayoutPortletKeys.LAYOUT_TEST_PORTLET,
+			segmentsExperience.getSegmentsExperienceId());
+
+		_addPortletFragmentEntryLink(
+			null, draftLayout,
+			LayoutPortletKeys.LAYOUT_NONINSTANCEABLE_TEST_PORTLET,
+			segmentsExperience.getSegmentsExperienceId());
+
+		String instanceablePortletId1 = _getAddedPortletId(
+			processAddPortletJSONObject1);
+		String instanceablePortletId2 = PortletIdCodec.encode(
+			LayoutPortletKeys.LAYOUT_TEST_PORTLET, instanceId);
+
+		_addPortletLayoutClassedModelUsages(
+			draftLayout, instanceablePortletId1, instanceablePortletId2,
+			LayoutPortletKeys.LAYOUT_NONINSTANCEABLE_TEST_PORTLET);
+
+		_layoutLocalService.copyLayoutContent(draftLayout, layout);
+
+		_assertLayoutClassedModelUsageContainerKeys(
+			layout, instanceablePortletId1, instanceablePortletId2,
+			LayoutPortletKeys.LAYOUT_NONINSTANCEABLE_TEST_PORTLET);
+
+		ContentLayoutTestUtil.markItemForDeletionFromLayout(
+			processAddPortletJSONObject1.getString("addedItemId"), draftLayout,
+			instanceablePortletId1);
+		ContentLayoutTestUtil.markItemForDeletionFromLayout(
+			processAddPortletJSONObject2.getString("addedItemId"), draftLayout,
+			LayoutPortletKeys.LAYOUT_NONINSTANCEABLE_TEST_PORTLET);
+
+		_layoutLocalService.copyLayoutContent(draftLayout, layout);
+
+		_assertLayoutClassedModelUsageContainerKeys(
+			layout, instanceablePortletId2,
+			LayoutPortletKeys.LAYOUT_NONINSTANCEABLE_TEST_PORTLET);
+	}
+
+	@Test
+	@TestInfo({"LPD-110721", "LPD-112200"})
+	public void testCopyLayoutContentPreservesLineage() throws Exception {
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		Layout mainDraftLayout = _addFragmentEntryLinkAndGetLayout(
+			RandomTestUtil.randomString(), layout.fetchDraftLayout());
+
+		FragmentEntryLink mainDraftFragmentEntryLink1 = _getFragmentEntryLink(
+			mainDraftLayout);
+
+		_testCopyLayoutContentPreservesLineage(
+			new String[] {
+				mainDraftFragmentEntryLink1.getExternalReferenceCode()
+			},
+			mainDraftLayout, layout);
+		_testCopyLayoutContentPreservesLineage(
+			mainDraftFragmentEntryLink1, layout, mainDraftLayout);
+
+		mainDraftLayout = _addFragmentEntryLinkAndGetLayout(
+			RandomTestUtil.randomString(), layout.fetchDraftLayout());
+
+		FragmentEntryLink mainDraftFragmentEntryLink2 = _getFragmentEntryLink(
+			2, mainDraftFragmentEntryLink1.getExternalReferenceCode(),
+			mainDraftLayout);
+
+		Layout launchSetDraftLayout = LayoutTestUtil.addLaunchSetDraftLayout(
+			RandomTestUtil.randomLong(), layout);
+
+		_testCopyLayoutContentPreservesLineage(
+			new String[] {
+				mainDraftFragmentEntryLink1.getExternalReferenceCode(),
+				mainDraftFragmentEntryLink2.getExternalReferenceCode()
+			},
+			mainDraftLayout, launchSetDraftLayout);
+		_testCopyLayoutContentPreservesLineage(
+			new FragmentEntryLink[] {
+				mainDraftFragmentEntryLink1, mainDraftFragmentEntryLink2
+			},
+			launchSetDraftLayout, mainDraftLayout);
+
+		_testCopyLayoutContentPreservesLineage(
+			new String[] {
+				mainDraftFragmentEntryLink1.getExternalReferenceCode(),
+				mainDraftFragmentEntryLink2.getExternalReferenceCode()
+			},
+			mainDraftLayout, layout);
+		_testCopyLayoutContentPreservesLineage(
+			new String[] {
+				mainDraftFragmentEntryLink1.getExternalReferenceCode(),
+				mainDraftFragmentEntryLink2.getExternalReferenceCode()
+			},
+			layout,
+			LayoutTestUtil.addLaunchSetDraftLayout(
+				RandomTestUtil.randomLong(), layout));
+	}
+
+	@Test
 	public void testCopyLayoutContentPublishDraftWithinPublication()
 		throws Exception {
 
@@ -614,13 +746,13 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 		_layoutLocalService.copyLayoutContent(draftLayout, layout);
 
 		FragmentEntryLink fragmentEntryLink1 =
-			_fragmentEntryLinkLocalService.getFragmentEntryLink(
+			_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
 				_group.getGroupId(),
 				draftFragmentEntryLink1.getExternalReferenceCode(),
 				layout.getPlid());
 
 		FragmentEntryLink fragmentEntryLink2 =
-			_fragmentEntryLinkLocalService.getFragmentEntryLink(
+			_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
 				_group.getGroupId(),
 				draftFragmentEntryLink2.getExternalReferenceCode(),
 				layout.getPlid());
@@ -650,13 +782,13 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 		_layoutLocalService.copyLayoutContent(draftLayout, layout);
 
 		FragmentEntryLink updatedFragmentEntryLink1 =
-			_fragmentEntryLinkLocalService.getFragmentEntryLink(
+			_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
 				_group.getGroupId(),
 				draftFragmentEntryLink1.getExternalReferenceCode(),
 				layout.getPlid());
 
 		FragmentEntryLink updatedFragmentEntryLink2 =
-			_fragmentEntryLinkLocalService.getFragmentEntryLink(
+			_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
 				_group.getGroupId(),
 				draftFragmentEntryLink2.getExternalReferenceCode(),
 				layout.getPlid());
@@ -706,10 +838,6 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 					layoutPageTemplateStructure.
 						getLayoutPageTemplateStructureId());
 
-		Assert.assertEquals(
-			layoutPageTemplateStructureRels.toString(), 1,
-			layoutPageTemplateStructureRels.size());
-
 		LayoutPageTemplateStructureRel layoutPageTemplateStructureRel =
 			layoutPageTemplateStructureRels.get(0);
 
@@ -717,6 +845,10 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
 				targetLayout.getPlid()),
 			layoutPageTemplateStructureRel.getSegmentsExperienceId());
+
+		Assert.assertEquals(
+			layoutPageTemplateStructureRels.toString(), 1,
+			layoutPageTemplateStructureRels.size());
 	}
 
 	@Test
@@ -961,6 +1093,59 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 		Assert.assertEquals(sourceLayout.getCss(), targetLayout.getCss());
 	}
 
+	@FeatureFlag("LPD-57283")
+	@Test
+	@TestInfo("LPD-108821")
+	public void testCopyLayoutMasterLayoutWithDesignLibrary() throws Exception {
+		FeatureFlagTestUtil.invokeFeatureFlagListeners(
+			_group.getCompanyId(), true, "LPD-57283");
+
+		Group designLibraryGroup = DesignLibraryTestUtil.addDesignLibraryGroup(
+			_group.getGroupId(), true);
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		LayoutPageTemplateEntry masterLayoutPageTemplateEntry =
+			LayoutPageTemplateTestUtil.addLayoutPageTemplateEntry(
+				designLibraryGroup.getGroupId(),
+				LayoutPageTemplateEntryTypeConstants.MASTER_LAYOUT,
+				WorkflowConstants.STATUS_APPROVED);
+
+		draftLayout = _layoutLocalService.updateMasterLayoutPageTemplateEntry(
+			draftLayout.getGroupId(), draftLayout.isPrivateLayout(),
+			draftLayout.getLayoutId(),
+			masterLayoutPageTemplateEntry.getExternalReferenceCode(),
+			designLibraryGroup.getExternalReferenceCode());
+
+		layout = _layoutLocalService.copyLayoutContent(draftLayout, layout);
+
+		_assertMasterLayout(
+			designLibraryGroup, layout, masterLayoutPageTemplateEntry,
+			masterLayoutPageTemplateEntry.getPlid());
+
+		layout = _layoutLocalService.copyLayoutContent(draftLayout, layout);
+
+		_assertMasterLayout(
+			designLibraryGroup, layout, masterLayoutPageTemplateEntry,
+			masterLayoutPageTemplateEntry.getPlid());
+
+		_layoutLocalService.updateMasterLayoutPageTemplateEntry(
+			layout.getGroupId(), layout.isPrivateLayout(), layout.getLayoutId(),
+			null, null);
+
+		_depotEntryGroupRelLocalService.deleteDepotEntryGroupRel(
+			_depotEntryGroupRelLocalService.
+				fetchDepotEntryGroupRelByDepotEntryIdToGroupId(
+					designLibraryGroup.getClassPK(), _group.getGroupId()));
+
+		layout = _layoutLocalService.copyLayoutContent(draftLayout, layout);
+
+		_assertMasterLayout(
+			designLibraryGroup, layout, masterLayoutPageTemplateEntry, 0);
+	}
+
 	@Test
 	public void testCopyLayoutPageTemplateStructureRelElementVariations()
 		throws Exception {
@@ -995,10 +1180,6 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 					getLayoutPageTemplateStructureRelElementVariations(
 						targetLayout.getPlid());
 
-		Assert.assertEquals(
-			targetLayoutPageTemplateStructureRelElementVariations.toString(), 1,
-			targetLayoutPageTemplateStructureRelElementVariations.size());
-
 		LayoutPageTemplateStructureRelElementVariation
 			targetLayoutPageTemplateStructureRelElementVariation =
 				targetLayoutPageTemplateStructureRelElementVariations.get(0);
@@ -1016,6 +1197,10 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 		Assert.assertEquals(
 			sourceLayoutPageTemplateStructureRelElementVariation.getName(),
 			targetLayoutPageTemplateStructureRelElementVariation.getName());
+
+		Assert.assertEquals(
+			targetLayoutPageTemplateStructureRelElementVariations.toString(), 1,
+			targetLayoutPageTemplateStructureRelElementVariations.size());
 
 		SegmentsExperience targetSegmentsExperience =
 			_segmentsExperienceLocalService.fetchSegmentsExperience(
@@ -1174,9 +1359,6 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 				targetLayoutSEOEntry.getLayoutSEOEntryId());
 
 		Assert.assertFalse(layoutSEOEntryCustomMetaTags.isEmpty());
-		Assert.assertEquals(
-			layoutSEOEntryCustomMetaTags.toString(), 2,
-			layoutSEOEntryCustomMetaTags.size());
 
 		LayoutSEOEntryCustomMetaTag firstLayoutSEOEntryCustomMetaTag =
 			layoutSEOEntryCustomMetaTags.get(0);
@@ -1197,6 +1379,10 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 			"content2",
 			secondLayoutSEOEntryCustomMetaTag.getContent(
 				LocaleUtil.getSiteDefault()));
+
+		Assert.assertEquals(
+			layoutSEOEntryCustomMetaTags.toString(), 2,
+			layoutSEOEntryCustomMetaTags.size());
 	}
 
 	@Test
@@ -1231,8 +1417,9 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 
 		_assertPortletPreferences(1, portletId1);
 
-		String portletId2 = _addPortletToLayout(
-			draftLayout, LayoutPortletKeys.LAYOUT_TEST_PORTLET);
+		String portletId2 = _getAddedPortletId(
+			ContentLayoutTestUtil.addPortletToLayout(
+				draftLayout, LayoutPortletKeys.LAYOUT_TEST_PORTLET));
 
 		_assertPortletPreferences(1, portletId2);
 
@@ -1398,9 +1585,6 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 			_fragmentEntryLinkLocalService.getFragmentEntryLinksByPlid(
 				_group.getGroupId(), draftLayout.getPlid());
 
-		Assert.assertEquals(
-			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
-
 		FragmentEntryLink actualFragmentEntryLink = fragmentEntryLinks.get(0);
 
 		Assert.assertEquals(
@@ -1413,6 +1597,9 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 			actualFragmentEntryLink.getFragmentEntryLinkId());
 
 		_assertFragmentEntryLink(fragmentEntryLink, actualFragmentEntryLink);
+
+		Assert.assertEquals(
+			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
 	}
 
 	private Map<Long, String> _addContentLayouts() throws Exception {
@@ -1655,6 +1842,38 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 					layout.getGroupId(), TestPropsValues.getUserId()));
 	}
 
+	private FragmentEntryLink _addPortletFragmentEntryLink(
+			String instanceId, Layout layout, String portletId,
+			long segmentsExperienceId)
+		throws Exception {
+
+		return _fragmentEntryLinkLocalService.addFragmentEntryLink(
+			null, layout.getUserId(), layout.getGroupId(), null, null, null,
+			segmentsExperienceId, layout.getPlid(), StringPool.BLANK,
+			StringPool.BLANK, StringPool.BLANK, StringPool.BLANK,
+			JSONUtil.put(
+				"instanceId", instanceId
+			).put(
+				"portletId", portletId
+			).toString(),
+			StringPool.BLANK, 0, null, FragmentConstants.TYPE_PORTLET,
+			_serviceContext);
+	}
+
+	private void _addPortletLayoutClassedModelUsages(
+		Layout layout, String... portletIds) {
+
+		for (String portletId : portletIds) {
+			_layoutClassedModelUsageLocalService.addLayoutClassedModelUsage(
+				layout.getGroupId(), StringPool.BLANK,
+				RandomTestUtil.randomLong(), RandomTestUtil.randomLong(),
+				portletId,
+				_portal.getClassNameId(
+					com.liferay.portal.kernel.model.Portlet.class),
+				layout.getPlid(), _serviceContext);
+		}
+	}
+
 	private void _addPortletPreferenceValue(
 			String name, Layout layout, String portletId, String value)
 		throws Exception {
@@ -1667,23 +1886,6 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 		portletPreferences.store();
 
 		_assertPortletPreferences(value, name, portletId, layout);
-	}
-
-	private String _addPortletToLayout(Layout layout, String portletId)
-		throws Exception {
-
-		JSONObject processAddPortletJSONObject =
-			ContentLayoutTestUtil.addPortletToLayout(layout, portletId);
-
-		JSONObject fragmentEntryLinkJSONObject =
-			processAddPortletJSONObject.getJSONObject("fragmentEntryLink");
-
-		JSONObject editableValuesJSONObject =
-			fragmentEntryLinkJSONObject.getJSONObject("editableValues");
-
-		return PortletIdCodec.encode(
-			editableValuesJSONObject.getString("portletId"),
-			editableValuesJSONObject.getString("instanceId"));
 	}
 
 	private void _assertFragmentEntryLink(
@@ -1778,6 +1980,24 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 		return originalFragmentEntryLinkERCGroupIds;
 	}
 
+	private void _assertLayoutClassedModelUsageContainerKeys(
+		Layout layout, String... containerKeys) {
+
+		List<LayoutClassedModelUsage> layoutClassedModelUsages =
+			_layoutClassedModelUsageLocalService.
+				getLayoutClassedModelUsagesByPlid(layout.getPlid());
+
+		Assert.assertEquals(
+			SetUtil.fromArray(containerKeys),
+			SetUtil.fromCollection(
+				TransformUtil.transform(
+					layoutClassedModelUsages,
+					LayoutClassedModelUsage::getContainerKey)));
+		Assert.assertEquals(
+			layoutClassedModelUsages.toString(), containerKeys.length,
+			layoutClassedModelUsages.size());
+	}
+
 	private void _assertLayoutContent(
 			Map<Long, String> layoutPlidMap, Locale locale)
 		throws Exception {
@@ -1818,6 +2038,20 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 		Assert.assertEquals(
 			content,
 			_getLayoutContent(_layoutLocalService.getLayout(plid), locale));
+	}
+
+	private void _assertMasterLayout(
+		Group group, Layout layout,
+		LayoutPageTemplateEntry masterLayoutPageTemplateEntry,
+		long masterLayoutPlid) {
+
+		Assert.assertEquals(
+			masterLayoutPageTemplateEntry.getExternalReferenceCode(),
+			layout.getMasterLayoutPageTemplateEntryERC());
+		Assert.assertEquals(
+			group.getExternalReferenceCode(),
+			layout.getMasterLayoutPageTemplateEntryScopeERC());
+		Assert.assertEquals(masterLayoutPlid, layout.getMasterLayoutPlid());
 	}
 
 	private void _assertPortletPreferences(long count, String portletId) {
@@ -1895,10 +2129,58 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 		}
 	}
 
+	private String _getAddedPortletId(JSONObject processAddPortletJSONObject) {
+		JSONObject fragmentEntryLinkJSONObject =
+			processAddPortletJSONObject.getJSONObject("fragmentEntryLink");
+
+		JSONObject editableValuesJSONObject =
+			fragmentEntryLinkJSONObject.getJSONObject("editableValues");
+
+		return PortletIdCodec.encode(
+			editableValuesJSONObject.getString("portletId"),
+			editableValuesJSONObject.getString("instanceId"));
+	}
+
 	private String _getCombinedERCGroupId(
 		String externalReferenceCode, long groupId) {
 
 		return externalReferenceCode + "_" + groupId;
+	}
+
+	private FragmentEntryLink _getFragmentEntryLink(
+		int count, String excludedExternalReferenceCode, Layout layout) {
+
+		for (FragmentEntryLink fragmentEntryLink :
+				_getFragmentEntryLinks(count, layout)) {
+
+			if (Objects.equals(
+					fragmentEntryLink.getExternalReferenceCode(),
+					excludedExternalReferenceCode)) {
+
+				continue;
+			}
+
+			return fragmentEntryLink;
+		}
+
+		throw new AssertionError();
+	}
+
+	private FragmentEntryLink _getFragmentEntryLink(Layout layout) {
+		return _getFragmentEntryLink(1, null, layout);
+	}
+
+	private List<FragmentEntryLink> _getFragmentEntryLinks(
+		int count, Layout layout) {
+
+		List<FragmentEntryLink> fragmentEntryLinks =
+			_fragmentEntryLinkLocalService.getFragmentEntryLinksByPlid(
+				_group.getGroupId(), layout.getPlid());
+
+		Assert.assertEquals(
+			fragmentEntryLinks.toString(), count, fragmentEntryLinks.size());
+
+		return fragmentEntryLinks;
 	}
 
 	private String _getLayoutContent(Layout layout, Locale locale)
@@ -2171,6 +2453,55 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 			StringPool.BLANK, segmentsExperience2, targetLayout);
 	}
 
+	private void _testCopyLayoutContentPreservesLineage(
+			FragmentEntryLink expectedFragmentEntryLink, Layout sourceLayout,
+			Layout targetLayout)
+		throws Exception {
+
+		_testCopyLayoutContentPreservesLineage(
+			new String[] {
+				expectedFragmentEntryLink.getOriginalFragmentEntryLinkERC()
+			},
+			sourceLayout, targetLayout);
+
+		Assert.assertEquals(
+			expectedFragmentEntryLink, _getFragmentEntryLink(targetLayout));
+	}
+
+	private void _testCopyLayoutContentPreservesLineage(
+			FragmentEntryLink[] expectedFragmentEntryLinks, Layout sourceLayout,
+			Layout targetLayout)
+		throws Exception {
+
+		_layoutLocalService.copyLayoutContent(sourceLayout, targetLayout);
+
+		List<FragmentEntryLink> fragmentEntryLinks = _getFragmentEntryLinks(
+			expectedFragmentEntryLinks.length, targetLayout);
+
+		Assert.assertTrue(
+			ArrayUtil.containsAll(
+				fragmentEntryLinks.toArray(new FragmentEntryLink[0]),
+				expectedFragmentEntryLinks));
+	}
+
+	private void _testCopyLayoutContentPreservesLineage(
+			String[] expectedOriginalFragmentEntryLinkERCs, Layout sourceLayout,
+			Layout targetLayout)
+		throws Exception {
+
+		_layoutLocalService.copyLayoutContent(sourceLayout, targetLayout);
+
+		Assert.assertTrue(
+			ArrayUtil.containsAll(
+				TransformUtil.transformToArray(
+					_getFragmentEntryLinks(
+						expectedOriginalFragmentEntryLinkERCs.length,
+						targetLayout),
+					FragmentEntryLink::getOriginalFragmentEntryLinkERC,
+					String.class),
+				expectedOriginalFragmentEntryLinkERCs));
+	}
+
 	private static final int _NUMBER_FRAGMENT_ENTRY_LINKS = 10;
 
 	private static final int _NUMBER_PAGES = 10;
@@ -2183,6 +2514,9 @@ public class LayoutLocalServiceCopyLayoutContentTest {
 
 	@Inject
 	private CTCollectionLocalService _ctCollectionLocalService;
+
+	@Inject
+	private DepotEntryGroupRelLocalService _depotEntryGroupRelLocalService;
 
 	@Inject
 	private EntityCache _entityCache;

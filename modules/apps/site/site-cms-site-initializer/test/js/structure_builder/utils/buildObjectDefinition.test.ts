@@ -60,6 +60,24 @@ const EMAIL_FIELD: Field = {
 	uuid: getUuid(),
 };
 
+const LOCATION_FIELD: Field = {
+	erc: 'location-field',
+	indexableConfig: {
+		indexed: true,
+		indexedAsKeyword: false,
+		indexedLanguageId: 'en_US',
+	},
+	label: {en_US: 'Location Field'},
+	localized: true,
+	locked: false,
+	name: 'locationField',
+	parent: getUuid(),
+	required: true,
+	settings: {},
+	type: 'location',
+	uuid: getUuid(),
+};
+
 const TEXT_FIELD: Field = {
 	erc: 'text-field',
 	indexableConfig: {indexed: true, indexedAsKeyword: true},
@@ -139,6 +157,7 @@ describe('buildObjectDefinition', () => {
 			enableObjectEntryDraft: true,
 			enableObjectEntryHistory: true,
 			enableObjectEntrySchedule: true,
+			enableObjectEntrySubscription: true,
 			enableObjectEntryVersioning: true,
 			externalReferenceCode: 'structureERC',
 			label: {en_US: 'Structure'},
@@ -202,6 +221,7 @@ describe('buildObjectDefinition', () => {
 			enableObjectEntryDraft: true,
 			enableObjectEntryHistory: true,
 			enableObjectEntrySchedule: true,
+			enableObjectEntrySubscription: true,
 			enableObjectEntryVersioning: true,
 			externalReferenceCode: 'structureERC',
 			label: {en_US: 'Structure'},
@@ -287,6 +307,34 @@ describe('buildObjectDefinition', () => {
 		]);
 	});
 
+	it('builds a location field as a Location business type stored as a Clob', () => {
+		const result = buildObjectDefinition({
+			children: getChildren([LOCATION_FIELD]),
+			erc: 'structureERC',
+			label: {en_US: 'Structure'},
+			name: 'myStructure',
+			spaces: [],
+			status: 'draft',
+		});
+
+		expect(result.objectFields).toEqual([
+			{
+				DBType: 'Clob',
+				businessType: 'Location',
+				externalReferenceCode: 'location-field',
+				indexed: true,
+				indexedAsKeyword: false,
+				indexedLanguageId: 'en_US',
+				label: {en_US: 'Location Field'},
+				localized: true,
+				name: 'locationField',
+				objectFieldSettings: [],
+				required: true,
+				system: false,
+			},
+		]);
+	});
+
 	it('builds objectDefinition with spaces and workflows selected', () => {
 		const result = buildObjectDefinition({
 			children: getChildren([TEXT_FIELD]),
@@ -306,6 +354,7 @@ describe('buildObjectDefinition', () => {
 			enableObjectEntryDraft: true,
 			enableObjectEntryHistory: true,
 			enableObjectEntrySchedule: true,
+			enableObjectEntrySubscription: true,
 			enableObjectEntryVersioning: true,
 			externalReferenceCode: 'structureERC',
 			label: {en_US: 'Structure'},
@@ -526,7 +575,7 @@ describe('buildObjectDefinition object layout', () => {
 		uuid: getUuid(),
 	});
 
-	const build = (children: StructureChild[]) =>
+	const build = (children: StructureChild[], titleFieldName?: string) =>
 		buildObjectDefinition({
 			children: new Map(children.map((child) => [child.uuid, child])),
 			erc: 'structureERC',
@@ -534,6 +583,7 @@ describe('buildObjectDefinition object layout', () => {
 			name: 'myStructure',
 			spaces: [],
 			status: 'draft',
+			titleFieldName,
 		});
 
 	it('Clears the layout when there is no group', () => {
@@ -572,6 +622,22 @@ describe('buildObjectDefinition object layout', () => {
 		expect(second.name).toEqual({en_US: 'Group'});
 	});
 
+	it('Leaves the title field out of the layout', () => {
+		const objectDefinition = build(
+			[TITLE_FIELD, buildGroup('Group', [TEXT_FIELD])],
+			TITLE_FIELD.name
+		);
+
+		const [objectLayout] = objectDefinition.objectLayouts!;
+
+		expect(objectLayout.objectLayoutTabs.map(({name}) => name)).toEqual([
+			{en_US: 'Group'},
+		]);
+		expect(objectDefinition.objectFields!.map(({name}) => name)).toContain(
+			TITLE_FIELD.name
+		);
+	});
+
 	it('Nests a group of a group in a collapsable box', () => {
 		const [objectLayout] = build([
 			buildGroup('Group', [
@@ -608,5 +674,92 @@ describe('buildObjectDefinition object layout', () => {
 		expect(objectDefinition.objectFields!.map(({name}) => name)).toContain(
 			TEXT_FIELD.name
 		);
+	});
+	const buildRepeatableGroup = (
+		label: string,
+		children: StructureChild[]
+	): RepeatableGroup => ({
+		...buildGroup(label, children),
+		erc: `${label}-erc`,
+		isRepeatable: true,
+		name: label,
+		relationshipERC: `${label}-relationship-erc`,
+		relationshipName: `${label}Relationship`,
+	});
+
+	it('Puts a repeatable group of a group in a box of its tab', () => {
+		const objectDefinition = build([
+			buildGroup('Group', [
+				TEXT_FIELD,
+				buildRepeatableGroup('images', [TITLE_FIELD]),
+				buildGroup('Nested', [EMAIL_FIELD]),
+			]),
+		]);
+
+		const [objectLayout] = objectDefinition.objectLayouts!;
+
+		const [{objectLayoutBoxes}] = objectLayout.objectLayoutTabs;
+
+		expect(objectLayoutBoxes.map(({name}) => name)).toEqual([
+			{en_US: 'Group'},
+			{en_US: 'repeatable-group-imagesRelationship'},
+			{en_US: 'Nested'},
+		]);
+		expect(objectLayoutBoxes[1]).toEqual({
+			collapsable: false,
+			name: {en_US: 'repeatable-group-imagesRelationship'},
+			objectLayoutRows: [],
+			priority: 1,
+			type: 'regular',
+		});
+		expect(objectDefinition.objectRelationships).toEqual([
+			expect.objectContaining({
+				name: 'imagesRelationship',
+				objectDefinitionExternalReferenceCode2: 'images-erc',
+			}),
+		]);
+		expect(
+			objectDefinition.objectFields!.map(({name}) => name)
+		).not.toContain(TITLE_FIELD.name);
+	});
+
+	it('Puts a repeatable group at the first level in the first tab', () => {
+		const [objectLayout] = build([
+			TEXT_FIELD,
+			buildRepeatableGroup('images', [TITLE_FIELD]),
+			buildGroup('Group', [EMAIL_FIELD]),
+		]).objectLayouts!;
+
+		const [first, second] = objectLayout.objectLayoutTabs;
+
+		expect(first.name).toEqual({en_US: 'Structure'});
+		expect(first.objectLayoutBoxes.map(({name}) => name)).toEqual([
+			undefined,
+			{en_US: 'repeatable-group-imagesRelationship'},
+		]);
+		expect(
+			first.objectLayoutBoxes[0].objectLayoutRows[0]
+				.objectLayoutColumns[0].objectFieldName
+		).toBe(TEXT_FIELD.name);
+		expect(second.name).toEqual({en_US: 'Group'});
+	});
+
+	it('Starts the first tab with an empty box without a name when there are no fields at the first level', () => {
+		const [objectLayout] = build([
+			buildRepeatableGroup('images', [TITLE_FIELD]),
+			buildGroup('Group', [TEXT_FIELD]),
+		]).objectLayouts!;
+
+		const [first] = objectLayout.objectLayoutTabs;
+
+		expect(first.name).toEqual({en_US: 'Structure'});
+		expect(first.objectLayoutBoxes).toEqual([
+			expect.objectContaining({objectLayoutRows: [], priority: 0}),
+			expect.objectContaining({
+				name: {en_US: 'repeatable-group-imagesRelationship'},
+				priority: 1,
+			}),
+		]);
+		expect(first.objectLayoutBoxes[0]).not.toHaveProperty('name');
 	});
 });

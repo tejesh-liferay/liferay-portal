@@ -10,7 +10,6 @@ import com.liferay.frontend.css.variables.ScopedCSSVariablesProvider;
 import com.liferay.petra.io.StreamUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.servlet.BufferCacheServletResponse;
-import com.liferay.portal.kernel.servlet.taglib.DynamicInclude;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.TreeMapBuilder;
@@ -22,6 +21,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+
+import java.nio.charset.StandardCharsets;
 
 import java.util.Arrays;
 import java.util.Collection;
@@ -278,25 +279,6 @@ public class ScopedCSSVariablesTopHeadDynamicIncludeTest {
 			bufferCacheServletResponse.getString());
 	}
 
-	@Test
-	public void testRegister() {
-		ScopedCSSVariablesTopHeadDynamicInclude
-			scopedCSSVariablesTopHeadDynamicInclude =
-				new ScopedCSSVariablesTopHeadDynamicInclude();
-
-		DynamicInclude.DynamicIncludeRegistry dynamicIncludeRegistry =
-			Mockito.mock(DynamicInclude.DynamicIncludeRegistry.class);
-
-		scopedCSSVariablesTopHeadDynamicInclude.register(
-			dynamicIncludeRegistry);
-
-		Mockito.verify(
-			dynamicIncludeRegistry
-		).register(
-			"/html/common/themes/top_head.jsp#post"
-		);
-	}
-
 	private final String _read(String fileName, boolean addNewLine) {
 		Class<ScopedCSSVariablesTopHeadDynamicIncludeTest> clazz =
 			ScopedCSSVariablesTopHeadDynamicIncludeTest.class;
@@ -307,7 +289,8 @@ public class ScopedCSSVariablesTopHeadDynamicIncludeTest {
 
 			StreamUtil.transfer(inputStream, byteArrayOutputStream);
 
-			String content = byteArrayOutputStream.toString("UTF-8");
+			String content = byteArrayOutputStream.toString(
+				StandardCharsets.UTF_8);
 
 			if (addNewLine) {
 				content += StringPool.NEW_LINE;

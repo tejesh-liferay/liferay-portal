@@ -17,7 +17,6 @@ import com.liferay.portal.kernel.search.Field;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -37,7 +36,6 @@ import com.liferay.portal.search.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.searcher.SearchResponse;
 import com.liferay.portal.search.searcher.Searcher;
 import com.liferay.portal.search.test.rule.SearchTestRule;
-import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -67,8 +65,7 @@ public class ObjectEntryIndexerIndexedFieldsTest {
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@Test
 	public void testIndexedDisplayDate() throws Exception {
@@ -153,7 +150,6 @@ public class ObjectEntryIndexerIndexedFieldsTest {
 		Assert.assertEquals(1, searchResponse.getTotalHits());
 	}
 
-	@FeatureFlag("LPD-11388")
 	@Test
 	public void testIndexedLocationObjectField() throws Exception {
 		_objectDefinition = ObjectDefinitionTestUtil.publishObjectDefinition(
@@ -175,7 +171,7 @@ public class ObjectEntryIndexerIndexedFieldsTest {
 			0, TestPropsValues.getUserId(),
 			_objectDefinition.getObjectDefinitionId(),
 			ObjectEntryFolderConstants.PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
-			"en_US",
+			null,
 			HashMapBuilder.<String, Serializable>put(
 				"location",
 				HashMapBuilder.<String, Serializable>put(
@@ -207,6 +203,17 @@ public class ObjectEntryIndexerIndexedFieldsTest {
 
 		Assert.assertEquals(latitude, geoLocationPoint.getLatitude(), 0.0001);
 		Assert.assertEquals(longitude, geoLocationPoint.getLongitude(), 0.0001);
+
+		objectEntry = _objectEntryLocalService.addObjectEntry(
+			0, TestPropsValues.getUserId(),
+			_objectDefinition.getObjectDefinitionId(),
+			ObjectEntryFolderConstants.PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
+			null, Collections.emptyMap(),
+			ServiceContextTestUtil.getServiceContext());
+
+		document = _getDocument(objectEntry.getObjectEntryId());
+
+		Assert.assertNull(document.getGeoLocationPoint("location_geolocation"));
 	}
 
 	@Rule
