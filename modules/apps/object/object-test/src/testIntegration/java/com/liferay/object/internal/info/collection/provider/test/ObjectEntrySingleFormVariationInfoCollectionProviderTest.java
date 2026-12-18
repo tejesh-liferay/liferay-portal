@@ -146,10 +146,6 @@ public class ObjectEntrySingleFormVariationInfoCollectionProviderTest {
 			collectionStyledLayoutStructureItems =
 				layoutStructure.getCollectionStyledLayoutStructureItems();
 
-		Assert.assertEquals(
-			collectionStyledLayoutStructureItems.toString(), 1,
-			collectionStyledLayoutStructureItems.size());
-
 		CollectionStyledLayoutStructureItem
 			collectionStyledLayoutStructureItem =
 				collectionStyledLayoutStructureItems.get(0);
@@ -169,6 +165,10 @@ public class ObjectEntrySingleFormVariationInfoCollectionProviderTest {
 		Assert.assertEquals(
 			objectDefinition.getPluralLabel(LocaleUtil.getDefault()),
 			collectionJSONObject.getString("title"));
+
+		Assert.assertEquals(
+			collectionStyledLayoutStructureItems.toString(), 1,
+			collectionStyledLayoutStructureItems.size());
 
 		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
 	}
@@ -213,10 +213,6 @@ public class ObjectEntrySingleFormVariationInfoCollectionProviderTest {
 		List<InfoItemFieldValues> infoItemFieldValuesList =
 			_getInfoItemFieldValuesList(objectDefinition);
 
-		Assert.assertEquals(
-			infoItemFieldValuesList.toString(), 2,
-			infoItemFieldValuesList.size());
-
 		InfoItemFieldValues infoItemFieldValues = infoItemFieldValuesList.get(
 			1);
 
@@ -226,6 +222,10 @@ public class ObjectEntrySingleFormVariationInfoCollectionProviderTest {
 			LocaleUtil.getSiteDefault());
 
 		Assert.assertEquals(map.toString(), value, map.get("charlie"));
+
+		Assert.assertEquals(
+			infoItemFieldValuesList.toString(), 2,
+			infoItemFieldValuesList.size());
 
 		_objectDefinitionLocalService.deleteObjectDefinition(objectDefinition);
 	}
@@ -356,18 +356,19 @@ public class ObjectEntrySingleFormVariationInfoCollectionProviderTest {
 
 				expectedObjectEntries.add(objectEntry);
 
-				if (enableObjectEntryVersioning) {
-					_objectEntryLocalService.partialUpdateObjectEntry(
-						TestPropsValues.getUserId(),
-						objectEntry.getObjectEntryId(),
-						objectEntry.getObjectEntryFolderId(),
-						HashMapBuilder.<String, Serializable>put(
-							"status", WorkflowConstants.STATUS_PENDING
-						).put(
-							"textObjectFieldName", RandomTestUtil.randomString()
-						).build(),
-						ServiceContextTestUtil.getServiceContext());
+				if (!enableObjectEntryVersioning) {
+					continue;
 				}
+
+				_objectEntryLocalService.partialUpdateObjectEntry(
+					TestPropsValues.getUserId(), objectEntry.getObjectEntryId(),
+					objectEntry.getObjectEntryFolderId(),
+					HashMapBuilder.<String, Serializable>put(
+						"status", WorkflowConstants.STATUS_PENDING
+					).put(
+						"textObjectFieldName", RandomTestUtil.randomString()
+					).build(),
+					ServiceContextTestUtil.getServiceContext());
 			}
 
 			InfoCollectionProvider<ObjectEntry> infoCollectionProvider =
@@ -392,10 +393,6 @@ public class ObjectEntrySingleFormVariationInfoCollectionProviderTest {
 			List<ObjectEntry> actualObjectEntries =
 				(List<ObjectEntry>)infoPage.getPageItems();
 
-			Assert.assertEquals(
-				actualObjectEntries.toString(), expectedObjectEntries.size(),
-				actualObjectEntries.size());
-
 			for (int i = 0; i < expectedObjectEntries.size(); i++) {
 				ObjectEntry actualObjectEntry = actualObjectEntries.get(i);
 				ObjectEntry expectedObjectEntry = expectedObjectEntries.get(i);
@@ -404,6 +401,10 @@ public class ObjectEntrySingleFormVariationInfoCollectionProviderTest {
 					expectedObjectEntry.getObjectEntryId(),
 					actualObjectEntry.getObjectEntryId());
 			}
+
+			Assert.assertEquals(
+				actualObjectEntries.toString(), expectedObjectEntries.size(),
+				actualObjectEntries.size());
 		}
 		finally {
 			_objectDefinitionLocalService.deleteObjectDefinition(

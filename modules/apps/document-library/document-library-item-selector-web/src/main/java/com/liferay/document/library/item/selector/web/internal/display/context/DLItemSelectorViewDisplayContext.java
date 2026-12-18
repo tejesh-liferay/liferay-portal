@@ -38,8 +38,6 @@ import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.TrashedModel;
 import com.liferay.portal.kernel.portlet.LiferayPortletResponse;
-import com.liferay.portal.kernel.portlet.PortalPreferences;
-import com.liferay.portal.kernel.portlet.PortletPreferencesFactoryUtil;
 import com.liferay.portal.kernel.portlet.PortletURLUtil;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.repository.Repository;
@@ -74,6 +72,7 @@ import jakarta.portlet.PortletURL;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -110,8 +109,6 @@ public class DLItemSelectorViewDisplayContext<T extends ItemSelectorCriterion> {
 		_search = search;
 		_stagingGroupHelper = stagingGroupHelper;
 
-		_portalPreferences = PortletPreferencesFactoryUtil.getPortalPreferences(
-			httpServletRequest);
 		_themeDisplay = (ThemeDisplay)httpServletRequest.getAttribute(
 			WebKeys.THEME_DISPLAY);
 	}
@@ -140,6 +137,28 @@ public class DLItemSelectorViewDisplayContext<T extends ItemSelectorCriterion> {
 				(CustomFileItemSelectorCriterion)_itemSelectorCriterion;
 
 			return customFileItemSelectorCriterion.getExtensions();
+		}
+
+		if (_itemSelectorCriterion instanceof InfoItemItemSelectorCriterion) {
+			Set<String> extensions = new LinkedHashSet<>();
+
+			for (String mimeType : _getMimeTypes()) {
+				if (Validator.isNull(mimeType)) {
+					continue;
+				}
+
+				Set<String> mimeTypeExtensions = MimeTypesUtil.getExtensions(
+					mimeType);
+
+				if (mimeTypeExtensions.isEmpty()) {
+					extensions.add(mimeType);
+				}
+				else {
+					extensions.addAll(mimeTypeExtensions);
+				}
+			}
+
+			return extensions.toArray(new String[0]);
 		}
 
 		return _dlItemSelectorView.getExtensions();
@@ -228,12 +247,15 @@ public class DLItemSelectorViewDisplayContext<T extends ItemSelectorCriterion> {
 		OrderByComparator<Object> repositoryModelOrderByComparator =
 			DLUtil.getRepositoryModelOrderByComparator(
 				RepositoryEntryBrowserTagUtil.getOrderByCol(
-					_httpServletRequest, _portalPreferences),
+					_httpServletRequest),
 				RepositoryEntryBrowserTagUtil.getOrderByType(
-					_httpServletRequest, _portalPreferences),
+					_httpServletRequest),
 				true);
 
 		int[] startAndEnd = _getStartAndEnd();
+
+		startAndEnd = SearchPaginationUtil.calculateStartAndEnd(
+			startAndEnd[0], startAndEnd[1], getRepositoryEntriesCount());
 
 		Repository repository = _getRepository();
 
@@ -312,8 +334,9 @@ public class DLItemSelectorViewDisplayContext<T extends ItemSelectorCriterion> {
 
 		List<AssetVocabulary> assetVocabularies =
 			_assetVocabularyService.getGroupVocabularies(
-				PortalUtil.getCurrentAndAncestorSiteGroupIds(
-					_themeDisplay.getScopeGroupId()));
+				SiteConnectedGroupGroupProviderUtil.
+					getCurrentAndAncestorSiteAndDepotGroupIds(
+						_themeDisplay.getScopeGroupId()));
 
 		if (!assetVocabularies.isEmpty()) {
 			long classNameId = _classNameLocalService.getClassNameId(
@@ -695,7 +718,6 @@ public class DLItemSelectorViewDisplayContext<T extends ItemSelectorCriterion> {
 	private final ItemSelectorReturnTypeResolverHandler
 		_itemSelectorReturnTypeResolverHandler;
 	private String[] _mimeTypes;
-	private final PortalPreferences _portalPreferences;
 	private final PortletURL _portletURL;
 	private Repository _repository;
 	private final boolean _search;

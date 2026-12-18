@@ -22,6 +22,7 @@ import com.liferay.info.item.provider.InfoItemDetailsProvider;
 import com.liferay.info.item.provider.InfoItemObjectProvider;
 import com.liferay.layout.content.page.editor.constants.ContentPageEditorPortletKeys;
 import com.liferay.layout.content.page.editor.web.internal.manager.FragmentEntryLinkManager;
+import com.liferay.layout.content.page.editor.web.internal.util.InfoItemPermissionUtil;
 import com.liferay.layout.content.page.editor.web.internal.util.layout.structure.LayoutStructureUtil;
 import com.liferay.layout.display.page.LayoutDisplayPageProvider;
 import com.liferay.layout.display.page.LayoutDisplayPageProviderRegistry;
@@ -33,6 +34,7 @@ import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.portlet.JSONPortletResponseUtil;
 import com.liferay.portal.kernel.portlet.bridges.mvc.BaseMVCResourceCommand;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCResourceCommand;
@@ -81,6 +83,7 @@ public class GetFragmentEntryLinksMVCResourceCommand
 		JSONArray jsonArray = _jsonFactory.createJSONArray(
 			ParamUtil.getString(resourceRequest, "data"));
 
+		Layout layout = themeDisplay.getLayout();
 		LayoutStructure layoutStructure =
 			LayoutStructureUtil.getLayoutStructure(
 				themeDisplay.getScopeGroupId(), themeDisplay.getPlid(),
@@ -98,7 +101,8 @@ public class GetFragmentEntryLinksMVCResourceCommand
 					ParamUtil.getString(
 						resourceRequest, "languageId",
 						themeDisplay.getLanguageId()),
-					layoutStructure, resourceRequest, resourceResponse));
+					layout, layoutStructure, resourceRequest,
+					resourceResponse));
 		}
 
 		JSONPortletResponseUtil.writeJSON(
@@ -134,7 +138,7 @@ public class GetFragmentEntryLinksMVCResourceCommand
 
 	private JSONObject _getFragmentEntryLinkJSONObject(
 			long fragmentEntryLinkId, String itemClassName, long itemClassPK,
-			String itemExternalReferenceCode, String languageId,
+			String itemExternalReferenceCode, String languageId, Layout layout,
 			LayoutStructure layoutStructure, ResourceRequest resourceRequest,
 			ResourceResponse resourceResponse)
 		throws Exception {
@@ -145,7 +149,11 @@ public class GetFragmentEntryLinksMVCResourceCommand
 			_fragmentEntryLinkLocalService.fetchFragmentEntryLink(
 				fragmentEntryLinkId);
 
-		if (fragmentEntryLink == null) {
+		if ((fragmentEntryLink == null) ||
+			((fragmentEntryLink.getPlid() != layout.getPlid()) &&
+			 ((layout.getMasterLayoutPlid() <= 0) ||
+			  (fragmentEntryLink.getPlid() != layout.getMasterLayoutPlid())))) {
+
 			return jsonObject;
 		}
 
@@ -181,7 +189,16 @@ public class GetFragmentEntryLinksMVCResourceCommand
 					InfoItemObjectProvider.class, itemClassName,
 					infoItemIdentifier.getInfoItemServiceFilter());
 
-			if (infoItemObjectProvider != null) {
+			ThemeDisplay themeDisplay =
+				(ThemeDisplay)httpServletRequest.getAttribute(
+					WebKeys.THEME_DISPLAY);
+
+			if ((infoItemObjectProvider != null) &&
+				InfoItemPermissionUtil.hasViewPermission(
+					new InfoItemReference(itemClassName, infoItemIdentifier),
+					_infoItemServiceRegistry,
+					themeDisplay.getPermissionChecker())) {
+
 				Object infoItemObject = infoItemObjectProvider.getInfoItem(
 					infoItemIdentifier);
 

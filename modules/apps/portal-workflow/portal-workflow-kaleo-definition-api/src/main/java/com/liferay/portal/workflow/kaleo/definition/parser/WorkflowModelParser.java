@@ -5,7 +5,8 @@
 
 package com.liferay.portal.workflow.kaleo.definition.parser;
 
-import com.liferay.petra.io.unsync.UnsyncByteArrayInputStream;
+import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.workflow.WorkflowDefinitionFileException;
 import com.liferay.portal.kernel.workflow.WorkflowException;
 import com.liferay.portal.workflow.kaleo.definition.Definition;
 
@@ -16,11 +17,31 @@ import java.io.InputStream;
  */
 public interface WorkflowModelParser {
 
-	public Definition parse(InputStream inputStream) throws WorkflowException;
+	public default Definition parse(InputStream inputStream)
+		throws WorkflowException {
 
-	public default Definition parse(String content) throws WorkflowException {
-		return parse(new UnsyncByteArrayInputStream(content.getBytes()));
+		try {
+			return parse(StringUtil.read(inputStream));
+		}
+		catch (Exception exception) {
+			throw new WorkflowDefinitionFileException(
+				"Unable to parse definition", exception);
+		}
 	}
+
+	public default Definition parse(long companyId, InputStream inputStream)
+		throws WorkflowException {
+
+		throw new UnsupportedOperationException();
+	}
+
+	public default Definition parse(long companyId, String content)
+		throws WorkflowException {
+
+		throw new UnsupportedOperationException();
+	}
+
+	public Definition parse(String content) throws WorkflowException;
 
 	public default void setValidate(boolean validate) {
 		throw new UnsupportedOperationException();

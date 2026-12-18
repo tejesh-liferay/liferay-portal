@@ -22,7 +22,6 @@ import com.liferay.content.dashboard.item.ContentDashboardItemVersion;
 import com.liferay.content.dashboard.item.type.ContentDashboardItemSubtype;
 import com.liferay.info.item.InfoItemReference;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
-import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.layout.page.template.test.util.DisplayPageTemplateTestUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.Group;
@@ -289,10 +288,6 @@ public class BlogsEntryContentDashboardItemTest {
 			contentDashboardItem.getLatestContentDashboardItemVersions(
 				LocaleUtil.US);
 
-		Assert.assertEquals(
-			latestContentDashboardItemVersions.toString(), 1,
-			latestContentDashboardItemVersions.size());
-
 		ContentDashboardItemVersion contentDashboardItemVersion =
 			latestContentDashboardItemVersions.get(0);
 
@@ -310,6 +305,10 @@ public class BlogsEntryContentDashboardItemTest {
 			blogsEntry.getUserName(),
 			contentDashboardItemVersion.getUserName());
 		Assert.assertEquals("1.0", contentDashboardItemVersion.getVersion());
+
+		Assert.assertEquals(
+			latestContentDashboardItemVersions.toString(), 1,
+			latestContentDashboardItemVersions.size());
 	}
 
 	@Test
@@ -353,14 +352,14 @@ public class BlogsEntryContentDashboardItemTest {
 		List<ContentDashboardItem.SpecificInformation<?>> specificInformations =
 			contentDashboardItem.getSpecificInformationList(LocaleUtil.US);
 
-		Assert.assertEquals(
-			specificInformations.toString(), 1, specificInformations.size());
-
 		ContentDashboardItem.SpecificInformation<?> specificInformation =
 			specificInformations.get(0);
 
 		Assert.assertEquals(
 			specificInformation.getValue(), blogsEntry.getDisplayDate());
+
+		Assert.assertEquals(
+			specificInformations.toString(), 1, specificInformations.size());
 	}
 
 	@Test
@@ -502,10 +501,6 @@ public class BlogsEntryContentDashboardItemTest {
 
 	@Inject
 	private Language _language;
-
-	@Inject
-	private LayoutPageTemplateEntryLocalService
-		_layoutPageTemplateEntryLocalService;
 
 	@Inject
 	private Portal _portal;

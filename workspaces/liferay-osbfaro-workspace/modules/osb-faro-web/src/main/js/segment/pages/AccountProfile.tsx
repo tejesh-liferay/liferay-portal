@@ -3,27 +3,29 @@ import AccountsDataSet from 'shared/components/accounts-data-set/AccountsDataSet
 import BasePage from 'shared/components/base-page';
 import CriteriaCard from 'segment/components/criteria-card';
 import EmbeddedAlertList from 'shared/components/EmbeddedAlertList';
+import Loading from 'shared/components/Loading';
+import ManageSegmentNotificationsModal from 'shared/components/modals/ManageSegmentNotificationsModal';
 import React from 'react';
-import {close, modalTypes, open} from 'shared/actions/modals';
-import {connect, ConnectedProps} from 'react-redux';
 import {CSVType} from 'shared/components/download-report/utils';
 import {DownloadStaticCSVReport} from 'shared/components/download-report/DownloadStaticCSVReport';
 import {ReferencedObjectsProvider} from 'segment/segment-editor/dynamic/context/referencedObjects';
-import {Routes, SEGMENTS, toRoute} from 'shared/util/router';
+import {setUriQueryValues} from 'shared/util/url';
 import {SectionHeader} from 'shared/components/SectionHeader';
 import {getSegmentAlerts} from 'segment/utils/alerts';
 import {Segment} from 'shared/util/records';
-import {SegmentStates, SegmentTypes} from 'shared/util/constants';
+import {
+	SegmentCategories,
+	SegmentStates,
+	SegmentTypes,
+} from 'shared/util/constants';
 import {useChannelContext} from 'shared/context/channel';
 import {useDeleteSegments} from 'segment/hooks/useDeleteSegments';
-import {useNavigate} from 'react-router-dom';
+import {useLifecycleDetails} from 'lifecycle/hooks/useLifecycleDetails';
+import {useModal} from '@clayui/modal';
 import {useTimeZone} from 'shared/hooks/useTimeZone';
+import {usePageConfig} from 'shared/context/pageConfig';
 
-const connector = connect(null, {close, open});
-
-type PropsFromRedux = ConnectedProps<typeof connector>;
-
-interface IAccountProfileProps extends PropsFromRedux {
+interface IAccountProfileProps {
 	channelId: string;
 	groupId: string;
 	segment: Segment;
@@ -31,17 +33,22 @@ interface IAccountProfileProps extends PropsFromRedux {
 
 const AccountProfile: React.FC<IAccountProfileProps> = ({
 	channelId,
-	close,
 	groupId,
-	open,
 	segment,
 }) => {
+	const config = usePageConfig();
+
+	const {editSegmentURL, segmentsURL} = config;
+
 	const {selectedChannel} = useChannelContext();
 	const {timeZoneId} = useTimeZone();
 
-	const navigate = useNavigate();
-
-	const deleteSegments = useDeleteSegments(groupId);
+	const {deleteSegments, deleteSegmentsModal} = useDeleteSegments(groupId);
+	const notificationsModal = useModal();
+	const {lifecycles, loading: lifecyclesLoading} = useLifecycleDetails({
+		channelId,
+		groupId,
+	});
 
 	const {name} = segment;
 
@@ -54,12 +61,15 @@ const AccountProfile: React.FC<IAccountProfileProps> = ({
 		>
 			<BasePage.Header
 				breadcrumbs={[
-					breadcrumbs.getHome({
-						channelId,
-						groupId,
-						label: selectedChannel && selectedChannel.name,
-					}),
-					breadcrumbs.getSegments({channelId, groupId}),
+					breadcrumbs.getHome(
+						{
+							channelId,
+							groupId,
+							label: selectedChannel && selectedChannel.name,
+						},
+						config
+					),
+					breadcrumbs.getSegments(segmentsURL),
 					breadcrumbs.getEntityName({label: name}),
 				]}
 				groupId={groupId}
@@ -76,14 +86,11 @@ const AccountProfile: React.FC<IAccountProfileProps> = ({
 						<BasePage.Header.PageActionsToolbar
 							actions={[
 								{
-									href: toRoute(
-										Routes.CONTACTS_SEGMENT_EDIT,
+									href: setUriQueryValues(
 										{
-											channelId,
-											groupId,
 											id: segment.id,
-											type: SEGMENTS,
-										}
+										},
+										editSegmentURL
 									),
 									icon: {symbol: 'pencil'},
 									label: Liferay.Language.get('edit-segment'),
@@ -110,10 +117,7 @@ const AccountProfile: React.FC<IAccountProfileProps> = ({
 										'manage-notifications'
 									),
 									onClick: () =>
-										open(
-											modalTypes.MANAGE_SEGMENT_NOTIFICATIONS_MODAL,
-											{onClose: close}
-										),
+										notificationsModal.onOpenChange(true),
 								},
 								{
 									className: 'text-danger',
@@ -124,15 +128,8 @@ const AccountProfile: React.FC<IAccountProfileProps> = ({
 											ids: [segment.id],
 											name,
 											onSuccess: () =>
-												navigate(
-													toRoute(
-														Routes.CONTACTS_LIST_ENTITY,
-														{
-															channelId,
-															groupId,
-															type: SEGMENTS,
-														}
-													)
+												Liferay.Util.navigate(
+													segmentsURL
 												),
 										}),
 								},
@@ -156,6 +153,7 @@ const AccountProfile: React.FC<IAccountProfileProps> = ({
 						criteriaString={segment.criteriaString ?? ''}
 						groupId={groupId}
 						includeAnonymousUsers={segment.includeAnonymousUsers}
+						segmentCategory={SegmentCategories.Account}
 						segmentType={SegmentTypes.Batch}
 						sequential={false}
 						timeZoneId={timeZoneId}
@@ -167,15 +165,37 @@ const AccountProfile: React.FC<IAccountProfileProps> = ({
 					title={Liferay.Language.get('segment-membership')}
 				/>
 
-				<AccountsDataSet
-					apiURL={`/o/faro/contacts/${groupId}/account/search?channelId=${channelId}&segmentId=${segment.id}`}
-					channelId={channelId}
-					dataSetId="segment-accounts-dataset"
-					groupId={groupId}
-				/>
+				{lifecyclesLoading ? (
+					<Loading spacer />
+				) : (
+					<AccountsDataSet
+						apiURL={setUriQueryValues(
+							{
+								accountLifecycleId: lifecycles?.[0]?.id,
+								channelId,
+								segmentId: segment.id,
+							},
+							`/o/faro/contacts/${groupId}/account/search`
+						)}
+						channelId={channelId}
+						dataSetId="segment-accounts-dataset"
+						groupId={groupId}
+					/>
+				)}
 			</BasePage.Body>
+
+			{deleteSegmentsModal}
+
+			{notificationsModal.open && (
+				<ManageSegmentNotificationsModal
+					groupId={groupId}
+					observer={notificationsModal.observer}
+					onClose={() => notificationsModal.onOpenChange(false)}
+					segmentId={segment.id}
+				/>
+			)}
 		</BasePage>
 	);
 };
 
-export default connector(AccountProfile);
+export default AccountProfile;

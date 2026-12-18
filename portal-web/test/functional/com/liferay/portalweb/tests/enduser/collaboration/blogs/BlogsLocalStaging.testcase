@@ -590,11 +590,20 @@ definition {
 
 		Blogs.viewNoEntryCP();
 
-		// We need to wait for the system time to pass by 2 minutes in order for a scheduled blog entry to be published. There is currently no easy way to manipulate the system time in CI for automation. 2 minutes is the shortest value we can set while ensuring the stability of the test. See LPS-157957.
+		// We need to wait for the display date to pass and for the entry check interval to run before a scheduled blog entry is published. There is currently no easy way to manipulate the system time in CI for automation. See LPS-157957.
 
 		Pause(value1 = 120000);
 
 		Refresh();
+
+		while ((IsElementNotPresent(key_entryTitle = "Blogs Entry Title", locator1 = "BlogsEntry#TITLE")) && (maxIterations = "6")) {
+
+			// Wait for the next entry check run before refreshing again. See LPS-157957.
+
+			Pause(value1 = 30000);
+
+			Refresh();
+		}
 
 		BlogsEntry.viewEntryPG(
 			entryContent = "Blogs Entry Content",
@@ -1252,54 +1261,6 @@ definition {
 			siteName = "Site Name");
 
 		BlogsEntry.viewSmallImage(uploadFileName = "Document_1.jpg");
-	}
-
-	@description = "This is a use case for LPS-160639. Verify the blog entry can be published via portlet to Live when adding an entry after selecting blog page as the scope."
-	@priority = 3
-	test PublishBlogWithScopeViaPortlet {
-		property portal.acceptance = "false";
-
-		task ("Enable Scope Configuration") {
-			Portlet.enableScopeConfiguration();
-		}
-
-		task ("Given: Select page as the Blog portlet scope and add a blog entry") {
-			Navigator.gotoStagedSitePage(
-				pageName = "Staging Blogs Page",
-				siteName = "Site Name");
-
-			Portlet.selectScopePG(
-				portletName = "Blogs",
-				scope = "Staging Blogs Page");
-
-			BlogsNavigator.gotoAddEntry();
-
-			BlogsEntry.addEntryContent(
-				entryContent = "Blogs Entry Content",
-				entryTitle = "Blogs Entry Title");
-
-			PortletEntry.publish();
-		}
-
-		task ("When: Publish staging to Live") {
-			Navigator.gotoStagedSitePage(
-				pageName = "Staging Blogs Page",
-				siteName = "Site Name");
-
-			Staging.gotoPublishToLive();
-
-			Staging.publishToLive();
-		}
-
-		task ("Then: Verify the portlet displays the blog entry on Live") {
-			Navigator.gotoSitePage(
-				pageName = "Staging Blogs Page",
-				siteName = "Site Name");
-
-			BlogsEntry.viewPG(
-				entryContent = "Blogs Entry Content",
-				entryTitle = "Blogs Entry Title");
-		}
 	}
 
 }

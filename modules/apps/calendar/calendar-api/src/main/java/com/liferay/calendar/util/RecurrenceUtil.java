@@ -19,7 +19,6 @@ import com.liferay.calendar.recurrence.Weekday;
 import com.liferay.calendar.util.comparator.CalendarBookingStartTimeComparator;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -220,11 +219,13 @@ public class RecurrenceUtil {
 			CalendarBooking lastCalendarBookingInstance =
 				getLastCalendarBookingInstance(calendarBooking);
 
-			if (lastCalendarBookingInstance.getStartTime() > lastStartTime) {
-				lastStartTime = lastCalendarBookingInstance.getStartTime();
-
-				lastCalendarBooking = calendarBooking;
+			if (lastCalendarBookingInstance.getStartTime() <= lastStartTime) {
+				continue;
 			}
+
+			lastStartTime = lastCalendarBookingInstance.getStartTime();
+
+			lastCalendarBooking = calendarBooking;
 		}
 
 		return lastCalendarBooking;
@@ -283,11 +284,10 @@ public class RecurrenceUtil {
 			sb.append("-on-x");
 
 			arguments.add(
-				ListUtil.toString(
+				StringUtil.merge(
 					TransformUtil.transform(
 						weekdays,
-						weekday -> _weekdayLabels.get(weekday.toString())),
-					StringPool.BLANK));
+						weekday -> _weekdayLabels.get(weekday.toString()))));
 		}
 
 		Calendar untilJCalendar = recurrence.getUntilJCalendar();
@@ -380,8 +380,7 @@ public class RecurrenceUtil {
 			calendarBooking, calendarBooking.getStartTime(), Long.MAX_VALUE, 0);
 
 		if (!calendarBookingInstances.isEmpty()) {
-			return calendarBookingInstances.get(
-				calendarBookingInstances.size() - 1);
+			return calendarBookingInstances.getLast();
 		}
 
 		return calendarBooking;

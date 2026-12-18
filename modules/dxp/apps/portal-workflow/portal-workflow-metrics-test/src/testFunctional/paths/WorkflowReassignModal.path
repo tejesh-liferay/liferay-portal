@@ -22,7 +22,7 @@
 </tr>
 <tr>
 	<td>CLOSE_MODAL_BUTTON</td>
-	<td>//div[@class='modal-header']//button[contains(@aria-label,'close')]</td>
+	<td>//div[contains(@class,'modal-header')]//button[@aria-label='Close']</td>
 	<td></td>
 </tr>
 <tr>
@@ -91,11 +91,6 @@
 	<td></td>
 </tr>
 <tr>
-	<td>SEARCH_NEW_ASSIGNEE</td>
-	<td>//input[contains(@class,'form-control')]</td>
-	<td></td>
-</tr>
-<tr>
 	<td>SEARCH_NEW_ASSIGNEE_SPECIFIC</td>
 	<td>//td[contains(text(),"${key_itemName}")]/parent::tr//input[contains(@class,'form-control')]</td>
 	<td></td>
@@ -117,7 +112,7 @@
 </tr>
 <tr>
 	<td>NEXT_PAGINATION_BUTTON</td>
-	<td>//div[@class='modal-footer']//button[contains(text(),'Next')] | //div[@class='modal-body']//a[contains(@aria-label,'next')]</td>
+	<td>//div[@class='modal-footer']//button[contains(text(),'Next')] | //div[contains(@class,'modal-content')][not(.//div[@class='modal-footer']//button[contains(text(),'Next')])]//div[contains(@class,'modal-body')]//*[@data-testid='nextArrow']</td>
 	<td></td>
 </tr>
 <tr>

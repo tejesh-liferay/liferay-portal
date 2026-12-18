@@ -15,15 +15,18 @@ import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.test.AssertUtils;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.rule.DataGuard;
 import com.liferay.portal.kernel.test.util.HTTPTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.MapUtil;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.FeatureFlags;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
+import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 
 import java.io.Serializable;
 
@@ -39,6 +42,7 @@ import org.junit.runner.RunWith;
 /**
  * @author Alberto Javier Moreno Lage
  */
+@DataGuard(scope = DataGuard.Scope.METHOD)
 @FeatureFlags(featureFlags = @FeatureFlag("LPD-63311"))
 @RunWith(Arquillian.class)
 public class MCPServerProfileToolObjectEntryModelListenerTest {
@@ -46,7 +50,9 @@ public class MCPServerProfileToolObjectEntryModelListenerTest {
 	@ClassRule
 	@Rule
 	public static final AggregateTestRule aggregateTestRule =
-		new LiferayIntegrationTestRule();
+		new AggregateTestRule(
+			false, PermissionCheckerMethodTestRule.INSTANCE,
+			new LiferayIntegrationTestRule());
 
 	@Before
 	public void setUp() throws Exception {
@@ -55,7 +61,8 @@ public class MCPServerProfileToolObjectEntryModelListenerTest {
 		ObjectEntry mcpServerProfileObjectEntry =
 			MCPServerTestUtil.addMCPServerProfileObjectEntry(
 				RandomTestUtil.randomString(), null,
-				RandomTestUtil.randomString());
+				RandomTestUtil.randomString(),
+				StringUtil.toLowerCase(RandomTestUtil.randomString()));
 
 		_mcpServerProfileExternalReferenceCode =
 			mcpServerProfileObjectEntry.getExternalReferenceCode();
@@ -118,7 +125,8 @@ public class MCPServerProfileToolObjectEntryModelListenerTest {
 		ObjectEntry mcpServerProfileObjectEntry =
 			MCPServerTestUtil.addMCPServerProfileObjectEntry(
 				RandomTestUtil.randomString(), null,
-				RandomTestUtil.randomString());
+				RandomTestUtil.randomString(),
+				StringUtil.toLowerCase(RandomTestUtil.randomString()));
 
 		MCPServerTestUtil.addMCPServerProfileToolObjectEntry(
 			mcpServerProfileObjectEntry.getExternalReferenceCode(), null,
@@ -148,6 +156,7 @@ public class MCPServerProfileToolObjectEntryModelListenerTest {
 			MCPServerTestUtil.addMCPServerProfileObjectEntry(
 				RandomTestUtil.randomString(), null,
 				RandomTestUtil.randomString(),
+				StringUtil.toLowerCase(RandomTestUtil.randomString()),
 				"mcp-server-profiles getMCPServerProfilesPage",
 				"mcp-server-v1.0 getToolSetsPage");
 
@@ -158,10 +167,6 @@ public class MCPServerProfileToolObjectEntryModelListenerTest {
 			MCPServerTestUtil.getMCPServerProfileToolObjectEntries(
 				mcpServerProfileObjectEntry);
 
-		Assert.assertEquals(
-			mcpServerProfileToolObjectEntries.toString(), 2,
-			mcpServerProfileToolObjectEntries.size());
-
 		_objectEntryLocalService.deleteObjectEntry(
 			mcpServerProfileToolObjectEntries.get(0));
 
@@ -170,6 +175,10 @@ public class MCPServerProfileToolObjectEntryModelListenerTest {
 
 		_objectEntryLocalService.deleteObjectEntry(
 			mcpServerProfileToolObjectEntries.get(1));
+
+		Assert.assertEquals(
+			mcpServerProfileToolObjectEntries.toString(), 2,
+			mcpServerProfileToolObjectEntries.size());
 
 		Assert.assertEquals(
 			"inactive", _getProfileStatus(mcpServerProfileObjectEntry));

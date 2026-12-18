@@ -215,6 +215,7 @@
 														"pageElements": [
 															{
 																"definition": {
+																	"customCSS": ".[$FRAGMENT_CLASS$] figure.media {\ndisplay: block;\n}",
 																	"fragment": {
 																		"key": "BASIC_COMPONENT-paragraph"
 																	},
@@ -336,6 +337,22 @@
 					],
 					"fragment": {
 						"key": "com.liferay.site.cms.site.initializer.internal.fragment.renderer.ViewRelatedAssetsJSPSectionFragmentRenderer"
+					},
+					"fragmentConfig": {
+					},
+					"fragmentFields": [
+					],
+					"indexed": true
+				},
+				"type": "Fragment"
+			},
+			{
+				"definition": {
+					"cssClasses": [
+						"px-4"
+					],
+					"fragment": {
+						"key": "com.liferay.content.marketing.platform.web.internal.fragment.renderer.ViewSubtasksJSPSectionFragmentRenderer"
 					},
 					"fragmentConfig": {
 					},

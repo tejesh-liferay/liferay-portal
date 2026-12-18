@@ -126,12 +126,6 @@ public class CommerceOrderAttachmentLocalServiceUtil {
 			commerceOrderAttachmentId);
 	}
 
-	public static void deleteCommerceOrderAttachments(long commerceOrderId)
-		throws PortalException {
-
-		getService().deleteCommerceOrderAttachments(commerceOrderId);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -322,14 +316,6 @@ public class CommerceOrderAttachmentLocalServiceUtil {
 	}
 
 	public static List<CommerceOrderAttachment> getCommerceOrderAttachments(
-		long commerceOrderId, boolean restricted, int start, int end,
-		OrderByComparator<CommerceOrderAttachment> orderByComparator) {
-
-		return getService().getCommerceOrderAttachments(
-			commerceOrderId, restricted, start, end, orderByComparator);
-	}
-
-	public static List<CommerceOrderAttachment> getCommerceOrderAttachments(
 		long commerceOrderId, int start, int end,
 		OrderByComparator<CommerceOrderAttachment> orderByComparator) {
 
@@ -378,17 +364,6 @@ public class CommerceOrderAttachmentLocalServiceUtil {
 	 */
 	public static int getCommerceOrderAttachmentsCount() {
 		return getService().getCommerceOrderAttachmentsCount();
-	}
-
-	public static int getCommerceOrderAttachmentsCount(long commerceOrderId) {
-		return getService().getCommerceOrderAttachmentsCount(commerceOrderId);
-	}
-
-	public static int getCommerceOrderAttachmentsCount(
-		long commerceOrderId, boolean restricted) {
-
-		return getService().getCommerceOrderAttachmentsCount(
-			commerceOrderId, restricted);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
@@ -460,4 +435,4 @@ public class CommerceOrderAttachmentLocalServiceUtil {
 			CommerceOrderAttachmentLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1283404026
+// LIFERAY-SERVICE-BUILDER-HASH:-100894694

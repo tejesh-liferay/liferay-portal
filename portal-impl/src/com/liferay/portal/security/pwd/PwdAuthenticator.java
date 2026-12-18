@@ -5,7 +5,6 @@
 
 package com.liferay.portal.security.pwd;
 
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PwdEncryptorException;
 import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.log.Log;
@@ -16,8 +15,6 @@ import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsUtil;
 import com.liferay.portal.kernel.util.Validator;
-
-import java.io.UnsupportedEncodingException;
 
 import java.nio.charset.StandardCharsets;
 
@@ -66,43 +63,46 @@ public class PwdAuthenticator {
 
 			return true;
 		}
-		else if (GetterUtil.getBoolean(
-					PropsUtil.get(PropsKeys.AUTH_MAC_ALLOW))) {
 
-			try {
-				MessageDigest digester = MessageDigest.getInstance(
-					PropsUtil.get(PropsKeys.AUTH_MAC_ALGORITHM));
+		return authenticateByMAC(login, clearTextPassword);
+	}
 
-				digester.update(login.getBytes(StringPool.UTF8));
+	public static boolean authenticateByMAC(
+		String login, String clearTextPassword) {
 
-				String shardKey = PropsUtil.get(PropsKeys.AUTH_MAC_SHARED_KEY);
-
-				if (Validator.isNull(shardKey)) {
-					if (_log.isWarnEnabled()) {
-						_log.warn(
-							"Please set the property " +
-								PropsKeys.AUTH_MAC_SHARED_KEY);
-					}
-
-					return false;
-				}
-
-				encryptedPassword = Base64.encode(
-					digester.digest(shardKey.getBytes(StringPool.UTF8)));
-
-				return MessageDigest.isEqual(
-					clearTextPassword.getBytes(StandardCharsets.UTF_8),
-					encryptedPassword.getBytes(StandardCharsets.UTF_8));
-			}
-			catch (NoSuchAlgorithmException noSuchAlgorithmException) {
-				throw new SystemException(noSuchAlgorithmException);
-			}
-			catch (UnsupportedEncodingException unsupportedEncodingException) {
-				throw new SystemException(unsupportedEncodingException);
-			}
+		if (!GetterUtil.getBoolean(PropsUtil.get(PropsKeys.AUTH_MAC_ALLOW))) {
+			return false;
 		}
 
-		return false;
+		try {
+			MessageDigest messageDigest = MessageDigest.getInstance(
+				PropsUtil.get(PropsKeys.AUTH_MAC_ALGORITHM));
+
+			messageDigest.update(login.getBytes(StandardCharsets.UTF_8));
+
+			String sharedKey = PropsUtil.get(PropsKeys.AUTH_MAC_SHARED_KEY);
+
+			if (Validator.isNull(sharedKey)) {
+				if (_log.isWarnEnabled()) {
+					_log.warn(
+						"Please set the property " +
+							PropsKeys.AUTH_MAC_SHARED_KEY);
+				}
+
+				return false;
+			}
+
+			String encryptedPassword = Base64.encode(
+				messageDigest.digest(
+					sharedKey.getBytes(StandardCharsets.UTF_8)));
+
+			return MessageDigest.isEqual(
+				clearTextPassword.getBytes(StandardCharsets.UTF_8),
+				encryptedPassword.getBytes(StandardCharsets.UTF_8));
+		}
+		catch (NoSuchAlgorithmException noSuchAlgorithmException) {
+			throw new SystemException(noSuchAlgorithmException);
+		}
 	}
 
 	public static void pretendToAuthenticate() throws PwdEncryptorException {
@@ -111,7 +111,8 @@ public class PwdAuthenticator {
 			_PRETENDED_CURRENT_ENCRYPTED_PASSWORD);
 	}
 
-	private static final String _PRETENDED_CLEAR_TEXT_PASSWORD = "password";
+	private static final String _PRETENDED_CLEAR_TEXT_PASSWORD =
+		"clearTextPassword";
 
 	private static final String _PRETENDED_CURRENT_ENCRYPTED_PASSWORD;
 

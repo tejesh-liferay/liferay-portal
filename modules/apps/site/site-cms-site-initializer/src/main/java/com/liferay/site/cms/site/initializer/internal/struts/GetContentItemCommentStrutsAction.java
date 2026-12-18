@@ -61,6 +61,11 @@ public class GetContentItemCommentStrutsAction implements StrutsAction {
 		long classPK = ParamUtil.getLong(httpServletRequest, "classPK");
 
 		if (!_commentManager.hasDiscussion(className1, classPK)) {
+			ServletResponseUtil.write(
+				httpServletResponse,
+				JSONUtil.putAll(
+				).toString());
+
 			return null;
 		}
 
@@ -70,7 +75,7 @@ public class GetContentItemCommentStrutsAction implements StrutsAction {
 			(ThemeDisplay)httpServletRequest.getAttribute(
 				WebKeys.THEME_DISPLAY);
 
-		_discussionPermission.checkAddPermission(
+		_discussionPermission.checkViewPermission(
 			themeDisplay.getPermissionChecker(), themeDisplay.getCompanyId(),
 			themeDisplay.getScopeGroupId(), className1, classPK);
 

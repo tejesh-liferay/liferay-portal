@@ -32,64 +32,6 @@ definition {
 		}
 	}
 
-	@description = "Verify that is able to add a future validation using the response date as parameter"
-	@priority = 5
-	test CanAddFutureValidationUsingResponseDate {
-		property portal.acceptance = "true";
-
-		var displayDateYear = DateUtil.getCurrentYear();
-
-		var futureYear = ${displayDateYear} + 1;
-
-		var displayFutureDate = "01/01/${futureYear}";
-
-		FormsAdmin.addForm();
-
-		Form.editName(formName = "Form 1");
-
-		Form.gotoAddField(
-			fieldPositionNumber = 0,
-			fieldType = "Date");
-
-		Form.editFieldLabelMetal(fieldValue = "Date Field");
-
-		Form.gotoAdvancedTab();
-
-		FormFields.enableSwitch(fieldName = "Validation");
-
-		FormFields.setValidationAcceptedDate(acceptedDateOption = "Future Dates");
-
-		Form.publishForm();
-
-		FormsAdminNavigator.gotoPublishedForm();
-
-		FormFields.viewLabel(
-			fieldLabel = "Date Field",
-			fieldName = "Date Field");
-
-		FormViewBuilder.editDate(
-			fieldName = "Date Field",
-			fieldValue = "01/01/2020");
-
-		FormPortlet.submitWithValidationError(validationErrorMessage = "This field is invalid.");
-
-		FormViewBuilder.editDate(
-			fieldName = "Date Field",
-			fieldValue = ${displayFutureDate});
-
-		Click(locator1 = "FormPortlet#FORM_CONTAINER");
-
-		FormPortlet.submitSuccessfully();
-
-		FormsAdminNavigator.openFormsAdmin(siteURLKey = "guest");
-
-		FormsAdminNavigator.gotoViewEntries();
-
-		FormsAdmin.viewFormTableEntry(
-			fieldLabel = "Date Field",
-			fieldValue = ${displayFutureDate});
-	}
-
 	@description = "Verify that is able to add a past and range validation using the response date as parameter"
 	@priority = 5
 	test CanAddPastValidationUsingResponseDate {
@@ -390,9 +332,8 @@ definition {
 		FormViewBuilder.setFieldRepeatable();
 
 		AssertElementPresent(
-			key_fieldName = "Date",
-			key_repeatableFieldNumber = 1,
-			locator1 = "FormFields#FIELD_ADD_SPECIFIC");
+			key_fieldLabel = "Date",
+			locator1 = "FormFields#FIELD_REPEATABLE_ADD_BUTTON_SPECIFIC");
 
 		Form.save();
 
@@ -573,16 +514,6 @@ definition {
 		FormsAdmin.viewFormTableEntry(
 			fieldLabel = "Copy of Date",
 			fieldValue = "01/01/${futureYear}");
-	}
-
-	@description = "Verify that changes to the Field can be canceled"
-	@ignore = "Test Stub"
-	@priority = 4
-	test ChangesCanBeCanceled {
-		property portal.acceptance = "false";
-
-		// TODO LPS-132819 ChangesCanBeCanceled pending implementation
-
 	}
 
 	@description = "Verify that the Dutch Netherlands Date Notation is correct"
@@ -1301,16 +1232,6 @@ definition {
 		Form.viewFieldReference(
 			fieldName = "Date",
 			fieldReference = "Date1234");
-	}
-
-	@description = "Verify that the Field Type can be changed"
-	@ignore = "Test Stub"
-	@priority = 5
-	test TypeCanBeChanged {
-		property portal.acceptance = "false";
-
-		// TODO LPS-132818 TypeCanBeChanged pending implementation
-
 	}
 
 	@description = "Verify if the Repeatable option is working correctly on the Date field using the Validation with custom date"

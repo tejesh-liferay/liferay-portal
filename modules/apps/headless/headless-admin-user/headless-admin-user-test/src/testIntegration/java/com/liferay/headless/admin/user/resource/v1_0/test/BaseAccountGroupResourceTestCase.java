@@ -20,7 +20,6 @@ import com.liferay.headless.admin.user.client.pagination.Pagination;
 import com.liferay.headless.admin.user.client.resource.v1_0.AccountGroupResource;
 import com.liferay.headless.admin.user.client.serdes.v1_0.AccountGroupSerDes;
 import com.liferay.headless.batch.engine.client.dto.v1_0.ImportTask;
-import com.liferay.headless.batch.engine.client.http.HttpInvoker.HttpResponse;
 import com.liferay.headless.batch.engine.client.resource.v1_0.ImportTaskResource;
 import com.liferay.oauth2.provider.scope.ScopeChecker;
 import com.liferay.petra.function.UnsafeTriConsumer;
@@ -38,7 +37,6 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ResourceActionLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.JAXRSWhiteboardTestUtil;
@@ -60,7 +58,7 @@ import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.vulcan.accept.language.AcceptLanguage;
-import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegate;
+import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilder.VulcanCRUDItemDelegateSafeCloseable;
 import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilderRegistry;
 import com.liferay.portal.vulcan.resource.EntityModelResource;
 
@@ -1057,53 +1055,57 @@ public abstract class BaseAccountGroupResourceTestCase {
 		AccountGroup getAccountGroup = accountGroupResource.getAccountGroup(
 			postAccountGroup.getId());
 
-		VulcanCRUDItemDelegate vulcanCRUDItemDelegate =
-			_vulcanCRUDItemDelegateBuilderRegistry.builder(
-				testCompany,
-				"com.liferay.headless.admin.user.dto.v1_0.AccountGroup"
-			).acceptLanguage(
-				new AcceptLanguage() {
+		try (VulcanCRUDItemDelegateSafeCloseable<?>
+				vulcanCRUDItemDelegateSafeCloseable =
+					_vulcanCRUDItemDelegateBuilderRegistry.builder(
+						testCompany,
+						"com.liferay.headless.admin.user.dto.v1_0.AccountGroup"
+					).acceptLanguage(
+						new AcceptLanguage() {
 
-					@Override
-					public List<Locale> getLocales() {
-						return Arrays.asList(LocaleUtil.getDefault());
-					}
+							@Override
+							public List<Locale> getLocales() {
+								return Arrays.asList(LocaleUtil.getDefault());
+							}
 
-					@Override
-					public String getPreferredLanguageId() {
-						return LocaleUtil.toLanguageId(LocaleUtil.getDefault());
-					}
+							@Override
+							public String getPreferredLanguageId() {
+								return LocaleUtil.toLanguageId(
+									LocaleUtil.getDefault());
+							}
 
-					@Override
-					public Locale getPreferredLocale() {
-						return LocaleUtil.getDefault();
-					}
+							@Override
+							public Locale getPreferredLocale() {
+								return LocaleUtil.getDefault();
+							}
 
-				}
-			).groupLocalService(
-				_groupLocalService
-			).httpServletRequest(
-				testVulcanCRUDItemDelegate_getHttpServletRequest()
-			).httpServletResponse(
-				new MockHttpServletResponse()
-			).resourceActionLocalService(
-				_resourceActionLocalService
-			).resourcePermissionLocalService(
-				_resourcePermissionLocalService
-			).roleLocalService(
-				_roleLocalService
-			).scopeChecker(
-				_scopeChecker
-			).uriInfo(
-				testVulcanCRUDItemDelegate_getUriInfo()
-			).user(
-				testVulcanCRUDItemDelegate_getUser()
-			).build();
+						}
+					).groupLocalService(
+						_groupLocalService
+					).httpServletRequest(
+						testVulcanCRUDItemDelegate_getHttpServletRequest()
+					).httpServletResponse(
+						new MockHttpServletResponse()
+					).resourceActionLocalService(
+						_resourceActionLocalService
+					).resourcePermissionLocalService(
+						_resourcePermissionLocalService
+					).roleLocalService(
+						_roleLocalService
+					).scopeChecker(
+						_scopeChecker
+					).uriInfo(
+						testVulcanCRUDItemDelegate_getUriInfo()
+					).user(
+						testVulcanCRUDItemDelegate_getUser()
+					).buildWithSafeCloseable()) {
 
-		Object item = vulcanCRUDItemDelegate.getItem(postAccountGroup.getId());
+			Object item = vulcanCRUDItemDelegateSafeCloseable.getItem(
+				postAccountGroup.getId());
 
-		assertEquals(
-			getAccountGroup, AccountGroupSerDes.toDTO(item.toString()));
+			assertEquals(
+				getAccountGroup, AccountGroupSerDes.toDTO(item.toString()));
+		}
 	}
 
 	protected HttpServletRequest
@@ -2191,27 +2193,32 @@ public abstract class BaseAccountGroupResourceTestCase {
 			String... parameters)
 		throws Exception {
 
-		ImportTaskResource importTaskResource = ImportTaskResource.builder(
-		).authentication(
-			_testCompanyAdminUser.getEmailAddress(),
-			PropsValues.DEFAULT_ADMIN_PASSWORD
-		).endpoint(
-			testCompany.getVirtualHostname(),
-			PortalUtil.getPortalServerPort(false), "http"
-		).parameters(
-			parameters
-		).build();
+		HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
 
-		HttpResponse httpResponse =
-			importTaskResource.deleteImportTaskHttpResponse(
-				"com.liferay.headless.admin.user.dto.v1_0.AccountGroup", null,
-				null, null, null,
-				JSONUtil.putAll(
-					JSONUtil.put(
-						"externalReferenceCode", () -> externalReferenceCode
-					).put(
-						"id", () -> id
-					)));
+		httpInvoker.body(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"externalReferenceCode", () -> externalReferenceCode
+				).put(
+					"id", () -> id
+				)
+			).toString(),
+			"application/json");
+		httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
+		for (int i = 0; i < parameters.length; i += 2) {
+			httpInvoker.parameter(parameters[i], parameters[i + 1]);
+		}
+
+		httpInvoker.path(
+			"http://" + testCompany.getVirtualHostname() + ":" +
+				PortalUtil.getPortalServerPort(false) +
+					"/o/headless-batch-engine/v1.0/import-task/com.liferay.headless.admin.user.dto.v1_0.AccountGroup");
+		httpInvoker.userNameAndPassword(
+			_testCompanyAdminUser.getEmailAddress() + ":" +
+				PropsValues.DEFAULT_ADMIN_PASSWORD);
+
+		HttpInvoker.HttpResponse httpResponse = httpInvoker.invoke();
 
 		Assert.assertEquals(expectedStatusCode, httpResponse.getStatusCode());
 
@@ -3394,11 +3401,8 @@ public abstract class BaseAccountGroupResourceTestCase {
 	private ScopeChecker _scopeChecker;
 
 	@Inject
-	private UserLocalService _userLocalService;
-
-	@Inject
 	private VulcanCRUDItemDelegateBuilderRegistry
 		_vulcanCRUDItemDelegateBuilderRegistry;
 
 }
-// LIFERAY-REST-BUILDER-HASH:-1471190772
+// LIFERAY-REST-BUILDER-HASH:1475759131

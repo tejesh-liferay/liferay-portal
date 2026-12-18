@@ -68,14 +68,16 @@ public class I18nServlet extends HttpServlet {
 		for (Element element : rootElements) {
 			String servletName = element.elementText("servlet-name");
 
-			if (servletName.equals("I18n Servlet")) {
-				String urlPattern = element.elementText("url-pattern");
-
-				String languageId = urlPattern.substring(
-					0, urlPattern.lastIndexOf(CharPool.SLASH));
-
-				languageIds.put(StringUtil.toLowerCase(languageId), languageId);
+			if (!servletName.equals("I18n Servlet")) {
+				continue;
 			}
+
+			String urlPattern = element.elementText("url-pattern");
+
+			String languageId = urlPattern.substring(
+				0, urlPattern.lastIndexOf(CharPool.SLASH));
+
+			languageIds.put(StringUtil.toLowerCase(languageId), languageId);
 		}
 
 		_languageIds = Collections.unmodifiableMap(languageIds);
@@ -229,7 +231,7 @@ public class I18nServlet extends HttpServlet {
 			i18nPath, i18nLanguageCode, i18nLanguageId, redirect);
 	}
 
-	protected I18nData getI18nData(Locale locale) throws PortalException {
+	protected I18nData getI18nData(Locale locale) {
 		String languageId = LocaleUtil.toLanguageId(locale);
 
 		String i18nPath = StringPool.SLASH + locale.toLanguageTag();

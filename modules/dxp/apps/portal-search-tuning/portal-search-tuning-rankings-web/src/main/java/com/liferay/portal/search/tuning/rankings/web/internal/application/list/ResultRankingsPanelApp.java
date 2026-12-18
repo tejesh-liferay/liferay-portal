@@ -15,6 +15,8 @@ import com.liferay.portal.search.engine.SearchEngineInformation;
 import com.liferay.portal.search.tuning.rankings.web.internal.constants.ResultRankingsPortletKeys;
 import com.liferay.portal.search.web.application.list.constants.SearchPanelCategoryKeys;
 
+import jakarta.servlet.ServletContext;
+
 import java.util.Objects;
 
 import org.osgi.service.component.annotations.Component;
@@ -38,13 +40,14 @@ public class ResultRankingsPanelApp extends BasePanelApp {
 	}
 
 	@Override
-	public Portlet getPortlet() {
-		return _portlet;
+	public String getIconURL() {
+		return _servletContext.getContextPath() +
+			"/images/result_rankings/app_icon.svg";
 	}
 
 	@Override
-	public String getPortletId() {
-		return ResultRankingsPortletKeys.RESULT_RANKINGS;
+	public Portlet getPortlet() {
+		return _portlet;
 	}
 
 	@Override
@@ -65,5 +68,10 @@ public class ResultRankingsPanelApp extends BasePanelApp {
 		target = "(jakarta.portlet.name=" + ResultRankingsPortletKeys.RESULT_RANKINGS + ")"
 	)
 	private Portlet _portlet;
+
+	@Reference(
+		target = "(osgi.web.symbolicname=com.liferay.portal.search.tuning.rankings.web)"
+	)
+	private ServletContext _servletContext;
 
 }

@@ -17,6 +17,7 @@ import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
 import com.liferay.asset.kernel.service.AssetVocabularyService;
 import com.liferay.asset.test.util.AssetTestUtil;
 import com.liferay.commerce.product.constants.CPPortletKeys;
+import com.liferay.commerce.product.model.CPDefinition;
 import com.liferay.commerce.product.url.CPFriendlyURL;
 import com.liferay.counter.kernel.service.CounterLocalServiceUtil;
 import com.liferay.friendly.url.model.FriendlyURLEntry;
@@ -53,6 +54,7 @@ import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutSet;
 import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.Role;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.constants.FriendlyURLResolverConstants;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
@@ -90,6 +92,9 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.xml.Document;
 import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.SAXReader;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -98,6 +103,7 @@ import com.liferay.redirect.model.RedirectEntry;
 import com.liferay.redirect.service.RedirectEntryLocalService;
 import com.liferay.site.constants.SitemapConstants;
 import com.liferay.site.manager.SitemapManager;
+import com.liferay.site.provider.SitemapURLProvider;
 import com.liferay.site.storage.helper.SitemapStorageHelper;
 import com.liferay.translation.info.item.provider.InfoItemLanguagesProvider;
 
@@ -107,6 +113,7 @@ import java.time.OffsetDateTime;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -125,6 +132,11 @@ import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+
+import org.osgi.framework.Bundle;
+import org.osgi.framework.BundleContext;
+import org.osgi.framework.FrameworkUtil;
+import org.osgi.framework.ServiceRegistration;
 
 import org.springframework.mock.web.MockHttpServletRequest;
 
@@ -145,6 +157,8 @@ public class SitemapManagerTest {
 	public static void setUpClass() throws Exception {
 		_assetCategoryClassNameId = PortalUtil.getClassNameId(
 			AssetCategory.class);
+		_cpDefinitionClassNameId = PortalUtil.getClassNameId(
+			CPDefinition.class);
 		_journalArticleClassNameId = PortalUtil.getClassNameId(
 			JournalArticle.class);
 		_layoutClassNameId = PortalUtil.getClassNameId(Layout.class);
@@ -460,8 +474,6 @@ public class SitemapManagerTest {
 
 			List<Element> urlElements = rootElement.elements("url");
 
-			Assert.assertEquals(xml, 1, urlElements.size());
-
 			Element urlElement = urlElements.get(0);
 
 			Element locElement = urlElement.element("loc");
@@ -478,6 +490,8 @@ public class SitemapManagerTest {
 				locElementText.contains(
 					_getObjectEntryFriendlyURL(
 						excludedObjectEntry, _excludedObjectDefinition)));
+
+			Assert.assertEquals(xml, 1, urlElements.size());
 		}
 	}
 
@@ -540,7 +554,7 @@ public class SitemapManagerTest {
 					TestPropsValues.getCompanyId(), _group.getGroupId(),
 					SitemapConstants.ASSET_TYPE_KEY_WEB_CONTENT, 1));
 
-			Assert.assertFalse(xml.contains("_assetTypeKey"));
+			Assert.assertFalse(xml.contains("_childSitemapKey"));
 			Assert.assertFalse(xml.contains("_companyId"));
 			Assert.assertFalse(xml.contains("_groupId"));
 			Assert.assertFalse(xml.contains("_page"));
@@ -687,6 +701,346 @@ public class SitemapManagerTest {
 			Assert.assertEquals("urlset", rootElement.getName());
 
 			Assert.assertFalse(elements.toString(), elements.isEmpty());
+		}
+	}
+
+	@Test
+	public void testSitemapByAssetTypeWiringToProviderWithoutModelClassName()
+		throws Exception {
+
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					new CompanyConfigurationTemporarySwapper(
+						TestPropsValues.getCompanyId(),
+						_PID_SITEMAP_COMPANY_CONFIGURATION,
+						HashMapDictionaryBuilder.<String, Object>put(
+							"xmlSitemapIndexEnabled", true
+						).put(
+							"xmlSitemapIndexMode",
+							SitemapConstants.INDEX_MODE_ASSET_TYPE
+						).build());
+			LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.site.internal.manager.SitemapManagerImpl",
+				LoggerTestUtil.WARN)) {
+
+			Bundle bundle = FrameworkUtil.getBundle(SitemapManagerTest.class);
+
+			BundleContext bundleContext = bundle.getBundleContext();
+
+			List<Long> groupIds = new ArrayList<>();
+
+			SitemapURLProvider sitemapURLProvider = new SitemapURLProvider() {
+
+				@Override
+				public String getClassName() {
+					return User.class.getName();
+				}
+
+				@Override
+				public Date getModifiedDate(long companyId, long groupId) {
+					return null;
+				}
+
+				@Override
+				public boolean isInclude(long companyId, long groupId) {
+					groupIds.add(groupId);
+
+					return false;
+				}
+
+				@Override
+				public void visitLayout(
+					Element element, String layoutUuid, LayoutSet layoutSet,
+					ThemeDisplay themeDisplay) {
+				}
+
+				@Override
+				public void visitLayoutSet(
+					Element element, LayoutSet layoutSet,
+					ThemeDisplay themeDisplay) {
+				}
+
+			};
+
+			ServiceRegistration<SitemapURLProvider> serviceRegistration =
+				bundleContext.registerService(
+					SitemapURLProvider.class, sitemapURLProvider, null);
+
+			try {
+				List<LogEntry> logEntries = logCapture.getLogEntries();
+
+				LogEntry logEntry = logEntries.get(0);
+
+				Class<?> clazz = sitemapURLProvider.getClass();
+
+				Assert.assertEquals(
+					StringBundler.concat(
+						"Add the service property \"model.class.name=",
+						User.class.getName(), "\" to sitemap URL provider ",
+						clazz.getName()),
+					logEntry.getMessage());
+
+				Assert.assertEquals(
+					LoggerTestUtil.WARN, logEntry.getPriority());
+				Assert.assertNull(logEntry.getThrowable());
+
+				Assert.assertEquals(
+					logEntries.toString(), 1, logEntries.size());
+
+				Assert.assertNull(
+					_sitemapManager.getSitemap(
+						PortalUtil.getClassNameId(User.class), null,
+						_group.getGroupId(), false, _themeDisplay));
+				Assert.assertEquals(
+					Collections.singletonList(_group.getGroupId()), groupIds);
+			}
+			finally {
+				serviceRegistration.unregister();
+			}
+		}
+	}
+
+	@Test
+	public void testSitemapByPageLayoutIncludesDefaultDisplayPageTemplateWithoutStructure()
+		throws Exception {
+
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					_getPageLayoutCompanyConfigurationTemporarySwapper(true)) {
+
+			LayoutPageTemplateEntry layoutPageTemplateEntry =
+				DisplayPageTemplateTestUtil.addDisplayPageTemplate(
+					_group.getGroupId(), _journalArticleClassNameId, null, true,
+					WorkflowConstants.STATUS_APPROVED);
+
+			long companyId = TestPropsValues.getCompanyId();
+			long groupId = _group.getGroupId();
+
+			_sitemapManager.regenerateSitemap(
+				SitemapConstants.INDEX_MODE_PAGE_LAYOUT, companyId, groupId);
+
+			Assert.assertEquals(
+				1,
+				_getSitemapPageCount(
+					_getPageLayoutChildSitemapKey(
+						_layoutLocalService.getLayout(
+							layoutPageTemplateEntry.getPlid()))));
+			Assert.assertTrue(
+				_sitemapStorageHelper.hasSitemapFile(companyId, groupId));
+		}
+	}
+
+	@Test
+	public void testSitemapByPageLayoutOnDemandPaginates() throws Exception {
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					_getPageLayoutCompanyConfigurationTemporarySwapper(false)) {
+
+			ReflectionTestUtil.setFieldValue(
+				_sitemapManager, "_maximumEntries", 3);
+
+			try {
+				Layout layout = _addDisplayPageTemplateLayout(4);
+
+				long groupId = _group.getGroupId();
+
+				String xml = _sitemapManager.getSitemap(
+					groupId, false, _themeDisplay);
+
+				Document document = _saxReader.read(xml);
+
+				Element rootElement = document.getRootElement();
+
+				List<Element> elements = rootElement.elements();
+
+				Assert.assertEquals(xml, 3, elements.size());
+				Assert.assertNotNull(
+					xml,
+					_getLocElement(elements, _buildLayoutSitemapURL(_layout)));
+				Assert.assertNotNull(
+					xml,
+					_getLocElement(
+						elements, _buildLayoutSitemapURL(layout, 1)));
+				Assert.assertNotNull(
+					xml,
+					_getLocElement(
+						elements, _buildLayoutSitemapURL(layout, 2)));
+
+				for (int page = 1; page <= 2; page++) {
+					document = _saxReader.read(
+						_sitemapManager.getSitemap(
+							0, layout.getUuid(), groupId, page, false,
+							_themeDisplay));
+
+					rootElement = document.getRootElement();
+
+					elements = rootElement.elements();
+
+					Assert.assertFalse(elements.isEmpty());
+				}
+
+				Assert.assertNull(
+					_sitemapManager.getSitemap(
+						0, layout.getUuid(), groupId, 3, false, _themeDisplay));
+				Assert.assertEquals(
+					0,
+					_getSitemapPageCount(
+						_getPageLayoutChildSitemapKey(layout)));
+				Assert.assertFalse(
+					_sitemapStorageHelper.hasSitemapFile(
+						TestPropsValues.getCompanyId(), groupId));
+			}
+			finally {
+				ReflectionTestUtil.setFieldValue(
+					_sitemapManager, "_maximumEntries",
+					SitemapManager.MAXIMUM_ENTRIES);
+			}
+		}
+	}
+
+	@Test
+	public void testSitemapByPageLayoutPrunesDeletedLayout() throws Exception {
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					_getPageLayoutCompanyConfigurationTemporarySwapper(true)) {
+
+			Layout deletedLayout = LayoutTestUtil.addTypePortletLayout(_group);
+			Layout hiddenLayout = LayoutTestUtil.addTypePortletLayout(_group);
+
+			long companyId = TestPropsValues.getCompanyId();
+			long groupId = _group.getGroupId();
+
+			_sitemapManager.regenerateSitemap(
+				SitemapConstants.INDEX_MODE_PAGE_LAYOUT, companyId, groupId);
+
+			Assert.assertEquals(
+				1,
+				_getSitemapPageCount(
+					_getPageLayoutChildSitemapKey(deletedLayout)));
+			Assert.assertEquals(
+				1,
+				_getSitemapPageCount(
+					_getPageLayoutChildSitemapKey(hiddenLayout)));
+			Assert.assertEquals(
+				1,
+				_getSitemapPageCount(_getPageLayoutChildSitemapKey(_layout)));
+
+			_layoutLocalService.deleteLayout(deletedLayout);
+
+			Role role = _roleLocalService.getRole(
+				companyId, RoleConstants.GUEST);
+
+			_resourcePermissionLocalService.setResourcePermissions(
+				companyId, Layout.class.getName(),
+				ResourceConstants.SCOPE_INDIVIDUAL,
+				String.valueOf(hiddenLayout.getPlid()), role.getRoleId(),
+				new String[0]);
+
+			_sitemapManager.regenerateSitemap(
+				SitemapConstants.INDEX_MODE_PAGE_LAYOUT, companyId, groupId);
+
+			Assert.assertEquals(
+				0,
+				_getSitemapPageCount(
+					_getPageLayoutChildSitemapKey(deletedLayout)));
+			Assert.assertEquals(
+				0,
+				_getSitemapPageCount(
+					_getPageLayoutChildSitemapKey(hiddenLayout)));
+			Assert.assertEquals(
+				1,
+				_getSitemapPageCount(_getPageLayoutChildSitemapKey(_layout)));
+		}
+	}
+
+	@Test
+	public void testSitemapByPageLayoutRegeneratesSingleLayout()
+		throws Exception {
+
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					_getPageLayoutCompanyConfigurationTemporarySwapper(true)) {
+
+			Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+			long companyId = TestPropsValues.getCompanyId();
+			long groupId = _group.getGroupId();
+
+			_sitemapManager.regenerateSitemap(
+				SitemapConstants.INDEX_MODE_PAGE_LAYOUT, companyId, groupId);
+
+			String pageLayoutChildSitemapKey = _getPageLayoutChildSitemapKey(
+				layout);
+			String xml = RandomTestUtil.randomString();
+
+			_sitemapStorageHelper.storeSitemapFile(
+				companyId, groupId, _getPageLayoutChildSitemapKey(_layout), 1,
+				xml);
+			_sitemapStorageHelper.storeSitemapFile(
+				companyId, groupId, pageLayoutChildSitemapKey, 1, xml);
+
+			_sitemapManager.regenerateSitemap(
+				pageLayoutChildSitemapKey, companyId, groupId);
+
+			Assert.assertEquals(
+				xml, _getStoredSitemap(_getPageLayoutChildSitemapKey(_layout)));
+			Assert.assertNotEquals(
+				xml, _getStoredSitemap(pageLayoutChildSitemapKey));
+
+			Role role = _roleLocalService.getRole(
+				companyId, RoleConstants.GUEST);
+
+			_resourcePermissionLocalService.setResourcePermissions(
+				companyId, Layout.class.getName(),
+				ResourceConstants.SCOPE_INDIVIDUAL,
+				String.valueOf(layout.getPlid()), role.getRoleId(),
+				new String[0]);
+
+			_sitemapManager.regenerateSitemap(
+				pageLayoutChildSitemapKey, companyId, groupId);
+
+			Assert.assertEquals(
+				0, _getSitemapPageCount(pageLayoutChildSitemapKey));
+
+			List<Element> elements = _getStoredSitemapIndexElements();
+
+			Assert.assertNotNull(
+				elements.toString(),
+				_getLocElement(elements, _buildLayoutSitemapURL(_layout)));
+			Assert.assertNull(
+				elements.toString(),
+				_getLocElement(elements, _buildLayoutSitemapURL(layout)));
+		}
+	}
+
+	@Test
+	public void testSitemapByPageLayoutServesStoredSitemap() throws Exception {
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					_getPageLayoutCompanyConfigurationTemporarySwapper(true)) {
+
+			long companyId = TestPropsValues.getCompanyId();
+			long groupId = _group.getGroupId();
+
+			_sitemapManager.regenerateSitemap(
+				SitemapConstants.INDEX_MODE_PAGE_LAYOUT, companyId, groupId);
+
+			String xml = RandomTestUtil.randomString();
+
+			_sitemapStorageHelper.storeSitemapFile(
+				companyId, groupId, _getPageLayoutChildSitemapKey(_layout), 1,
+				xml);
+
+			Assert.assertEquals(
+				xml,
+				_sitemapManager.getSitemap(
+					0, _layout.getUuid(), groupId, 1, false, _themeDisplay));
+			Assert.assertEquals(
+				xml,
+				StringUtil.read(
+					_sitemapManager.getSitemapInputStream(
+						null, _layout.getUuid(), groupId, 1, false,
+						_themeDisplay)));
 		}
 	}
 
@@ -1458,7 +1812,9 @@ public class SitemapManagerTest {
 				_sitemapManager.getAssetTypeKeys();
 
 			for (Map.Entry<Long, String> entry : assetTypeKeys.entrySet()) {
-				if (entry.getKey() == _objectEntryClassNameId) {
+				if ((entry.getKey() == _cpDefinitionClassNameId) ||
+					(entry.getKey() == _objectEntryClassNameId)) {
+
 					continue;
 				}
 
@@ -1562,13 +1918,13 @@ public class SitemapManagerTest {
 						return null;
 					});
 
-				Assert.assertEquals(locs.toString(), 3, locs.size());
-
 				for (int i = 0; i < locs.size(); i++) {
 					String loc = locs.get(i);
 
 					Assert.assertTrue(loc.contains("&page=" + (i + 1)));
 				}
+
+				Assert.assertEquals(locs.toString(), 3, locs.size());
 			}
 			finally {
 				ReflectionTestUtil.setFieldValue(
@@ -1732,6 +2088,167 @@ public class SitemapManagerTest {
 	}
 
 	@Test
+	public void testSitemapIndexByPageLayoutPageParam() throws Exception {
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					_getPageLayoutCompanyConfigurationTemporarySwapper(true)) {
+
+			ReflectionTestUtil.setFieldValue(
+				_sitemapManager, "_maximumEntries", 3);
+
+			try {
+				Layout layout = _addDisplayPageTemplateLayout(4);
+
+				_sitemapManager.regenerateSitemap(
+					SitemapConstants.INDEX_MODE_PAGE_LAYOUT,
+					TestPropsValues.getCompanyId(), _group.getGroupId());
+
+				Assert.assertEquals(
+					2,
+					_getSitemapPageCount(
+						_getPageLayoutChildSitemapKey(layout)));
+
+				List<Element> elements = _getStoredSitemapIndexElements();
+
+				Assert.assertEquals(elements.toString(), 3, elements.size());
+				Assert.assertNotNull(
+					elements.toString(),
+					_getLocElement(elements, _buildLayoutSitemapURL(_layout)));
+				Assert.assertNotNull(
+					elements.toString(),
+					_getLocElement(
+						elements, _buildLayoutSitemapURL(layout, 1)));
+				Assert.assertNotNull(
+					elements.toString(),
+					_getLocElement(
+						elements, _buildLayoutSitemapURL(layout, 2)));
+			}
+			finally {
+				ReflectionTestUtil.setFieldValue(
+					_sitemapManager, "_maximumEntries",
+					SitemapManager.MAXIMUM_ENTRIES);
+			}
+		}
+	}
+
+	@Test
+	public void testSitemapIndexByPageLayoutRebuildsGuestSitemapIndex()
+		throws Exception {
+
+		long companyId = TestPropsValues.getCompanyId();
+
+		Group group = _groupLocalService.getGroup(
+			companyId, GroupConstants.GUEST);
+
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					new CompanyConfigurationTemporarySwapper(
+						companyId, _PID_SITEMAP_COMPANY_CONFIGURATION,
+						HashMapDictionaryBuilder.<String, Object>put(
+							"cachedGenerationEnabled", true
+						).put(
+							"companySitemapGroupIds",
+							new String[] {String.valueOf(_group.getGroupId())}
+						).put(
+							"xmlSitemapIndexEnabled", true
+						).put(
+							"xmlSitemapIndexMode",
+							SitemapConstants.INDEX_MODE_PAGE_LAYOUT
+						).build())) {
+
+			_sitemapStorageHelper.storeSitemapFile(
+				companyId, group.getGroupId(), RandomTestUtil.randomString());
+
+			_sitemapManager.regenerateSitemap(
+				SitemapConstants.INDEX_MODE_PAGE_LAYOUT, companyId,
+				_group.getGroupId());
+
+			Document document = _saxReader.read(
+				StringUtil.read(
+					_sitemapStorageHelper.getSitemapInputStream(
+						companyId, group.getGroupId())));
+
+			Element rootElement = document.getRootElement();
+
+			Assert.assertNotNull(
+				rootElement.asXML(),
+				_getLocElement(
+					rootElement.elements(), _buildLayoutSitemapURL(_layout)));
+		}
+		finally {
+			_sitemapStorageHelper.deleteSitemaps(companyId, group.getGroupId());
+		}
+	}
+
+	@Test
+	public void testSitemapIndexByPageLayoutRebuildsOnPageCountChange()
+		throws Exception {
+
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					_getPageLayoutCompanyConfigurationTemporarySwapper(true)) {
+
+			ReflectionTestUtil.setFieldValue(
+				_sitemapManager, "_maximumEntries", 3);
+
+			try {
+				Layout layout = _addDisplayPageTemplateLayout(4);
+
+				long companyId = TestPropsValues.getCompanyId();
+				long groupId = _group.getGroupId();
+
+				_sitemapManager.regenerateSitemap(
+					SitemapConstants.INDEX_MODE_PAGE_LAYOUT, companyId,
+					groupId);
+
+				String pageLayoutChildSitemapKey =
+					_getPageLayoutChildSitemapKey(layout);
+
+				Assert.assertEquals(
+					2, _getSitemapPageCount(pageLayoutChildSitemapKey));
+
+				String xml = RandomTestUtil.randomString();
+
+				_sitemapStorageHelper.storeSitemapFile(companyId, groupId, xml);
+
+				_sitemapManager.regenerateSitemap(
+					pageLayoutChildSitemapKey, companyId, groupId);
+
+				Assert.assertEquals(
+					xml,
+					StringUtil.read(
+						_sitemapStorageHelper.getSitemapInputStream(
+							companyId, groupId)));
+
+				ReflectionTestUtil.setFieldValue(
+					_sitemapManager, "_maximumEntries",
+					SitemapManager.MAXIMUM_ENTRIES);
+
+				_sitemapManager.regenerateSitemap(
+					pageLayoutChildSitemapKey, companyId, groupId);
+
+				Assert.assertEquals(
+					1, _getSitemapPageCount(pageLayoutChildSitemapKey));
+
+				List<Element> elements = _getStoredSitemapIndexElements();
+
+				Assert.assertNotNull(
+					elements.toString(),
+					_getLocElement(elements, _buildLayoutSitemapURL(layout)));
+				Assert.assertNull(
+					elements.toString(),
+					_getLocElement(
+						elements, _buildLayoutSitemapURL(layout, 2)));
+			}
+			finally {
+				ReflectionTestUtil.setFieldValue(
+					_sitemapManager, "_maximumEntries",
+					SitemapManager.MAXIMUM_ENTRIES);
+			}
+		}
+	}
+
+	@Test
 	public void testSitemapIndexExcludesLayoutHiddenFromGuest()
 		throws Exception {
 
@@ -1854,6 +2371,25 @@ public class SitemapManagerTest {
 			TestPropsValues.getUserId(), _group.getGroupId(), classNameId,
 			classPK, layoutPageTemplateEntry.getLayoutPageTemplateEntryId(),
 			type, _serviceContext);
+	}
+
+	private Layout _addDisplayPageTemplateLayout(int journalArticlesCount)
+		throws Exception {
+
+		AssetDisplayPageEntry assetDisplayPageEntry =
+			_addJournalArticleAssetDisplayPageEntry(_addJournalArticle());
+
+		for (int i = 1; i < journalArticlesCount; i++) {
+			JournalArticle journalArticle = _addJournalArticle();
+
+			_assetDisplayPageEntryLocalService.addAssetDisplayPageEntry(
+				TestPropsValues.getUserId(), _group.getGroupId(),
+				_journalArticleClassNameId, journalArticle.getResourcePrimKey(),
+				assetDisplayPageEntry.getLayoutPageTemplateEntryId(),
+				AssetDisplayPageConstants.TYPE_SPECIFIC, _serviceContext);
+		}
+
+		return _layoutLocalService.getLayout(assetDisplayPageEntry.getPlid());
 	}
 
 	private JournalArticle _addJournalArticle() throws Exception {
@@ -1990,6 +2526,10 @@ public class SitemapManagerTest {
 			layout.getUuid(), "&groupId=", _group.getGroupId());
 	}
 
+	private String _buildLayoutSitemapURL(Layout layout, int page) {
+		return _buildLayoutSitemapURL(layout) + "&page=" + page;
+	}
+
 	private Set<Locale> _getAvailableLocales(Layout layout)
 		throws PortalException {
 
@@ -2097,6 +2637,27 @@ public class SitemapManagerTest {
 		return String.valueOf(objectEntry.getObjectEntryId());
 	}
 
+	private String _getPageLayoutChildSitemapKey(Layout layout) {
+		return SitemapConstants.INDEX_MODE_PAGE_LAYOUT + StringPool.SLASH +
+			layout.getUuid();
+	}
+
+	private CompanyConfigurationTemporarySwapper
+			_getPageLayoutCompanyConfigurationTemporarySwapper(
+				boolean cachedGenerationEnabled)
+		throws Exception {
+
+		return new CompanyConfigurationTemporarySwapper(
+			TestPropsValues.getCompanyId(), _PID_SITEMAP_COMPANY_CONFIGURATION,
+			HashMapDictionaryBuilder.<String, Object>put(
+				"cachedGenerationEnabled", cachedGenerationEnabled
+			).put(
+				"xmlSitemapIndexEnabled", true
+			).put(
+				"xmlSitemapIndexMode", SitemapConstants.INDEX_MODE_PAGE_LAYOUT
+			).build());
+	}
+
 	private String[] _getSitemapLayoutURLs(long groupId) {
 		return ArrayUtil.append(
 			TransformUtil.transformToArray(
@@ -2135,6 +2696,33 @@ public class SitemapManagerTest {
 					return null;
 				},
 				String[].class));
+	}
+
+	private int _getSitemapPageCount(String childSitemapKey) throws Exception {
+		Map<String, Integer> pageCountsByChildSitemapKey =
+			_sitemapStorageHelper.getPageCountsByChildSitemapKey(
+				TestPropsValues.getCompanyId(), _group.getGroupId());
+
+		return GetterUtil.getInteger(
+			pageCountsByChildSitemapKey.get(childSitemapKey));
+	}
+
+	private String _getStoredSitemap(String childSitemapKey) throws Exception {
+		return StringUtil.read(
+			_sitemapStorageHelper.getSitemapInputStream(
+				TestPropsValues.getCompanyId(), _group.getGroupId(),
+				childSitemapKey, 1));
+	}
+
+	private List<Element> _getStoredSitemapIndexElements() throws Exception {
+		Document document = _saxReader.read(
+			StringUtil.read(
+				_sitemapStorageHelper.getSitemapInputStream(
+					TestPropsValues.getCompanyId(), _group.getGroupId())));
+
+		Element rootElement = document.getRootElement();
+
+		return rootElement.elements();
 	}
 
 	private ObjectDefinition _publishObjectDefinition() throws Exception {
@@ -2358,6 +2946,7 @@ public class SitemapManagerTest {
 	private static long _assetCategoryClassNameId;
 	private static CompanyConfigurationTemporarySwapper
 		_companyConfigurationTemporarySwapper;
+	private static long _cpDefinitionClassNameId;
 	private static long _journalArticleClassNameId;
 	private static long _layoutClassNameId;
 	private static long _objectEntryClassNameId;

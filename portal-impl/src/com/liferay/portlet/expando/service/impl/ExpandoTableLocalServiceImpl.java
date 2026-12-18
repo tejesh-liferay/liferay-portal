@@ -124,14 +124,6 @@ public class ExpandoTableLocalServiceImpl
 	}
 
 	@Override
-	public void deleteTable(long companyId, String className, String name)
-		throws PortalException {
-
-		deleteTable(
-			companyId, _classNameLocalService.getClassNameId(className), name);
-	}
-
-	@Override
 	public void deleteTables(long companyId, long classNameId)
 		throws PortalException {
 
@@ -141,14 +133,6 @@ public class ExpandoTableLocalServiceImpl
 		for (ExpandoTable table : tables) {
 			deleteTable(table);
 		}
-	}
-
-	@Override
-	public void deleteTables(long companyId, String className)
-		throws PortalException {
-
-		deleteTables(
-			companyId, _classNameLocalService.getClassNameId(className));
 	}
 
 	@Override
@@ -219,26 +203,6 @@ public class ExpandoTableLocalServiceImpl
 	public List<ExpandoTable> getTables(long companyId, String className) {
 		return getTables(
 			companyId, _classNameLocalService.getClassNameId(className));
-	}
-
-	@Override
-	public ExpandoTable updateTable(long tableId, String name)
-		throws PortalException {
-
-		ExpandoTable table = expandoTablePersistence.findByPrimaryKey(tableId);
-
-		String tableName = table.getName();
-
-		if (tableName.equals(ExpandoTableConstants.DEFAULT_TABLE_NAME)) {
-			throw new TableNameException(
-				"Cannot rename " + ExpandoTableConstants.DEFAULT_TABLE_NAME);
-		}
-
-		validate(table.getCompanyId(), tableId, table.getClassNameId(), name);
-
-		table.setName(name);
-
-		return expandoTablePersistence.update(table);
 	}
 
 	protected void validate(

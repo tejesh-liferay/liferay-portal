@@ -14,9 +14,7 @@ import com.liferay.headless.admin.configuration.internal.util.ConfigurationUtil;
 import com.liferay.headless.admin.configuration.resource.v1_0.SiteConfigurationResource;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.metatype.annotations.ExtendedObjectClassDefinition;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
@@ -30,6 +28,7 @@ import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.vulcan.pagination.Page;
 import com.liferay.portal.vulcan.pagination.Pagination;
 
@@ -69,8 +68,6 @@ public class SiteConfigurationResourceImpl
 			String siteConfigurationExternalReferenceCode)
 		throws Exception {
 
-		_checkFeatureFlag();
-
 		Group group = _groupLocalService.getGroupByExternalReferenceCode(
 			siteExternalReferenceCode, contextCompany.getCompanyId());
 
@@ -93,8 +90,6 @@ public class SiteConfigurationResourceImpl
 	public Page<SiteConfiguration> getSiteSiteConfigurationsPage(
 			String siteExternalReferenceCode, Pagination pagination)
 		throws Exception {
-
-		_checkFeatureFlag();
 
 		Group group = _groupLocalService.getGroupByExternalReferenceCode(
 			siteExternalReferenceCode, contextCompany.getCompanyId());
@@ -139,8 +134,6 @@ public class SiteConfigurationResourceImpl
 			String siteConfigurationExternalReferenceCode,
 			SiteConfiguration siteConfiguration)
 		throws Exception {
-
-		_checkFeatureFlag();
 
 		Group group = _groupLocalService.getGroupByExternalReferenceCode(
 			siteExternalReferenceCode, contextCompany.getCompanyId());
@@ -235,14 +228,6 @@ public class SiteConfigurationResourceImpl
 		}
 	}
 
-	private void _checkFeatureFlag() {
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-65399")) {
-
-			throw new UnsupportedOperationException();
-		}
-	}
-
 	private void _checkPermission(long groupId) throws Exception {
 		PermissionChecker permissionChecker =
 			PermissionThreadLocal.getPermissionChecker();
@@ -313,8 +298,7 @@ public class SiteConfigurationResourceImpl
 				StringBundler.concat(
 					siteConfigurationExternalReferenceCode,
 					" is a factory configuration. Specify one of these PIDs: ",
-					ListUtil.toString(pids, StringPool.BLANK, StringPool.COMMA),
-					"."));
+					StringUtil.merge(pids), "."));
 		}
 
 		return _toSiteConfiguration(configurations[0]);
@@ -349,17 +333,16 @@ public class SiteConfigurationResourceImpl
 			String siteExternalReferenceCode)
 		throws Exception {
 
-		String filterString =
-			ConfigurationFilterStringUtil.getGroupScopedFilterString(
-				contextCompany.getCompanyId(), groupId,
-				siteConfiguration.getExternalReferenceCode(),
-				siteExternalReferenceCode);
-
 		try {
 			Configuration configuration =
 				ConfigurationUtil.addOrUpdateConfiguration(
 					groupId, _configurationAdmin,
-					siteConfiguration.getExternalReferenceCode(), filterString,
+					siteConfiguration.getExternalReferenceCode(),
+					pid ->
+						ConfigurationFilterStringUtil.
+							getGroupScopedFilterString(
+								contextCompany.getCompanyId(), groupId, pid,
+								siteExternalReferenceCode),
 					siteConfiguration.getProperties(),
 					ExtendedObjectClassDefinition.Scope.GROUP,
 					_settingsLocatorHelper);

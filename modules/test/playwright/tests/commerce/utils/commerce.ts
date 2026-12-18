@@ -22,6 +22,9 @@ import getRandomString from '../../../utils/getRandomString';
 import {performLogout, userData} from '../../../utils/performLogin';
 import {openProductMenu} from '../../../utils/productMenu';
 import {waitForAlert} from '../../../utils/waitForAlert';
+import getFragmentDefinition from '../../layout-content-page-editor-web/main/utils/getFragmentDefinition';
+import getPageDefinition from '../../layout-content-page-editor-web/main/utils/getPageDefinition';
+import getWidgetDefinition from '../../layout-content-page-editor-web/main/utils/getWidgetDefinition';
 import {ORDER_WORKFLOW_STATUS_CODE} from '../../workspaces/liferay-workspace-marketplace/main/utils/constants';
 
 type TBrakeFluidUnitsOfMeasure = {
@@ -53,6 +56,182 @@ type TUnitOfMeasure = {
 	promoPrice: number;
 };
 
+const BUYER_ORDER_ACTION_IDS = [
+	'ADD_COMMERCE_ORDER',
+	'ADD_COMMERCE_ORDER_ATTACHMENT',
+	'CHECKOUT_OPEN_COMMERCE_ORDERS',
+	'MANAGE_COMMERCE_ORDER_DELIVERY_TERMS',
+	'MANAGE_COMMERCE_ORDER_MULTISHIPPING',
+	'MANAGE_COMMERCE_ORDER_PAYMENT_METHODS',
+	'MANAGE_COMMERCE_ORDER_PAYMENT_TERMS',
+	'MANAGE_COMMERCE_ORDER_SHIPPING_OPTIONS',
+	'VIEW_BILLING_ADDRESS',
+	'VIEW_COMMERCE_ORDERS',
+	'VIEW_OPEN_COMMERCE_ORDERS',
+];
+
+const CHANNEL_PAYMENT_METHOD_NAMES: {[paymentIntegrationKey: string]: string} =
+	{
+		'authorize-net': 'Authorize.Net',
+		'money-order': 'Money Order',
+		'paypal': 'PayPal Subscriptions',
+		'paypal-integration': 'PayPal',
+	};
+
+export async function activateChannelPaymentMethod(
+	apiHelpers: DataApiHelpers,
+	channelId: number,
+	paymentIntegrationKey: string,
+	name = CHANNEL_PAYMENT_METHOD_NAMES[paymentIntegrationKey]
+) {
+	const company =
+		await apiHelpers.jsonWebServicesCompany.getCompanyByWebId(
+			'liferay.com'
+		);
+
+	const channelGroup = await apiHelpers.jsonWebServicesGroup.getGroupByKey(
+		company.companyId,
+		String(channelId)
+	);
+
+	return apiHelpers.jsonWebServicesCommercePaymentMethodGroupRel.addCommercePaymentMethodGroupRel(
+		Number(channelGroup.groupId),
+		name,
+		paymentIntegrationKey
+	);
+}
+
+export async function addChannelShippingFixedOption(
+	apiHelpers: DataApiHelpers,
+	channelId: number,
+	commerceShippingFixedOptionName: string,
+	commerceShippingMethodName: string
+) {
+	const company =
+		await apiHelpers.jsonWebServicesCompany.getCompanyByWebId(
+			'liferay.com'
+		);
+
+	const channelGroup = await apiHelpers.jsonWebServicesGroup.getGroupByKey(
+		company.companyId,
+		String(channelId)
+	);
+
+	const commerceShippingMethod =
+		await apiHelpers.jsonWebServicesCommerceShippingMethod.addCommerceShippingMethod(
+			'fixed',
+			Number(channelGroup.groupId),
+			commerceShippingMethodName
+		);
+
+	return apiHelpers.jsonWebServicesCommerceShippingMethod.addCommerceShippingFixedOption(
+		commerceShippingMethod,
+		commerceShippingFixedOptionName
+	);
+}
+
+export async function restrictChannelPaymentMethodView(
+	apiHelpers: DataApiHelpers,
+	companyId: string,
+	paymentMethodGroupRel: {
+		commercePaymentMethodGroupRelId: number;
+		groupId: number;
+	},
+	roleIds: number[]
+) {
+	const resourcePermissionArguments = [
+		companyId,
+		String(paymentMethodGroupRel.groupId),
+		'com.liferay.commerce.payment.model.CommercePaymentMethodGroupRel',
+		String(paymentMethodGroupRel.commercePaymentMethodGroupRelId),
+	] as const;
+
+	for (const roleName of ['Guest', 'User']) {
+		const role = await apiHelpers.headlessAdminUser.getRoleByName(roleName);
+
+		await apiHelpers.jsonWebServicesResourcePermissionApiHelper.removeResourcePermission(
+			'VIEW',
+			...resourcePermissionArguments,
+			String(role.id),
+			'4'
+		);
+	}
+
+	for (const roleId of roleIds) {
+		await apiHelpers.jsonWebServicesResourcePermissionApiHelper.setIndividualResourcePermissions(
+			['VIEW'],
+			...resourcePermissionArguments,
+			String(roleId)
+		);
+	}
+}
+
+export async function checkoutStorefrontSetUp(
+	apiHelpers: DataApiHelpers,
+	commerceAdminChannelsPage: CommerceAdminChannelsPage,
+	page: Page,
+	site: Site
+) {
+	const channel = await apiHelpers.headlessCommerceAdminChannel.postChannel({
+		name: getRandomString(),
+		siteGroupId: site.id,
+	});
+
+	await commerceAdminChannelsPage.changeCommerceChannelSiteType(
+		channel.name,
+		'B2B'
+	);
+
+	await waitForAlert(page);
+
+	const catalog = await apiHelpers.headlessCommerceAdminCatalog.postCatalog({
+		name: getRandomString(),
+	});
+
+	const product = await apiHelpers.headlessCommerceAdminCatalog.postProduct({
+		catalogId: catalog.id,
+		name: {en_US: getRandomString()},
+		skus: [
+			{
+				cost: 0,
+				price: 10,
+				published: true,
+				purchasable: true,
+				sku: getRandomString(),
+			},
+		],
+	});
+
+	const {skus} = await apiHelpers.headlessCommerceAdminCatalog.getProduct(
+		product.productId
+	);
+
+	const {account, buyerUser} = await createAccountWithBuyerUser(
+		apiHelpers,
+		site.id
+	);
+
+	const checkoutLayout = await apiHelpers.headlessDelivery.createSitePage({
+		pageDefinition: getPageDefinition([
+			getWidgetDefinition({
+				id: getRandomString(),
+				widgetName:
+					'com_liferay_commerce_checkout_web_internal_portlet_CommerceCheckoutPortlet',
+			}),
+		]),
+		siteId: site.id,
+		title: getRandomString(),
+	});
+
+	return {
+		account,
+		buyerUser,
+		channel,
+		checkoutLayout,
+		sku: skus[0],
+	};
+}
+
 export async function classicCommerceSetUp(
 	apiHelpers: DataApiHelpers,
 	siteName?: string
@@ -72,7 +251,8 @@ export async function commerceReturnSetUp(
 	authorized?: number,
 	received?: number,
 	quantity?: number,
-	returnStatus?: string
+	returnStatus?: string,
+	currencyCode?: string
 ) {
 	const {
 		account,
@@ -84,7 +264,7 @@ export async function commerceReturnSetUp(
 		payment,
 		site,
 		sku,
-	} = await completedVirtualOrderItemSetUp(apiHelpers, 1);
+	} = await completedVirtualOrderItemSetUp(apiHelpers, 1, currencyCode);
 
 	amount = amount || 10;
 	authorized = authorized || 1;
@@ -197,6 +377,72 @@ export async function configureBuyerUserForSite(
 		account.externalReferenceCode,
 		accountRoleBuyer[0].id,
 		user.emailAddress
+	);
+
+	const siteRole =
+		await apiHelpers.headlessAdminUser.getRoleByName('Site Member');
+
+	await apiHelpers.headlessAdminUser.assignUserToSite(
+		siteRole.id,
+		site.id,
+		user.id
+	);
+	await apiHelpers.headlessAdminUser.assignUserToAccountByEmailAddress(
+		account.id,
+		[user.emailAddress]
+	);
+
+	return user;
+}
+
+export async function configureBuyerUserWithoutOrderPermissions(
+	account: TAccount,
+	apiHelpers: DataApiHelpers,
+	excludedOrderActionIds: string[],
+	site: Site
+) {
+	const company =
+		await apiHelpers.jsonWebServicesCompany.getCompanyByWebId(
+			'liferay.com'
+		);
+
+	const role = await apiHelpers.headlessAdminUser.postRole({
+		name: 'Buyer ' + getRandomString(),
+		rolePermissions: [
+			{
+				actionIds: ['MANAGE_ADDRESSES', 'VIEW_ADDRESSES'],
+				primaryKey: '0',
+				resourceName: 'com.liferay.account.model.AccountEntry',
+				scope: 3,
+			},
+			{
+				actionIds: ['VIEW'],
+				primaryKey: String(company.companyId),
+				resourceName: 'com.liferay.commerce.model.CommerceOrderType',
+				scope: 1,
+			},
+			{
+				actionIds: BUYER_ORDER_ACTION_IDS.filter(
+					(actionId) => !excludedOrderActionIds.includes(actionId)
+				),
+				primaryKey: '0',
+				resourceName: 'com.liferay.commerce.order',
+				scope: 3,
+			},
+		],
+	});
+
+	const user = await apiHelpers.headlessAdminUser.postUserAccount();
+
+	userData[user.alternateName] = {
+		name: user.givenName,
+		password: 'test',
+		surname: user.familyName,
+	};
+
+	await apiHelpers.headlessAdminUser.postRoleByExternalReferenceCodeUserAccountAssociation(
+		role.externalReferenceCode,
+		user.id
 	);
 
 	const siteRole =
@@ -452,13 +698,15 @@ export async function selectCurrentAccount(
 
 export async function completedVirtualOrderItemSetUp(
 	apiHelpers: DataApiHelpers,
-	orderItemQuantity: number
+	orderItemQuantity: number,
+	currencyCode = 'USD'
 ) {
 	const site = await apiHelpers.headlessAdminSite.postSite({
 		name: getRandomString(),
 	});
 
 	const channel = await apiHelpers.headlessCommerceAdminChannel.postChannel({
+		currencyCode,
 		name: getRandomString(),
 		siteGroupId: site.id,
 	});
@@ -499,6 +747,7 @@ export async function completedVirtualOrderItemSetUp(
 		accountId: account.id,
 		billingAddressId: address.id,
 		channelId: channel.id,
+		currencyCode,
 		orderItems: [
 			{
 				quantity: orderItemQuantity,
@@ -637,13 +886,6 @@ export async function initializerSetUp(
 		catalogItems[0].id
 	);
 
-	for (const product of products) {
-		apiHelpers.data.push({
-			id: product.productId,
-			type: 'product',
-		});
-	}
-
 	const options = await apiHelpers.headlessCommerceAdminCatalog.getOptions();
 
 	for (let i = 0; i < options.totalCount; i++) {
@@ -680,6 +922,13 @@ export async function initializerSetUp(
 		apiHelpers.data.push({
 			id: warehouses.items[i].id,
 			type: 'warehouse',
+		});
+	}
+
+	for (const product of products) {
+		apiHelpers.data.push({
+			id: product.productId,
+			type: 'product',
 		});
 	}
 
@@ -881,6 +1130,53 @@ export async function deployProductFragmentsOnDefaultDPT(
 	return displayPageTemplateName;
 }
 
+export async function miniCartCheckoutSetUp(
+	apiHelpers: DataApiHelpers,
+	commerceAdminChannelsPage: CommerceAdminChannelsPage,
+	page: Page,
+	site: Site
+) {
+	for (const widgetName of [
+		'com_liferay_commerce_checkout_web_internal_portlet_CommerceCheckoutPortlet',
+		'com_liferay_commerce_order_content_web_internal_portlet_CommerceOpenOrderContentPortlet',
+	]) {
+		await apiHelpers.headlessDelivery.createSitePage({
+			pageDefinition: getPageDefinition([
+				getWidgetDefinition({id: getRandomString(), widgetName}),
+			]),
+			siteId: site.id,
+			title: getRandomString(),
+		});
+	}
+
+	await apiHelpers.headlessDelivery.createSitePage({
+		pageDefinition: getPageDefinition([
+			getWidgetDefinition({
+				id: getRandomString(),
+				widgetName:
+					'com_liferay_commerce_product_content_web_internal_portlet_CPContentPortlet',
+			}),
+			getFragmentDefinition({
+				id: getRandomString(),
+				key: 'COMMERCE_CART_FRAGMENTS-mini-cart',
+			}),
+		]),
+		siteId: site.id,
+		title: getRandomString(),
+	});
+
+	const channel = await apiHelpers.headlessCommerceAdminChannel.postChannel({
+		siteGroupId: site.id,
+	});
+
+	await commerceAdminChannelsPage.changeCommerceChannelSiteType(
+		channel.name,
+		'B2B'
+	);
+
+	await waitForAlert(page);
+}
+
 export async function miniumSetUp(
 	apiHelpers: DataApiHelpers,
 	siteName?: string
@@ -912,6 +1208,7 @@ export async function createAccountWithBuyerUser(
 	siteId: number | string,
 	options?: {
 		accountName?: string;
+		languageId?: string;
 		userEmailAddress?: string;
 		userFirstName?: string;
 		userLastName?: string;
@@ -1036,6 +1333,7 @@ export async function createBuyerUserForAccount(
 	apiHelpers: DataApiHelpers,
 	siteId: number | string,
 	options?: {
+		languageId?: string;
 		userEmailAddress?: string;
 		userFirstName?: string;
 		userLastName?: string;
@@ -1054,6 +1352,7 @@ export async function createBuyerUserForAccount(
 		emailAddress: userEmailAddress,
 		familyName: userLastName,
 		givenName: userFirstName,
+		languageId: options?.languageId,
 	});
 
 	await assignBuyerUserToAccount(account, apiHelpers, buyerUser);

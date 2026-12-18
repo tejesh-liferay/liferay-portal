@@ -16,6 +16,7 @@ import com.liferay.commerce.constants.CommercePortletKeys;
 import com.liferay.commerce.context.CommerceContextFactory;
 import com.liferay.commerce.currency.model.CommerceCurrency;
 import com.liferay.commerce.exception.NoSuchOrderException;
+import com.liferay.commerce.exception.NoSuchShippingMethodException;
 import com.liferay.commerce.model.CommerceAddress;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceOrderItem;
@@ -34,6 +35,7 @@ import com.liferay.commerce.service.CommerceOrderTypeService;
 import com.liferay.commerce.service.CommerceShippingMethodService;
 import com.liferay.commerce.term.model.CommerceTermEntry;
 import com.liferay.commerce.term.service.CommerceTermEntryLocalService;
+import com.liferay.exportimport.vulcan.batch.engine.ExportImportVulcanBatchEngineTaskItemDelegate;
 import com.liferay.headless.commerce.admin.order.dto.v1_0.BillingAddress;
 import com.liferay.headless.commerce.admin.order.dto.v1_0.Order;
 import com.liferay.headless.commerce.admin.order.dto.v1_0.OrderItem;
@@ -105,9 +107,12 @@ import org.osgi.service.component.annotations.ServiceScope;
  */
 @Component(
 	properties = "OSGI-INF/liferay/rest/v1_0/order.properties",
+	property = "export.import.vulcan.batch.engine.task.item.delegate=true",
 	scope = ServiceScope.PROTOTYPE, service = OrderResource.class
 )
-public class OrderResourceImpl extends BaseOrderResourceImpl {
+public class OrderResourceImpl
+	extends BaseOrderResourceImpl
+	implements ExportImportVulcanBatchEngineTaskItemDelegate<Order> {
 
 	@Override
 	public Response deleteOrder(Long id) throws Exception {
@@ -144,6 +149,50 @@ public class OrderResourceImpl extends BaseOrderResourceImpl {
 	@Override
 	public EntityModel getEntityModel(MultivaluedMap multivaluedMap) {
 		return _entityModel;
+	}
+
+	@Override
+	public ExportImportDescriptor<CommerceOrder> getExportImportDescriptor() {
+		return new ExportImportDescriptor<>() {
+
+			@Override
+			public String getKey() {
+				return OrderResourceImpl.class.getName();
+			}
+
+			@Override
+			public String getLabelLanguageKey() {
+				return "orders";
+			}
+
+			@Override
+			public Class<CommerceOrder> getModelClass() {
+				return CommerceOrder.class;
+			}
+
+			@Override
+			public List<String> getNestedFields() {
+				return List.of(
+					"billingAddress", "creator", "orderItems",
+					"shippingAddress");
+			}
+
+			@Override
+			public String getPortletId() {
+				return CommercePortletKeys.COMMERCE_ORDER;
+			}
+
+			@Override
+			public Scope getScope() {
+				return Scope.COMPANY;
+			}
+
+			@Override
+			public String getSectionKey() {
+				return "category.commerce.order_management";
+			}
+
+		};
 	}
 
 	@Override
@@ -339,8 +388,7 @@ public class OrderResourceImpl extends BaseOrderResourceImpl {
 		long commerceShippingMethodId = 0;
 
 		CommerceShippingMethod commerceShippingMethod =
-			_commerceShippingMethodService.fetchCommerceShippingMethod(
-				commerceChannel.getGroupId(), order.getShippingMethod());
+			_getCommerceShippingMethod(commerceChannel.getGroupId(), order);
 
 		if (commerceShippingMethod != null) {
 			commerceShippingMethodId =
@@ -492,6 +540,19 @@ public class OrderResourceImpl extends BaseOrderResourceImpl {
 		return _updateNestedResources(order, commerceOrder, serviceContext);
 	}
 
+	private void _checkPortletResourcePermission(
+			CommerceOrder commerceOrder, String actionId)
+		throws Exception {
+
+		PortletResourcePermission portletResourcePermission =
+			_commerceOrderModelResourcePermission.
+				getPortletResourcePermission();
+
+		portletResourcePermission.check(
+			PermissionThreadLocal.getPermissionChecker(),
+			commerceOrder.getGroupId(), actionId);
+	}
+
 	private Map<String, Map<String, String>> _getActions(
 			CommerceOrder commerceOrder)
 		throws Exception {
@@ -536,6 +597,33 @@ public class OrderResourceImpl extends BaseOrderResourceImpl {
 		return commerceOrderType.getCommerceOrderTypeId();
 	}
 
+	private CommerceShippingMethod _getCommerceShippingMethod(
+			long groupId, Order order)
+		throws Exception {
+
+		String shippingMethodExternalReferenceCode =
+			order.getShippingMethodExternalReferenceCode();
+
+		if (Validator.isNull(shippingMethodExternalReferenceCode)) {
+			return _commerceShippingMethodService.fetchCommerceShippingMethod(
+				groupId, order.getShippingMethod());
+		}
+
+		CommerceShippingMethod commerceShippingMethod =
+			_commerceShippingMethodService.
+				fetchCommerceShippingMethodByExternalReferenceCode(
+					shippingMethodExternalReferenceCode,
+					contextCompany.getCompanyId());
+
+		if ((commerceShippingMethod == null) ||
+			(commerceShippingMethod.getGroupId() != groupId)) {
+
+			throw new NoSuchShippingMethodException();
+		}
+
+		return commerceShippingMethod;
+	}
+
 	private Map<String, Serializable> _getExpandoBridgeAttributes(
 		OrderItem orderItem) {
 
@@ -553,9 +641,11 @@ public class OrderResourceImpl extends BaseOrderResourceImpl {
 		for (OrderItem orderItem : orderItems) {
 			String externalReferenceCode = orderItem.getExternalReferenceCode();
 
-			if (Objects.nonNull(externalReferenceCode)) {
-				orderItemExternalReferenceCodes.add(externalReferenceCode);
+			if (Objects.isNull(externalReferenceCode)) {
+				continue;
 			}
+
+			orderItemExternalReferenceCodes.add(externalReferenceCode);
 		}
 
 		if (orderItemExternalReferenceCodes.isEmpty()) {
@@ -574,9 +664,11 @@ public class OrderResourceImpl extends BaseOrderResourceImpl {
 		for (OrderItem orderItem : orderItems) {
 			Long id = orderItem.getId();
 
-			if (Objects.nonNull(id)) {
-				orderItemIds.add(id);
+			if (Objects.isNull(id)) {
+				continue;
 			}
+
+			orderItemIds.add(id);
 		}
 
 		if (orderItemIds.isEmpty()) {
@@ -709,11 +801,13 @@ public class OrderResourceImpl extends BaseOrderResourceImpl {
 				Map<String, ?> expandoAttributes = _getExpandoBridgeAttributes(
 					orderItem);
 
-				if (MapUtil.isNotEmpty(expandoAttributes)) {
-					ExpandoUtil.updateExpando(
-						contextCompany.getCompanyId(), CommerceOrderItem.class,
-						commerceOrderItem.getPrimaryKey(), expandoAttributes);
+				if (MapUtil.isEmpty(expandoAttributes)) {
+					continue;
 				}
+
+				ExpandoUtil.updateExpando(
+					contextCompany.getCompanyId(), CommerceOrderItem.class,
+					commerceOrderItem.getPrimaryKey(), expandoAttributes);
 			}
 		}
 
@@ -768,8 +862,7 @@ public class OrderResourceImpl extends BaseOrderResourceImpl {
 			commerceOrder.getCommerceShippingMethodId();
 
 		CommerceShippingMethod commerceShippingMethod =
-			_commerceShippingMethodService.fetchCommerceShippingMethod(
-				commerceOrder.getGroupId(), order.getShippingMethod());
+			_getCommerceShippingMethod(commerceOrder.getGroupId(), order);
 
 		if (commerceShippingMethod != null) {
 			commerceShippingMethodId =
@@ -796,6 +889,16 @@ public class OrderResourceImpl extends BaseOrderResourceImpl {
 
 		if (shippingAddressId > 0) {
 			_commerceAddressService.getCommerceAddress(shippingAddressId);
+		}
+
+		if ((order.getPaymentMethod() != null) &&
+			!Objects.equals(
+				order.getPaymentMethod(),
+				commerceOrder.getCommercePaymentMethodKey())) {
+
+			_checkPortletResourcePermission(
+				commerceOrder,
+				CommerceOrderActionKeys.MANAGE_COMMERCE_ORDER_PAYMENT_METHODS);
 		}
 
 		commerceOrder = _commerceOrderEngine.updateCommerceOrder(
@@ -993,6 +1096,10 @@ public class OrderResourceImpl extends BaseOrderResourceImpl {
 
 		if ((order.getPaymentStatus() != null) &&
 			(order.getPaymentStatus() != commerceOrder.getPaymentStatus())) {
+
+			_checkPortletResourcePermission(
+				commerceOrder,
+				CommerceOrderActionKeys.MANAGE_COMMERCE_ORDER_PAYMENT_STATUSES);
 
 			commerceOrder = _commercePaymentEngine.updateOrderPaymentStatus(
 				commerceOrder.getCommerceOrderId(),

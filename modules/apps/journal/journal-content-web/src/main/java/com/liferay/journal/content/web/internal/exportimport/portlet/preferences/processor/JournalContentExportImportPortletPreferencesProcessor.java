@@ -40,6 +40,7 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.xml.Element;
 
 import jakarta.portlet.PortletPreferences;
+import jakarta.portlet.ReadOnlyException;
 
 import java.util.List;
 import java.util.Map;
@@ -81,6 +82,8 @@ public class JournalContentExportImportPortletPreferencesProcessor
 			long companyId, PortletPreferences portletPreferences)
 		throws PortletDataException {
 
+		_updateLegacyPortletPreferences(portletPreferences);
+
 		_exportImportPortletPreferencesProcessorHelper.
 			updateGroupExportPortletPreferencesExternalReferenceCode(
 				companyId, "groupExternalReferenceCode", portletPreferences);
@@ -102,6 +105,20 @@ public class JournalContentExportImportPortletPreferencesProcessor
 				PortletDataException.EXPORT_PORTLET_PERMISSIONS);
 		}
 
+		boolean exportPortletData = false;
+
+		if (MapUtil.getBoolean(
+				portletDataContext.getParameterMap(),
+				PortletDataHandlerKeys.PORTLET_DATA) ||
+			!MergeLayoutPrototypesThreadLocal.isInProgress()) {
+
+			exportPortletData = true;
+		}
+
+		if (exportPortletData) {
+			_updateLegacyPortletPreferences(portletPreferences);
+		}
+
 		Group articleGroup = _getArticleGroup(
 			portletDataContext, portletPreferences);
 
@@ -120,9 +137,22 @@ public class JournalContentExportImportPortletPreferencesProcessor
 				PortletDataException.EXPORT_PORTLET_DATA);
 		}
 
-		_exportArticle(portletDataContext, portletPreferences, articleGroup);
+		if (exportPortletData) {
+			_exportArticle(
+				portletDataContext, portletPreferences, articleGroup);
+		}
 
 		return portletPreferences;
+	}
+
+	@Override
+	public void processImportPortletPreferences(
+			long companyId, PortletPreferences portletPreferences)
+		throws PortletDataException {
+
+		_exportImportPortletPreferencesProcessorHelper.
+			updateGroupImportPortletPreferencesExternalReferenceCode(
+				companyId, "groupExternalReferenceCode", portletPreferences);
 	}
 
 	@Override
@@ -239,14 +269,6 @@ public class JournalContentExportImportPortletPreferencesProcessor
 			return;
 		}
 
-		if (!MapUtil.getBoolean(
-				portletDataContext.getParameterMap(),
-				PortletDataHandlerKeys.PORTLET_DATA) &&
-			MergeLayoutPrototypesThreadLocal.isInProgress()) {
-
-			return;
-		}
-
 		JournalArticle article =
 			_journalArticleLocalService.
 				fetchLatestArticleByExternalReferenceCode(
@@ -350,6 +372,48 @@ public class JournalContentExportImportPortletPreferencesProcessor
 		return portletDataException;
 	}
 
+	private void _updateLegacyPortletPreferences(
+			PortletPreferences portletPreferences)
+		throws PortletDataException {
+
+		String articleId = portletPreferences.getValue("articleId", null);
+		long groupId = GetterUtil.getLong(
+			portletPreferences.getValue("groupId", null));
+
+		if (Validator.isNull(articleId) || (groupId <= 0)) {
+			return;
+		}
+
+		Group group = _groupLocalService.fetchGroup(groupId);
+
+		if (group == null) {
+			return;
+		}
+
+		JournalArticle article = _journalArticleLocalService.fetchArticle(
+			groupId, articleId);
+
+		if (article == null) {
+			return;
+		}
+
+		try {
+			portletPreferences.reset("articleId");
+			portletPreferences.reset("groupId");
+			portletPreferences.setValue(
+				"articleExternalReferenceCode",
+				article.getExternalReferenceCode());
+			portletPreferences.setValue(
+				"groupExternalReferenceCode", group.getExternalReferenceCode());
+		}
+		catch (ReadOnlyException readOnlyException) {
+			throw _getPortletDataException(
+				readOnlyException,
+				"Unable to update portlet preferences during export",
+				PortletDataException.EXPORT_PORTLET_DATA);
+		}
+	}
+
 	private static final Log _log = LogFactoryUtil.getLog(
 		JournalContentExportImportPortletPreferencesProcessor.class);
 
@@ -369,10 +433,9 @@ public class JournalContentExportImportPortletPreferencesProcessor
 	@Reference
 	private JournalArticleLocalService _journalArticleLocalService;
 
-	@Reference(
-		target = "(component.name=com.liferay.journal.content.web.internal.exportimport.portlet.preferences.processor.JournalContentMetadataExporterImporterCapability)"
-	)
-	private Capability _journalContentMetadataExporterImporterCapability;
+	private final JournalContentMetadataExporterImporterCapability
+		_journalContentMetadataExporterImporterCapability =
+			new JournalContentMetadataExporterImporterCapability();
 
 	@Reference
 	private PortletLocalService _portletLocalService;

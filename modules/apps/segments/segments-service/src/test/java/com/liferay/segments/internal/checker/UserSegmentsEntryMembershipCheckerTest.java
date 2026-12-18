@@ -58,6 +58,13 @@ public class UserSegmentsEntryMembershipCheckerTest {
 				"(contains(customField/_00001_test, 'tes'))", _userAttributes));
 		Assert.assertTrue(
 			UserSegmentsEntryMembershipChecker.isMember(
+				"(contains(customField/_00003_test, '$1'))", _userAttributes));
+		Assert.assertTrue(
+			UserSegmentsEntryMembershipChecker.isMember(
+				"(contains(customField/_00004_test, 'c:\\users'))",
+				_userAttributes));
+		Assert.assertTrue(
+			UserSegmentsEntryMembershipChecker.isMember(
 				"(contains(emailAddress, '@liferay.com'))", _userAttributes));
 		Assert.assertTrue(
 			UserSegmentsEntryMembershipChecker.isMember(
@@ -87,6 +94,9 @@ public class UserSegmentsEntryMembershipCheckerTest {
 				"(emailAddress eq 'user@liferay.com')", _userAttributes));
 		Assert.assertFalse(
 			UserSegmentsEntryMembershipChecker.isMember(
+				"(firstName eq 'test\\u0027')", _userAttributes));
+		Assert.assertFalse(
+			UserSegmentsEntryMembershipChecker.isMember(
 				"(jobTitle eq 'aaa')", _userAttributes));
 		Assert.assertFalse(
 			UserSegmentsEntryMembershipChecker.isMember(
@@ -106,6 +116,13 @@ public class UserSegmentsEntryMembershipCheckerTest {
 		Assert.assertTrue(
 			UserSegmentsEntryMembershipChecker.isMember(
 				"(customField/_00002_test eq true)", _userAttributes));
+		Assert.assertTrue(
+			UserSegmentsEntryMembershipChecker.isMember(
+				"(customField/_00003_test eq 'price $1')", _userAttributes));
+		Assert.assertTrue(
+			UserSegmentsEntryMembershipChecker.isMember(
+				"(customField/_00004_test eq 'c:\\users\\test')",
+				_userAttributes));
 		Assert.assertTrue(
 			UserSegmentsEntryMembershipChecker.isMember(
 				"(dateModified eq " +
@@ -396,6 +413,22 @@ public class UserSegmentsEntryMembershipCheckerTest {
 				"''.getClass()", _userAttributes));
 	}
 
+	@Test
+	public void testIsMemberWithUnsupportedFilter() throws Exception {
+		Assert.assertThrows(
+			IllegalArgumentException.class,
+			() -> UserSegmentsEntryMembershipChecker.isMember(
+				"(firstName eq 'test'')", _userAttributes));
+		Assert.assertThrows(
+			IllegalArgumentException.class,
+			() -> UserSegmentsEntryMembershipChecker.isMember(
+				"(firstName ne 'test')", _userAttributes));
+		Assert.assertThrows(
+			IllegalArgumentException.class,
+			() -> UserSegmentsEntryMembershipChecker.isMember(
+				"startswith(firstName, 'test')", _userAttributes));
+	}
+
 	private static final DateFormat _dateFormat = new SimpleDateFormat(
 		"yyyy-MM-dd'T'HH:mm:ss.SSSZ");
 
@@ -410,6 +443,10 @@ public class UserSegmentsEntryMembershipCheckerTest {
 			"customField/_00001_test", "custom test"
 		).put(
 			"customField/_00002_test", true
+		).put(
+			"customField/_00003_test", "price $1"
+		).put(
+			"customField/_00004_test", "c:\\users\\test"
 		).put(
 			"emailAddress", "test@liferay.com"
 		).put(

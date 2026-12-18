@@ -430,16 +430,10 @@ public class PortletURLImpl
 		if (Validator.isNull(paramName)) {
 			paramName = portletSerializableClass.getSimpleName();
 
-			if (paramName.endsWith("$$EnhancerBySpringCGLIB")) {
+			int index = paramName.indexOf("$$SpringCGLIB$$");
 
-				// If RenderURL#setBeanParameter(PortletSerializable) is called
-				// from within a bean portlet that uses Spring for IoC, and if
-				// Spring dynamically created the bean at runtime using CGLib,
-				// then the parameter name will have "$$EnhanderBySpringCGLib"
-				// as a suffix.
-
-				paramName = paramName.substring(
-					0, paramName.length() - "$$EnhancerBySpringCGLIB".length());
+			if (index != -1) {
+				paramName = paramName.substring(0, index);
 			}
 			else if (paramName.endsWith("$Proxy$_$$_WeldClientProxy")) {
 
@@ -1347,9 +1341,11 @@ public class PortletURLImpl
 				String value = httpServletRequest.getParameter(
 					autopropagatedParameter);
 
-				if (value != null) {
-					setParameter(autopropagatedParameter, value);
+				if (value == null) {
+					continue;
 				}
+
+				setParameter(autopropagatedParameter, value);
 			}
 
 			_escapeXml = MapUtil.getBoolean(
@@ -1673,13 +1669,15 @@ public class PortletURLImpl
 
 					String renderParameterName = entry.getKey();
 
-					if (MimeResponse.Copy.ALL.equals(_copy) ||
-						liferayRenderParametersImpl.isPublic(
+					if (!MimeResponse.Copy.ALL.equals(_copy) &&
+						!liferayRenderParametersImpl.isPublic(
 							renderParameterName)) {
 
-						mutableRenderParameterMap.put(
-							renderParameterName, entry.getValue());
+						continue;
 					}
+
+					mutableRenderParameterMap.put(
+						renderParameterName, entry.getValue());
 				}
 			}
 		}

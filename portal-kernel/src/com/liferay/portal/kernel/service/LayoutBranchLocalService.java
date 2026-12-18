@@ -227,11 +227,6 @@ public interface LayoutBranchLocalService
 	public LayoutBranch getLayoutBranch(long layoutBranchId)
 		throws PortalException;
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<LayoutBranch> getLayoutBranches(
-		long layoutSetBranchId, long plid, int start, int end,
-		OrderByComparator<LayoutBranch> orderByComparator);
-
 	/**
 	 * Returns a range of all the layout branches.
 	 *
@@ -253,10 +248,6 @@ public interface LayoutBranchLocalService
 	 */
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getLayoutBranchsCount();
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<LayoutBranch> getLayoutSetBranchLayoutBranches(
-		long layoutSetBranchId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public LayoutBranch getMasterLayoutBranch(long layoutSetBranchId, long plid)
@@ -301,4 +292,4 @@ public interface LayoutBranchLocalService
 		throws PortalException;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1389937536
+// LIFERAY-SERVICE-BUILDER-HASH:344010263

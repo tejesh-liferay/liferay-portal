@@ -31,7 +31,6 @@ import com.liferay.object.rest.dto.v1_0.util.CreatorUtil;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.search.Field;
 import com.liferay.portal.kernel.search.Sort;
@@ -104,11 +103,13 @@ public class NotificationTemplateResourceImpl
 				serviceBuilderNotificationTemplate = _fetchNotificationTemplate(
 					notificationTemplate);
 
-			if ((serviceBuilderNotificationTemplate == null) ||
-				!serviceBuilderNotificationTemplate.isSystem()) {
+			if ((serviceBuilderNotificationTemplate != null) &&
+				serviceBuilderNotificationTemplate.isSystem()) {
 
-				customNotificationTemplates.add(notificationTemplate);
+				continue;
 			}
+
+			customNotificationTemplates.add(notificationTemplate);
 		}
 
 		super.delete(customNotificationTemplates, parameters);
@@ -126,8 +127,6 @@ public class NotificationTemplateResourceImpl
 	public void deleteNotificationTemplateByExternalReferenceCode(
 			String externalReferenceCode)
 		throws Exception {
-
-		_checkFeatureFlag();
 
 		_notificationTemplateService.deleteNotificationTemplate(
 			_notificationTemplateService.
@@ -175,7 +174,7 @@ public class NotificationTemplateResourceImpl
 				PortletDataContext portletDataContext) {
 
 				return HashMapBuilder.<String, Serializable>put(
-					"filter", "objectDefinitionId eq 0 and system eq false"
+					"filter", "system eq false"
 				).build();
 			}
 
@@ -192,12 +191,6 @@ public class NotificationTemplateResourceImpl
 			@Override
 			public String getSectionKey() {
 				return ExportImportConstants.SECTION_KEY_CONTENT_AND_DATA;
-			}
-
-			@Override
-			public boolean isActive(PortletDataContext portletDataContext) {
-				return FeatureFlagManagerUtil.isEnabled(
-					portletDataContext.getCompanyId(), "LPD-49854");
 			}
 
 		};
@@ -267,33 +260,31 @@ public class NotificationTemplateResourceImpl
 			NotificationTemplate notificationTemplate)
 		throws Exception {
 
-		NotificationContext notificationContext =
-			NotificationUtil.toNotificationContext(
-				notificationTemplate, _objectFieldLocalService);
-
-		notificationContext.setCompanyId(contextCompany.getCompanyId());
-		notificationContext.setModelPermissions(
-			_toModelPermissions(notificationTemplate, 0L));
-
-		NotificationRecipient notificationRecipient =
-			NotificationUtil.toNotificationRecipient(contextUser, 0L);
-
-		notificationContext.setNotificationRecipient(notificationRecipient);
-
 		com.liferay.notification.model.NotificationTemplate
 			serviceBuilderNotificationTemplate =
 				NotificationUtil.toNotificationTemplate(
-					0L, notificationTemplate, _objectDefinitionLocalService,
+					notificationTemplate, 0, _objectDefinitionLocalService,
 					contextUser);
 
+		NotificationContext notificationContext =
+			NotificationUtil.toNotificationContext(
+				notificationTemplate, _objectFieldLocalService,
+				serviceBuilderNotificationTemplate);
+
+		notificationContext.setCompanyId(contextCompany.getCompanyId());
+		notificationContext.setModelPermissions(
+			_toModelPermissions(notificationTemplate, 0));
+
+		NotificationRecipient notificationRecipient =
+			NotificationUtil.toNotificationRecipient(0, contextUser);
+
+		notificationContext.setNotificationRecipient(notificationRecipient);
 		notificationContext.setNotificationRecipientSettings(
 			_notificationRecipientSettingLocalService.
 				createNotificationRecipientSettings(
 					notificationRecipient.getNotificationRecipientId(),
 					serviceBuilderNotificationTemplate,
 					notificationTemplate.getRecipients(), contextUser));
-		notificationContext.setNotificationTemplate(
-			serviceBuilderNotificationTemplate);
 
 		return _toNotificationTemplate(
 			_notificationTemplateService.addNotificationTemplate(
@@ -377,9 +368,16 @@ public class NotificationTemplateResourceImpl
 			NotificationTemplate notificationTemplate)
 		throws Exception {
 
+		com.liferay.notification.model.NotificationTemplate
+			serviceBuilderNotificationTemplate =
+				NotificationUtil.toNotificationTemplate(
+					notificationTemplate, notificationTemplateId,
+					_objectDefinitionLocalService, contextUser);
+
 		NotificationContext notificationContext =
 			NotificationUtil.toNotificationContext(
-				notificationTemplate, _objectFieldLocalService);
+				notificationTemplate, _objectFieldLocalService,
+				serviceBuilderNotificationTemplate);
 
 		notificationContext.setCompanyId(contextCompany.getCompanyId());
 		notificationContext.setModelPermissions(
@@ -387,24 +385,15 @@ public class NotificationTemplateResourceImpl
 
 		NotificationRecipient notificationRecipient =
 			NotificationUtil.toNotificationRecipient(
-				contextUser, notificationTemplateId);
+				notificationTemplateId, contextUser);
 
 		notificationContext.setNotificationRecipient(notificationRecipient);
-
-		com.liferay.notification.model.NotificationTemplate
-			serviceBuilderNotificationTemplate =
-				NotificationUtil.toNotificationTemplate(
-					notificationTemplateId, notificationTemplate,
-					_objectDefinitionLocalService, contextUser);
-
 		notificationContext.setNotificationRecipientSettings(
 			_notificationRecipientSettingLocalService.
 				createNotificationRecipientSettings(
 					notificationRecipient.getNotificationRecipientId(),
 					serviceBuilderNotificationTemplate,
 					notificationTemplate.getRecipients(), contextUser));
-		notificationContext.setNotificationTemplate(
-			serviceBuilderNotificationTemplate);
 
 		return _toNotificationTemplate(
 			_notificationTemplateService.updateNotificationTemplate(
@@ -440,6 +429,17 @@ public class NotificationTemplateResourceImpl
 		NotificationTemplate notificationTemplate,
 		NotificationTemplate existingNotificationTemplate) {
 
+		String[] attachmentObjectFieldExternalReferenceCodes =
+			notificationTemplate.
+				getAttachmentObjectFieldExternalReferenceCodes();
+
+		if ((notificationTemplate.getAttachmentObjectFieldIds() != null) &&
+			(attachmentObjectFieldExternalReferenceCodes == null)) {
+
+			existingNotificationTemplate.
+				setAttachmentObjectFieldExternalReferenceCodes(() -> null);
+		}
+
 		if ((notificationTemplate.getName() != null) &&
 			(notificationTemplate.getName_i18n() == null)) {
 
@@ -451,15 +451,19 @@ public class NotificationTemplateResourceImpl
 			existingNotificationTemplate.setName_i18n(() -> nameI18nMap);
 		}
 
+		String objectDefinitionExternalReferenceCode =
+			notificationTemplate.getObjectDefinitionExternalReferenceCode();
+
+		if ((notificationTemplate.getObjectDefinitionId() != null) &&
+			(objectDefinitionExternalReferenceCode == null)) {
+
+			existingNotificationTemplate.
+				setObjectDefinitionExternalReferenceCode(() -> null);
+		}
+
 		if (notificationTemplate.getRecipients() != null) {
 			existingNotificationTemplate.setRecipients(
 				notificationTemplate::getRecipients);
-		}
-	}
-
-	private void _checkFeatureFlag() {
-		if (!_isFeatureFlagEnabled()) {
-			throw new UnsupportedOperationException();
 		}
 	}
 
@@ -485,11 +489,6 @@ public class NotificationTemplateResourceImpl
 		return contextAcceptLanguage.getPreferredLocale();
 	}
 
-	private boolean _isFeatureFlagEnabled() {
-		return FeatureFlagManagerUtil.isEnabled(
-			contextCompany.getCompanyId(), "LPD-49854");
-	}
-
 	private ModelPermissions _toModelPermissions(
 			NotificationTemplate notificationTemplate,
 			long notificationTemplateId)
@@ -498,8 +497,6 @@ public class NotificationTemplateResourceImpl
 		if (notificationTemplate.getPermissions() == null) {
 			return null;
 		}
-
-		_checkFeatureFlag();
 
 		return ModelPermissionsUtil.toModelPermissions(
 			contextCompany.getCompanyId(),
@@ -601,17 +598,10 @@ public class NotificationTemplateResourceImpl
 					() -> LocalizedMapUtil.getLanguageIdMap(
 						serviceBuilderNotificationTemplate.getBodyMap()));
 				setCreator(
-					() -> {
-						if (!_isFeatureFlagEnabled()) {
-							return null;
-						}
-
-						return CreatorUtil.toCreator(
-							_portal, contextUriInfo,
-							_userLocalService.fetchUser(
-								serviceBuilderNotificationTemplate.
-									getUserId()));
-					});
+					() -> CreatorUtil.toCreator(
+						_portal, contextUriInfo,
+						_userLocalService.fetchUser(
+							serviceBuilderNotificationTemplate.getUserId())));
 				setDateCreated(
 					serviceBuilderNotificationTemplate::getCreateDate);
 				setDateModified(
@@ -649,32 +639,26 @@ public class NotificationTemplateResourceImpl
 				setObjectDefinitionId(
 					serviceBuilderNotificationTemplate::getObjectDefinitionId);
 				setPermissions(
-					() -> {
-						if (!_isFeatureFlagEnabled()) {
-							return null;
-						}
+					() -> NestedFieldsSupplier.supply(
+						"permissions",
+						nestedFieldNames -> {
+							_permissionService.checkPermission(
+								contextCompany.getGroupId(), permissionName,
+								serviceBuilderNotificationTemplate.
+									getNotificationTemplateId());
 
-						return NestedFieldsSupplier.supply(
-							"permissions",
-							nestedFieldNames -> {
-								_permissionService.checkPermission(
-									contextCompany.getGroupId(), permissionName,
+							Collection<Permission> permissions =
+								PermissionUtil.getPermissions(
 									serviceBuilderNotificationTemplate.
-										getNotificationTemplateId());
+										getCompanyId(),
+									_resourceActionLocalService.
+										getResourceActions(permissionName),
+									serviceBuilderNotificationTemplate.
+										getNotificationTemplateId(),
+									permissionName, null);
 
-								Collection<Permission> permissions =
-									PermissionUtil.getPermissions(
-										serviceBuilderNotificationTemplate.
-											getCompanyId(),
-										_resourceActionLocalService.
-											getResourceActions(permissionName),
-										serviceBuilderNotificationTemplate.
-											getNotificationTemplateId(),
-										permissionName, null);
-
-								return permissions.toArray(new Permission[0]);
-							});
-					});
+							return permissions.toArray(new Permission[0]);
+						}));
 				setRecipients(
 					() -> {
 						NotificationRecipient notificationRecipient =

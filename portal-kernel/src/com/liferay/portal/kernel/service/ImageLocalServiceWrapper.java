@@ -249,16 +249,6 @@ public class ImageLocalServiceWrapper
 		return _imageLocalService.getImageInputStream(companyId, imageId, type);
 	}
 
-	@Override
-	public Image getImageOrDefault(long imageId) {
-		return _imageLocalService.getImageOrDefault(imageId);
-	}
-
-	@Override
-	public java.util.List<Image> getImages() {
-		return _imageLocalService.getImages();
-	}
-
 	/**
 	 * Returns a range of all the images.
 	 *
@@ -273,11 +263,6 @@ public class ImageLocalServiceWrapper
 	@Override
 	public java.util.List<Image> getImages(int start, int end) {
 		return _imageLocalService.getImages(start, end);
-	}
-
-	@Override
-	public java.util.List<Image> getImagesBySize(int size) {
-		return _imageLocalService.getImagesBySize(size);
 	}
 
 	/**
@@ -419,4 +404,4 @@ public class ImageLocalServiceWrapper
 	private ImageLocalService _imageLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1051363595
+// LIFERAY-SERVICE-BUILDER-HASH:1809353196

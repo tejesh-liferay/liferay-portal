@@ -5,7 +5,6 @@
 
 package com.liferay.product.navigation.omni.search.web.internal.servlet.taglib;
 
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.servlet.taglib.BaseDynamicInclude;
 import com.liferay.portal.kernel.servlet.taglib.DynamicInclude;
@@ -27,7 +26,10 @@ import org.osgi.service.component.annotations.Reference;
 /**
  * @author Thiago Buarque
  */
-@Component(service = DynamicInclude.class)
+@Component(
+	property = "dynamic.include.key=/html/common/themes/bottom.jsp#post",
+	service = DynamicInclude.class
+)
 public class CMSToolbarOmniSearchDynamicInclude extends BaseDynamicInclude {
 
 	@Override
@@ -47,8 +49,6 @@ public class CMSToolbarOmniSearchDynamicInclude extends BaseDynamicInclude {
 		Group scopeGroup = themeDisplay.getScopeGroup();
 
 		if (!themeDisplay.isSignedIn() || !scopeGroup.isCMS() ||
-			!FeatureFlagManagerUtil.isEnabled(
-				themeDisplay.getCompanyId(), "LPD-78171") ||
 			_productNavigationControlMenuManager.isShowControlMenu(
 				httpServletRequest)) {
 
@@ -64,13 +64,6 @@ public class CMSToolbarOmniSearchDynamicInclude extends BaseDynamicInclude {
 		catch (ServletException servletException) {
 			throw new IOException(servletException);
 		}
-	}
-
-	@Override
-	public void register(
-		DynamicInclude.DynamicIncludeRegistry dynamicIncludeRegistry) {
-
-		dynamicIncludeRegistry.register("/html/common/themes/bottom.jsp#post");
 	}
 
 	@Reference

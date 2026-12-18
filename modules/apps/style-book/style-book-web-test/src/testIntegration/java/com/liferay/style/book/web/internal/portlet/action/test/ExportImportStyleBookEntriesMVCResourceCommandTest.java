@@ -6,6 +6,7 @@
 package com.liferay.style.book.web.internal.portlet.action.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.frontend.token.definition.FrontendToken;
 import com.liferay.frontend.token.definition.FrontendTokenDefinition;
 import com.liferay.frontend.token.definition.FrontendTokenDefinitionRegistry;
@@ -21,10 +22,13 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutConstants;
 import com.liferay.portal.kernel.model.Repository;
+import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCResourceCommand;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
 import com.liferay.portal.kernel.repository.model.FileEntry;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.servlet.SessionMessages;
@@ -37,6 +41,7 @@ import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.upload.FileItem;
 import com.liferay.portal.kernel.util.ContentTypes;
@@ -56,6 +61,7 @@ import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.upload.test.util.UploadTestUtil;
 import com.liferay.style.book.constants.StyleBookConstants;
+import com.liferay.style.book.constants.StyleBookPortletKeys;
 import com.liferay.style.book.exception.DuplicateStyleBookEntryKeyException;
 import com.liferay.style.book.model.StyleBookEntry;
 import com.liferay.style.book.service.StyleBookEntryLocalService;
@@ -106,6 +112,44 @@ public class ExportImportStyleBookEntriesMVCResourceCommandTest {
 	public void setUp() throws Exception {
 		_sourceGroup = GroupTestUtil.addGroup();
 		_targetGroup = GroupTestUtil.addGroup();
+	}
+
+	@Test
+	public void testExportImportDefaultStyleBookEntry() throws Exception {
+		String styleBookEntryKey = RandomTestUtil.randomString();
+
+		StyleBookEntry styleBookEntry1 =
+			_styleBookEntryLocalService.addStyleBookEntry(
+				null, TestPropsValues.getUserId(), _sourceGroup.getGroupId(),
+				true, StringPool.BLANK, _read("frontend-tokens-values.json"),
+				RandomTestUtil.randomString(), styleBookEntryKey,
+				_THEME_ID_CLASSIC,
+				ServiceContextTestUtil.getServiceContext(
+					_sourceGroup, TestPropsValues.getUserId()));
+
+		StyleBookEntry styleBookEntry2 =
+			_styleBookEntryLocalService.addStyleBookEntry(
+				null, TestPropsValues.getUserId(), _targetGroup.getGroupId(),
+				true, StringPool.BLANK, _read("frontend-tokens-values.json"),
+				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+				_THEME_ID_CLASSIC,
+				ServiceContextTestUtil.getServiceContext(
+					_targetGroup, TestPropsValues.getUserId()));
+
+		_importStyleBookEntry(
+			_exportStyleBookEntry(styleBookEntry1.getStyleBookEntryId()),
+			false);
+
+		styleBookEntry2 = _styleBookEntryLocalService.getStyleBookEntry(
+			styleBookEntry2.getStyleBookEntryId());
+
+		Assert.assertFalse(styleBookEntry2.isDefaultStyleBookEntry());
+
+		StyleBookEntry targetGroupStyleBookEntry =
+			_styleBookEntryLocalService.fetchStyleBookEntry(
+				_targetGroup.getGroupId(), styleBookEntryKey);
+
+		Assert.assertTrue(targetGroupStyleBookEntry.isDefaultStyleBookEntry());
 	}
 
 	@Test
@@ -243,10 +287,15 @@ public class ExportImportStyleBookEntriesMVCResourceCommandTest {
 
 		StyleBookEntry updatedStyleBookEntry =
 			_styleBookEntryLocalService.updateStyleBookEntry(
+				TestPropsValues.getUserId(),
 				styleBookEntry.getStyleBookEntryId(),
+				styleBookEntry.isDefaultStyleBookEntry(),
 				styleBookEntry.getFrontendTokenDefinition(),
 				_read("updated-frontend-tokens-values.json"),
 				RandomTestUtil.randomString(),
+				styleBookEntry.getStyleBookEntryKey(),
+				styleBookEntry.getPreviewFileEntryId(),
+				styleBookEntry.getThemeId(),
 				ServiceContextTestUtil.getServiceContext(
 					_sourceGroup, TestPropsValues.getUserId()));
 
@@ -294,9 +343,14 @@ public class ExportImportStyleBookEntriesMVCResourceCommandTest {
 
 		StyleBookEntry updatedStyleBookEntry =
 			_styleBookEntryLocalService.updateStyleBookEntry(
+				TestPropsValues.getUserId(),
 				styleBookEntry.getStyleBookEntryId(),
+				styleBookEntry.isDefaultStyleBookEntry(),
 				styleBookEntry.getFrontendTokenDefinition(),
 				_read("updated-frontend-tokens-values.json"), name,
+				styleBookEntry.getStyleBookEntryKey(),
+				styleBookEntry.getPreviewFileEntryId(),
+				styleBookEntry.getThemeId(),
 				ServiceContextTestUtil.getServiceContext(
 					_sourceGroup, TestPropsValues.getUserId()));
 
@@ -363,6 +417,101 @@ public class ExportImportStyleBookEntriesMVCResourceCommandTest {
 		Assert.assertTrue(
 			Validator.isBlank(
 				updatedTargetGroupStyleBookEntry.getFrontendTokenDefinition()));
+	}
+
+	@Test
+	public void testExportImportSingleStyleBookEntryAndOverwriteWithAnotherUser()
+		throws Exception {
+
+		String styleBookEntryKey = RandomTestUtil.randomString();
+		String themeId = RandomTestUtil.randomString();
+
+		StyleBookEntry styleBookEntry =
+			_styleBookEntryLocalService.addStyleBookEntry(
+				null, TestPropsValues.getUserId(), _sourceGroup.getGroupId(),
+				false, StringPool.BLANK, _read("frontend-tokens-values.json"),
+				RandomTestUtil.randomString(), styleBookEntryKey, themeId,
+				ServiceContextTestUtil.getServiceContext(
+					_sourceGroup, TestPropsValues.getUserId()));
+
+		_user = UserTestUtil.addUser();
+
+		_styleBookEntryLocalService.addStyleBookEntry(
+			null, _user.getUserId(), _targetGroup.getGroupId(), false,
+			StringPool.BLANK, null, RandomTestUtil.randomString(),
+			styleBookEntryKey, themeId,
+			ServiceContextTestUtil.getServiceContext(
+				_targetGroup, _user.getUserId()));
+
+		_importStyleBookEntry(
+			_exportStyleBookEntry(styleBookEntry.getStyleBookEntryId()), true);
+
+		StyleBookEntry targetGroupStyleBookEntry =
+			_styleBookEntryLocalService.fetchStyleBookEntry(
+				_targetGroup.getGroupId(), styleBookEntryKey);
+
+		Assert.assertEquals(
+			styleBookEntry.getName(), targetGroupStyleBookEntry.getName());
+		Assert.assertEquals(
+			_user.getUserId(), targetGroupStyleBookEntry.getUserId());
+		Assert.assertEquals(
+			_user.getFullName(), targetGroupStyleBookEntry.getUserName());
+	}
+
+	@Test
+	public void testExportImportSingleStyleBookEntryAndOverwriteWithoutPreviewFileEntry()
+		throws Exception {
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_sourceGroup, TestPropsValues.getUserId());
+
+		StyleBookEntry styleBookEntry =
+			_styleBookEntryLocalService.addStyleBookEntry(
+				null, TestPropsValues.getUserId(), _sourceGroup.getGroupId(),
+				false, StringPool.BLANK, _read("frontend-tokens-values.json"),
+				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString(), serviceContext);
+
+		FileEntry fileEntry = _addFileEntry(
+			_sourceGroup, StyleBookPortletKeys.STYLE_BOOK, styleBookEntry);
+
+		_styleBookEntryLocalService.updatePreviewFileEntryId(
+			styleBookEntry.getStyleBookEntryId(), fileEntry.getFileEntryId(),
+			serviceContext);
+
+		File file1 = _exportStyleBookEntry(
+			styleBookEntry.getStyleBookEntryId());
+
+		_importStyleBookEntry(file1, false);
+
+		StyleBookEntry targetGroupStyleBookEntry1 =
+			_styleBookEntryLocalService.fetchStyleBookEntry(
+				_targetGroup.getGroupId(),
+				styleBookEntry.getStyleBookEntryKey());
+
+		Assert.assertNotEquals(
+			0, targetGroupStyleBookEntry1.getPreviewFileEntryId());
+
+		_styleBookEntryLocalService.updatePreviewFileEntryId(
+			styleBookEntry.getStyleBookEntryId(), 0, serviceContext);
+
+		File file2 = _exportStyleBookEntry(
+			styleBookEntry.getStyleBookEntryId());
+
+		_importStyleBookEntry(file2, true);
+
+		StyleBookEntry targetGroupStyleBookEntry2 =
+			_styleBookEntryLocalService.fetchStyleBookEntry(
+				_targetGroup.getGroupId(),
+				styleBookEntry.getStyleBookEntryKey());
+
+		Assert.assertEquals(
+			0, targetGroupStyleBookEntry2.getPreviewFileEntryId());
+
+		Assert.assertNull(
+			_dlAppLocalService.fetchFileEntry(
+				targetGroupStyleBookEntry1.getPreviewFileEntryId()));
 	}
 
 	@FeatureFlag("LPD-84497")
@@ -467,7 +616,8 @@ public class ExportImportStyleBookEntriesMVCResourceCommandTest {
 				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
 				RandomTestUtil.randomString(), serviceContext);
 
-		FileEntry fileEntry = _addFileEntry(styleBookEntry);
+		FileEntry fileEntry = _addFileEntry(
+			_sourceGroup, StyleBookPortletKeys.STYLE_BOOK, styleBookEntry);
 
 		_styleBookEntryLocalService.updatePreviewFileEntryId(
 			styleBookEntry.getStyleBookEntryId(), fileEntry.getFileEntryId(),
@@ -487,11 +637,13 @@ public class ExportImportStyleBookEntriesMVCResourceCommandTest {
 			while (enumeration.hasMoreElements()) {
 				ZipEntry zipEntry = enumeration.nextElement();
 
-				if (!zipEntry.isDirectory()) {
-					_validateZipEntry(styleBookEntry, zipEntry, zipFile);
-
-					count++;
+				if (zipEntry.isDirectory()) {
+					continue;
 				}
+
+				_validateZipEntry(styleBookEntry, zipEntry, zipFile);
+
+				count++;
 			}
 
 			Assert.assertEquals(3, count);
@@ -517,37 +669,89 @@ public class ExportImportStyleBookEntriesMVCResourceCommandTest {
 			while (enumeration.hasMoreElements()) {
 				ZipEntry zipEntry = enumeration.nextElement();
 
-				if (!zipEntry.isDirectory()) {
-					_validateZipEntry(styleBookEntry, zipEntry, zipFile);
-
-					count++;
+				if (zipEntry.isDirectory()) {
+					continue;
 				}
+
+				_validateZipEntry(styleBookEntry, zipEntry, zipFile);
+
+				count++;
 			}
 
 			Assert.assertEquals(4, count);
 		}
 	}
 
-	private FileEntry _addFileEntry(StyleBookEntry styleBookEntry)
+	@Test
+	public void testExportStyleBookEntriesWithIrrelevantPreviewFileEntry()
+		throws Exception {
+
+		_testExportStyleBookEntriesWithIrrelevantPreviewFileEntry(
+			_sourceGroup, RandomTestUtil.randomString());
+		_testExportStyleBookEntriesWithIrrelevantPreviewFileEntry(
+			_targetGroup, StyleBookPortletKeys.STYLE_BOOK);
+	}
+
+	@Test
+	public void testExportStyleBookEntriesWithoutPermission() throws Exception {
+		_user = UserTestUtil.addGroupUser(
+			_targetGroup, RoleConstants.SITE_ADMINISTRATOR);
+
+		UserTestUtil.setUser(_user);
+
+		StyleBookEntry targetStyleBookEntry =
+			_styleBookEntryLocalService.addStyleBookEntry(
+				null, TestPropsValues.getUserId(), _targetGroup.getGroupId(),
+				false, StringPool.BLANK, null, RandomTestUtil.randomString(),
+				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+				ServiceContextTestUtil.getServiceContext(
+					_targetGroup, TestPropsValues.getUserId()));
+
+		Assert.assertNotNull(
+			_exportStyleBookEntry(targetStyleBookEntry.getStyleBookEntryId()));
+
+		try {
+			StyleBookEntry sourceStyleBookEntry =
+				_styleBookEntryLocalService.addStyleBookEntry(
+					null, TestPropsValues.getUserId(),
+					_sourceGroup.getGroupId(), false, StringPool.BLANK, null,
+					RandomTestUtil.randomString(),
+					RandomTestUtil.randomString(),
+					RandomTestUtil.randomString(),
+					ServiceContextTestUtil.getServiceContext(
+						_sourceGroup, TestPropsValues.getUserId()));
+
+			_exportStyleBookEntry(sourceStyleBookEntry.getStyleBookEntryId());
+
+			Assert.fail();
+		}
+		catch (PrincipalException principalException) {
+		}
+
+		UserTestUtil.setUser(TestPropsValues.getUser());
+	}
+
+	private FileEntry _addFileEntry(
+			Group group, String portletId, StyleBookEntry styleBookEntry)
 		throws Exception {
 
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
-				_sourceGroup, TestPropsValues.getUserId());
+				group, TestPropsValues.getUserId());
 
 		Repository repository = PortletFileRepositoryUtil.addPortletRepository(
-			_sourceGroup.getGroupId(), RandomTestUtil.randomString(),
-			serviceContext);
+			group.getGroupId(), portletId, serviceContext);
 
 		Class<?> clazz = getClass();
 
 		return PortletFileRepositoryUtil.addPortletFileEntry(
-			null, _sourceGroup.getGroupId(), TestPropsValues.getUserId(),
+			null, group.getGroupId(), TestPropsValues.getUserId(),
 			StyleBookEntry.class.getName(),
-			styleBookEntry.getStyleBookEntryId(), RandomTestUtil.randomString(),
+			styleBookEntry.getStyleBookEntryId(), portletId,
 			repository.getDlFolderId(),
 			clazz.getResourceAsStream("dependencies/thumbnail.png"),
-			RandomTestUtil.randomString(), ContentTypes.IMAGE_PNG, false);
+			RandomTestUtil.randomString() + ".png", ContentTypes.IMAGE_PNG,
+			false);
 	}
 
 	private File _exportStyleBookEntry(long styleBookEntryId) throws Exception {
@@ -780,6 +984,55 @@ public class ExportImportStyleBookEntriesMVCResourceCommandTest {
 			value, frontendTokenValueJSONObject.getString("value"));
 	}
 
+	private void _testExportStyleBookEntriesWithIrrelevantPreviewFileEntry(
+			Group group, String portletId)
+		throws Exception {
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_sourceGroup, TestPropsValues.getUserId());
+
+		PortletFileRepositoryUtil.addPortletRepository(
+			_sourceGroup.getGroupId(), StyleBookPortletKeys.STYLE_BOOK,
+			serviceContext);
+
+		StyleBookEntry styleBookEntry =
+			_styleBookEntryLocalService.addStyleBookEntry(
+				null, TestPropsValues.getUserId(), _sourceGroup.getGroupId(),
+				false, StringPool.BLANK, _read("frontend-tokens-values.json"),
+				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString(), serviceContext);
+
+		FileEntry fileEntry = _addFileEntry(group, portletId, styleBookEntry);
+
+		try (Connection connection = DataAccess.getConnection();
+
+			PreparedStatement preparedStatement = connection.prepareStatement(
+				"update StyleBookEntry set previewFileEntryId = ? where " +
+					"styleBookEntryId = ?")) {
+
+			preparedStatement.setLong(1, fileEntry.getFileEntryId());
+			preparedStatement.setLong(2, styleBookEntry.getStyleBookEntryId());
+
+			preparedStatement.executeUpdate();
+		}
+
+		EntityCacheUtil.clearCache();
+
+		File file = _exportStyleBookEntry(styleBookEntry.getStyleBookEntryId());
+
+		try (ZipFile zipFile = new ZipFile(file)) {
+			Enumeration<? extends ZipEntry> enumeration = zipFile.entries();
+
+			while (enumeration.hasMoreElements()) {
+				ZipEntry zipEntry = enumeration.nextElement();
+
+				Assert.assertFalse(
+					_isStyleBookFile("thumbnail.png", zipEntry.getName()));
+			}
+		}
+	}
+
 	private void _validateZipEntry(
 			StyleBookEntry styleBookEntry, ZipEntry zipEntry, ZipFile zipFile)
 		throws Exception {
@@ -840,6 +1093,9 @@ public class ExportImportStyleBookEntriesMVCResourceCommandTest {
 	@Inject
 	private CompanyLocalService _companyLocalService;
 
+	@Inject
+	private DLAppLocalService _dlAppLocalService;
+
 	@Inject(filter = "mvc.command.name=/style_book/export_style_book_entries")
 	private MVCResourceCommand _exportStyleBookEntriesMVCResourceCommand;
 
@@ -860,5 +1116,8 @@ public class ExportImportStyleBookEntriesMVCResourceCommandTest {
 
 	@DeleteAfterTestRun
 	private Group _targetGroup;
+
+	@DeleteAfterTestRun
+	private User _user;
 
 }

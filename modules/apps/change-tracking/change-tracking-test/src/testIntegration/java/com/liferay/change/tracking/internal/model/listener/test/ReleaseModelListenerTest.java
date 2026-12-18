@@ -15,7 +15,6 @@ import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTPreferencesLocalService;
 import com.liferay.change.tracking.service.CTProcessLocalService;
 import com.liferay.change.tracking.service.CTSchemaVersionLocalService;
-import com.liferay.document.library.kernel.service.DLFolderLocalService;
 import com.liferay.dynamic.data.mapping.test.util.DDMStructureTestUtil;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.model.JournalFolder;
@@ -284,9 +283,6 @@ public class ReleaseModelListenerTest {
 
 				List<LogEntry> logEntries = logCapture.getLogEntries();
 
-				Assert.assertEquals(
-					logEntries.toString(), 1, logEntries.size());
-
 				LogEntry logEntry = logEntries.get(0);
 
 				Throwable throwable = logEntry.getThrowable();
@@ -297,6 +293,9 @@ public class ReleaseModelListenerTest {
 
 				Assert.assertTrue(
 					message, message.startsWith("Unable to publish"));
+
+				Assert.assertEquals(
+					logEntries.toString(), 1, logEntries.size());
 			}
 
 			_ctCollection = _ctCollectionLocalService.getCTCollection(
@@ -388,9 +387,6 @@ public class ReleaseModelListenerTest {
 
 	@Inject
 	private CTSchemaVersionLocalService _ctSchemaVersionLocalService;
-
-	@Inject
-	private DLFolderLocalService _dlFolderLocalService;
 
 	private final JournalFolderFixture _journalFolderFixture =
 		new JournalFolderFixture(_journalFolderLocalService);

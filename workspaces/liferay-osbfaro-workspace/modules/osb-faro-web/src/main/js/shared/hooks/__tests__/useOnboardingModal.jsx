@@ -1,17 +1,23 @@
-import 'test/mock-modal';
-import mockStore, {mockStoreData} from 'test/mock-store';
+import mockStore from 'test/mock-store';
 import React from 'react';
 import SitesDashboardQuery from 'shared/queries/SitesDashboardQuery';
 import {InMemoryCache, useQuery} from '@apollo/client';
 import {mockDataSourcesReq} from 'test/graphql-data';
 import {MockedProvider} from '@apollo/client/testing';
-import {modalTypes, open} from 'shared/actions/modals';
 import {OnboardingContext} from 'shared/context/onboarding';
 import {Provider} from 'react-redux';
 import {renderHook, waitFor} from '@testing-library/react';
 import {useOnboardingModal} from 'shared/hooks/useOnboardingModal';
+import {mockCurrentUser, WorkspacePage} from 'test/mock-page-context';
+import {UserRoleNames} from 'shared/util/constants';
 
-jest.unmock('react-dom');
+jest.mock('shared/components/modals/onboarding-modal', () => ({
+	__esModule: true,
+	...jest.requireActual('shared/components/modals/onboarding-modal'),
+	default: ({groupId}) => <div data-testid="onboarding-modal">{groupId}</div>,
+}));
+
+const getModal = result => result.current.modal;
 
 const renderUseOnboardingModal = ({
 	mocks = [mockDataSourcesReq()],
@@ -21,12 +27,16 @@ const renderUseOnboardingModal = ({
 } = {}) =>
 	renderHook(
 		() => {
-			useOnboardingModal({groupId: '23'});
+			const modal = useOnboardingModal({groupId: '23'});
 
-			return useQuery(SitesDashboardQuery, {variables: {type: null}});
+			return {
+				modal,
+				...useQuery(SitesDashboardQuery, {variables: {type: null}}),
+			};
 		},
 		{
 			wrapper: ({children}) => (
+				<WorkspacePage>
 				<Provider store={store}>
 					<OnboardingContext.Provider
 						value={{onboardingTriggered, setOnboardingTriggered}}
@@ -39,6 +49,7 @@ const renderUseOnboardingModal = ({
 						</MockedProvider>
 					</OnboardingContext.Provider>
 				</Provider>
+				</WorkspacePage>
 			),
 		}
 	);
@@ -46,24 +57,23 @@ const renderUseOnboardingModal = ({
 describe('useOnboardingModal', () => {
 	beforeEach(() => {
 		jest.clearAllMocks();
+
+		window.sessionStorage.clear();
 	});
 
-	it('opens the onboarding modal when the workspace has no data sources', async () => {
+	it('returns the onboarding modal when the workspace has no data sources', async () => {
 		const setOnboardingTriggered = jest.fn();
 
-		renderUseOnboardingModal({setOnboardingTriggered});
+		const {result} = renderUseOnboardingModal({setOnboardingTriggered});
 
-		await waitFor(() =>
-			expect(open).toHaveBeenCalledWith(
-				modalTypes.ONBOARDING_MODAL,
-				expect.objectContaining({groupId: '23'})
-			)
-		);
+		await waitFor(() => expect(getModal(result)).not.toBeNull());
+
+		expect(getModal(result).props.groupId).toBe('23');
 
 		expect(setOnboardingTriggered).toHaveBeenCalled();
 	});
 
-	it('does not open the onboarding modal when the workspace has data sources', async () => {
+	it('does not return the onboarding modal when the workspace has data sources', async () => {
 		const setOnboardingTriggered = jest.fn();
 
 		const {result} = renderUseOnboardingModal({
@@ -82,25 +92,53 @@ describe('useOnboardingModal', () => {
 
 		await waitFor(() => expect(result.current.loading).toBe(false));
 
-		expect(open).not.toHaveBeenCalled();
+		expect(getModal(result)).toBeNull();
 		expect(setOnboardingTriggered).not.toHaveBeenCalled();
 	});
 
-	it('does not open the onboarding modal for non-admin users', async () => {
-		const {result} = renderUseOnboardingModal({
-			store: mockStore(mockStoreData.setIn(['currentUser', 'data'], '24')),
-		});
+	it('does not return the onboarding modal for non-admin users', async () => {
+		mockCurrentUser({roleName: UserRoleNames.Member});
+
+		const {result} = renderUseOnboardingModal();
 
 		await waitFor(() => expect(result.current.loading).toBe(false));
 
-		expect(open).not.toHaveBeenCalled();
+		expect(getModal(result)).toBeNull();
 	});
 
-	it('does not open the onboarding modal twice', async () => {
+	it('does not return the onboarding modal twice', async () => {
 		const {result} = renderUseOnboardingModal({onboardingTriggered: true});
 
 		await waitFor(() => expect(result.current.loading).toBe(false));
 
-		expect(open).not.toHaveBeenCalled();
+		expect(getModal(result)).toBeNull();
+	});
+
+	it('resumes the onboarding a previous page of the workspace left open', async () => {
+		const onboardingState = {dxpConnected: true, groupId: '23', step: 3};
+
+		window.sessionStorage.setItem(
+			'onboardingState',
+			JSON.stringify(onboardingState)
+		);
+
+		const {result} = renderUseOnboardingModal({onboardingTriggered: true});
+
+		await waitFor(() => expect(getModal(result)).not.toBeNull());
+
+		expect(getModal(result).props.initialState).toEqual(onboardingState);
+	});
+
+	it('does not resume the onboarding of another workspace', async () => {
+		window.sessionStorage.setItem(
+			'onboardingState',
+			JSON.stringify({dxpConnected: true, groupId: '24', step: 3})
+		);
+
+		const {result} = renderUseOnboardingModal({onboardingTriggered: true});
+
+		await waitFor(() => expect(result.current.loading).toBe(false));
+
+		expect(getModal(result)).toBeNull();
 	});
 });

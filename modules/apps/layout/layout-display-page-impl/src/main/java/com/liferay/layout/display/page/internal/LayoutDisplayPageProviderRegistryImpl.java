@@ -7,7 +7,6 @@ package com.liferay.layout.display.page.internal;
 
 import com.liferay.layout.display.page.LayoutDisplayPageProvider;
 import com.liferay.layout.display.page.LayoutDisplayPageProviderRegistry;
-import com.liferay.osgi.service.tracker.collections.map.PropertyServiceReferenceComparator;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
 import com.liferay.petra.string.StringPool;
@@ -73,10 +72,7 @@ public class LayoutDisplayPageProviderRegistryImpl
 	protected void activate(BundleContext bundleContext) {
 		_layoutDisplayPageProviderByClassNameServiceTrackerMap =
 			ServiceTrackerMapFactory.openSingleValueMap(
-				bundleContext,
-				(Class<LayoutDisplayPageProvider<?>>)
-					(Class<?>)LayoutDisplayPageProvider.class,
-				null,
+				bundleContext, LayoutDisplayPageProvider.class, null,
 				(serviceReference, emitter) -> {
 					LayoutDisplayPageProvider<?> layoutDisplayPageProvider =
 						bundleContext.getService(serviceReference);
@@ -93,14 +89,10 @@ public class LayoutDisplayPageProviderRegistryImpl
 					finally {
 						bundleContext.ungetService(serviceReference);
 					}
-				},
-				new PropertyServiceReferenceComparator<>("service.ranking"));
+				});
 		_layoutDisplayPageProviderByURLSeparatorServiceTrackerMap =
 			ServiceTrackerMapFactory.openSingleValueMap(
-				bundleContext,
-				(Class<LayoutDisplayPageProvider<?>>)
-					(Class<?>)LayoutDisplayPageProvider.class,
-				null,
+				bundleContext, LayoutDisplayPageProvider.class, null,
 				(serviceReference, emitter) -> {
 					LayoutDisplayPageProvider<?> layoutDisplayPageProvider =
 						bundleContext.getService(serviceReference);
@@ -117,8 +109,7 @@ public class LayoutDisplayPageProviderRegistryImpl
 					finally {
 						bundleContext.ungetService(serviceReference);
 					}
-				},
-				new PropertyServiceReferenceComparator<>("service.ranking"));
+				});
 	}
 
 	private String _getKey(long companyId, String key) {

@@ -9,15 +9,16 @@ import BLOCKED_CUSTOM_EVENT_DEFINITIONS_QUERY, {
 } from '../queries/BlockedCustomEventDefinitionsQuery';
 import Card from 'shared/components/Card';
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import CrossPageSelect from 'shared/hoc/CrossPageSelect';
 import Nav from 'shared/components/Nav';
 import NoResultsDisplay from 'shared/components/NoResultsDisplay';
-import React from 'react';
+import HideEventsModal from 'shared/components/modals/HideEventsModal';
+import React, {useState} from 'react';
 import RowActions from 'shared/components/RowActions';
 import URLConstants from 'shared/util/url-constants';
-import {addAlert, removeAlert} from 'shared/actions/alerts';
+import {removeAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
 import {
 	BlockCustomEventDefinitionsData,
@@ -25,7 +26,6 @@ import {
 	UnblockCustomEventDefinitions,
 } from 'event-analysis/queries/CustomEventDefinitions';
 import {BlockedCustomEvent} from 'event-analysis/utils/types';
-import {close, modalTypes, open} from 'shared/actions/modals';
 import {compose} from 'redux';
 import {connect, ConnectedProps} from 'react-redux';
 import {
@@ -38,16 +38,18 @@ import {get} from 'lodash';
 import {LIMIT_REACHED_ALERT_ID} from './constants';
 import {OrderedMap} from 'immutable';
 import {RootState} from 'shared/store';
-import {Routes, setUriQueryValues, toRoute} from 'shared/util/router';
+import {setUriQueryValues} from 'shared/util/url';
 import {Sizes} from 'shared/util/constants';
 import {sub} from 'shared/util/lang';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
+import {useModal} from '@clayui/modal';
 import {useMutation, useQuery} from '@apollo/client';
 import {useQueryPagination} from 'shared/hooks/useQueryPagination';
 import {
 	useSelectionContext,
 	withSelectionProvider,
 } from 'shared/context/selection';
+import {usePageConfig} from 'shared/context/pageConfig';
+import {addAlert} from 'shared/util/alerts';
 
 const EVENT_LIMIT_REACHED =
 	/Processing request will exceed custom event definition limit/;
@@ -62,26 +64,19 @@ const connector = connect(
 			'timeZoneId',
 		]),
 	}),
-	{addAlert, close, open, removeAlert}
+	{removeAlert}
 );
 
 type PropsFromRedux = ConnectedProps<typeof connector>;
 
 interface IBlockListCardProps extends PropsFromRedux {
 	groupId: string;
-	history: {push: (url: string) => void};
 	timeZoneId: string;
 }
 
-const BlockListCard: React.FC<IBlockListCardProps> = ({
-	addAlert,
-	close,
-	groupId,
-	history,
-	open,
-	removeAlert,
-	timeZoneId,
-}) => {
+const BlockListCard: React.FC<IBlockListCardProps> = ({timeZoneId}) => {
+	const {currentUser, eventDefinitionsURL} = usePageConfig();
+
 	const {selectedItems, selectionDispatch} = useSelectionContext();
 
 	const {delta, orderIOMap, page, query} = useQueryPagination({
@@ -148,68 +143,14 @@ const BlockListCard: React.FC<IBlockListCardProps> = ({
 		},
 	});
 
-	const currentUser = useCurrentUser();
+	const hideModal = useModal();
+
+	const [eventsToHide, setEventsToHide] = useState<BlockedCustomEvent[]>([]);
 
 	const handleHideEvents = (events: BlockedCustomEvent[] = []) => {
-		const visibleEvents = events.filter(({hidden}) => !hidden);
+		setEventsToHide(events);
 
-		const visibleEventsCount = visibleEvents.length;
-
-		open(modalTypes.CONFIRMATION_MODAL, {
-			message: (
-				<p className="text-secondary">
-					{Liferay.Language.get(
-						'hiding-events-in-the-interface-may-require-reconfiguration-of-segments-and-other-analysis-using-this-event.-hidden-events-will-be-available-for-calculating-metrics'
-					)}
-				</p>
-			),
-			modalVariant: 'modal-warning',
-			onClose: close,
-			onSubmit: () => {
-				hideEventDefinitions({
-					variables: {
-						eventDefinitionIds: events.map(({id}) => id),
-					},
-				})
-					.then(() => {
-						addAlert({
-							alertType: Alert.Types.Success,
-							message:
-								visibleEventsCount > 1
-									? sub(
-											Liferay.Language.get(
-												'x-events-have-been-set-to-hide'
-											),
-											[visibleEventsCount]
-										)
-									: sub(
-											Liferay.Language.get(
-												'x-has-been-set-to-hide'
-											),
-											[visibleEvents[0].name]
-										),
-						});
-					})
-					.catch(() =>
-						addAlert({
-							alertType: Alert.Types.Error,
-							message: Liferay.Language.get(
-								'there-was-an-error-processing-your-request.-please-try-again'
-							),
-							timeout: false,
-						})
-					);
-			},
-			submitButtonDisplay: 'warning',
-			submitMessage: Liferay.Language.get('hide'),
-			title:
-				visibleEventsCount > 1
-					? Liferay.Language.get('hide-events')
-					: sub(Liferay.Language.get('hide-x'), [
-							visibleEvents[0].name,
-						]),
-			titleIcon: 'warning',
-		});
+		hideModal.onOpenChange(true);
 	};
 
 	const handleUnhideEvents = (events: BlockedCustomEvent[] = []) => {
@@ -272,18 +213,18 @@ const BlockListCard: React.FC<IBlockListCardProps> = ({
 
 					const {field, sortOrder} = orderParams;
 
-					history.push(
+					Liferay.Util.navigate(
 						setUriQueryValues(
 							{
 								field,
 								page: updatedPage,
 								sortOrder,
 							},
-							toRoute(
-								Routes.SETTINGS_DEFINITIONS_EVENTS_BLOCK_LIST,
+							setUriQueryValues(
 								{
-									groupId,
-								}
+									tab: 'block-list',
+								},
+								eventDefinitionsURL
 							)
 						)
 					);
@@ -313,34 +254,33 @@ const BlockListCard: React.FC<IBlockListCardProps> = ({
 				removeAlert(LIMIT_REACHED_ALERT_ID);
 			})
 			.catch((err) => {
-				let message: React.ReactNode = Liferay.Language.get(
-					'there-was-an-error-processing-your-request.-please-try-again'
+				let messageHTML = Liferay.Util.escapeHTML(
+					Liferay.Language.get(
+						'there-was-an-error-processing-your-request.-please-try-again'
+					)
 				);
 
 				if (EVENT_LIMIT_REACHED.test(err.message)) {
-					message = sub(
-						Liferay.Language.get(
-							'your-workspace-is-over-the-event-limit.-please-remove-some-events-from-the-allow-list-to-continue.-visit-our-x-to-learn-more'
+					messageHTML = sub(
+						Liferay.Util.escapeHTML(
+							Liferay.Language.get(
+								'your-workspace-is-over-the-event-limit.-please-remove-some-events-from-the-allow-list-to-continue.-visit-our-x-to-learn-more'
+							)
 						),
 						[
-							<ClayLink
-								href={URLConstants.DocumentationLink}
-								key="DOCUMENTATION_LINK"
-								target="_blank"
-							>
-								{Liferay.Language.get(
+							`<a class="link-primary" href="${URLConstants.DocumentationLink}" target="_blank">${Liferay.Util.escapeHTML(
+								Liferay.Language.get(
 									'documentation'
-								).toLowerCase()}
-							</ClayLink>,
-						],
-						false
-					);
+								).toLowerCase()
+							)}</a>`,
+						]
+					) as string;
 				}
 
 				addAlert({
 					alertType: Alert.Types.Error,
 					id: LIMIT_REACHED_ALERT_ID,
-					message,
+					messageHTML,
 					timeout: false,
 				});
 			});
@@ -383,131 +323,155 @@ const BlockListCard: React.FC<IBlockListCardProps> = ({
 		events.some((event) => !event?.hidden);
 
 	return (
-		<Card pageDisplay>
-			<CrossPageSelect
-				columns={[
-					eventListColumns.name,
-					eventListColumns.lastSeenURL,
-					eventListColumns.getLastSeenDate(timeZoneId),
-					eventListColumns.hidden,
-				]}
-				delta={delta}
-				error={error}
-				items={get(
-					data,
-					[
-						'blockedCustomEventDefinitions',
-						'blockedCustomEventDefinitions',
-					],
-					[]
-				)}
-				loading={loading}
-				noResultsRenderer={
-					<NoResultsDisplay
-						description={
-							<>
-								{Liferay.Language.get(
-									'to-block-events,-select-one-from-the-events-table'
-								)}
-
-								<ClayLink
-									className="d-block mb-3"
-									href={
-										URLConstants.DefinitionsForEventsDocumentation
-									}
-									key="DOCUMENTATION"
-									target="_blank"
-								>
+		<>
+			<Card pageDisplay>
+				<CrossPageSelect
+					columns={[
+						eventListColumns.name,
+						eventListColumns.lastSeenURL,
+						eventListColumns.getLastSeenDate(timeZoneId),
+						eventListColumns.hidden,
+					]}
+					delta={delta}
+					error={error}
+					items={get(
+						data,
+						[
+							'blockedCustomEventDefinitions',
+							'blockedCustomEventDefinitions',
+						],
+						[]
+					)}
+					loading={loading}
+					noResultsRenderer={
+						<NoResultsDisplay
+							description={
+								<>
 									{Liferay.Language.get(
-										'access-our-documentation-to-learn-how-to-manage-custom-events'
+										'to-block-events,-select-one-from-the-events-table'
 									)}
-								</ClayLink>
-							</>
-						}
-						icon={{
-							border: false,
-							size: Sizes.XXXLarge,
-							symbol: 'ac_satellite',
-						}}
-						title={Liferay.Language.get(
-							'there-are-no-events-blocked'
-						)}
-					/>
-				}
-				orderIOMap={orderIOMap}
-				page={page}
-				query={query}
-				refetch={refetch}
-				renderNav={
-					authorized && selectedItems.size
-						? () => (
-								<Nav>
-									<Nav.Item>
-										<ClayButton
-											borderless
-											className="button-root nav-btn"
-											displayType="secondary"
-											onClick={() => {
-												handleUnblockEvents(
-													selectedItems.toArray()
-												);
-											}}
-										>
-											<ClayIcon
-												className="icon-root mr-2"
-												symbol="undo"
-											/>
 
-											{Liferay.Language.get(
-												'unblock-events'
-											)}
-										</ClayButton>
+									<ClayLink
+										className="d-block mb-3"
+										href={
+											URLConstants.DefinitionsForEventsDocumentation
+										}
+										key="DOCUMENTATION"
+										target="_blank"
+									>
+										{Liferay.Language.get(
+											'access-our-documentation-to-learn-how-to-manage-custom-events'
+										)}
+									</ClayLink>
+								</>
+							}
+							icon={{
+								border: false,
+								size: Sizes.XXXLarge,
+								symbol: 'ac_satellite',
+							}}
+							title={Liferay.Language.get(
+								'there-are-no-events-blocked'
+							)}
+						/>
+					}
+					orderIOMap={orderIOMap}
+					page={page}
+					query={query}
+					refetch={refetch}
+					renderNav={
+						authorized && selectedItems.size
+							? () => (
+									<Nav>
+										<Nav.Item>
+											<ClayButton
+												borderless
+												className="button-root nav-btn"
+												displayType="secondary"
+												onClick={() => {
+													handleUnblockEvents(
+														selectedItems.toArray()
+													);
+												}}
+											>
+												<ClayIcon
+													className="icon-root mr-2"
+													symbol="undo"
+												/>
 
-										<ClayButton
-											borderless
-											className="button-root nav-btn"
-											displayType="secondary"
-											onClick={() => {
-												const hideEventFn =
-													hasUnhiddenEvent(
-														selectedItems
-													)
-														? handleHideEvents
-														: handleUnhideEvents;
+												{Liferay.Language.get(
+													'unblock-events'
+												)}
+											</ClayButton>
 
-												hideEventFn(
-													selectedItems.toArray()
-												);
-											}}
-										>
-											<ClayIcon
-												className="icon-root mr-2"
-												symbol={
-													hasUnhiddenEvent(
-														selectedItems
-													)
-														? 'ac_hidden'
-														: 'view'
-												}
-											/>
+											<ClayButton
+												borderless
+												className="button-root nav-btn"
+												displayType="secondary"
+												onClick={() => {
+													const hideEventFn =
+														hasUnhiddenEvent(
+															selectedItems
+														)
+															? handleHideEvents
+															: handleUnhideEvents;
 
-											{hasUnhiddenEvent(selectedItems)
-												? Liferay.Language.get('hide')
-												: Liferay.Language.get('show')}
-										</ClayButton>
-									</Nav.Item>
-								</Nav>
-							)
-						: null
-				}
-				renderRowActions={
-					authorized && !selectedItems.size ? renderRowActions : null
-				}
-				rowIdentifier="id"
-				showCheckbox={authorized}
-				total={get(data, ['blockedCustomEventDefinitions', 'total'], 0)}
-			/>
-		</Card>
+													hideEventFn(
+														selectedItems.toArray()
+													);
+												}}
+											>
+												<ClayIcon
+													className="icon-root mr-2"
+													symbol={
+														hasUnhiddenEvent(
+															selectedItems
+														)
+															? 'ac_hidden'
+															: 'view'
+													}
+												/>
+
+												{hasUnhiddenEvent(selectedItems)
+													? Liferay.Language.get(
+															'hide'
+														)
+													: Liferay.Language.get(
+															'show'
+														)}
+											</ClayButton>
+										</Nav.Item>
+									</Nav>
+								)
+							: null
+					}
+					renderRowActions={
+						authorized && !selectedItems.size
+							? renderRowActions
+							: null
+					}
+					rowIdentifier="id"
+					showCheckbox={authorized}
+					total={get(
+						data,
+						['blockedCustomEventDefinitions', 'total'],
+						0
+					)}
+				/>
+			</Card>
+
+			{hideModal.open && (
+				<HideEventsModal
+					eventName={({name}) => name}
+					events={eventsToHide}
+					hideEvents={(eventDefinitionIds) =>
+						hideEventDefinitions({variables: {eventDefinitionIds}})
+					}
+					observer={hideModal.observer}
+					onClose={() => hideModal.onOpenChange(false)}
+				/>
+			)}
+		</>
 	);
 };
 

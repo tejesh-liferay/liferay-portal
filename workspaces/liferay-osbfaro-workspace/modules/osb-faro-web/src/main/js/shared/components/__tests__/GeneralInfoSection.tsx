@@ -2,8 +2,6 @@ import React from 'react';
 import {GeneralInfoSection} from '../GeneralInfoSection';
 import {render} from '@testing-library/react';
 
-jest.unmock('react-dom');
-
 describe('GeneralInfoSection', () => {
 	const mockConfig = [
 		{
@@ -47,29 +45,66 @@ describe('GeneralInfoSection', () => {
 			/>
 		);
 
-		expect(getByText('John Doe')).toBeTruthy();
-		expect(getByText('john@example.com')).toBeTruthy();
+		expect(getByText('John Doe')).toBeInTheDocument();
+		expect(getByText('john@example.com')).toBeInTheDocument();
 
 		expect(mockGetValue).toHaveBeenCalledWith('userName');
 		expect(mockGetValue).toHaveBeenCalledWith('userEmail');
 	});
 
-	it('should display a dash "-" when getValue returns a falsy value', () => {
-		const mockGetValue = jest.fn((key) => {
-			if (key === 'userName') return 'John Doe';
-			return undefined;
-		});
+	it.each([null, undefined, ''])(
+		'should display no data when getValue returns %p',
+		(value) => {
+			const mockGetValue = jest.fn((key) => {
+				if (key === 'userName') return 'John Doe';
+				return value as string | undefined;
+			});
 
-		const {getByText} = render(
+			const {getByText} = render(
+				<GeneralInfoSection
+					config={mockConfig}
+					getValue={mockGetValue}
+					languageMap={mockLanguageMap}
+				/>
+			);
+
+			expect(getByText('John Doe')).toBeInTheDocument();
+			expect(getByText('–')).toBeInTheDocument();
+		}
+	);
+
+	it.each([0, '0'])(
+		'should display a zero when getValue returns %p',
+		(value) => {
+			const mockGetValue = jest.fn((key) => {
+				if (key === 'userName') return 'John Doe';
+				return value;
+			});
+
+			const {getByText, queryByText} = render(
+				<GeneralInfoSection
+					config={mockConfig}
+					getValue={mockGetValue}
+					languageMap={mockLanguageMap}
+				/>
+			);
+
+			expect(getByText('0')).toBeInTheDocument();
+			expect(queryByText('–')).toBeNull();
+		}
+	);
+
+	it('should not link a missing value', () => {
+		const {container} = render(
 			<GeneralInfoSection
 				config={mockConfig}
-				getValue={mockGetValue}
+				getHref={() => '/foo'}
+				getValue={() => undefined}
 				languageMap={mockLanguageMap}
 			/>
 		);
 
-		expect(getByText('John Doe')).toBeTruthy();
-		expect(getByText('-')).toBeTruthy();
+		expect(container.querySelector('a')).toBeNull();
 	});
 
 	it('should render the correct section title', () => {
@@ -81,7 +116,7 @@ describe('GeneralInfoSection', () => {
 			/>
 		);
 
-		expect(getByText('User Profile')).toBeTruthy();
+		expect(getByText(/^user profile$/i)).toBeInTheDocument();
 	});
 
 	it('should render multiple sections with their respective items', () => {

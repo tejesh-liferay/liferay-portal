@@ -117,17 +117,17 @@ public class CommerceDiscountOrderTypeRelLocalServiceImpl
 	}
 
 	@Override
-	public void deleteCommerceDiscountOrderTypeRels(long commerceDiscountId) {
-		commerceDiscountOrderTypeRelPersistence.removeByCommerceDiscountId(
-			commerceDiscountId);
-	}
+	public void deleteCommerceDiscountOrderTypeRels(long commerceDiscountId)
+		throws PortalException {
 
-	@Override
-	public CommerceDiscountOrderTypeRel fetchCommerceDiscountOrderTypeRel(
-		long commerceDiscountId, long commerceOrderTypeId) {
+		for (CommerceDiscountOrderTypeRel commerceDiscountOrderTypeRel :
+				commerceDiscountOrderTypeRelPersistence.
+					findByCommerceDiscountId(commerceDiscountId)) {
 
-		return commerceDiscountOrderTypeRelPersistence.fetchByCDI_COTI(
-			commerceDiscountId, commerceOrderTypeId);
+			commerceDiscountOrderTypeRelLocalService.
+				deleteCommerceDiscountOrderTypeRel(
+					commerceDiscountOrderTypeRel);
+		}
 	}
 
 	@Override

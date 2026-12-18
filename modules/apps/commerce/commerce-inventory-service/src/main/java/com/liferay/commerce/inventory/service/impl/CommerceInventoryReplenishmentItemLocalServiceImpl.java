@@ -98,14 +98,6 @@ public class CommerceInventoryReplenishmentItemLocalServiceImpl
 	}
 
 	@Override
-	public void deleteCommerceInventoryReplenishmentItems(
-		long companyId, String sku, String unitOfMeasureKey) {
-
-		commerceInventoryReplenishmentItemPersistence.removeByC_S_U(
-			companyId, sku, unitOfMeasureKey);
-	}
-
-	@Override
 	public CommerceInventoryReplenishmentItem
 		fetchCommerceInventoryReplenishmentItem(
 			long companyId, String sku, String unitOfMeasureKey,
@@ -114,16 +106,6 @@ public class CommerceInventoryReplenishmentItemLocalServiceImpl
 
 		return commerceInventoryReplenishmentItemPersistence.fetchByC_S_U_First(
 			companyId, sku, unitOfMeasureKey, orderByComparator);
-	}
-
-	@Override
-	public List<CommerceInventoryReplenishmentItem>
-		getCommerceInventoryReplenishmentItemsByCommerceInventoryWarehouseId(
-			long commerceInventoryWarehouseId, int start, int end) {
-
-		return commerceInventoryReplenishmentItemPersistence.
-			findByCommerceInventoryWarehouseId(
-				commerceInventoryWarehouseId, start, end);
 	}
 
 	@Override
@@ -210,7 +192,7 @@ public class CommerceInventoryReplenishmentItemLocalServiceImpl
 		}
 
 		List<BigDecimal> results =
-			commerceInventoryReplenishmentItemLocalService.dynamicQuery(
+			commerceInventoryReplenishmentItemPersistence.findWithDynamicQuery(
 				dynamicQuery);
 
 		if (results.get(0) == null) {
@@ -218,24 +200,6 @@ public class CommerceInventoryReplenishmentItemLocalServiceImpl
 		}
 
 		return results.get(0);
-	}
-
-	@Override
-	public int
-		getCommerceInventoryReplenishmentItemsCountByCommerceInventoryWarehouseId(
-			long commerceInventoryWarehouseId) {
-
-		return commerceInventoryReplenishmentItemPersistence.
-			countByCommerceInventoryWarehouseId(commerceInventoryWarehouseId);
-	}
-
-	@Override
-	public int
-		getCommerceInventoryReplenishmentItemsCountByCompanyIdSkuAndUnitOfMeasureKey(
-			long companyId, String sku, String unitOfMeasureKey) {
-
-		return commerceInventoryReplenishmentItemPersistence.countByC_S_U(
-			companyId, sku, unitOfMeasureKey);
 	}
 
 	@Override

@@ -90,7 +90,7 @@ renderResponse.setTitle(StringBundler.concat(selectedUser.getFullName(), " - ", 
 									<clay:radio
 										checked="<%= Objects.equals(uadApplicationSummaryDisplay.getApplicationKey(), viewUADEntitiesDisplay.getApplicationKey()) %>"
 										disabled="<%= !uadApplicationSummaryDisplay.hasItems() %>"
-										label="<%= StringUtil.appendParentheticalSuffix(applicationName, uadApplicationSummaryDisplay.getCount()) %>"
+										label="<%= StringUtil.appendParentheticalSuffix(HtmlUtil.escape(applicationName), uadApplicationSummaryDisplay.getCount()) %>"
 										name="applicationKey"
 										value="<%= uadApplicationSummaryDisplay.getApplicationKey() %>"
 									/>

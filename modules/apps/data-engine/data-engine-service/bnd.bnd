@@ -1,8 +1,7 @@
 Bundle-Name: Liferay Data Engine Service
 Bundle-SymbolicName: com.liferay.data.engine.service
-Bundle-Version: 3.0.71
+Bundle-Version: 3.0.73
 Liferay-Require-SchemaVersion: 2.2.2
 Liferay-Service: true
 Web-ContextPath: /data-engine-service
 -dsannotations-options: inherit
--metatype: *

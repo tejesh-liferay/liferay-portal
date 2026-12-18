@@ -25,7 +25,13 @@ const isFeatureFlagActive = Liferay.FeatureFlags['LPD-62272'] === true;
 const COL_TYPES_FIELD = [
 	...(isFeatureFlagActive ? ['ai-hub-agent'] : []),
 	...(isFeatureFlagActive && isAIHubInstance()
-		? ['ai-decision', 'http-request', 'llm', 'service']
+		? [
+				'ai-decision',
+				...(Liferay.FeatureFlags['LPD-115774'] ? ['ask-a-human'] : []),
+				'http-request',
+				'llm',
+				'service',
+			]
 		: []),
 	'condition',
 	'fork',
@@ -36,6 +42,7 @@ const COL_TYPES_FIELD = [
 ];
 
 const DEFAULT_LANGUAGE = 'groovy';
+const DEFAULT_ROLE_TYPE = 'regular';
 const STR_BLANK = '';
 const STR_CDATA_CLOSE = ']]>';
 const STR_CDATA_OPEN = '<![CDATA[';
@@ -60,6 +67,7 @@ export {
 	COL_TYPES_ASSIGNMENT,
 	COL_TYPES_FIELD,
 	DEFAULT_LANGUAGE,
+	DEFAULT_ROLE_TYPE,
 	STR_BLANK,
 	STR_CDATA_CLOSE,
 	STR_CDATA_OPEN,

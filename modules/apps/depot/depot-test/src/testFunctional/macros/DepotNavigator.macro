@@ -1,19 +1,6 @@
 definition {
 
 	@summary = "Default summary"
-	macro gotoDefineCustomLanguages(depotName = null) {
-		DepotNavigator.openDepotLanguages(depotName = ${depotName});
-
-		WaitForElementPresent(
-			key_languagesOption = "Define a custom default language and additional active languages for this asset library.",
-			locator1 = "Radio#DEPOT_LANGUAGES_OPTION");
-
-		Click.clickNoMouseOverNoWaitForVisible(
-			key_languagesOption = "Define a custom default language and additional active languages for this asset library.",
-			locator1 = "Radio#DEPOT_LANGUAGES_OPTION");
-	}
-
-	@summary = "Default summary"
 	macro gotoDepot(depotName = null) {
 		if (isSet(listView)) {
 			var key_listEntry = ${depotName};
@@ -33,7 +20,7 @@ definition {
 			var key_card = ${depotName};
 
 			Click(
-				locator1 = "Card#CARD_TITLE_LINK",
+				locator1 = "Card#CARD_TITLE_LINK_EXACT_MATCH",
 				value1 = ${depotName});
 		}
 
@@ -159,18 +146,6 @@ definition {
 	}
 
 	@summary = "Default summary"
-	macro gotoGeneral() {
-		Click(
-			key_tab = "General",
-			locator1 = "NavTab#TAB_LINK");
-
-		AssertTextEquals(
-			key_title = "General",
-			locator1 = "Header#H2_TITLE",
-			value1 = "General");
-	}
-
-	@summary = "Default summary"
 	macro gotoLanguages() {
 		Click(
 			key_tab = "Languages",
@@ -272,13 +247,6 @@ definition {
 	}
 
 	@summary = "Default summary"
-	macro openDepotCategoriesAdminStaging(depotName = null) {
-		var depotId = JSONGroupAPI._getDepotIdByName(depotName = ${depotName});
-
-		Navigator.openWithAppendToBaseURL(urlAppend = "group/asset-library-${depotId}-staging/~/control_panel/manage/-/categories_admin/vocabularies");
-	}
-
-	@summary = "Default summary"
 	macro openDepotDashboard(depotName = null) {
 		var depotId = JSONGroupAPI._getDepotIdByName(depotName = ${depotName});
 
@@ -304,15 +272,6 @@ definition {
 		var depotId = JSONGroupAPI._getDepotIdByName(depotName = ${depotName});
 
 		Navigator.openWithAppendToBaseURL(urlAppend = "group/asset-library-${depotId}/~/control_panel/manage?p_p_id=com_liferay_document_library_web_portlet_DLAdminPortlet&_com_liferay_document_library_web_portlet_DLAdminPortlet_navigation=file_entry_types");
-	}
-
-	@summary = "Default summary"
-	macro openDepotLanguages(defaultLocale = null, depotName = null) {
-		var depotId = JSONGroupAPI._getDepotIdByName(
-			defaultLocale = ${defaultLocale},
-			depotName = ${depotName});
-
-		Navigator.openWithAppendToBaseURL(urlAppend = "group/asset-library-${depotId}/~/control_panel/manage?p_p_id=com_liferay_depot_web_portlet_DepotSettingsPortlet&_com_liferay_depot_web_portlet_DepotSettingsPortlet_screenNavigationEntryKey=languages");
 	}
 
 	@summary = "Default summary"
@@ -343,13 +302,6 @@ definition {
 			depotName = ${depotName});
 
 		Navigator.openWithAppendToBaseURL(urlAppend = "group/asset-library-${depotId}/~/control_panel/manage?p_p_id=com_liferay_depot_web_portlet_DepotSettingsPortlet");
-	}
-
-	@summary = "Default summary"
-	macro openDepotSettingsStaging(depotName = null) {
-		var depotId = JSONGroupAPI._getDepotIdByName(depotName = ${depotName});
-
-		Navigator.openWithAppendToBaseURL(urlAppend = "group/asset-library-${depotId}-staging/~/control_panel/manage?p_p_id=com_liferay_depot_web_portlet_DepotSettingsPortlet&_com_liferay_depot_web_portlet_DepotSettingsPortlet_screenNavigationEntryKey=sites");
 	}
 
 	@summary = "Default summary"
@@ -390,27 +342,6 @@ definition {
 		var depotId = JSONGroupAPI._getDepotIdByName(depotName = ${depotName});
 
 		Navigator.openWithAppendToBaseURL(urlAppend = "group/asset-library-${depotId}-staging/~/control_panel/manage?p_p_id=com_liferay_journal_web_portlet_JournalPortlet");
-	}
-
-	@summary = "Default summary"
-	macro openDepotWebContentStructuresAdmin(depotName = null) {
-		var depotId = JSONGroupAPI._getDepotIdByName(depotName = ${depotName});
-
-		Navigator.openWithAppendToBaseURL(urlAppend = "group/asset-library-${depotId}/~/control_panel/manage?p_p_id=com_liferay_journal_web_portlet_JournalPortlet&_com_liferay_journal_web_portlet_JournalPortlet_mvcPath=%2Fview_ddm_structures.jsp");
-	}
-
-	@summary = "Default summary"
-	macro openDepotWebContentTemplatesAdmin(depotName = null) {
-		var depotId = JSONGroupAPI._getDepotIdByName(depotName = ${depotName});
-
-		Navigator.openWithAppendToBaseURL(urlAppend = "group/asset-library-${depotId}/~/control_panel/manage?p_p_id=com_liferay_journal_web_portlet_JournalPortlet&_com_liferay_journal_web_portlet_JournalPortlet_mvcPath=%2Fview_ddm_templates.jsp");
-	}
-
-	@summary = "Default summary"
-	macro openDepotWorkflowAdmin(depotName = null) {
-		var depotId = JSONGroupAPI._getDepotIdByName(depotName = ${depotName});
-
-		Navigator.openWithAppendToBaseURL(urlAppend = "group/asset-library-${depotId}/~/control_panel/manage?p_p_id=com_liferay_portal_workflow_web_internal_portlet_SiteAdministrationWorkflowPortlet");
 	}
 
 	@summary = "Default summary"
@@ -559,48 +490,6 @@ definition {
 				site = "false");
 
 			Navigator.openWithAppendToBaseURL(urlAppend = "group/asset-library-${depotId}/~/control_panel/manage?p_p_id=com_liferay_document_library_web_portlet_DLAdminPortlet&_com_liferay_document_library_web_portlet_DLAdminPortlet_mvcRenderCommandName=%2Fdocument_library%2Fedit_file_entry&_com_liferay_document_library_web_portlet_DLAdminPortlet_fileEntryId=${fileEntryId}");
-		}
-	}
-
-	@summary = "Default summary"
-	macro openToEditWCEntry(depotName = null, webContentTitle = null, folderName = null) {
-		var baseURL = ${baseURL};
-
-		if (!(isSet(baseURL))) {
-			var baseURL = PropsUtil.get("portal.url");
-		}
-
-		var depotId = JSONGroupAPI._getDepotIdByName(depotName = ${depotName});
-		var groupId = JSONWebcontentSetter.setGroupId(
-			groupName = ${depotName},
-			site = "false");
-		var articleId = JSONWebcontentSetter.setArticleId(
-			groupName = ${depotName},
-			site = "false",
-			title = ${webContentTitle});
-
-		if (isSet(folderName)) {
-			var folderId = JSONWebcontentSetter.setFolderId(
-				folderName = ${folderName},
-				groupId = ${groupId});
-		}
-		else {
-			var folderId = 0;
-		}
-
-		if (!(isSet(version))) {
-			var version = "1.0";
-		}
-
-		if (isSet(staging)) {
-			Navigator.openWithAppendToBaseURL(
-				baseURL = ${baseURL},
-				urlAppend = "group/asset-library-${depotId}-staging/~/control_panel/manage?p_p_id=com_liferay_journal_web_portlet_JournalPortlet&_com_liferay_journal_web_portlet_JournalPortlet_mvcRenderCommandName=/journal/edit_article&_com_liferay_journal_web_portlet_JournalPortlet_redirect=${baseURL}/group/asset-library-${depotId}-staging/~/control_panel/manage?p_p_id=com_liferay_journal_web_portlet_JournalPortlet&_com_liferay_journal_web_portlet_JournalPortlet_articleId=${articleId}&_com_liferay_journal_web_portlet_JournalPortlet_folderId=${folderId}&_com_liferay_journal_web_portlet_JournalPortlet_groupId=${groupId}&_com_liferay_journal_web_portlet_JournalPortlet_referringPortletResource=&_com_liferay_journal_web_portlet_JournalPortlet_version=${version}");
-		}
-		else {
-			Navigator.openWithAppendToBaseURL(
-				baseURL = ${baseURL},
-				urlAppend = "group/asset-library-${depotId}/~/control_panel/manage?p_p_id=com_liferay_journal_web_portlet_JournalPortlet&_com_liferay_journal_web_portlet_JournalPortlet_mvcRenderCommandName=/journal/edit_article&_com_liferay_journal_web_portlet_JournalPortlet_redirect=${baseURL}/group/asset-library-${depotId}/~/control_panel/manage?p_p_id=com_liferay_journal_web_portlet_JournalPortlet&_com_liferay_journal_web_portlet_JournalPortlet_articleId=${articleId}&_com_liferay_journal_web_portlet_JournalPortlet_folderId=${folderId}&_com_liferay_journal_web_portlet_JournalPortlet_groupId=${groupId}&_com_liferay_journal_web_portlet_JournalPortlet_referringPortletResource=&_com_liferay_journal_web_portlet_JournalPortlet_version=${version}");
 		}
 	}
 

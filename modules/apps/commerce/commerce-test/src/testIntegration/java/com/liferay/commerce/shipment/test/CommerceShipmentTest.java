@@ -19,7 +19,6 @@ import com.liferay.commerce.exception.CommerceShipmentItemQuantityException;
 import com.liferay.commerce.exception.DuplicateCommerceShipmentExternalReferenceCodeException;
 import com.liferay.commerce.exception.NoSuchOrderException;
 import com.liferay.commerce.exception.NoSuchShipmentItemException;
-import com.liferay.commerce.helper.CommerceShippingHelper;
 import com.liferay.commerce.inventory.model.CommerceInventoryWarehouse;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceOrderItem;
@@ -35,8 +34,6 @@ import com.liferay.commerce.product.model.CPDefinition;
 import com.liferay.commerce.product.model.CPInstance;
 import com.liferay.commerce.product.model.CommerceChannel;
 import com.liferay.commerce.product.service.CPConfigurationEntryLocalService;
-import com.liferay.commerce.product.service.CPDefinitionLocalService;
-import com.liferay.commerce.product.service.CPInstanceLocalService;
 import com.liferay.commerce.product.service.CommerceChannelRelLocalService;
 import com.liferay.commerce.product.test.util.CPTestUtil;
 import com.liferay.commerce.service.CommerceOrderItemLocalService;
@@ -46,9 +43,11 @@ import com.liferay.commerce.service.CommerceShipmentLocalService;
 import com.liferay.commerce.shipment.test.util.CommerceShipmentTestUtil;
 import com.liferay.commerce.tax.model.CommerceTaxMethod;
 import com.liferay.commerce.test.util.CommerceInventoryTestUtil;
+import com.liferay.commerce.test.util.CommerceShipmentItemTestUtil;
 import com.liferay.commerce.test.util.CommerceTaxTestUtil;
 import com.liferay.commerce.test.util.CommerceTestUtil;
 import com.liferay.commerce.test.util.context.TestCommerceContext;
+import com.liferay.commerce.util.CommerceShippingUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -58,7 +57,6 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.settings.FallbackKeysSettingsUtil;
 import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.settings.ModifiableSettings;
@@ -628,7 +626,7 @@ public class CommerceShipmentTest {
 
 		Assert.assertEquals(
 			cpConfigurationEntry.isShippable(),
-			_commerceShippingHelper.isShippable(commerceOrder));
+			CommerceShippingUtil.isShippable(commerceOrder));
 	}
 
 	@Test
@@ -702,7 +700,7 @@ public class CommerceShipmentTest {
 
 		for (CommerceOrderItem commerceOrderItem : commerceOrderItems) {
 			List<CommerceShipmentItem> commerceShipmentItems =
-				_commerceShipmentItemLocalService.
+				CommerceShipmentItemTestUtil.
 					getCommerceShipmentItemsByCommerceOrderItemId(
 						commerceOrderItem.getCommerceOrderItemId());
 
@@ -1088,7 +1086,7 @@ public class CommerceShipmentTest {
 			commerceInventoryWarehouse.getCommerceInventoryWarehouseId());
 
 		List<CommerceShipmentItem> commerceShipmentItems =
-			_commerceShipmentItemLocalService.
+			CommerceShipmentItemTestUtil.
 				getCommerceShipmentItemsByCommerceOrderItemId(
 					commerceOrderItem.getCommerceOrderItemId());
 
@@ -1210,16 +1208,7 @@ public class CommerceShipmentTest {
 	private CommerceShipmentLocalService _commerceShipmentLocalService;
 
 	@Inject
-	private CommerceShippingHelper _commerceShippingHelper;
-
-	@Inject
 	private CPConfigurationEntryLocalService _cpConfigurationEntryLocalService;
-
-	@Inject
-	private CPDefinitionLocalService _cpDefinitionLocalService;
-
-	@Inject
-	private CPInstanceLocalService _cpInstanceLocalService;
 
 	private Group _group;
 
@@ -1227,8 +1216,5 @@ public class CommerceShipmentTest {
 	private Portal _portal;
 
 	private User _user;
-
-	@Inject
-	private UserLocalService _userLocalService;
 
 }

@@ -32,10 +32,7 @@ import org.osgi.service.component.annotations.Reference;
 /**
  * @author Riccardo Alberti
  */
-@Component(
-	configurationPid = "com.liferay.commerce.qualifier.configuration.AddressCommerceQualifierConfiguration",
-	service = CommerceQualifierMetadata.class
-)
+@Component(service = CommerceQualifierMetadata.class)
 public class CommerceShippingAddressCommerceQualifierMetadata
 	extends BaseCommerceQualifierMetadata<Address> {
 
@@ -110,9 +107,11 @@ public class CommerceShippingAddressCommerceQualifierMetadata
 				CompanyThreadLocal.getCompanyId(), name,
 				AccountListTypeConstants.ACCOUNT_ENTRY_ADDRESS);
 
-			if (listType != null) {
-				listTypeIds.add(listType.getListTypeId());
+			if (listType == null) {
+				continue;
 			}
+
+			listTypeIds.add(listType.getListTypeId());
 		}
 
 		return listTypeIds.toArray(new Long[0]);

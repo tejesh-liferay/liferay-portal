@@ -20,15 +20,14 @@ import com.liferay.blogs.exception.EntrySmallImageNameException;
 import com.liferay.blogs.exception.EntrySmallImageScaleException;
 import com.liferay.blogs.exception.EntryTitleException;
 import com.liferay.blogs.exception.EntryUrlTitleException;
-import com.liferay.blogs.internal.image.ImageSelectorProcessor;
 import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.blogs.service.base.BlogsEntryLocalServiceBaseImpl;
 import com.liferay.blogs.settings.BlogsGroupServiceSettings;
 import com.liferay.blogs.social.BlogsActivityKeys;
-import com.liferay.blogs.util.comparator.EntryDisplayDateComparator;
-import com.liferay.blogs.util.comparator.EntryIdComparator;
 import com.liferay.document.library.kernel.exception.NoSuchFileEntryException;
+import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.model.DLFolderConstants;
+import com.liferay.document.library.kernel.service.DLFileEntryLocalService;
 import com.liferay.expando.kernel.service.ExpandoRowLocalService;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.friendly.url.constants.FriendlyURLEntryConstants;
@@ -42,15 +41,21 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
+import com.liferay.portal.image.ImageToolUtil;
 import com.liferay.portal.kernel.comment.CommentManager;
+import com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery;
+import com.liferay.portal.kernel.dao.orm.Property;
+import com.liferay.portal.kernel.dao.orm.PropertyFactoryUtil;
 import com.liferay.portal.kernel.dao.orm.QueryDefinition;
-import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.image.ImageBag;
+import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.ImageConstants;
 import com.liferay.portal.kernel.model.ModelHintsUtil;
 import com.liferay.portal.kernel.model.Repository;
 import com.liferay.portal.kernel.model.ResourceConstants;
@@ -68,7 +73,6 @@ import com.liferay.portal.kernel.search.IndexableType;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ImageLocalService;
-import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.ResourceLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
@@ -119,6 +123,9 @@ import jakarta.portlet.PortletRequest;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.awt.image.RenderedImage;
+
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.Serializable;
@@ -129,6 +136,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import net.htmlparser.jericho.Source;
@@ -160,14 +168,16 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 	@Override
 	public FileEntry addAttachmentFileEntry(
 			String externalReferenceCode, long userId, long groupId,
-			String fileName, String mimeType, InputStream inputStream)
+			long entryId, String fileName, String mimeType,
+			InputStream inputStream)
 		throws PortalException {
 
 		Folder folder = addAttachmentsFolder(userId, groupId);
 
 		return _portletFileRepository.addPortletFileEntry(
-			externalReferenceCode, groupId, userId, null, 0,
-			BlogsConstants.SERVICE_NAME, folder.getFolderId(), inputStream,
+			externalReferenceCode, groupId, userId, BlogsEntry.class.getName(),
+			entryId, BlogsConstants.SERVICE_NAME, folder.getFolderId(),
+			inputStream,
 			_getUniqueFileName(groupId, fileName, folder.getFolderId()),
 			mimeType, true);
 	}
@@ -216,18 +226,6 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 			userId, title, StringPool.BLANK, StringPool.BLANK, content,
 			displayDate, true, true, new String[0], StringPool.BLANK, null,
 			null, serviceContext);
-	}
-
-	@Override
-	public BlogsEntry addEntry(
-			long userId, String title, String content,
-			ServiceContext serviceContext)
-		throws PortalException {
-
-		return blogsEntryLocalService.addEntry(
-			userId, title, StringPool.BLANK, StringPool.BLANK, content,
-			new Date(), true, true, new String[0], StringPool.BLANK, null, null,
-			serviceContext);
 	}
 
 	@Indexable(type = IndexableType.REINDEX)
@@ -511,8 +509,8 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 
 		FileEntry originalFileEntry =
 			_portletFileRepository.addPortletFileEntry(
-				groupId, userId, null, 0, BlogsConstants.SERVICE_NAME,
-				folder.getFolderId(), imageBytes,
+				groupId, userId, BlogsEntry.class.getName(), entryId,
+				BlogsConstants.SERVICE_NAME, folder.getFolderId(), imageBytes,
 				_getUniqueFileName(
 					groupId, imageSelector.getImageTitle(),
 					folder.getFolderId()),
@@ -680,6 +678,8 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 				smallImageFileEntryId);
 		}
 
+		_releaseAttachmentFileEntries(entry);
+
 		// Comment
 
 		_deleteDiscussion(entry);
@@ -807,50 +807,6 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 	}
 
 	@Override
-	public int getCompanyEntriesCount(
-		long companyId, Date displayDate,
-		QueryDefinition<BlogsEntry> queryDefinition) {
-
-		if (queryDefinition.isExcludeStatus()) {
-			return blogsEntryPersistence.countByC_LtD_NotS(
-				companyId, displayDate, queryDefinition.getStatus());
-		}
-
-		return blogsEntryPersistence.countByC_LtD_S(
-			companyId, displayDate, queryDefinition.getStatus());
-	}
-
-	@Override
-	public BlogsEntry[] getEntriesPrevAndNext(long entryId)
-		throws PortalException {
-
-		BlogsEntry entry = blogsEntryPersistence.findByPrimaryKey(entryId);
-
-		BlogsEntry[] entries = ListUtil.getPreviousAndNext(
-			blogsEntryPersistence.findByG_D_S(
-				entry.getGroupId(), entry.getDisplayDate(),
-				WorkflowConstants.STATUS_APPROVED, QueryUtil.ALL_POS,
-				QueryUtil.ALL_POS, EntryIdComparator.getInstance(true)),
-			entry::equals, BlogsEntry[]::new);
-
-		if (entries[0] == null) {
-			entries[0] = blogsEntryPersistence.fetchByG_LtD_S_First(
-				entry.getGroupId(), entry.getDisplayDate(),
-				WorkflowConstants.STATUS_APPROVED,
-				EntryDisplayDateComparator.getInstance(false));
-		}
-
-		if (entries[2] == null) {
-			entries[2] = blogsEntryPersistence.fetchByG_GtD_S_First(
-				entry.getGroupId(), entry.getDisplayDate(),
-				WorkflowConstants.STATUS_APPROVED,
-				EntryDisplayDateComparator.getInstance(true));
-		}
-
-		return entries;
-	}
-
-	@Override
 	public BlogsEntry getEntry(long entryId) throws PortalException {
 		return blogsEntryPersistence.findByPrimaryKey(entryId);
 	}
@@ -937,62 +893,12 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 	}
 
 	@Override
-	public List<BlogsEntry> getGroupUserEntries(
-		long groupId, long userId, Date displayDate,
-		QueryDefinition<BlogsEntry> queryDefinition) {
-
-		if (queryDefinition.isExcludeStatus()) {
-			return blogsEntryPersistence.findByG_U_NotS(
-				groupId, userId, queryDefinition.getStatus(),
-				queryDefinition.getStart(), queryDefinition.getEnd(),
-				queryDefinition.getOrderByComparator());
-		}
-
-		return blogsEntryPersistence.findByG_U_S(
-			groupId, userId, queryDefinition.getStatus(),
-			queryDefinition.getStart(), queryDefinition.getEnd(),
-			queryDefinition.getOrderByComparator());
-	}
-
-	@Override
-	public int getGroupUserEntriesCount(
-		long groupId, long userId, Date displayDate,
-		QueryDefinition<BlogsEntry> queryDefinition) {
-
-		if (queryDefinition.isExcludeStatus()) {
-			return blogsEntryPersistence.countByG_U_LtD_NotS(
-				groupId, userId, displayDate, queryDefinition.getStatus());
-		}
-
-		return blogsEntryPersistence.countByG_U_LtD_S(
-			groupId, userId, displayDate, queryDefinition.getStatus());
-	}
-
-	@Override
 	public List<BlogsEntry> getGroupsEntries(
 		long companyId, long groupId, Date displayDate,
 		QueryDefinition<BlogsEntry> queryDefinition) {
 
 		return blogsEntryFinder.findByGroupIds(
 			companyId, groupId, displayDate, queryDefinition);
-	}
-
-	@Override
-	public List<BlogsEntry> getOrganizationEntries(
-		long organizationId, Date displayDate,
-		QueryDefinition<BlogsEntry> queryDefinition) {
-
-		return blogsEntryFinder.findByOrganizationId(
-			organizationId, displayDate, queryDefinition);
-	}
-
-	@Override
-	public int getOrganizationEntriesCount(
-		long organizationId, Date displayDate,
-		QueryDefinition<BlogsEntry> queryDefinition) {
-
-		return blogsEntryFinder.countByOrganizationId(
-			organizationId, displayDate, queryDefinition);
 	}
 
 	@Override
@@ -1192,26 +1098,6 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 			description, content, displayDate, allowPingbacks, allowTrackbacks,
 			trackbacks, coverImageCaption, coverImageImageSelector,
 			smallImageImageSelector, serviceContext);
-	}
-
-	@Override
-	public BlogsEntry updateEntry(
-			long userId, long entryId, String title, String subtitle,
-			String description, String content, int displayDateMonth,
-			int displayDateDay, int displayDateYear, int displayDateHour,
-			int displayDateMinute, boolean allowPingbacks,
-			boolean allowTrackbacks, String[] trackbacks,
-			String coverImageCaption, ImageSelector coverImageImageSelector,
-			ImageSelector smallImageImageSelector,
-			ServiceContext serviceContext)
-		throws PortalException {
-
-		return blogsEntryLocalService.updateEntry(
-			userId, entryId, title, subtitle, _getURLTitle(entryId),
-			description, content, displayDateMonth, displayDateDay,
-			displayDateYear, displayDateHour, displayDateMinute, allowPingbacks,
-			allowTrackbacks, trackbacks, coverImageCaption,
-			coverImageImageSelector, smallImageImageSelector, serviceContext);
 	}
 
 	@Indexable(type = IndexableType.REINDEX)
@@ -1419,28 +1305,6 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 			serviceContext);
 	}
 
-	@Override
-	public void updateEntryResources(
-			BlogsEntry entry, ModelPermissions modelPermissions)
-		throws PortalException {
-
-		_resourceLocalService.updateResources(
-			entry.getCompanyId(), entry.getGroupId(),
-			BlogsEntry.class.getName(), entry.getEntryId(), modelPermissions);
-	}
-
-	@Override
-	public void updateEntryResources(
-			BlogsEntry entry, String[] groupPermissions,
-			String[] guestPermissions)
-		throws PortalException {
-
-		_resourceLocalService.updateResources(
-			entry.getCompanyId(), entry.getGroupId(),
-			BlogsEntry.class.getName(), entry.getEntryId(), groupPermissions,
-			guestPermissions);
-	}
-
 	@Indexable(type = IndexableType.REINDEX)
 	@Override
 	public BlogsEntry updateStatus(
@@ -1646,12 +1510,8 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 		}
 
 		try {
-			ImageSelectorProcessor imageSelectorProcessor =
-				new ImageSelectorProcessor(
-					imageSelector.getImageBytes(), _imageMagick);
-
-			imageBytes = imageSelectorProcessor.cropImage(
-				imageSelector.getImageCropRegion());
+			imageBytes = _cropImage(
+				imageBytes, imageSelector.getImageCropRegion());
 
 			if (imageBytes == null) {
 				throw new EntryCoverImageCropException();
@@ -1725,11 +1585,8 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 			BlogsGroupServiceSettings blogsGroupServiceSettings =
 				BlogsGroupServiceSettings.getInstance(groupId);
 
-			ImageSelectorProcessor imageSelectorProcessor =
-				new ImageSelectorProcessor(
-					imageSelector.getImageBytes(), _imageMagick);
-
-			imageBytes = imageSelectorProcessor.scaleImage(
+			imageBytes = _scaleImage(
+				imageBytes, imageSelector.getImageMimeType(),
 				blogsGroupServiceSettings.getSmallImageWidth());
 
 			if (imageBytes == null) {
@@ -1752,6 +1609,30 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 		throws PortalException {
 
 		return _addFolder(userId, groupId, _SMALL_IMAGE_FOLDER_NAME);
+	}
+
+	private byte[] _cropImage(byte[] bytes, String cropRegion)
+		throws IOException, PortalException {
+
+		JSONObject jsonObject = _jsonFactory.createJSONObject(cropRegion);
+
+		int height = jsonObject.getInt("height");
+		int width = jsonObject.getInt("width");
+		int x = jsonObject.getInt("x");
+		int y = jsonObject.getInt("y");
+
+		if ((x > 0) || (y > 0) || (width > 0) || (height > 0)) {
+			ImageBag imageBag = ImageToolUtil.read(bytes);
+
+			RenderedImage renderedImage = imageBag.getRenderedImage();
+
+			renderedImage = ImageToolUtil.crop(
+				renderedImage, height, width, x, y);
+
+			return ImageToolUtil.getBytes(renderedImage, imageBag.getType());
+		}
+
+		return bytes;
 	}
 
 	private void _deleteDiscussion(BlogsEntry entry) throws PortalException {
@@ -2227,15 +2108,11 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 		for (StartTag startTag : startTags) {
 			String targetUri = startTag.getAttributeValue("href");
 
-			if (Validator.isNotNull(targetUri)) {
-				try {
-					LinkbackProducerUtil.sendPingback(sourceUri, targetUri);
-				}
-				catch (Exception exception) {
-					_log.error(
-						"Error while sending pingback " + targetUri, exception);
-				}
+			if (Validator.isNull(targetUri)) {
+				continue;
 			}
+
+			LinkbackProducerUtil.sendPingback(sourceUri, targetUri);
 		}
 	}
 
@@ -2333,12 +2210,79 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 		blogsEntryPersistence.update(entry);
 	}
 
+	private void _releaseAttachmentFileEntries(BlogsEntry entry)
+		throws PortalException {
+
+		ActionableDynamicQuery actionableDynamicQuery =
+			_dlFileEntryLocalService.getActionableDynamicQuery();
+
+		actionableDynamicQuery.setAddCriteriaMethod(
+			dynamicQuery -> {
+				Property classNameIdProperty = PropertyFactoryUtil.forName(
+					"classNameId");
+
+				dynamicQuery.add(
+					classNameIdProperty.eq(
+						_classNameLocalService.getClassNameId(
+							BlogsEntry.class)));
+
+				Property classPKProperty = PropertyFactoryUtil.forName(
+					"classPK");
+
+				dynamicQuery.add(classPKProperty.eq(entry.getEntryId()));
+			});
+		actionableDynamicQuery.setGroupId(entry.getGroupId());
+		actionableDynamicQuery.setPerformActionMethod(
+			(DLFileEntry dlFileEntry) -> {
+				dlFileEntry.setClassNameId(0);
+				dlFileEntry.setClassPK(0);
+
+				_dlFileEntryLocalService.updateDLFileEntry(dlFileEntry);
+			});
+
+		actionableDynamicQuery.performActions();
+	}
+
 	private String _sanitizeUrlTitle(String urlTitle) {
 		while (urlTitle.startsWith(StringPool.SLASH)) {
 			urlTitle = urlTitle.substring(1);
 		}
 
 		return urlTitle;
+	}
+
+	private byte[] _scaleImage(byte[] bytes, String mimeType, int width)
+		throws Exception {
+
+		byte[] scaledBytes = null;
+
+		try {
+			ImageBag imageBag = ImageToolUtil.read(bytes);
+
+			RenderedImage renderedImage = imageBag.getRenderedImage();
+
+			renderedImage = ImageToolUtil.scale(renderedImage, width);
+
+			scaledBytes = ImageToolUtil.getBytes(
+				renderedImage, imageBag.getType());
+		}
+		catch (IOException ioException) {
+			if (_log.isWarnEnabled()) {
+				_log.warn(ioException);
+			}
+		}
+
+		if ((scaledBytes == null) && _imageMagick.isEnabled() &&
+			Objects.equals(
+				MimeTypesUtil.getContentType(
+					new ByteArrayInputStream(bytes), null),
+				mimeType)) {
+
+			scaledBytes = _imageMagick.scale(
+				bytes, ImageConstants.TYPE_PNG, width, 0);
+		}
+
+		return scaledBytes;
 	}
 
 	private BlogsEntry _startWorkflowInstance(
@@ -2504,6 +2448,9 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 	private ConfigurationProvider _configurationProvider;
 
 	@Reference
+	private DLFileEntryLocalService _dlFileEntryLocalService;
+
+	@Reference
 	private ExpandoRowLocalService _expandoRowLocalService;
 
 	@Reference
@@ -2528,7 +2475,7 @@ public class BlogsEntryLocalServiceImpl extends BlogsEntryLocalServiceBaseImpl {
 	private ImageMagick _imageMagick;
 
 	@Reference
-	private LayoutLocalService _layoutLocalService;
+	private JSONFactory _jsonFactory;
 
 	@Reference
 	private Localization _localization;

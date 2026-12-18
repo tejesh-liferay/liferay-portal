@@ -173,7 +173,7 @@ public class TransactionCallbackUtil {
 			return null;
 		}
 
-		return callbacksList.get(callbacksList.size() - 1);
+		return callbacksList.getLast();
 	}
 
 	private static List<Callbacks> _getWritableCallbacksList() {
@@ -212,7 +212,7 @@ public class TransactionCallbackUtil {
 	private static List<Callbacks> _popCallbacksList() {
 		List<List<Callbacks>> callbacksLists = _callbacksLists.get();
 
-		return callbacksLists.remove(callbacksLists.size() - 1);
+		return callbacksLists.removeLast();
 	}
 
 	private static void _rollbacked() {
@@ -247,9 +247,9 @@ public class TransactionCallbackUtil {
 			return;
 		}
 
-		Callbacks callbacks = callbacksList.remove(callbacksList.size() - 1);
+		Callbacks callbacks = callbacksList.removeLast();
 
-		Callbacks parentCallbacks = callbacksList.get(callbacksList.size() - 1);
+		Callbacks parentCallbacks = callbacksList.getLast();
 
 		parentCallbacks._merge(callbacks);
 	}
@@ -261,7 +261,7 @@ public class TransactionCallbackUtil {
 			return;
 		}
 
-		Callbacks callbacks = callbacksList.remove(callbacksList.size() - 1);
+		Callbacks callbacks = callbacksList.removeLast();
 
 		_invoke(callbacks._rollbackCallables);
 		_invoke(callbacks._completionCallables);

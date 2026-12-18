@@ -342,15 +342,6 @@ public class WorkflowDefinitionLinkLocalServiceUtil {
 		return getService().getWorkflowDefinitionLink(workflowDefinitionLinkId);
 	}
 
-	public static WorkflowDefinitionLink getWorkflowDefinitionLink(
-			long companyId, long groupId, String className, long classPK,
-			long typePK, boolean strict)
-		throws PortalException {
-
-		return getService().getWorkflowDefinitionLink(
-			companyId, groupId, className, classPK, typePK, strict);
-	}
-
 	public static WorkflowDefinitionLink
 			getWorkflowDefinitionLinkByExternalReferenceCode(
 				String externalReferenceCode, long groupId)
@@ -394,19 +385,10 @@ public class WorkflowDefinitionLinkLocalServiceUtil {
 	}
 
 	public static List<WorkflowDefinitionLink> getWorkflowDefinitionLinks(
-			long companyId, long groupId, long classPK)
-		throws PortalException {
+		long companyId, long groupId, long classPK) {
 
 		return getService().getWorkflowDefinitionLinks(
 			companyId, groupId, classPK);
-	}
-
-	public static List<WorkflowDefinitionLink> getWorkflowDefinitionLinks(
-			long companyId, long groupId, String className, long classPK)
-		throws PortalException {
-
-		return getService().getWorkflowDefinitionLinks(
-			companyId, groupId, className, classPK);
 	}
 
 	public static List<WorkflowDefinitionLink> getWorkflowDefinitionLinks(
@@ -416,9 +398,8 @@ public class WorkflowDefinitionLinkLocalServiceUtil {
 	}
 
 	public static List<WorkflowDefinitionLink> getWorkflowDefinitionLinks(
-			long companyId, String workflowDefinitionName,
-			int workflowDefinitionVersion)
-		throws PortalException {
+		long companyId, String workflowDefinitionName,
+		int workflowDefinitionVersion) {
 
 		return getService().getWorkflowDefinitionLinks(
 			companyId, workflowDefinitionName, workflowDefinitionVersion);
@@ -576,4 +557,4 @@ public class WorkflowDefinitionLinkLocalServiceUtil {
 	private static volatile WorkflowDefinitionLinkLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-269207822
+// LIFERAY-SERVICE-BUILDER-HASH:1458473838

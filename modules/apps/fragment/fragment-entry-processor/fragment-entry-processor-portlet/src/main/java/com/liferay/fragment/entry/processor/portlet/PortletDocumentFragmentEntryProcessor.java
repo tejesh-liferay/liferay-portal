@@ -9,8 +9,9 @@ import com.liferay.fragment.model.FragmentEntryLink;
 import com.liferay.fragment.processor.DocumentFragmentEntryProcessor;
 import com.liferay.fragment.processor.FragmentEntryProcessorContext;
 import com.liferay.fragment.processor.PortletRegistry;
-import com.liferay.fragment.renderer.FragmentPortletRenderer;
+import com.liferay.fragment.renderer.util.FragmentPortletRendererUtil;
 import com.liferay.petra.string.CharPool;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -28,8 +29,12 @@ import com.liferay.portlet.exportimport.staging.StagingAdvicesThreadLocal;
 
 import jakarta.portlet.PortletPreferences;
 
+import java.io.Serializable;
+
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -42,7 +47,10 @@ import org.osgi.service.component.annotations.Reference;
  * @author Lourdes Fernández Besada
  */
 @Component(
-	property = "fragment.entry.processor.priority:Integer=3",
+	property = {
+		"fragment.entry.processor.marker=<lfr-widget-",
+		"fragment.entry.processor.priority:Integer=3"
+	},
 	service = DocumentFragmentEntryProcessor.class
 )
 public class PortletDocumentFragmentEntryProcessor
@@ -102,7 +110,7 @@ public class PortletDocumentFragmentEntryProcessor
 			String defaultPreferences = portlet.getDefaultPreferences();
 
 			if (fragmentEntryProcessorContext.isPreviewMode()) {
-				portletHTML = _fragmentPortletRenderer.renderPortlet(
+				portletHTML = FragmentPortletRendererUtil.renderPortlet(
 					fragmentEntryLink,
 					fragmentEntryProcessorContext.getHttpServletRequest(),
 					fragmentEntryProcessorContext.getHttpServletResponse(),
@@ -128,7 +136,7 @@ public class PortletDocumentFragmentEntryProcessor
 						stagingAdvicesThreadLocalEnabled);
 				}
 
-				portletHTML = _fragmentPortletRenderer.renderPortlet(
+				portletHTML = FragmentPortletRendererUtil.renderPortlet(
 					fragmentEntryLink,
 					fragmentEntryProcessorContext.getHttpServletRequest(),
 					fragmentEntryProcessorContext.getHttpServletResponse(),
@@ -142,9 +150,17 @@ public class PortletDocumentFragmentEntryProcessor
 
 			portletElement.attr("class", "portlet");
 
-			portletElement.html(portletHTML);
+			String marker = StringBundler.concat(
+				_MARKER_PREFIX, _counter.incrementAndGet(), StringPool.POUND);
+
+			portletElement.appendText(marker);
 
 			element.replaceWith(portletElement);
+
+			Map<String, String> htmls = _getHTMLs(
+				fragmentEntryProcessorContext);
+
+			htmls.put(marker, portletHTML);
 		}
 	}
 
@@ -173,6 +189,17 @@ public class PortletDocumentFragmentEntryProcessor
 		}
 
 		return true;
+	}
+
+	private Map<String, String> _getHTMLs(
+		FragmentEntryProcessorContext fragmentEntryProcessorContext) {
+
+		Map<String, Serializable> attributes =
+			fragmentEntryProcessorContext.getAttributes();
+
+		return (Map<String, String>)attributes.computeIfAbsent(
+			DocumentFragmentEntryProcessor.class.getName(),
+			key -> new HashMap<String, String>());
 	}
 
 	private String _getInstanceId(String namespace, String id) {
@@ -278,8 +305,9 @@ public class PortletDocumentFragmentEntryProcessor
 			jxPortletPreferences);
 	}
 
-	@Reference
-	private FragmentPortletRenderer _fragmentPortletRenderer;
+	private static final String _MARKER_PREFIX = StringUtil.randomString(16);
+
+	private static final AtomicLong _counter = new AtomicLong();
 
 	@Reference
 	private PortletLocalService _portletLocalService;

@@ -16,6 +16,7 @@ import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.document.library.helper.DLURLHelper;
 import com.liferay.document.library.kernel.model.DLFolderConstants;
 import com.liferay.document.library.kernel.service.DLAppLocalService;
+import com.liferay.fragment.entry.processor.constants.FragmentEntryProcessorConstants;
 import com.liferay.info.constants.InfoDisplayWebKeys;
 import com.liferay.info.field.InfoField;
 import com.liferay.info.field.InfoFieldValue;
@@ -42,6 +43,7 @@ import com.liferay.layout.page.template.test.util.DisplayPageTemplateTestUtil;
 import com.liferay.layout.seo.model.LayoutSEOEntryCustomMetaTagProperty;
 import com.liferay.layout.seo.service.LayoutSEOEntryLocalService;
 import com.liferay.layout.seo.service.LayoutSEOSiteLocalService;
+import com.liferay.layout.test.util.ContentLayoutTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.petra.function.UnsafeRunnable;
 import com.liferay.petra.lang.SafeCloseable;
@@ -49,6 +51,7 @@ import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.test.util.ConfigurationTemporarySwapper;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
@@ -58,7 +61,6 @@ import com.liferay.portal.kernel.model.impl.VirtualLayout;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.CompanyLocalService;
-import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.LayoutSetLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -92,6 +94,7 @@ import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LanguageIds;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
+import com.liferay.segments.service.SegmentsExperienceLocalService;
 import com.liferay.translation.info.item.provider.InfoItemLanguagesProvider;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -181,7 +184,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -208,7 +211,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_serviceContext.getRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -233,7 +236,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_serviceContext.getRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -288,7 +291,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				httpServletRequest, mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -514,9 +517,9 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithMockInfoItem(
+		_withMockInfoItem(
 			_serviceContext.getRequest(),
-			() -> _testWithLayoutSEOCompanyConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_serviceContext.getRequest(), mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -535,7 +538,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_serviceContext.getRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -572,7 +575,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -633,7 +636,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		mockHttpServletResponse.setStatus(
 			HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -667,7 +670,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -703,7 +706,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -753,7 +756,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -799,7 +802,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -840,7 +843,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -863,7 +866,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -886,7 +889,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 
 		FileEntry fileEntry = _getFileEntry();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getAssetDisplayPageHttpServletRequest(fileEntry),
 				mockHttpServletResponse, RandomTestUtil.randomString()),
@@ -916,8 +919,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 
 		FileEntry fileEntry = _getFileEntry();
 
-		_testWithLayoutSEOGroupConfiguration(
-			() -> _testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOGroupConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_getAssetDisplayPageHttpServletRequest(fileEntry),
 					mockHttpServletResponse, RandomTestUtil.randomString()),
@@ -952,11 +955,11 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 
 		FileEntry fileEntry = _getFileEntry();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getAssetDisplayPageHttpServletRequest(fileEntry),
 				mockHttpServletResponse, RandomTestUtil.randomString()),
-			false, true);
+			true, true);
 
 		Document document = Jsoup.parse(
 			mockHttpServletResponse.getContentAsString());
@@ -974,6 +977,39 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 	}
 
 	@Test
+	public void testIncludeLinkAssetDisplayPageLayoutTranslatedLanguagesFragmentEntryLink()
+		throws Exception {
+
+		FileEntry fileEntry = _getFileEntry();
+
+		LayoutPageTemplateEntry layoutPageTemplateEntry =
+			_addLayoutPageTemplateEntry();
+
+		_layout = _layoutLocalService.getLayout(
+			layoutPageTemplateEntry.getPlid());
+
+		_addFragmentEntryLink(LocaleUtil.SPAIN);
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		_withLayoutSEOCompanyConfiguration(
+			() -> _dynamicInclude.include(
+				_getAssetDisplayPageHttpServletRequest(
+					fileEntry, layoutPageTemplateEntry),
+				mockHttpServletResponse, RandomTestUtil.randomString()),
+			true, true);
+
+		_assertAlternateLinkTagAssetDisplayPage(
+			Jsoup.parse(mockHttpServletResponse.getContentAsString()),
+			fileEntry,
+			new HashSet<>(
+				Arrays.asList(
+					LocaleUtil.fromLanguageId(_group.getDefaultLanguageId()),
+					LocaleUtil.SPAIN)));
+	}
+
+	@Test
 	public void testIncludeLinkAssetDisplayPageLayoutTranslatedLanguagesOpenGraphDisabled()
 		throws Exception {
 
@@ -982,8 +1018,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 
 		FileEntry fileEntry = _getFileEntry();
 
-		_testWithLayoutSEOGroupConfiguration(
-			() -> _testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOGroupConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_getAssetDisplayPageHttpServletRequest(fileEntry),
 					mockHttpServletResponse, RandomTestUtil.randomString()),
@@ -1014,8 +1050,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 
 		FileEntry fileEntry = _getFileEntry();
 
-		_testWithLayoutSEOGroupConfiguration(
-			() -> _testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOGroupConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_getAssetDisplayPageHttpServletRequest(fileEntry),
 					mockHttpServletResponse, RandomTestUtil.randomString()),
@@ -1042,8 +1078,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOGroupConfiguration(
-			() -> _testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOGroupConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_getHttpServletRequest(), mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -1071,8 +1107,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOGroupConfiguration(
-			() -> _testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOGroupConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_getHttpServletRequest(), mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -1090,6 +1126,29 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 	}
 
 	@Test
+	public void testIncludeLinkLayoutTranslatedLanguagesContentLayoutFragmentEntryLink()
+		throws Exception {
+
+		_addFragmentEntryLink(LocaleUtil.SPAIN);
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		_withLayoutSEOCompanyConfiguration(
+			() -> _dynamicInclude.include(
+				_getHttpServletRequest(), mockHttpServletResponse,
+				RandomTestUtil.randomString()),
+			true, true);
+
+		_assertAlternateLinkTag(
+			Jsoup.parse(mockHttpServletResponse.getContentAsString()),
+			new HashSet<>(
+				Arrays.asList(
+					LocaleUtil.fromLanguageId(_group.getDefaultLanguageId()),
+					LocaleUtil.SPAIN)));
+	}
+
+	@Test
 	public void testIncludeLinkLayoutTranslatedLanguagesContentLayoutSiteEnabled()
 		throws Exception {
 
@@ -1100,8 +1159,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOGroupConfiguration(
-			() -> _testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOGroupConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_getHttpServletRequest(), mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -1125,8 +1184,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOGroupConfiguration(
-			() -> _testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOGroupConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_getHttpServletRequest(), mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -1137,10 +1196,36 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 			mockHttpServletResponse.getContentAsString());
 
 		_assertAlternateLinkTag(
-			document, _getAvailableLocalesLayoutTranslatedLanguages());
+			document, _language.getAvailableLocales(_group.getGroupId()));
 		_assertCanonicalLinkTag(
 			document,
 			PortalUtil.getCanonicalURL("", _getThemeDisplay(), _layout));
+	}
+
+	@Test
+	public void testIncludeLinkLayoutTranslatedLanguagesPortletLayout()
+		throws Exception {
+
+		_layout.setName(RandomTestUtil.randomString(), LocaleUtil.SPAIN);
+		_layout.setType(LayoutConstants.TYPE_PORTLET);
+
+		_layout = _layoutLocalService.updateLayout(_layout);
+
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
+
+		_withLayoutSEOCompanyConfiguration(
+			() -> _dynamicInclude.include(
+				_getHttpServletRequest(), mockHttpServletResponse,
+				RandomTestUtil.randomString()),
+			true, true);
+
+		_assertAlternateLinkTag(
+			Jsoup.parse(mockHttpServletResponse.getContentAsString()),
+			new HashSet<>(
+				Arrays.asList(
+					LocaleUtil.fromLanguageId(_group.getDefaultLanguageId()),
+					LocaleUtil.SPAIN)));
 	}
 
 	@Test
@@ -1148,7 +1233,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1170,7 +1255,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1196,7 +1281,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1223,8 +1308,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOGroupConfiguration(
-			() -> _testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOGroupConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_getHttpServletRequest(), mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -1251,7 +1336,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1267,7 +1352,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 
 		mockHttpServletResponse.reset();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1288,8 +1373,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOGroupConfiguration(
-			() -> _testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOGroupConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_getHttpServletRequest(), mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -1314,7 +1399,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1344,8 +1429,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOGroupConfiguration(
-			() -> _testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOGroupConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					_getHttpServletRequest(), mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -1380,9 +1465,9 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithMockInfoItem(
+		_withMockInfoItem(
 			httpServletRequest,
-			() -> _testWithLayoutSEOCompanyConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					httpServletRequest, mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -1420,9 +1505,9 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithMockInfoItem(
+		_withMockInfoItem(
 			httpServletRequest,
-			() -> _testWithLayoutSEOCompanyConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					httpServletRequest, mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -1461,9 +1546,9 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithMockInfoItem(
+		_withMockInfoItem(
 			httpServletRequest,
-			() -> _testWithLayoutSEOCompanyConfiguration(
+			() -> _withLayoutSEOCompanyConfiguration(
 				() -> _dynamicInclude.include(
 					httpServletRequest, mockHttpServletResponse,
 					RandomTestUtil.randomString()),
@@ -1486,7 +1571,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 
 		mockHttpServletResponse.setStatus(HttpServletResponse.SC_NOT_FOUND);
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1504,7 +1589,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1539,7 +1624,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1587,7 +1672,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1619,7 +1704,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1636,7 +1721,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		MockHttpServletResponse mockHttpServletResponse =
 			new MockHttpServletResponse();
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1723,7 +1808,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		mockHttpServletResponse.setStatus(
 			HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1752,6 +1837,26 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		return _depotEntry.getGroup();
 	}
 
+	private void _addFragmentEntryLink(Locale locale) throws Exception {
+		ContentLayoutTestUtil.addFragmentEntryLinkToLayout(
+			JSONUtil.put(
+				FragmentEntryProcessorConstants.
+					KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR,
+				JSONUtil.put(
+					"element-text",
+					JSONUtil.put(
+						_group.getDefaultLanguageId(),
+						RandomTestUtil.randomString()
+					).put(
+						LocaleUtil.toLanguageId(locale),
+						RandomTestUtil.randomString()
+					))
+			).toString(),
+			_layout,
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				_layout.getPlid()));
+	}
+
 	private FileEntry _addImageFileEntry(
 			String fileName, ServiceContext serviceContext)
 		throws Exception {
@@ -1764,6 +1869,28 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 			null, null, serviceContext);
 	}
 
+	private LayoutPageTemplateEntry _addLayoutPageTemplateEntry()
+		throws Exception {
+
+		return _layoutPageTemplateEntryLocalService.addLayoutPageTemplateEntry(
+			null, _group.getCreatorUserId(), _group.getGroupId(), 0, null,
+			_classNameLocalService.getClassNameId(FileEntry.class.getName()),
+			null, RandomTestUtil.randomString(),
+			LayoutPageTemplateEntryTypeConstants.DISPLAY_PAGE, 0, true, 0, 0, 0,
+			0, ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+	}
+
+	private void _assertAlternateLinkElementsSize(
+		Elements alternateLinkElements, Set<Locale> locales) {
+
+		Elements localeAlternateLinkElements = alternateLinkElements.select(
+			"[hrefLang]:not([hrefLang='x-default'])");
+
+		Assert.assertEquals(
+			localeAlternateLinkElements.toString(), locales.size(),
+			localeAlternateLinkElements.size());
+	}
+
 	private void _assertAlternateLinkTag(Document document, Set<Locale> locales)
 		throws Exception {
 
@@ -1772,11 +1899,11 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 
 		Assert.assertNotNull(alternateLinkElements);
 
+		_assertAlternateLinkElementsSize(alternateLinkElements, locales);
+
 		for (Locale locale : locales) {
 			Elements localeAlternateLinkElements = alternateLinkElements.select(
 				"[hrefLang='" + LocaleUtil.toW3cLanguageId(locale) + "']");
-
-			Assert.assertEquals(1, localeAlternateLinkElements.size());
 
 			Element localeAlternateLinkElement =
 				localeAlternateLinkElements.get(0);
@@ -1786,6 +1913,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 					PortalUtil.getCanonicalURL("", _getThemeDisplay(), _layout),
 					_getThemeDisplay(), locale, _layout),
 				localeAlternateLinkElement.attr("href"));
+
+			Assert.assertEquals(1, localeAlternateLinkElements.size());
 		}
 	}
 
@@ -1796,6 +1925,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		Elements alternateLinkElements = document.select(
 			"link[rel='alternate']");
 
+		_assertAlternateLinkElementsSize(alternateLinkElements, locales);
+
 		HttpServletRequest httpServletRequest = _getHttpServletRequest();
 
 		ThemeDisplay themeDisplay =
@@ -1805,8 +1936,6 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		for (Locale locale : locales) {
 			Elements localeAlternateLinkElements = alternateLinkElements.select(
 				"[hrefLang='" + LocaleUtil.toW3cLanguageId(locale) + "']");
-
-			Assert.assertEquals(1, localeAlternateLinkElements.size());
 
 			Element localeAlternateLinkElement =
 				localeAlternateLinkElements.get(0);
@@ -1821,6 +1950,8 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 						locale, themeDisplay),
 					themeDisplay, locale, _layout),
 				localeAlternateLinkElement.attr("href"));
+
+			Assert.assertEquals(1, localeAlternateLinkElements.size());
 		}
 	}
 
@@ -1866,11 +1997,12 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		Elements elements = document.select("link[rel='canonical']");
 
 		Assert.assertNotNull(elements);
-		Assert.assertEquals(1, elements.size());
 
 		Element element = elements.get(0);
 
 		Assert.assertEquals(href, element.attr("href"));
+
+		Assert.assertEquals(1, elements.size());
 	}
 
 	private void _assertIncludeTitleAndDescription(
@@ -1902,7 +2034,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 
 		mockHttpServletResponse.setCharacterEncoding("UTF-8");
 
-		_testWithLayoutSEOCompanyConfiguration(
+		_withLayoutSEOCompanyConfiguration(
 			() -> _dynamicInclude.include(
 				_getHttpServletRequest(locale), mockHttpServletResponse,
 				RandomTestUtil.randomString()),
@@ -1939,11 +2071,12 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 				"meta[", attributeName, "='", attributeValue, "']"));
 
 		Assert.assertNotNull(elements);
-		Assert.assertEquals(1, elements.size());
 
 		Element element = elements.get(0);
 
 		Assert.assertEquals(content, element.attr("content"));
+
+		Assert.assertEquals(1, elements.size());
 	}
 
 	private void _assertNoLinkElements(Document document, String rel) {
@@ -1986,19 +2119,20 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 			FileEntry fileEntry)
 		throws Exception {
 
+		return _getAssetDisplayPageHttpServletRequest(
+			fileEntry, _addLayoutPageTemplateEntry());
+	}
+
+	private HttpServletRequest _getAssetDisplayPageHttpServletRequest(
+			FileEntry fileEntry,
+			LayoutPageTemplateEntry layoutPageTemplateEntry)
+		throws Exception {
+
 		String className = FileEntry.class.getName();
 
 		long classNameId = _classNameLocalService.getClassNameId(className);
 
 		long classPK = fileEntry.getFileEntryId();
-
-		LayoutPageTemplateEntry layoutPageTemplateEntry =
-			_layoutPageTemplateEntryLocalService.addLayoutPageTemplateEntry(
-				null, _group.getCreatorUserId(), _group.getGroupId(), 0, null,
-				classNameId, null, RandomTestUtil.randomString(),
-				LayoutPageTemplateEntryTypeConstants.DISPLAY_PAGE, 0, true, 0,
-				0, 0, 0,
-				ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
 
 		_assetDisplayPageEntryLocalService.addAssetDisplayPageEntry(
 			TestPropsValues.getUserId(), _group.getGroupId(), classNameId,
@@ -2156,7 +2290,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		return themeDisplay;
 	}
 
-	private void _testWithLayoutSEOCompanyConfiguration(
+	private void _withLayoutSEOCompanyConfiguration(
 			UnsafeRunnable<Exception> unsafeRunnable,
 			boolean enableLayoutTranslatedLanguages, boolean enableOpenGraph)
 		throws Exception {
@@ -2175,7 +2309,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		}
 	}
 
-	private void _testWithLayoutSEOGroupConfiguration(
+	private void _withLayoutSEOGroupConfiguration(
 			UnsafeRunnable<Exception> unsafeRunnable,
 			boolean enableLayoutTranslatedLanguages)
 		throws Exception {
@@ -2192,7 +2326,7 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 		}
 	}
 
-	private void _testWithMockInfoItem(
+	private void _withMockInfoItem(
 			HttpServletRequest httpServletRequest,
 			UnsafeRunnable<Exception> unsafeRunnable)
 		throws Exception {
@@ -2276,9 +2410,6 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 	private Group _group;
 
 	@Inject
-	private GroupLocalService _groupLocalService;
-
-	@Inject
 	private InfoItemServiceRegistry _infoItemServiceRegistry;
 
 	@Inject
@@ -2308,6 +2439,9 @@ public class OpenGraphTopHeadDynamicIncludeTest {
 
 	@Inject
 	private Portal _portal;
+
+	@Inject
+	private SegmentsExperienceLocalService _segmentsExperienceLocalService;
 
 	private ServiceContext _serviceContext;
 

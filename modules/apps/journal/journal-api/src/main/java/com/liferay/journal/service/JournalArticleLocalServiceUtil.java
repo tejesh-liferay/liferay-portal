@@ -283,24 +283,6 @@ public class JournalArticleLocalServiceUtil {
 	}
 
 	/**
-	 * Adds the resources to the most recently created web content article.
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param articleId the primary key of the web content article
-	 * @param addGroupPermissions whether to add group permissions
-	 * @param addGuestPermissions whether to add guest permissions
-	 * @throws PortalException if a portal exception occurred
-	 */
-	public static void addArticleResources(
-			long groupId, String articleId, boolean addGroupPermissions,
-			boolean addGuestPermissions)
-		throws PortalException {
-
-		getService().addArticleResources(
-			groupId, articleId, addGroupPermissions, addGuestPermissions);
-	}
-
-	/**
 	 * Adds the journal article to the database. Also notifies the appropriate model listeners.
 	 *
 	 * <p>
@@ -314,25 +296,6 @@ public class JournalArticleLocalServiceUtil {
 		JournalArticle journalArticle) {
 
 		return getService().addJournalArticle(journalArticle);
-	}
-
-	/**
-	 * Returns the web content article with the group, article ID, and version.
-	 * This method checks for the article's resource primary key and, if not
-	 * found, creates a new one.
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param articleId the primary key of the web content article
-	 * @param version the web content article's version
-	 * @return the matching web content article
-	 * @throws PortalException if a portal exception occurred
-	 */
-	public static JournalArticle checkArticleResourcePrimKey(
-			long groupId, String articleId, double version)
-		throws PortalException {
-
-		return getService().checkArticleResourcePrimKey(
-			groupId, articleId, version);
 	}
 
 	/**
@@ -423,30 +386,6 @@ public class JournalArticleLocalServiceUtil {
 	}
 
 	/**
-	 * Deletes the web content article and its resources matching the group,
-	 * article ID, and version, optionally sending email notifying denial of the
-	 * web content article if it had not yet been approved.
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param articleId the primary key of the web content article
-	 * @param version the web content article's version
-	 * @param articleURL the web content article's accessible URL
-	 * @param serviceContext the service context to be applied. Can set the
-	 portlet preferences that include email information to notify
-	 recipients of the unapproved web content article's denial.
-	 * @return the deleted web content article
-	 * @throws PortalException if a portal exception occurred
-	 */
-	public static JournalArticle deleteArticle(
-			long groupId, String articleId, double version, String articleURL,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws PortalException {
-
-		return getService().deleteArticle(
-			groupId, articleId, version, articleURL, serviceContext);
-	}
-
-	/**
 	 * Deletes all web content articles and their resources matching the group
 	 * and article ID, optionally sending email notifying denial of article if
 	 * it had not yet been approved.
@@ -482,20 +421,6 @@ public class JournalArticleLocalServiceUtil {
 	 */
 	public static void deleteArticles(long groupId) throws PortalException {
 		getService().deleteArticles(groupId);
-	}
-
-	/**
-	 * Deletes all the group's web content articles and resources in the folder,
-	 * including recycled articles.
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param folderId the primary key of the web content article folder
-	 * @throws PortalException if a portal exception occurred
-	 */
-	public static void deleteArticles(long groupId, long folderId)
-		throws PortalException {
-
-		getService().deleteArticles(groupId, folderId);
 	}
 
 	/**
@@ -903,21 +828,6 @@ public class JournalArticleLocalServiceUtil {
 			groupId, urlTitle, status);
 	}
 
-	/**
-	 * Returns the latest indexable web content article matching the resource
-	 * primary key.
-	 *
-	 * @param resourcePrimKey the primary key of the resource instance
-	 * @return the latest indexable web content article matching the resource
-	 primary key, or <code>null</code> if no matching web content
-	 article could be found
-	 */
-	public static JournalArticle fetchLatestIndexableArticle(
-		long resourcePrimKey) {
-
-		return getService().fetchLatestIndexableArticle(resourcePrimKey);
-	}
-
 	public static PersistedModel fetchPersistedModel(
 		Serializable primaryKeyObj) {
 
@@ -1013,34 +923,6 @@ public class JournalArticleLocalServiceUtil {
 		throws PortalException {
 
 		return getService().getArticleByUrlTitle(groupId, urlTitle);
-	}
-
-	/**
-	 * Returns the web content from the web content article associated with the
-	 * portlet request model and the DDM template.
-	 *
-	 * @param article the web content article
-	 * @param ddmTemplateKey the primary key of the web content article's DDM
-	 template
-	 * @param viewMode the mode in which the web content is being viewed
-	 * @param languageId the primary key of the language translation to get
-	 * @param portletRequestModel the portlet request model
-	 * @param themeDisplay the theme display
-	 * @return the web content from the web content article associated with the
-	 portlet request model and the DDM template
-	 * @throws PortalException if a portal exception occurred
-	 */
-	public static String getArticleContent(
-			JournalArticle article, String ddmTemplateKey, String viewMode,
-			String languageId,
-			com.liferay.portal.kernel.portlet.PortletRequestModel
-				portletRequestModel,
-			com.liferay.portal.kernel.theme.ThemeDisplay themeDisplay)
-		throws PortalException {
-
-		return getService().getArticleContent(
-			article, ddmTemplateKey, viewMode, languageId, portletRequestModel,
-			themeDisplay);
 	}
 
 	/**
@@ -1352,15 +1234,6 @@ public class JournalArticleLocalServiceUtil {
 	}
 
 	/**
-	 * Returns all the web content articles present in the system.
-	 *
-	 * @return the web content articles present in the system
-	 */
-	public static List<JournalArticle> getArticles() {
-		return getService().getArticles();
-	}
-
-	/**
 	 * Returns all the web content articles belonging to the group.
 	 *
 	 * @param groupId the primary key of the web content article's group
@@ -1368,61 +1241,6 @@ public class JournalArticleLocalServiceUtil {
 	 */
 	public static List<JournalArticle> getArticles(long groupId) {
 		return getService().getArticles(groupId);
-	}
-
-	/**
-	 * Returns a range of all the web content articles belonging to the group.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param start the lower bound of the range of web content articles to
-	 return
-	 * @param end the upper bound of the range of web content articles to
-	 return (not inclusive)
-	 * @return the range of matching web content articles
-	 */
-	public static List<JournalArticle> getArticles(
-		long groupId, int start, int end) {
-
-		return getService().getArticles(groupId, start, end);
-	}
-
-	/**
-	 * Returns an ordered range of all the web content articles belonging to the
-	 * group.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param start the lower bound of the range of web content articles to
-	 return
-	 * @param end the upper bound of the range of web content articles to
-	 return (not inclusive)
-	 * @param orderByComparator the comparator to order the web content
-	 articles
-	 * @return the range of matching web content articles ordered by the
-	 comparator
-	 */
-	public static List<JournalArticle> getArticles(
-		long groupId, int start, int end,
-		OrderByComparator<JournalArticle> orderByComparator) {
-
-		return getService().getArticles(groupId, start, end, orderByComparator);
 	}
 
 	/**
@@ -1436,33 +1254,6 @@ public class JournalArticleLocalServiceUtil {
 		long groupId, long folderId) {
 
 		return getService().getArticles(groupId, folderId);
-	}
-
-	/**
-	 * Returns a range of all the web content articles matching the group and
-	 * folder.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param folderId the primary key of the web content article's folder
-	 * @param start the lower bound of the range of web content articles to
-	 return
-	 * @param end the upper bound of the range of web content articles to
-	 return (not inclusive)
-	 * @return the range of matching web content articles
-	 */
-	public static List<JournalArticle> getArticles(
-		long groupId, long folderId, int start, int end) {
-
-		return getService().getArticles(groupId, folderId, start, end);
 	}
 
 	/**
@@ -1568,19 +1359,6 @@ public class JournalArticleLocalServiceUtil {
 			companyId, previousCheckDate, reviewDate);
 	}
 
-	/**
-	 * Returns all the web content articles matching the small image ID.
-	 *
-	 * @param smallImageId the primary key of the web content article's small
-	 image
-	 * @return the web content articles matching the small image ID
-	 */
-	public static List<JournalArticle> getArticlesBySmallImageId(
-		long smallImageId) {
-
-		return getService().getArticlesBySmallImageId(smallImageId);
-	}
-
 	public static List<JournalArticle> getArticlesByStructureId(
 		long groupId, long ddmStructureId, int status, int start, int end,
 		OrderByComparator<JournalArticle> orderByComparator) {
@@ -1597,51 +1375,11 @@ public class JournalArticleLocalServiceUtil {
 			groupId, ddmStructureId, start, end, orderByComparator);
 	}
 
-	public static List<JournalArticle> getArticlesByStructureId(
-		long groupId, long ddmStructureId, java.util.Locale locale, int status,
-		int start, int end,
-		OrderByComparator<JournalArticle> orderByComparator) {
-
-		return getService().getArticlesByStructureId(
-			groupId, ddmStructureId, locale, status, start, end,
-			orderByComparator);
-	}
-
-	public static List<JournalArticle> getArticlesByStructureId(
-		long groupId, long classNameId, long ddmStructureId, int status,
-		int start, int end,
-		OrderByComparator<JournalArticle> orderByComparator) {
-
-		return getService().getArticlesByStructureId(
-			groupId, classNameId, ddmStructureId, status, start, end,
-			orderByComparator);
-	}
-
-	public static List<JournalArticle> getArticlesByStructureId(
-		long groupId, long classNameId, long ddmStructureId,
-		java.util.Locale locale, int status, int start, int end,
-		OrderByComparator<JournalArticle> orderByComparator) {
-
-		return getService().getArticlesByStructureId(
-			groupId, classNameId, ddmStructureId, locale, status, start, end,
-			orderByComparator);
-	}
-
 	public static List<Long> getArticlesClassPKsWithDefaultDisplayPage(
 		long groupId, long classTypeId) {
 
 		return getService().getArticlesClassPKsWithDefaultDisplayPage(
 			groupId, classTypeId);
-	}
-
-	/**
-	 * Returns the number of web content articles belonging to the group.
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @return the number of web content articles belonging to the group
-	 */
-	public static int getArticlesCount(long groupId) {
-		return getService().getArticlesCount(groupId);
 	}
 
 	/**
@@ -1696,111 +1434,6 @@ public class JournalArticleLocalServiceUtil {
 		long companyId, long articlePK) {
 
 		return getService().getArticleTitleMap(companyId, articlePK);
-	}
-
-	/**
-	 * Returns an ordered range of all the web content articles matching the
-	 * company, version, and workflow status.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param companyId the primary key of the web content article's company
-	 * @param version the web content article's version
-	 * @param status the web content article's workflow status. For more
-	 information see {@link WorkflowConstants} for constants starting
-	 with the "STATUS_" prefix.
-	 * @param start the lower bound of the range of web content articles to
-	 return
-	 * @param end the upper bound of the range of web content articles to
-	 return (not inclusive)
-	 * @return the range of matching web content articles ordered by article ID
-	 */
-	public static List<JournalArticle> getCompanyArticles(
-		long companyId, double version, int status, int start, int end) {
-
-		return getService().getCompanyArticles(
-			companyId, version, status, start, end);
-	}
-
-	/**
-	 * Returns an ordered range of all the web content articles matching the
-	 * company and workflow status.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param companyId the primary key of the web content article's company
-	 * @param status the web content article's workflow status. For more
-	 information see {@link WorkflowConstants} for constants starting
-	 with the "STATUS_" prefix.
-	 * @param start the lower bound of the range of web content articles to
-	 return
-	 * @param end the upper bound of the range of web content articles to
-	 return (not inclusive)
-	 * @return the range of matching web content articles ordered by article ID
-	 */
-	public static List<JournalArticle> getCompanyArticles(
-		long companyId, int status, int start, int end) {
-
-		return getService().getCompanyArticles(companyId, status, start, end);
-	}
-
-	/**
-	 * Returns the number of web content articles matching the company, version,
-	 * and workflow status.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param companyId the primary key of the web content article's company
-	 * @param version the web content article's version
-	 * @param status the web content article's workflow status. For more
-	 information see {@link WorkflowConstants} for constants starting
-	 with the "STATUS_" prefix.
-	 * @param start the lower bound of the range of web content articles to
-	 return
-	 * @param end the upper bound of the range of web content articles to
-	 return (not inclusive)
-	 * @return the number of matching web content articles
-	 */
-	public static int getCompanyArticlesCount(
-		long companyId, double version, int status, int start, int end) {
-
-		return getService().getCompanyArticlesCount(
-			companyId, version, status, start, end);
-	}
-
-	/**
-	 * Returns the number of web content articles matching the company and
-	 * workflow status.
-	 *
-	 * @param companyId the primary key of the web content article's company
-	 * @param status the web content article's workflow status. For more
-	 information see {@link WorkflowConstants} for constants starting
-	 with the "STATUS_" prefix.
-	 * @return the number of matching web content articles
-	 */
-	public static int getCompanyArticlesCount(long companyId, int status) {
-		return getService().getCompanyArticlesCount(companyId, status);
 	}
 
 	/**
@@ -2152,17 +1785,6 @@ public class JournalArticleLocalServiceUtil {
 	}
 
 	/**
-	 * Returns the number of web content articles that are not recycled.
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param folderId the primary key of the web content article folder
-	 * @return the number of web content articles that are not recycled
-	 */
-	public static int getNotInTrashArticlesCount(long groupId, long folderId) {
-		return getService().getNotInTrashArticlesCount(groupId, folderId);
-	}
-
-	/**
 	 * Returns the oldest web content article with the group and article ID.
 	 *
 	 * @param groupId the primary key of the web content article's group
@@ -2266,39 +1888,6 @@ public class JournalArticleLocalServiceUtil {
 	}
 
 	/**
-	 * Returns an ordered range of all the web content articles matching the
-	 * group and DDM structure key.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param ddmStructureId the primary key of the web content article's DDM
-	 structure
-	 * @param start the lower bound of the range of web content articles to
-	 return
-	 * @param end the upper bound of the range of web content articles to
-	 return (not inclusive)
-	 * @param orderByComparator the comparator to order the web content
-	 articles
-	 * @return the range of matching web content articles ordered by the
-	 comparator
-	 */
-	public static List<JournalArticle> getStructureArticles(
-		long groupId, long ddmStructureId, int start, int end,
-		OrderByComparator<JournalArticle> orderByComparator) {
-
-		return getService().getStructureArticles(
-			groupId, ddmStructureId, start, end, orderByComparator);
-	}
-
-	/**
 	 * Returns the number of web content articles matching the group and DDM
 	 * structure key.
 	 *
@@ -2311,68 +1900,6 @@ public class JournalArticleLocalServiceUtil {
 		long groupId, long ddmStructureId) {
 
 		return getService().getStructureArticlesCount(groupId, ddmStructureId);
-	}
-
-	/**
-	 * Returns the web content articles matching the group and DDM template key.
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param ddmTemplateKey the primary key of the web content article's DDM
-	 template
-	 * @return the matching web content articles
-	 */
-	public static List<JournalArticle> getTemplateArticles(
-		long groupId, String ddmTemplateKey) {
-
-		return getService().getTemplateArticles(groupId, ddmTemplateKey);
-	}
-
-	/**
-	 * Returns an ordered range of all the web content articles matching the
-	 * group and DDM template key.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param ddmTemplateKey the primary key of the web content article's DDM
-	 template
-	 * @param start the lower bound of the range of web content articles to
-	 return
-	 * @param end the upper bound of the range of web content articles to
-	 return (not inclusive)
-	 * @param orderByComparator the comparator to order the web content
-	 articles
-	 * @return the range of matching web content articles ordered by the
-	 comparator
-	 */
-	public static List<JournalArticle> getTemplateArticles(
-		long groupId, String ddmTemplateKey, int start, int end,
-		OrderByComparator<JournalArticle> orderByComparator) {
-
-		return getService().getTemplateArticles(
-			groupId, ddmTemplateKey, start, end, orderByComparator);
-	}
-
-	/**
-	 * Returns the number of web content articles matching the group and DDM
-	 * template key.
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param ddmTemplateKey the primary key of the web content article's DDM
-	 template
-	 * @return the number of matching web content articles
-	 */
-	public static int getTemplateArticlesCount(
-		long groupId, String ddmTemplateKey) {
-
-		return getService().getTemplateArticlesCount(groupId, ddmTemplateKey);
 	}
 
 	/**
@@ -2389,18 +1916,6 @@ public class JournalArticleLocalServiceUtil {
 		throws PortalException {
 
 		return getService().getUniqueUrlTitle(groupId, articleId, urlTitle);
-	}
-
-	/**
-	 * Returns <code>true</code> if the specified web content article exists.
-	 *
-	 * @param groupId the primary key of the group
-	 * @param articleId the primary key of the web content article
-	 * @return <code>true</code> if the specified web content article exists;
-	 <code>false</code> otherwise
-	 */
-	public static boolean hasArticle(long groupId, String articleId) {
-		return getService().hasArticle(groupId, articleId);
 	}
 
 	/**
@@ -2987,29 +2502,6 @@ public class JournalArticleLocalServiceUtil {
 	}
 
 	/**
-	 * Updates the web content articles matching the group, class name ID, and
-	 * DDM template key, replacing the DDM template key with a new one.
-	 *
-	 * @param groupId the primary key of the web content article's group
-	 * @param classNameId the primary key of the DDMStructure class if the web
-	 content article is related to a DDM structure, the primary key of
-	 the class name associated with the article, or
-	 JournalArticleConstants.CLASS_NAME_ID_DEFAULT in the journal-api
-	 module otherwise
-	 * @param oldDDMTemplateKey the primary key of the web content article's old
-	 DDM template
-	 * @param newDDMTemplateKey the primary key of the web content article's new
-	 DDM template
-	 */
-	public static void updateDDMTemplateKey(
-		long groupId, long classNameId, String oldDDMTemplateKey,
-		String newDDMTemplateKey) {
-
-		getService().updateDDMTemplateKey(
-			groupId, classNameId, oldDDMTemplateKey, newDDMTemplateKey);
-	}
-
-	/**
 	 * Updates the journal article in the database or adds it if it does not yet exist. Also notifies the appropriate model listeners.
 	 *
 	 * <p>
@@ -3128,4 +2620,4 @@ public class JournalArticleLocalServiceUtil {
 			JournalArticleLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1821916815
+// LIFERAY-SERVICE-BUILDER-HASH:1435783627

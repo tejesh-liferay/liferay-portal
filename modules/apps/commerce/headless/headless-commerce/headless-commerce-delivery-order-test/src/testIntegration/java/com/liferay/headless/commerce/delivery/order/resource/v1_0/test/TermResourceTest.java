@@ -17,16 +17,13 @@ import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceShippingMethod;
 import com.liferay.commerce.payment.model.CommercePaymentMethodGroupRel;
 import com.liferay.commerce.payment.service.CommercePaymentMethodGroupRelLocalService;
-import com.liferay.commerce.payment.service.CommercePaymentMethodGroupRelQualifierService;
 import com.liferay.commerce.product.constants.CommerceChannelConstants;
 import com.liferay.commerce.product.model.CommerceChannel;
 import com.liferay.commerce.product.service.CommerceChannelLocalService;
-import com.liferay.commerce.service.CommerceOrderItemLocalService;
 import com.liferay.commerce.service.CommerceOrderLocalService;
 import com.liferay.commerce.service.CommerceShippingMethodLocalServiceUtil;
 import com.liferay.commerce.shipping.engine.fixed.model.CommerceShippingFixedOption;
 import com.liferay.commerce.shipping.engine.fixed.service.CommerceShippingFixedOptionLocalService;
-import com.liferay.commerce.shipping.engine.fixed.service.CommerceShippingFixedOptionQualifierService;
 import com.liferay.commerce.term.constants.CommerceTermEntryConstants;
 import com.liferay.commerce.term.model.CommerceTermEntry;
 import com.liferay.commerce.term.service.CommerceTermEntryLocalService;
@@ -41,14 +38,13 @@ import com.liferay.portal.kernel.service.AddressLocalService;
 import com.liferay.portal.kernel.service.CountryLocalService;
 import com.liferay.portal.kernel.service.RegionLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
-import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.CountryTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.test.rule.Inject;
-import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 
 import java.math.BigDecimal;
@@ -70,10 +66,9 @@ public class TermResourceTest extends BaseTermResourceTestCase {
 
 	@ClassRule
 	@Rule
-	public static final AggregateTestRule aggregateTestRule =
-		new AggregateTestRule(
-			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE);
+	public static final PermissionCheckerMethodTestRule
+		permissionCheckerMethodTestRule =
+			PermissionCheckerMethodTestRule.INSTANCE;
 
 	@Before
 	@Override
@@ -93,9 +88,11 @@ public class TermResourceTest extends BaseTermResourceTestCase {
 			"business", 1, _serviceContext);
 
 		_country = _countryLocalService.addCountry(
-			null, "XY", "XYZ", true, true, RandomTestUtil.randomString(),
+			null, CountryTestUtil.randomA2(testCompany.getCompanyId()),
+			CountryTestUtil.randomA3(testCompany.getCompanyId()), true, true,
 			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			RandomTestUtil.nextDouble(), true, true, false, _serviceContext);
+			RandomTestUtil.randomString(), RandomTestUtil.nextDouble(), true,
+			true, false, _serviceContext);
 
 		_region = _regionLocalService.addRegion(
 			null, _country.getCountryId(), true, RandomTestUtil.randomString(),
@@ -148,13 +145,25 @@ public class TermResourceTest extends BaseTermResourceTestCase {
 					Collections.singletonMap(LocaleUtil.US, shippingOptionName),
 					RandomTestUtil.nextDouble());
 
+		_commercePaymentMethodGroupRel =
+			_commercePaymentMethodGroupRelLocalService.
+				addCommercePaymentMethodGroupRel(
+					_user.getUserId(), _commerceChannel.getGroupId(),
+					Collections.singletonMap(
+						LocaleUtil.US, RandomTestUtil.randomString()),
+					Collections.singletonMap(
+						LocaleUtil.US, RandomTestUtil.randomString()),
+					true, null, RandomTestUtil.randomString(),
+					RandomTestUtil.nextDouble(), null);
+
 		_commerceOrder = _commerceOrderLocalService.addCommerceOrder(
 			_user.getUserId(), _commerceChannel.getGroupId(),
 			_address.getAddressId(), _accountEntry.getAccountEntryId(),
 			_commerceCurrency.getCode(),
 			CommerceOrderConstants.TYPE_PK_FULFILLMENT,
 			_commerceShippingMethod.getCommerceShippingMethodId(),
-			_address.getAddressId(), "money-order",
+			_address.getAddressId(),
+			_commercePaymentMethodGroupRel.getPaymentIntegrationKey(),
 			RandomTestUtil.randomString(), 1, 1, 2022, 0, 0,
 			CommerceOrderConstants.ORDER_STATUS_OPEN,
 			CommercePaymentMethodConstants.TYPE_OFFLINE,
@@ -167,16 +176,6 @@ public class TermResourceTest extends BaseTermResourceTestCase {
 
 		_commerceOrder = _commerceOrderLocalService.updateCommerceOrder(
 			_commerceOrder);
-
-		_commercePaymentMethodGroupRel =
-			_commercePaymentMethodGroupRelLocalService.
-				addCommercePaymentMethodGroupRel(
-					_user.getUserId(), _commerceChannel.getGroupId(),
-					Collections.singletonMap(
-						LocaleUtil.US, RandomTestUtil.randomString()),
-					Collections.singletonMap(
-						LocaleUtil.US, RandomTestUtil.randomString()),
-					true, null, "money-order", 1, null);
 	}
 
 	@Ignore
@@ -429,9 +428,6 @@ public class TermResourceTest extends BaseTermResourceTestCase {
 	private CommerceOrder _commerceOrder;
 
 	@Inject
-	private CommerceOrderItemLocalService _commerceOrderItemLocalService;
-
-	@Inject
 	private CommerceOrderLocalService _commerceOrderLocalService;
 
 	@DeleteAfterTestRun
@@ -441,20 +437,12 @@ public class TermResourceTest extends BaseTermResourceTestCase {
 	private CommercePaymentMethodGroupRelLocalService
 		_commercePaymentMethodGroupRelLocalService;
 
-	@Inject
-	private CommercePaymentMethodGroupRelQualifierService
-		_commercePaymentMethodGroupRelQualifierService;
-
 	@DeleteAfterTestRun
 	private CommerceShippingFixedOption _commerceShippingFixedOption;
 
 	@Inject
 	private CommerceShippingFixedOptionLocalService
 		_commerceShippingFixedOptionLocalService;
-
-	@Inject
-	private CommerceShippingFixedOptionQualifierService
-		_commerceShippingFixedOptionQualifierService;
 
 	@DeleteAfterTestRun
 	private CommerceShippingMethod _commerceShippingMethod;

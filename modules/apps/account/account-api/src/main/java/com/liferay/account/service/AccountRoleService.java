@@ -59,9 +59,6 @@ public interface AccountRoleService extends BaseService {
 			long accountEntryId, long[] accountRoleIds, long userId)
 		throws PortalException;
 
-	public AccountRole deleteAccountRole(AccountRole accountRole)
-		throws PortalException;
-
 	public AccountRole deleteAccountRole(long accountRoleId)
 		throws PortalException;
 
@@ -91,5 +88,10 @@ public interface AccountRoleService extends BaseService {
 			long accountEntryId, long accountRoleId, long userId)
 		throws PortalException;
 
+	public AccountRole updateAccountRole(
+			long accountRoleId, String name, Map<Locale, String> titleMap,
+			Map<Locale, String> descriptionMap)
+		throws PortalException;
+
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1435157455
+// LIFERAY-SERVICE-BUILDER-HASH:1664911125

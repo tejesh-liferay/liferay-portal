@@ -18,7 +18,6 @@ import jakarta.portlet.RenderResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -54,17 +53,17 @@ public class IGUtil {
 			for (int i = 0; i < ancestorFolders.size(); i++) {
 				Folder ancestorFolder = ancestorFolders.get(i);
 
-				if (rootFolderId == ancestorFolder.getFolderId()) {
-					indexOfRootFolder = i;
+				if (rootFolderId != ancestorFolder.getFolderId()) {
+					continue;
 				}
+
+				indexOfRootFolder = i;
 			}
 
 			if (indexOfRootFolder > -1) {
 				ancestorFolders = ancestorFolders.subList(0, indexOfRootFolder);
 			}
 		}
-
-		Collections.reverse(new ArrayList<>(ancestorFolders));
 
 		long repositoryId = 0;
 
@@ -76,7 +75,7 @@ public class IGUtil {
 				dlPortletInstanceSettingsHelper.getSelectedRepositoryId();
 		}
 
-		for (Folder ancestorFolder : ancestorFolders) {
+		for (Folder ancestorFolder : ancestorFolders.reversed()) {
 			portletURL.setParameter(
 				"repositoryId", String.valueOf(repositoryId));
 			portletURL.setParameter(

@@ -10,11 +10,7 @@ import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.search.filter.ComplexQueryPart;
-import com.liferay.portal.search.filter.ComplexQueryPartBuilder;
-import com.liferay.portal.search.filter.ComplexQueryPartBuilderFactory;
 import com.liferay.portal.search.rescore.Rescore.ScoreMode;
-import com.liferay.portal.search.rescore.RescoreBuilder;
-import com.liferay.portal.search.rescore.RescoreBuilderFactory;
 import com.liferay.portal.search.searcher.SearchRequestBuilder;
 import com.liferay.search.experiences.blueprint.exception.InvalidQueryEntryException;
 import com.liferay.search.experiences.internal.blueprint.condition.SXPConditionEvaluator;
@@ -39,14 +35,8 @@ import java.util.function.Function;
 public class QuerySXPSearchRequestBodyContributor
 	implements SXPSearchRequestBodyContributor {
 
-	public QuerySXPSearchRequestBodyContributor(
-		ComplexQueryPartBuilderFactory complexQueryPartBuilderFactory,
-		QueryConverter queryConverter,
-		RescoreBuilderFactory rescoreBuilderFactory) {
-
-		_complexQueryPartBuilderFactory = complexQueryPartBuilderFactory;
+	public QuerySXPSearchRequestBodyContributor(QueryConverter queryConverter) {
 		_queryConverter = queryConverter;
-		_rescoreBuilderFactory = rescoreBuilderFactory;
 	}
 
 	@Override
@@ -182,18 +172,17 @@ public class QuerySXPSearchRequestBodyContributor
 	}
 
 	private ComplexQueryPart _toComplexQueryPart(Clause clause) {
-		ComplexQueryPartBuilder complexQueryPartBuilder =
-			_complexQueryPartBuilderFactory.builder();
+		ComplexQueryPart.Builder builder = new ComplexQueryPart.Builder();
 
 		if (clause.getAdditive() != null) {
-			complexQueryPartBuilder.additive(clause.getAdditive());
+			builder.additive(clause.getAdditive());
 		}
 
 		if (clause.getDisabled() != null) {
-			complexQueryPartBuilder.disabled(clause.getDisabled());
+			builder.disabled(clause.getDisabled());
 		}
 
-		return complexQueryPartBuilder.boost(
+		return builder.boost(
 			clause.getBoost()
 		).field(
 			clause.getField()
@@ -217,16 +206,17 @@ public class QuerySXPSearchRequestBodyContributor
 	private com.liferay.portal.search.rescore.Rescore _toRescore(
 		Rescore rescore) {
 
-		RescoreBuilder rescoreBuilder = _rescoreBuilderFactory.builder(
-			_queryConverter.toQuery((JSONObject)rescore.getQuery()));
+		com.liferay.portal.search.rescore.Rescore.Builder builder =
+			new com.liferay.portal.search.rescore.Rescore.Builder(
+				_queryConverter.toQuery((JSONObject)rescore.getQuery()));
 
 		if (rescore.getScoreMode() != null) {
-			rescoreBuilder.scoreMode(
+			builder.scoreMode(
 				ScoreMode.valueOf(
 					StringUtil.toUpperCase(rescore.getScoreMode())));
 		}
 
-		return rescoreBuilder.queryWeight(
+		return builder.queryWeight(
 			GetterUtil.getFloat(rescore.getQueryWeight())
 		).rescoreQueryWeight(
 			GetterUtil.getFloat(rescore.getRescoreQueryWeight())
@@ -235,9 +225,6 @@ public class QuerySXPSearchRequestBodyContributor
 		).build();
 	}
 
-	private final ComplexQueryPartBuilderFactory
-		_complexQueryPartBuilderFactory;
 	private final QueryConverter _queryConverter;
-	private final RescoreBuilderFactory _rescoreBuilderFactory;
 
 }

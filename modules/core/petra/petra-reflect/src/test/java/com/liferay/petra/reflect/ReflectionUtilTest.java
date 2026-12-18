@@ -5,12 +5,15 @@
 
 package com.liferay.petra.reflect;
 
-import com.liferay.portal.kernel.test.SwappableSecurityManager;
+import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.CodeCoverageAssertor;
 import com.liferay.portal.kernel.test.rule.NewEnv;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
+import java.io.IOException;
+
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -18,12 +21,8 @@ import java.lang.reflect.Modifier;
 import java.net.URL;
 import java.net.URLClassLoader;
 
-import java.security.Permission;
-
 import java.util.Arrays;
-import java.util.Objects;
 import java.util.concurrent.Callable;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.Assert;
@@ -43,45 +42,26 @@ public class ReflectionUtilTest {
 			CodeCoverageAssertor.INSTANCE, LiferayUnitTestRule.INSTANCE);
 
 	@NewEnv(type = NewEnv.Type.JVM)
-	@NewEnv.JVMArgsLine("-Djava.security.manager=allow")
 	@Test
 	public void testClassInitializationFailure() throws Exception {
-		SecurityException securityException = new SecurityException();
-
-		try (SwappableSecurityManager swappableSecurityManager =
-				new SwappableSecurityManager() {
-
-					@Override
-					public void checkPermission(Permission permission) {
-						if (Objects.equals(
-								permission.getName(),
-								"accessDeclaredMembers")) {
-
-							throw securityException;
-						}
-					}
-
-				}) {
-
-			swappableSecurityManager.install();
-
-			Class.forName(ReflectionUtil.class.getName());
+		try {
+			_initializeReflectionUtil(MethodHandles.publicLookup());
 
 			Assert.fail();
 		}
 		catch (ExceptionInInitializerError eiie) {
-			Assert.assertSame(securityException, eiie.getCause());
+			Throwable throwable = eiie.getCause();
+
+			Assert.assertSame(
+				IllegalAccessException.class, throwable.getClass());
 		}
 	}
 
 	@NewEnv(type = NewEnv.Type.JVM)
-	@NewEnv.JVMArgsLine("-Djava.security.manager=allow")
 	@Test
 	public void testClassInitializationFallback() throws Exception {
 		_runInFallbackMode(
 			() -> {
-				Class.forName(ReflectionUtil.class.getName());
-
 				Field field = ReflectionUtil.class.getDeclaredField(
 					"_fetchDeclaredFieldMethodHandle");
 
@@ -207,7 +187,6 @@ public class ReflectionUtilTest {
 	}
 
 	@NewEnv(type = NewEnv.Type.JVM)
-	@NewEnv.JVMArgsLine("-Djava.security.manager=allow")
 	@Test
 	public void testFetchDeclaredFieldFallback() throws Exception {
 		_runInFallbackMode(
@@ -265,7 +244,6 @@ public class ReflectionUtilTest {
 	}
 
 	@NewEnv(type = NewEnv.Type.JVM)
-	@NewEnv.JVMArgsLine("-Djava.security.manager=allow")
 	@Test
 	public void testFetchDeclaredMethodFallback() throws Exception {
 		_runInFallbackMode(
@@ -321,7 +299,6 @@ public class ReflectionUtilTest {
 	}
 
 	@NewEnv(type = NewEnv.Type.JVM)
-	@NewEnv.JVMArgsLine("-Djava.security.manager=allow")
 	@Test
 	public void testFetchFieldFallback() throws Exception {
 		_runInFallbackMode(
@@ -384,7 +361,6 @@ public class ReflectionUtilTest {
 	}
 
 	@NewEnv(type = NewEnv.Type.JVM)
-	@NewEnv.JVMArgsLine("-Djava.security.manager=allow")
 	@Test
 	public void testFetchMethodFallback() throws Exception {
 		_runInFallbackMode(
@@ -498,8 +474,9 @@ public class ReflectionUtilTest {
 	public void testGetInterfaces() {
 		Class<?>[] interfaces = ReflectionUtil.getInterfaces(new TestClass());
 
-		Assert.assertEquals(Arrays.toString(interfaces), 1, interfaces.length);
 		Assert.assertSame(TestInterface.class, interfaces[0]);
+
+		Assert.assertEquals(Arrays.toString(interfaces), 1, interfaces.length);
 
 		AtomicReference<ClassNotFoundException> atomicReference =
 			new AtomicReference<>();
@@ -519,6 +496,23 @@ public class ReflectionUtilTest {
 	}
 
 	@Test
+	public void testNewInstance() throws Exception {
+		NewInstanceClass newInstanceClass = ReflectionUtil.newInstance(
+			NewInstanceClass.class);
+
+		Assert.assertSame(NewInstanceClass.class, newInstanceClass.getClass());
+
+		try {
+			ReflectionUtil.newInstance(ThrowingConstructorClass.class);
+
+			Assert.fail();
+		}
+		catch (Exception exception) {
+			Assert.assertSame(_ioException, exception);
+		}
+	}
+
+	@Test
 	public void testThrowException() {
 		Exception exception1 = new Exception();
 
@@ -532,33 +526,43 @@ public class ReflectionUtilTest {
 		}
 	}
 
-	private void _runInFallbackMode(Callable<Void> callable) throws Exception {
-		Thread currentThread = Thread.currentThread();
+	public static class NewInstanceClass {
+	}
 
-		AtomicInteger counter = new AtomicInteger();
+	public static class ThrowingConstructorClass {
 
-		try (SwappableSecurityManager swappableSecurityManager =
-				new SwappableSecurityManager() {
+		public ThrowingConstructorClass() throws IOException {
+			throw _ioException;
+		}
 
-					@Override
-					public void checkPermission(Permission permission) {
-						if ((currentThread == Thread.currentThread()) &&
-							Objects.equals(
-								permission.getName(),
-								"accessDeclaredMembers") &&
-							(counter.incrementAndGet() == 2)) {
+	}
 
-							throw new SecurityException();
-						}
-					}
+	private void _initializeReflectionUtil(MethodHandles.Lookup lookup)
+		throws Exception {
 
-				}) {
+		String className = ReflectionUtil.class.getName();
 
-			swappableSecurityManager.install();
+		MethodHandles.Lookup implLookup =
+			ReflectionTestUtil.getAndSetFieldValue(
+				MethodHandles.Lookup.class, "IMPL_LOOKUP", lookup);
 
-			callable.call();
+		try {
+			Class.forName(className);
+		}
+		finally {
+			ReflectionTestUtil.setFieldValue(
+				MethodHandles.Lookup.class, "IMPL_LOOKUP", implLookup);
 		}
 	}
+
+	private void _runInFallbackMode(Callable<Void> callable) throws Exception {
+		_initializeReflectionUtil(
+			MethodHandles.privateLookupIn(Class.class, MethodHandles.lookup()));
+
+		callable.call();
+	}
+
+	private static final IOException _ioException = new IOException();
 
 	private static class TestClass implements TestInterface {
 

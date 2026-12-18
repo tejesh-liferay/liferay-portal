@@ -20,8 +20,10 @@ import com.liferay.asset.kernel.AssetRendererFactoryRegistryUtil;
 import com.liferay.asset.kernel.model.AssetCategory;
 import com.liferay.asset.kernel.model.AssetEntry;
 import com.liferay.asset.kernel.model.AssetRendererFactory;
+import com.liferay.asset.kernel.model.AssetVocabulary;
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
+import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
 import com.liferay.asset.link.constants.AssetLinkConstants;
 import com.liferay.asset.link.service.AssetLinkLocalService;
 import com.liferay.asset.list.model.AssetListEntry;
@@ -184,7 +186,6 @@ import com.liferay.portal.kernel.service.ThemeLocalService;
 import com.liferay.portal.kernel.service.UserGroupLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
-import com.liferay.portal.kernel.settings.ArchivedSettingsFactory;
 import com.liferay.portal.kernel.template.TemplateConstants;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.CalendarFactoryUtil;
@@ -210,7 +211,6 @@ import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.zip.ZipWriter;
-import com.liferay.portal.kernel.zip.ZipWriterFactory;
 import com.liferay.portal.language.override.service.PLOEntryLocalService;
 import com.liferay.portal.security.service.access.policy.model.SAPEntry;
 import com.liferay.portal.security.service.access.policy.service.SAPEntryLocalService;
@@ -287,11 +287,11 @@ public class BundleSiteInitializer implements SiteInitializer {
 		AccountResource.Factory accountResourceFactory,
 		AccountRoleLocalService accountRoleLocalService,
 		AccountRoleResource.Factory accountRoleResourceFactory,
-		ArchivedSettingsFactory archivedSettingsFactory,
 		AssetCategoryLocalService assetCategoryLocalService,
 		AssetEntryLocalService assetEntryLocalService,
 		AssetLinkLocalService assetLinkLocalService,
 		AssetListEntryLocalService assetListEntryLocalService,
+		AssetVocabularyLocalService assetVocabularyLocalService,
 		BlogPostingResource.Factory blogPostingResourceFactory,
 		CETManager cetManager,
 		ClientExtensionEntryLocalService clientExtensionEntryLocalService,
@@ -371,8 +371,7 @@ public class BundleSiteInitializer implements SiteInitializer {
 		UserGroupLocalService userGroupLocalService,
 		UserLocalService userLocalService,
 		WorkflowDefinitionLinkLocalService workflowDefinitionLinkLocalService,
-		WorkflowDefinitionResource.Factory workflowDefinitionResourceFactory,
-		ZipWriterFactory zipWriterFactory) {
+		WorkflowDefinitionResource.Factory workflowDefinitionResourceFactory) {
 
 		_accountEntryLocalService = accountEntryLocalService;
 		_accountEntryOrganizationRelLocalService =
@@ -382,11 +381,11 @@ public class BundleSiteInitializer implements SiteInitializer {
 		_accountResourceFactory = accountResourceFactory;
 		_accountRoleLocalService = accountRoleLocalService;
 		_accountRoleResourceFactory = accountRoleResourceFactory;
-		_archivedSettingsFactory = archivedSettingsFactory;
 		_assetCategoryLocalService = assetCategoryLocalService;
 		_assetEntryLocalService = assetEntryLocalService;
 		_assetLinkLocalService = assetLinkLocalService;
 		_assetListEntryLocalService = assetListEntryLocalService;
+		_assetVocabularyLocalService = assetVocabularyLocalService;
 		_blogPostingResourceFactory = blogPostingResourceFactory;
 		_cetManager = cetManager;
 		_clientExtensionEntryLocalService = clientExtensionEntryLocalService;
@@ -477,7 +476,6 @@ public class BundleSiteInitializer implements SiteInitializer {
 		_workflowDefinitionLinkLocalService =
 			workflowDefinitionLinkLocalService;
 		_workflowDefinitionResourceFactory = workflowDefinitionResourceFactory;
-		_zipWriterFactory = zipWriterFactory;
 
 		BundleWiring bundleWiring = _siteBundle.adapt(BundleWiring.class);
 
@@ -570,7 +568,6 @@ public class BundleSiteInitializer implements SiteInitializer {
 		}
 		finally {
 			BatchEngineUnitThreadLocal.setFileName(StringPool.BLANK);
-			ServiceContextThreadLocal.popServiceContext();
 		}
 
 		if (_log.isInfoEnabled()) {
@@ -656,12 +653,14 @@ public class BundleSiteInitializer implements SiteInitializer {
 						AccountEntry.class.getName(),
 						accountEntry.getAccountEntryId());
 
-				if (accountGroupRel == null) {
-					_accountGroupRelService.addAccountGroupRel(
-						accountGroup.getAccountGroupId(),
-						AccountEntry.class.getName(),
-						accountEntry.getAccountEntryId());
+				if (accountGroupRel != null) {
+					continue;
 				}
+
+				_accountGroupRelService.addAccountGroupRel(
+					accountGroup.getAccountGroupId(),
+					AccountEntry.class.getName(),
+					accountEntry.getAccountEntryId());
 			}
 		}
 	}
@@ -924,7 +923,7 @@ public class BundleSiteInitializer implements SiteInitializer {
 			return;
 		}
 
-		ZipWriter zipWriter = _zipWriterFactory.getZipWriter();
+		ZipWriter zipWriter = new ZipWriter();
 
 		while (enumeration.hasMoreElements()) {
 			URL url = enumeration.nextElement();
@@ -1118,7 +1117,7 @@ public class BundleSiteInitializer implements SiteInitializer {
 			return;
 		}
 
-		ZipWriter zipWriter = _zipWriterFactory.getZipWriter();
+		ZipWriter zipWriter = new ZipWriter();
 
 		while (enumeration.hasMoreElements()) {
 			URL url = enumeration.nextElement();
@@ -1200,7 +1199,7 @@ public class BundleSiteInitializer implements SiteInitializer {
 			return;
 		}
 
-		ZipWriter zipWriter = _zipWriterFactory.getZipWriter();
+		ZipWriter zipWriter = new ZipWriter();
 
 		while (enumeration.hasMoreElements()) {
 			URL url = enumeration.nextElement();
@@ -1631,6 +1630,13 @@ public class BundleSiteInitializer implements SiteInitializer {
 				filterByJSONObject.getString("value"));
 		}
 
+		JSONArray filtersJSONArray = unicodePropertiesJSONObject.getJSONArray(
+			"filters");
+
+		if (!JSONUtil.isEmpty(filtersJSONArray)) {
+			map.put("filters", filtersJSONArray.toString());
+		}
+
 		Object[] orderByObjects = JSONUtil.toObjectArray(
 			unicodePropertiesJSONObject.getJSONArray("orderBy"));
 
@@ -1640,24 +1646,6 @@ public class BundleSiteInitializer implements SiteInitializer {
 			map.put(
 				orderByJSONObject.getString("key"),
 				orderByJSONObject.getString("value"));
-		}
-
-		String[] assetTagNames = JSONUtil.toStringArray(
-			assetListJSONObject.getJSONArray("assetTagNames"));
-
-		for (int i = 0; i < assetTagNames.length; i++) {
-			map.put("queryValues" + i, assetTagNames[i]);
-
-			Object[] queryObjects = JSONUtil.toObjectArray(
-				unicodePropertiesJSONObject.getJSONArray("query"));
-
-			for (Object queryObject : queryObjects) {
-				JSONObject queryJSONObject = (JSONObject)queryObject;
-
-				map.put(
-					queryJSONObject.getString("key"),
-					queryJSONObject.getString("value"));
-			}
 		}
 
 		if (assetListEntry == null) {
@@ -2202,12 +2190,14 @@ public class BundleSiteInitializer implements SiteInitializer {
 
 			Group scopeGroup = serviceContext.getScopeGroup();
 
-			if (scopeGroup.isSite()) {
-				_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
-					(group != null) ? group.getClassPK() :
-						depotEntry.getDepotEntryId(),
-					serviceContext.getScopeGroupId());
+			if (!scopeGroup.isSite()) {
+				continue;
 			}
+
+			_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+				(group != null) ? group.getClassPK() :
+					depotEntry.getDepotEntryId(),
+				serviceContext.getScopeGroupId());
 		}
 	}
 
@@ -2498,24 +2488,25 @@ public class BundleSiteInitializer implements SiteInitializer {
 					_getExpandoAttributeValue(jsonObject));
 			}
 
-			if (jsonObject.has("properties")) {
-				UnicodeProperties unicodeProperties = new UnicodeProperties(
-					true);
-
-				JSONObject propertiesJSONObject = jsonObject.getJSONObject(
-					"properties");
-
-				Map<String, Object> map = propertiesJSONObject.toMap();
-
-				for (Map.Entry<String, Object> entry : map.entrySet()) {
-					unicodeProperties.setProperty(
-						TextFormatter.format(entry.getKey(), TextFormatter.K),
-						String.valueOf(entry.getValue()));
-				}
-
-				expandoBridge.setAttributeProperties(
-					jsonObject.getString("name"), unicodeProperties);
+			if (!jsonObject.has("properties")) {
+				continue;
 			}
+
+			UnicodeProperties unicodeProperties = new UnicodeProperties(true);
+
+			JSONObject propertiesJSONObject = jsonObject.getJSONObject(
+				"properties");
+
+			Map<String, Object> map = propertiesJSONObject.toMap();
+
+			for (Map.Entry<String, Object> entry : map.entrySet()) {
+				unicodeProperties.setProperty(
+					TextFormatter.format(entry.getKey(), TextFormatter.K),
+					String.valueOf(entry.getValue()));
+			}
+
+			expandoBridge.setAttributeProperties(
+				jsonObject.getString("name"), unicodeProperties);
 		}
 	}
 
@@ -2969,12 +2960,14 @@ public class BundleSiteInitializer implements SiteInitializer {
 		resourcePaths = sortedResourcePaths;
 
 		for (String resourcePath : resourcePaths) {
-			if (resourcePath.endsWith("/")) {
-				layoutsMap.putAll(
-					_addOrUpdateLayout(
-						layout.getLayoutId(), resourcePath, serviceContext,
-						stringUtilReplaceValues));
+			if (!resourcePath.endsWith("/")) {
+				continue;
 			}
+
+			layoutsMap.putAll(
+				_addOrUpdateLayout(
+					layout.getLayoutId(), resourcePath, serviceContext,
+					stringUtilReplaceValues));
 		}
 
 		return layoutsMap;
@@ -3133,12 +3126,14 @@ public class BundleSiteInitializer implements SiteInitializer {
 		resourcePaths = sortedResourcePaths;
 
 		for (String resourcePath : resourcePaths) {
-			if (resourcePath.endsWith("/")) {
-				layoutsMap.putAll(
-					_addOrUpdateLayout(
-						LayoutConstants.DEFAULT_PARENT_LAYOUT_ID, resourcePath,
-						serviceContext, stringUtilReplaceValues));
+			if (!resourcePath.endsWith("/")) {
+				continue;
 			}
+
+			layoutsMap.putAll(
+				_addOrUpdateLayout(
+					LayoutConstants.DEFAULT_PARENT_LAYOUT_ID, resourcePath,
+					serviceContext, stringUtilReplaceValues));
 		}
 	}
 
@@ -3801,8 +3796,7 @@ public class BundleSiteInitializer implements SiteInitializer {
 						StringBundler.concat(
 							"No resource action found with name ",
 							jsonObject.getString("resourceName"),
-							" and action IDs ",
-							ArrayUtil.toString(actionIds, "")));
+							" and action IDs ", StringUtil.merge(actionIds)));
 				}
 
 				continue;
@@ -4094,6 +4088,8 @@ public class BundleSiteInitializer implements SiteInitializer {
 			Map<String, String> stringUtilReplaceValues)
 		throws Exception {
 
+		_languageKeyResolver.expand(serviceContext.getCompanyId(), jsonObject);
+
 		SiteNavigationMenu siteNavigationMenu =
 			_siteNavigationMenuLocalService.
 				fetchSiteNavigationMenuByExternalReferenceCode(
@@ -4183,30 +4179,32 @@ public class BundleSiteInitializer implements SiteInitializer {
 				}
 			}
 			else if (type.equals(SiteNavigationMenuItemTypeConstants.NODE)) {
+				if (menuItemJSONObject.getBoolean("append")) {
+					SiteNavigationMenuItem siteNavigationMenuItem =
+						_siteNavigationMenuItemLocalService.
+							fetchSiteNavigationMenuItemByExternalReferenceCode(
+								menuItemJSONObject.getString(
+									"externalReferenceCode"),
+								serviceContext.getScopeGroupId());
+
+					if (siteNavigationMenuItem != null) {
+						_addOrUpdateSiteNavigationMenuItems(
+							menuItemJSONObject, siteNavigationMenu,
+							siteNavigationMenuItem.
+								getSiteNavigationMenuItemId(),
+							serviceContext, siteNavigationMenuItemSettings,
+							stringUtilReplaceValues);
+					}
+
+					continue;
+				}
+
 				UnicodePropertiesBuilder.UnicodePropertiesWrapper
 					unicodePropertiesWrapper =
 						_getNavigationMenuItemUnicodePropertiesWrapper(
 							menuItemJSONObject);
 
 				if (unicodePropertiesWrapper == null) {
-					if (menuItemJSONObject.getBoolean("append")) {
-						SiteNavigationMenuItem siteNavigationMenuItem =
-							_siteNavigationMenuItemLocalService.
-								fetchSiteNavigationMenuItemByExternalReferenceCode(
-									menuItemJSONObject.getString(
-										"externalReferenceCode"),
-									serviceContext.getScopeGroupId());
-
-						if (siteNavigationMenuItem != null) {
-							_addOrUpdateSiteNavigationMenuItems(
-								menuItemJSONObject, siteNavigationMenu,
-								siteNavigationMenuItem.
-									getSiteNavigationMenuItemId(),
-								serviceContext, siteNavigationMenuItemSettings,
-								stringUtilReplaceValues);
-						}
-					}
-
 					continue;
 				}
 
@@ -4443,12 +4441,27 @@ public class BundleSiteInitializer implements SiteInitializer {
 			if (Validator.isNotNull(
 					taxonomyVocabulary.getExternalReferenceCode())) {
 
-				taxonomyVocabulary =
-					taxonomyVocabularyResource.
-						putSiteTaxonomyVocabularyByExternalReferenceCode(
-							groupId,
+				AssetVocabulary assetVocabulary =
+					_assetVocabularyLocalService.
+						fetchAssetVocabularyByExternalReferenceCode(
 							taxonomyVocabulary.getExternalReferenceCode(),
-							taxonomyVocabulary);
+							groupId);
+
+				if ((assetVocabulary != null) && assetVocabulary.isSystem()) {
+					taxonomyVocabulary =
+						taxonomyVocabularyResource.
+							getSiteTaxonomyVocabularyByExternalReferenceCode(
+								groupId,
+								taxonomyVocabulary.getExternalReferenceCode());
+				}
+				else {
+					taxonomyVocabulary =
+						taxonomyVocabularyResource.
+							putSiteTaxonomyVocabularyByExternalReferenceCode(
+								groupId,
+								taxonomyVocabulary.getExternalReferenceCode(),
+								taxonomyVocabulary);
+				}
 			}
 			else {
 				Page<TaxonomyVocabulary> taxonomyVocabularyPage =
@@ -4796,12 +4809,14 @@ public class BundleSiteInitializer implements SiteInitializer {
 				parentResourcePath);
 
 			for (String resourcePath : resourcePaths) {
-				if (resourcePath.endsWith("/")) {
-					_addOrUpdateLayoutContent(
-						layout, resourcePath,
-						segmentsExperience.getSegmentsExperienceId(),
-						serviceContext, stringUtilReplaceValues);
+				if (!resourcePath.endsWith("/")) {
+					continue;
 				}
+
+				_addOrUpdateLayoutContent(
+					layout, resourcePath,
+					segmentsExperience.getSegmentsExperienceId(),
+					serviceContext, stringUtilReplaceValues);
 			}
 		}
 	}
@@ -4839,7 +4854,7 @@ public class BundleSiteInitializer implements SiteInitializer {
 			return;
 		}
 
-		List<Long> roleIds = new ArrayList<>();
+		List<String> roleExternalReferenceCodes = new ArrayList<>();
 
 		for (int i = 0; i < accessToControlMenuRoleNamesJSONArray.length();
 			 i++) {
@@ -4858,11 +4873,12 @@ public class BundleSiteInitializer implements SiteInitializer {
 				continue;
 			}
 
-			roleIds.add(role.getRoleId());
+			roleExternalReferenceCodes.add(role.getExternalReferenceCode());
 		}
 
 		_menuAccessConfigurationManager.updateMenuAccessConfiguration(
-			serviceContext.getScopeGroupId(), ArrayUtil.toStringArray(roleIds),
+			serviceContext.getScopeGroupId(),
+			ArrayUtil.toStringArray(roleExternalReferenceCodes),
 			jsonObject.getBoolean("showControlMenuByRole"));
 	}
 
@@ -4912,7 +4928,7 @@ public class BundleSiteInitializer implements SiteInitializer {
 			return;
 		}
 
-		ZipWriter zipWriter = _zipWriterFactory.getZipWriter();
+		ZipWriter zipWriter = new ZipWriter();
 
 		while (enumeration.hasMoreElements()) {
 			URL url = enumeration.nextElement();
@@ -5204,13 +5220,15 @@ public class BundleSiteInitializer implements SiteInitializer {
 						rolesJSONArray.getString(j)));
 			}
 
-			if (ListUtil.isNotEmpty(roles)) {
-				User user = _userLocalService.fetchUserByEmailAddress(
-					serviceContext.getCompanyId(),
-					jsonObject.getString("emailAddress"));
-
-				_roleLocalService.addUserRoles(user.getUserId(), roles);
+			if (ListUtil.isEmpty(roles)) {
+				continue;
 			}
+
+			User user = _userLocalService.fetchUserByEmailAddress(
+				serviceContext.getCompanyId(),
+				jsonObject.getString("emailAddress"));
+
+			_roleLocalService.addUserRoles(user.getUserId(), roles);
 		}
 	}
 
@@ -5768,9 +5786,11 @@ public class BundleSiteInitializer implements SiteInitializer {
 					fetchAssetCategoryByExternalReferenceCode(
 						externalReferenceCode, groupId);
 
-			if (assetCategory != null) {
-				assetCategoryIds.add(assetCategory.getCategoryId());
+			if (assetCategory == null) {
+				continue;
 			}
+
+			assetCategoryIds.add(assetCategory.getCategoryId());
 		}
 
 		return ArrayUtil.toLongArray(assetCategoryIds);
@@ -6137,39 +6157,46 @@ public class BundleSiteInitializer implements SiteInitializer {
 
 		ServiceContextThreadLocal.pushServiceContext(serviceContext);
 
-		List<R> rList = new ArrayList<>();
-		Map<R, List<R>> rMap = _createRMap(serviceContext);
+		try {
+			List<R> rList = new ArrayList<>();
+			Map<R, List<R>> rMap = _createRMap(serviceContext);
 
-		while (rList.size() != rMap.size()) {
-			int size = rList.size();
+			while (rList.size() != rMap.size()) {
+				int size = rList.size();
 
-			for (Map.Entry<R, List<R>> entry : rMap.entrySet()) {
-				R r = entry.getKey();
+				for (Map.Entry<R, List<R>> entry : rMap.entrySet()) {
+					R r = entry.getKey();
 
-				if (rList.contains(r) || !rList.containsAll(entry.getValue())) {
-					continue;
+					if (rList.contains(r) ||
+						!rList.containsAll(entry.getValue())) {
+
+						continue;
+					}
+
+					long startTime = System.currentTimeMillis();
+
+					r._unsafeRunnable.run();
+
+					if (_log.isInfoEnabled()) {
+						_log.info(
+							StringBundler.concat(
+								"Invoking ", r._name, " took ",
+								System.currentTimeMillis() - startTime, " ms"));
+					}
+
+					rList.add(r);
 				}
 
-				long startTime = System.currentTimeMillis();
-
-				r._unsafeRunnable.run();
-
-				if (_log.isInfoEnabled()) {
-					_log.info(
-						StringBundler.concat(
-							"Invoking ", r._name, " took ",
-							System.currentTimeMillis() - startTime, " ms"));
+				if (size == rList.size()) {
+					throw new InitializationException("Circular dependency");
 				}
-
-				rList.add(r);
 			}
 
-			if (size == rList.size()) {
-				throw new InitializationException("Circular dependency");
-			}
+			_updateGroupSiteInitializerKey(groupId);
 		}
-
-		_updateGroupSiteInitializerKey(groupId);
+		finally {
+			ServiceContextThreadLocal.popServiceContext();
+		}
 	}
 
 	private void _publishObjectDefinitions(
@@ -6262,11 +6289,13 @@ public class BundleSiteInitializer implements SiteInitializer {
 					LayoutUtilityPageEntryTypeConverter.convertToInternalValue(
 						type));
 
-			if (layoutUtilityPageEntry != null) {
-				_layoutUtilityPageEntryLocalService.
-					setDefaultLayoutUtilityPageEntry(
-						layoutUtilityPageEntry.getLayoutUtilityPageEntryId());
+			if (layoutUtilityPageEntry == null) {
+				continue;
 			}
+
+			_layoutUtilityPageEntryLocalService.
+				setDefaultLayoutUtilityPageEntry(
+					layoutUtilityPageEntry.getLayoutUtilityPageEntryId());
 		}
 	}
 
@@ -6505,11 +6534,11 @@ public class BundleSiteInitializer implements SiteInitializer {
 	private final AccountResource.Factory _accountResourceFactory;
 	private final AccountRoleLocalService _accountRoleLocalService;
 	private final AccountRoleResource.Factory _accountRoleResourceFactory;
-	private final ArchivedSettingsFactory _archivedSettingsFactory;
 	private final AssetCategoryLocalService _assetCategoryLocalService;
 	private final AssetEntryLocalService _assetEntryLocalService;
 	private final AssetLinkLocalService _assetLinkLocalService;
 	private final AssetListEntryLocalService _assetListEntryLocalService;
+	private final AssetVocabularyLocalService _assetVocabularyLocalService;
 	private final BlogPostingResource.Factory _blogPostingResourceFactory;
 	private final CETManager _cetManager;
 	private final ClassLoader _classLoader;
@@ -6618,7 +6647,6 @@ public class BundleSiteInitializer implements SiteInitializer {
 		_workflowDefinitionLinkLocalService;
 	private final WorkflowDefinitionResource.Factory
 		_workflowDefinitionResourceFactory;
-	private final ZipWriterFactory _zipWriterFactory;
 
 	private class R {
 

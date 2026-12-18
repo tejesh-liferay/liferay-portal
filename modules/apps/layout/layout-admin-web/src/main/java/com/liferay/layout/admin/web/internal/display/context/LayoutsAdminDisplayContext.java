@@ -15,6 +15,7 @@ import com.liferay.client.extension.type.CET;
 import com.liferay.client.extension.type.item.selector.CETItemSelectorCriterion;
 import com.liferay.client.extension.type.item.selector.CETItemSelectorReturnType;
 import com.liferay.client.extension.type.manager.CETManager;
+import com.liferay.depot.group.provider.SiteConnectedGroupGroupProvider;
 import com.liferay.design.library.util.DesignLibraryUtil;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.service.DLFileEntryLocalServiceUtil;
@@ -148,7 +149,8 @@ public class LayoutsAdminDisplayContext {
 		LayoutSetPrototypeHelper layoutSetPrototypeHelper,
 		LayoutSetSEORobotsProvider layoutSetSEORobotsProvider,
 		LiferayPortletRequest liferayPortletRequest,
-		LiferayPortletResponse liferayPortletResponse) {
+		LiferayPortletResponse liferayPortletResponse,
+		SiteConnectedGroupGroupProvider siteConnectedGroupGroupProvider) {
 
 		_itemSelector = itemSelector;
 		_layoutActionsHelper = layoutActionsHelper;
@@ -157,6 +159,7 @@ public class LayoutsAdminDisplayContext {
 		_layoutSetSEORobotsProvider = layoutSetSEORobotsProvider;
 		_liferayPortletRequest = liferayPortletRequest;
 		_liferayPortletResponse = liferayPortletResponse;
+		_siteConnectedGroupGroupProvider = siteConnectedGroupGroupProvider;
 
 		httpServletRequest = PortalUtil.getHttpServletRequest(
 			liferayPortletRequest);
@@ -168,6 +171,19 @@ public class LayoutsAdminDisplayContext {
 
 		themeDisplay = (ThemeDisplay)liferayPortletRequest.getAttribute(
 			WebKeys.THEME_DISPLAY);
+	}
+
+	public Map<String, Object> getAIAssistantProps() {
+		return HashMapBuilder.<String, Object>put(
+			"portletNamespace", _liferayPortletResponse.getNamespace()
+		).put(
+			"siteExternalReferenceCode",
+			() -> {
+				Group scopeGroup = themeDisplay.getScopeGroup();
+
+				return scopeGroup.getExternalReferenceCode();
+			}
+		).build();
 	}
 
 	public long getActiveLayoutSetBranchId() throws PortalException {
@@ -1752,7 +1768,7 @@ public class LayoutsAdminDisplayContext {
 		return _hasLayouts;
 	}
 
-	public boolean hasRequiredVocabularies() {
+	public boolean hasRequiredVocabularies() throws PortalException {
 		long classNameId = PortalUtil.getClassNameId(Layout.class);
 
 		List<AssetVocabulary> assetVocabularies =
@@ -1863,18 +1879,18 @@ public class LayoutsAdminDisplayContext {
 			return _privateLayout;
 		}
 
-		Group selGroup = getSelGroup();
-
-		if (selGroup.isLayoutSetPrototype()) {
-			_privateLayout = true;
-
-			return _privateLayout;
-		}
-
 		if (getSelLayout() != null) {
 			Layout selLayout = getSelLayout();
 
 			_privateLayout = selLayout.isPrivateLayout();
+
+			return _privateLayout;
+		}
+
+		Group selGroup = getSelGroup();
+
+		if (selGroup.isLayoutSetPrototype()) {
+			_privateLayout = true;
 
 			return _privateLayout;
 		}
@@ -1963,25 +1979,27 @@ public class LayoutsAdminDisplayContext {
 		return false;
 	}
 
-	public boolean isShowCategorization() {
+	public boolean isShowCategorization() throws PortalException {
 		long classNameId = PortalUtil.getClassNameId(Layout.class);
 
 		List<AssetVocabulary> assetVocabularies =
 			AssetVocabularyServiceUtil.getGroupVocabularies(_getGroupIds());
 
 		for (AssetVocabulary assetVocabulary : assetVocabularies) {
-			if (assetVocabulary.isAssociatedToClassNameId(classNameId) &&
-				assetVocabulary.isRequired(
+			if (!assetVocabulary.isAssociatedToClassNameId(classNameId) ||
+				!assetVocabulary.isRequired(
 					classNameId, 0, themeDisplay.getScopeGroupId())) {
 
-				int assetVocabularyCategoriesCount =
-					AssetCategoryServiceUtil.getVocabularyCategoriesCount(
-						assetVocabulary.getGroupId(),
-						assetVocabulary.getVocabularyId());
+				continue;
+			}
 
-				if (assetVocabularyCategoriesCount > 0) {
-					return true;
-				}
+			int assetVocabularyCategoriesCount =
+				AssetCategoryServiceUtil.getVocabularyCategoriesCount(
+					assetVocabulary.getGroupId(),
+					assetVocabulary.getVocabularyId());
+
+			if (assetVocabularyCategoriesCount > 0) {
+				return true;
 			}
 		}
 
@@ -2324,9 +2342,10 @@ public class LayoutsAdminDisplayContext {
 		).buildString();
 	}
 
-	private long[] _getGroupIds() {
-		return PortalUtil.getCurrentAndAncestorSiteGroupIds(
-			themeDisplay.getScopeGroupId());
+	private long[] _getGroupIds() throws PortalException {
+		return _siteConnectedGroupGroupProvider.
+			getCurrentAndAncestorSiteAndDepotGroupIds(
+				themeDisplay.getScopeGroupId());
 	}
 
 	private String _getHelpText() {
@@ -2665,6 +2684,8 @@ public class LayoutsAdminDisplayContext {
 	private Layout _selLayout;
 	private LayoutSet _selLayoutSet;
 	private Long _selPlid;
+	private final SiteConnectedGroupGroupProvider
+		_siteConnectedGroupGroupProvider;
 	private String _tabs1;
 	private String _themeId;
 	private String[] _types;

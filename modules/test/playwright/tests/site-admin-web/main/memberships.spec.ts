@@ -14,6 +14,7 @@ import {siteSettingsPagesTest} from '../../../fixtures/siteSettingsPagesTest';
 import {clickAndExpectToBeVisible} from '../../../utils/clickAndExpectToBeVisible';
 import getRandomString from '../../../utils/getRandomString';
 import performLogin, {
+	performLoginViaApi,
 	performLogout,
 	userData,
 } from '../../../utils/performLogin';
@@ -343,6 +344,8 @@ test(
 
 		await page.getByRole('button', {name: 'Save'}).click();
 
+		await waitForAlert(page, 'Success');
+
 		await performLogout(page);
 
 		await performLogin(page, 'test');
@@ -433,6 +436,8 @@ test(
 
 		await page.getByRole('button', {name: 'Save'}).click();
 
+		await waitForAlert(page, 'Success');
+
 		await performLogout(page);
 
 		await performLogin(page, 'test');
@@ -456,6 +461,8 @@ test(
 		await closeProductMenu(page);
 
 		await page.waitForTimeout(300);
+
+		await page.getByTestId('productMenu').focus();
 
 		await page.keyboard.press('Tab');
 
@@ -487,9 +494,7 @@ test(
 
 		await page.waitForTimeout(300);
 
-		await page.keyboard.press('Tab');
-
-		await page.keyboard.press('Tab');
+		await page.getByTestId('productMenu').focus();
 
 		await page.keyboard.press('Tab');
 
@@ -519,9 +524,7 @@ test(
 
 		await page.waitForTimeout(300);
 
-		await page.keyboard.press('Tab');
-
-		await page.keyboard.press('Tab');
+		await page.getByTestId('productMenu').focus();
 
 		await page.keyboard.press('Tab');
 
@@ -590,7 +593,7 @@ test(
 test(
 	'Assert no pop up when viewing membership request detail',
 	{
-		tag: '@LPD-69499',
+		tag: ['@LPD-69499', '@LPD-119945'],
 	},
 	async ({
 		apiHelpers,
@@ -619,7 +622,9 @@ test(
 			title: getRandomString(),
 		});
 
-		const user = await apiHelpers.headlessAdminUser.postUserAccount();
+		const user = await apiHelpers.headlessAdminUser.postUserAccount({
+			givenName: '<img src=x onerror=alert(document.domain)>',
+		});
 
 		userData[user.alternateName] = {
 			name: user.givenName,
@@ -643,7 +648,7 @@ test(
 
 		await performLogout(page);
 
-		await performLogin(page, user.alternateName);
+		await performLoginViaApi({page, screenName: user.alternateName});
 
 		await page.goto(`/web${site.friendlyUrlPath}${layout.friendlyURL}`);
 
@@ -664,6 +669,8 @@ test(
 			.fill(`<html><script>alert('test');</script></html>`);
 
 		await page.getByRole('button', {name: 'Save'}).click();
+
+		await waitForAlert(page, 'Success');
 
 		await performLogout(page);
 
@@ -700,6 +707,10 @@ test(
 				name: `${user.givenName} ${user.familyName}`,
 			})
 			.click();
+
+		await expect(
+			page.getByText(`Requested by ${user.givenName} ${user.familyName}`)
+		).toBeVisible();
 
 		await expect(page.locator('p.approved.status')).toBeVisible();
 

@@ -25,7 +25,6 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.repository.model.FileVersion;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
-import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
@@ -500,7 +499,9 @@ public class AMImageEntryLocalServiceTest {
 
 			int percentage = AMImageEntryLocalServiceUtil.getPercentage(
 				TestPropsValues.getCompanyId(),
-				amImageConfigurationEntry.getUUID());
+				amImageConfigurationEntry.getUUID(),
+				AMImageEntryLocalServiceUtil.getExpectedAMImageEntriesCount(
+					TestPropsValues.getCompanyId()));
 
 			Assert.assertTrue(String.valueOf(percentage), percentage <= 20);
 		}
@@ -549,7 +550,9 @@ public class AMImageEntryLocalServiceTest {
 				100,
 				AMImageEntryLocalServiceUtil.getPercentage(
 					TestPropsValues.getCompanyId(),
-					amImageConfigurationEntry.getUUID()));
+					amImageConfigurationEntry.getUUID(),
+					AMImageEntryLocalServiceUtil.getExpectedAMImageEntriesCount(
+						TestPropsValues.getCompanyId())));
 		}
 		finally {
 			_unregisterAMImageCounter(amImageCounterServiceRegistration);
@@ -566,7 +569,9 @@ public class AMImageEntryLocalServiceTest {
 			0,
 			AMImageEntryLocalServiceUtil.getPercentage(
 				TestPropsValues.getCompanyId(),
-				amImageConfigurationEntry1.getUUID()));
+				amImageConfigurationEntry1.getUUID(),
+				AMImageEntryLocalServiceUtil.getExpectedAMImageEntriesCount(
+					TestPropsValues.getCompanyId())));
 	}
 
 	@Test
@@ -750,9 +755,6 @@ public class AMImageEntryLocalServiceTest {
 	private AMImageConfigurationHelper _amImageConfigurationHelper;
 
 	private BundleContext _bundleContext;
-
-	@Inject
-	private CompanyLocalService _companyLocalService;
 
 	@DeleteAfterTestRun
 	private Group _group;

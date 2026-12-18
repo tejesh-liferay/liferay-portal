@@ -3,61 +3,38 @@ import classNames from 'classnames';
 import ClayBadge from '@clayui/badge';
 import ClayButton from '@clayui/button';
 import ClayDropDown, {Align} from '@clayui/drop-down';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLabel from '@clayui/label';
 import ClayLink from '@clayui/link';
 import ClayNavigationBar from '@clayui/navigation-bar';
 import ClayToolbar from '@clayui/toolbar';
 import getCN from 'classnames';
-import Label from 'shared/components/Label';
 import NotificationAlertList, {
 	useNotificationsAPI,
 } from '../NotificationAlertList';
 import React, {useState} from 'react';
 import Row from './Row';
 import TextTruncate from 'shared/components/TextTruncate';
-import {getMatchedRoute, setUriQueryValues, toRoute} from 'shared/util/router';
 import {IBreadcrumbArgs} from 'shared/util/breadcrumbs';
-import {pickBy} from 'lodash';
+import {usePageConfig} from 'shared/context/pageConfig';
 
-type NavBarItem = {
-	deprecated?: boolean;
-	exact: boolean;
-	label: string;
-	route: string;
-};
+const NavBar: React.FC = () => {
+	const config = usePageConfig();
 
-interface INavBarProps extends React.HTMLAttributes<HTMLDivElement> {
-	items: NavBarItem[];
-	routeParams?: object;
-	routeQueries?: object;
-}
-
-const NavBar: React.FC<INavBarProps> = ({
-	items,
-	routeParams = {},
-	routeQueries = {},
-}) => {
-	const matchedRoute = getMatchedRoute(items);
+	const navigationItems = config.navigationItems ?? [];
 
 	const initialItem =
-		items.find((item) => item.route === matchedRoute) ?? items[0];
+		navigationItems.find(({active}) => active) ?? navigationItems[0];
 
-	const [activeLabel, setActiveLabel] = useState(initialItem.label);
+	const [activeLabel, setActiveLabel] = useState(initialItem?.label);
 
 	return (
 		<div className="row">
 			<ClayNavigationBar triggerLabel={activeLabel}>
-				{items.map(({deprecated, label, route}) => (
-					<ClayNavigationBar.Item
-						active={matchedRoute === route}
-						key={label}
-					>
+				{navigationItems.map(({active, deprecated, href, label}) => (
+					<ClayNavigationBar.Item active={active} key={label}>
 						<ClayLink
-							href={setUriQueryValues(
-								pickBy(routeQueries),
-								toRoute(route, routeParams)
-							)}
+							href={href}
 							onClick={() => setActiveLabel(label)}
 						>
 							{label}
@@ -103,6 +80,7 @@ interface IPageActionsProps {
 	actionsDisplayLimit?: number;
 	disabled?: boolean;
 	label?: string;
+	triggerAriaLabel?: string;
 }
 
 const renderActionItems = (actions: Action[]) =>
@@ -138,6 +116,7 @@ const PageActions: React.FC<IPageActionsProps> = ({
 	actionsDisplayLimit = 1,
 	disabled = false,
 	label = '',
+	triggerAriaLabel,
 }) => (
 	<>
 		{actions.length <= actionsDisplayLimit &&
@@ -146,6 +125,9 @@ const PageActions: React.FC<IPageActionsProps> = ({
 
 				return (
 					<Button
+						aria-disabled={
+							props.href && props.disabled ? true : undefined
+						}
 						button
 						className={classNames(
 							getCN('button-root', {
@@ -172,7 +154,8 @@ const PageActions: React.FC<IPageActionsProps> = ({
 				trigger={
 					<ClayButton
 						aria-label={
-							label ? undefined : Liferay.Language.get('menu')
+							triggerAriaLabel ??
+							(label ? undefined : Liferay.Language.get('menu'))
 						}
 						borderless={!label}
 						disabled={disabled}
@@ -219,7 +202,7 @@ const PageActionsToolbar: React.FC<IPageActionsToolbarProps> = ({
 }) => (
 	<ClayToolbar className="page-actions-toolbar">
 		<ClayToolbar.Nav>
-			<ClayToolbar.Item>
+			<ClayToolbar.Item className="p-0">
 				<ClayDropDown
 					alignmentPosition={Align.BottomRight}
 					closeOnClick
@@ -251,6 +234,7 @@ const Section: React.FC<React.HTMLAttributes<HTMLDivElement>> = ({
 
 interface ITitleSectionProps extends React.HTMLAttributes<HTMLDivElement> {
 	label?: boolean;
+	sticker?: React.ReactNode;
 	subtitle?: React.ReactNode | string;
 	title?: string;
 	topLabel?: string;
@@ -271,20 +255,28 @@ const TitleSection: React.FC<ITitleSectionProps> = ({
 	children,
 	className,
 	label = false,
+	sticker,
 	subtitle,
 	title,
 	topLabel,
 }) => (
-	<Section className={getCN('title-section', className, {subtitle})}>
+	<Section
+		className={getCN('title-section', className, {
+			'mb-0': subtitle,
+			subtitle,
+		})}
+	>
 		{topLabel && (
 			<div className="mb-1">
-				<Label display="secondary" size="lg" uppercase>
+				<ClayLabel displayType="secondary" inverse size="lg">
 					{topLabel}
-				</Label>
+				</ClayLabel>
 			</div>
 		)}
 
 		<span className="align-items-center d-flex">
+			{sticker}
+
 			<h1 className="title text-truncate">
 				<TextTruncate title={title} />
 			</h1>
@@ -294,7 +286,7 @@ const TitleSection: React.FC<ITitleSectionProps> = ({
 
 		{subtitle &&
 			(label ? (
-				<ClayLabel className="mb-4" displayType="info">
+				<ClayLabel className="mb-4" displayType="info" inverse>
 					{subtitle}
 				</ClayLabel>
 			) : (
@@ -353,7 +345,10 @@ const Header: React.FC<IHeaderProps> & {
 				<div className="mx-5">
 					{breadcrumbs && (
 						<Row>
-							<Breadcrumbs items={breadcrumbs} />
+							<Breadcrumbs
+								className="mb-2 p-0"
+								items={breadcrumbs}
+							/>
 						</Row>
 					)}
 
@@ -374,7 +369,7 @@ const Header: React.FC<IHeaderProps> & {
 			<div className="header-container">
 				{breadcrumbs && (
 					<Row>
-						<Breadcrumbs items={breadcrumbs} />
+						<Breadcrumbs className="mb-2 p-0" items={breadcrumbs} />
 					</Row>
 				)}
 

@@ -13,6 +13,7 @@ import jakarta.annotation.Generated;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 
+import java.util.Collection;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
@@ -116,6 +117,20 @@ public class EventSerDes {
 			sb.append("\"");
 		}
 
+		if (event.getEventDate() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"eventDate\": ");
+
+			sb.append("\"");
+
+			sb.append(liferayToJSONDateFormat.format(event.getEventDate()));
+
+			sb.append("\"");
+		}
+
 		if (event.getIndividualId() != null) {
 			if (sb.length() > 1) {
 				sb.append(", ");
@@ -126,6 +141,20 @@ public class EventSerDes {
 			sb.append("\"");
 
 			sb.append(_escape(event.getIndividualId()));
+
+			sb.append("\"");
+		}
+
+		if (event.getIndividualName() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"individualName\": ");
+
+			sb.append("\"");
+
+			sb.append(_escape(event.getIndividualName()));
 
 			sb.append("\"");
 		}
@@ -272,11 +301,28 @@ public class EventSerDes {
 				liferayToJSONDateFormat.format(event.getCreateDate()));
 		}
 
+		if (event.getEventDate() == null) {
+			map.put("eventDate", null);
+		}
+		else {
+			map.put(
+				"eventDate",
+				liferayToJSONDateFormat.format(event.getEventDate()));
+		}
+
 		if (event.getIndividualId() == null) {
 			map.put("individualId", null);
 		}
 		else {
 			map.put("individualId", String.valueOf(event.getIndividualId()));
+		}
+
+		if (event.getIndividualName() == null) {
+			map.put("individualName", null);
+		}
+		else {
+			map.put(
+				"individualName", String.valueOf(event.getIndividualName()));
 		}
 
 		if (event.getName() == null) {
@@ -354,7 +400,13 @@ public class EventSerDes {
 			else if (Objects.equals(jsonParserFieldName, "createDate")) {
 				return false;
 			}
+			else if (Objects.equals(jsonParserFieldName, "eventDate")) {
+				return false;
+			}
 			else if (Objects.equals(jsonParserFieldName, "individualId")) {
+				return false;
+			}
+			else if (Objects.equals(jsonParserFieldName, "individualName")) {
 				return false;
 			}
 			else if (Objects.equals(jsonParserFieldName, "name")) {
@@ -410,9 +462,19 @@ public class EventSerDes {
 					event.setCreateDate(toDate((String)jsonParserFieldValue));
 				}
 			}
+			else if (Objects.equals(jsonParserFieldName, "eventDate")) {
+				if (jsonParserFieldValue != null) {
+					event.setEventDate(toDate((String)jsonParserFieldValue));
+				}
+			}
 			else if (Objects.equals(jsonParserFieldName, "individualId")) {
 				if (jsonParserFieldValue != null) {
 					event.setIndividualId((String)jsonParserFieldValue);
+				}
+			}
+			else if (Objects.equals(jsonParserFieldName, "individualName")) {
+				if (jsonParserFieldValue != null) {
+					event.setIndividualName((String)jsonParserFieldValue);
 				}
 			}
 			else if (Objects.equals(jsonParserFieldName, "name")) {
@@ -494,6 +556,12 @@ public class EventSerDes {
 			return "null";
 		}
 
+		if (value instanceof Collection) {
+			Collection<?> collection = (Collection<?>)value;
+
+			return _toJSON(collection.toArray());
+		}
+
 		if (value instanceof Map) {
 			return _toJSON((Map)value);
 		}
@@ -526,4 +594,4 @@ public class EventSerDes {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-843582957
+// LIFERAY-REST-BUILDER-HASH:-1659691242

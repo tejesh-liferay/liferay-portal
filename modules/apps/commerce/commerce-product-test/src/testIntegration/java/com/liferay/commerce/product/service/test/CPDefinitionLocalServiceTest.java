@@ -16,9 +16,14 @@ import com.liferay.commerce.price.list.model.CommercePriceList;
 import com.liferay.commerce.price.list.service.CommercePriceEntryLocalService;
 import com.liferay.commerce.price.list.service.CommercePriceListLocalService;
 import com.liferay.commerce.product.configuration.CProductVersionConfiguration;
+import com.liferay.commerce.product.constants.CPConfigurationEntrySettingConstants;
 import com.liferay.commerce.product.constants.CPInstanceConstants;
 import com.liferay.commerce.product.constants.CommerceChannelAccountEntryRelConstants;
+import com.liferay.commerce.product.exception.CPDefinitionGroupIdException;
+import com.liferay.commerce.product.exception.NoSuchCPDefinitionException;
 import com.liferay.commerce.product.exception.NoSuchCProductException;
+import com.liferay.commerce.product.model.CPConfigurationEntry;
+import com.liferay.commerce.product.model.CPConfigurationEntrySetting;
 import com.liferay.commerce.product.model.CPConfigurationList;
 import com.liferay.commerce.product.model.CPDefinition;
 import com.liferay.commerce.product.model.CPDefinitionLocalization;
@@ -33,6 +38,7 @@ import com.liferay.commerce.product.model.CProduct;
 import com.liferay.commerce.product.model.CommerceCatalog;
 import com.liferay.commerce.product.model.CommerceChannel;
 import com.liferay.commerce.product.service.CPConfigurationEntryLocalService;
+import com.liferay.commerce.product.service.CPConfigurationEntrySettingLocalService;
 import com.liferay.commerce.product.service.CPConfigurationListLocalService;
 import com.liferay.commerce.product.service.CPDefinitionLinkLocalService;
 import com.liferay.commerce.product.service.CPDefinitionLocalService;
@@ -46,6 +52,7 @@ import com.liferay.commerce.product.service.CProductLocalService;
 import com.liferay.commerce.product.service.CommerceCatalogLocalServiceUtil;
 import com.liferay.commerce.product.service.CommerceChannelAccountEntryRelLocalService;
 import com.liferay.commerce.product.service.CommerceChannelRelLocalService;
+import com.liferay.commerce.product.test.util.CPDefinitionTestUtil;
 import com.liferay.commerce.product.test.util.CPTestUtil;
 import com.liferay.commerce.product.type.simple.constants.SimpleCPTypeConstants;
 import com.liferay.commerce.product.util.comparator.CPDefinitionModifiedDateComparator;
@@ -61,12 +68,16 @@ import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.lazy.referencing.LazyReferencingThreadLocal;
 import com.liferay.portal.kernel.model.Company;
+import com.liferay.portal.kernel.model.SystemEvent;
+import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.WorkflowDefinitionLink;
+import com.liferay.portal.kernel.search.Field;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
+import com.liferay.portal.kernel.service.SystemEventLocalService;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
@@ -74,6 +85,7 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
+import com.liferay.portal.kernel.util.BigDecimalUtil;
 import com.liferay.portal.kernel.util.CalendarFactoryUtil;
 import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
@@ -85,6 +97,10 @@ import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.workflow.WorkflowTask;
 import com.liferay.portal.kernel.workflow.WorkflowTaskManager;
+import com.liferay.portal.search.query.QueriesUtil;
+import com.liferay.portal.search.searcher.SearchRequestBuilderFactory;
+import com.liferay.portal.search.searcher.SearchResponse;
+import com.liferay.portal.search.searcher.Searcher;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -201,12 +217,12 @@ public class CPDefinitionLocalServiceTest {
 				cpDefinition.getCPDefinitionId(), WorkflowConstants.STATUS_ANY,
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
 
-		Assert.assertEquals(cpInstances.toString(), 1, cpInstances.size());
-
 		CPInstance cpInstance = cpInstances.get(0);
 
 		Assert.assertEquals(
 			WorkflowConstants.STATUS_INACTIVE, cpInstance.getStatus());
+
+		Assert.assertEquals(cpInstances.toString(), 1, cpInstances.size());
 	}
 
 	@Test
@@ -403,9 +419,11 @@ public class CPDefinitionLocalServiceTest {
 		int approvedCPInstances = 0;
 
 		for (CPInstance cpInstance : cpInstances) {
-			if (cpInstance.isApproved()) {
-				approvedCPInstances++;
+			if (!cpInstance.isApproved()) {
+				continue;
 			}
+
+			approvedCPInstances++;
 		}
 
 		Assert.assertEquals(1, approvedCPInstances);
@@ -481,6 +499,148 @@ public class CPDefinitionLocalServiceTest {
 	public void testAddFutureExpiredCPDefinition() throws Exception {
 		_testAddFutureExpiredCPDefinition();
 		_testAddFutureExpiredCPDefinitionWithStatusExpired();
+	}
+
+	@Test
+	public void testAddOrUpdateCPDefinition() throws Exception {
+		_testAddOrUpdateCPDefinition();
+		_testAddOrUpdateCPDefinitionWithDifferentCProduct();
+		_testAddOrUpdateCPDefinitionWithDifferentGroup();
+	}
+
+	@Test
+	public void testCloneCPDefinitionCPConfigurationEntries() throws Exception {
+		frutillaRule.scenario(
+			"Duplicate a product that carries configuration entries"
+		).given(
+			"A product with a master configuration entry and an entry in a " +
+				"child configuration list"
+		).when(
+			"The product is duplicated in the same catalog and in another " +
+				"catalog"
+		).then(
+			"The duplicate in the same catalog carries a copy of both entries"
+		).and(
+			"The duplicate in the other catalog carries a copy of the master " +
+				"entry in the master configuration list of that catalog"
+		);
+
+		CPDefinition cpDefinition = CPTestUtil.addCPDefinitionFromCatalog(
+			_commerceCatalog.getGroupId(), SimpleCPTypeConstants.NAME, false,
+			false);
+
+		CPConfigurationEntry masterCPConfigurationEntry =
+			cpDefinition.fetchMasterCPConfigurationEntry();
+
+		masterCPConfigurationEntry.setDisplayAvailability(true);
+		masterCPConfigurationEntry.setMaxOrderQuantity(
+			BigDecimal.valueOf(RandomTestUtil.randomInt()));
+
+		masterCPConfigurationEntry =
+			_cpConfigurationEntryLocalService.updateCPConfigurationEntry(
+				masterCPConfigurationEntry);
+
+		CPConfigurationList cpConfigurationList = _addCPConfigurationList(
+			_commerceCatalog.getGroupId());
+
+		long classNameId = _portal.getClassNameId(CPDefinition.class);
+
+		_cpConfigurationEntryLocalService.addCPConfigurationEntry(
+			RandomTestUtil.randomString(), TestPropsValues.getUserId(),
+			cpConfigurationList.getGroupId(), classNameId,
+			cpDefinition.getCPDefinitionId(),
+			cpConfigurationList.getCPConfigurationListId(), 0, "1,234.00",
+			RandomTestUtil.randomBoolean(), 0, RandomTestUtil.randomString(),
+			RandomTestUtil.randomDouble(), RandomTestUtil.randomBoolean(),
+			RandomTestUtil.randomBoolean(), RandomTestUtil.randomBoolean(),
+			RandomTestUtil.randomDouble(), RandomTestUtil.randomString(),
+			BigDecimal.valueOf(RandomTestUtil.randomInt()),
+			BigDecimal.valueOf(RandomTestUtil.randomInt()),
+			BigDecimal.valueOf(RandomTestUtil.randomInt()),
+			BigDecimal.valueOf(RandomTestUtil.randomInt()),
+			RandomTestUtil.randomBoolean(), RandomTestUtil.randomBoolean(),
+			RandomTestUtil.randomDouble(), RandomTestUtil.randomBoolean(),
+			RandomTestUtil.randomBoolean(), RandomTestUtil.randomDouble(),
+			RandomTestUtil.randomDouble());
+
+		CPDefinition newCPDefinition1 =
+			_cpDefinitionLocalService.cloneCPDefinition(
+				TestPropsValues.getUserId(), cpDefinition.getCPDefinitionId(),
+				_commerceCatalog.getGroupId(), _serviceContext);
+
+		List<CPConfigurationEntry> newCPConfigurationEntries =
+			_cpConfigurationEntryLocalService.getCPConfigurationEntries(
+				classNameId, newCPDefinition1.getCPDefinitionId());
+
+		Assert.assertEquals(
+			newCPConfigurationEntries.toString(), 2,
+			newCPConfigurationEntries.size());
+
+		List<CPConfigurationEntry> cpConfigurationEntries =
+			_cpConfigurationEntryLocalService.getCPConfigurationEntries(
+				classNameId, cpDefinition.getCPDefinitionId());
+
+		for (CPConfigurationEntry cpConfigurationEntry :
+				cpConfigurationEntries) {
+
+			CPConfigurationEntry newCPConfigurationEntry =
+				_cpConfigurationEntryLocalService.fetchCPConfigurationEntry(
+					classNameId, newCPDefinition1.getCPDefinitionId(),
+					cpConfigurationEntry.getCPConfigurationListId());
+
+			_assertCPConfigurationEntry(
+				cpConfigurationEntry, newCPConfigurationEntry);
+
+			Assert.assertEquals(
+				_getIndexIds(cpConfigurationEntry),
+				_getIndexIds(newCPConfigurationEntry));
+		}
+
+		CommerceCatalog commerceCatalog =
+			CommerceCatalogLocalServiceUtil.addCommerceCatalog(
+				null, RandomTestUtil.randomString(),
+				RandomTestUtil.randomString(),
+				LocaleUtil.US.getDisplayLanguage(), _serviceContext);
+
+		cpConfigurationList = _addCPConfigurationList(
+			commerceCatalog.getGroupId());
+
+		CPDefinition newCPDefinition2 =
+			_cpDefinitionLocalService.cloneCPDefinition(
+				TestPropsValues.getUserId(), cpDefinition.getCPDefinitionId(),
+				commerceCatalog.getGroupId(), _serviceContext);
+
+		newCPConfigurationEntries =
+			_cpConfigurationEntryLocalService.getCPConfigurationEntries(
+				classNameId, newCPDefinition2.getCPDefinitionId());
+
+		CPConfigurationEntry newCPConfigurationEntry =
+			newCPConfigurationEntries.get(0);
+
+		Assert.assertEquals(
+			newCPConfigurationEntries.toString(), 1,
+			newCPConfigurationEntries.size());
+
+		CPConfigurationList masterCPConfigurationList =
+			_cpConfigurationListLocalService.getMasterCPConfigurationList(
+				commerceCatalog.getGroupId());
+
+		Assert.assertEquals(
+			masterCPConfigurationList.getCPConfigurationListId(),
+			newCPConfigurationEntry.getCPConfigurationListId());
+
+		Assert.assertEquals(
+			commerceCatalog.getGroupId(), newCPConfigurationEntry.getGroupId());
+		Assert.assertEquals(
+			String.valueOf(cpConfigurationList.getCPConfigurationListId()),
+			_getIndexIds(newCPConfigurationEntry));
+
+		_assertCPConfigurationEntry(
+			masterCPConfigurationEntry, newCPConfigurationEntry);
+
+		_cpDefinitionLocalService.deleteCPDefinition(newCPDefinition2);
+
+		CommerceCatalogLocalServiceUtil.deleteCommerceCatalog(commerceCatalog);
 	}
 
 	@Test
@@ -578,12 +738,14 @@ public class CPDefinitionLocalServiceTest {
 		_testCopyCPDefinitionDoesNotCopyDraftCPDefinition();
 		_testCopyCPDefinitionOptionRelExternalReferenceCodes();
 		_testCopyCPDefinitionReturnsExistingDraftCPDefinition();
+		_testCopyCPDefinitionWithDifferentGroupId();
 		_testCopyCPDefinitionWithSKUCombinations();
 		_testCopyCPDefinitionWithVersioningDisabled();
 	}
 
 	@Test
 	public void testDeleteCPDefinition() throws Exception {
+		_testDeleteCPDefinitionWithClonedCPDefinitions();
 		_testDeleteCPDefinitionWithExistingDraftCPDefinition();
 		_testDeleteCPDefinitionWithVersioningEnabled();
 	}
@@ -627,7 +789,7 @@ public class CPDefinitionLocalServiceTest {
 		Assert.assertEquals(
 			1,
 			_cpDefinitionLinkLocalService.getCPDefinitionLinksCount(
-				cpDefinition1.getCPDefinitionId()));
+				cpDefinition1.getCPDefinitionId(), "related"));
 
 		_cpDefinitionLocalService.deleteCPDefinition(
 			cpDefinition2.getCPDefinitionId());
@@ -635,7 +797,7 @@ public class CPDefinitionLocalServiceTest {
 		Assert.assertEquals(
 			0,
 			_cpDefinitionLinkLocalService.getCPDefinitionLinksCount(
-				cpDefinition1.getCPDefinitionId()));
+				cpDefinition1.getCPDefinitionId(), "related"));
 	}
 
 	@Test
@@ -667,15 +829,61 @@ public class CPDefinitionLocalServiceTest {
 			_cpInstanceLocalService.getCPDefinitionApprovedCPInstances(
 				cpDefinition.getCPDefinitionId());
 
-		Assert.assertEquals(cpInstances.toString(), 1, cpInstances.size());
-
 		_cpInstanceLocalService.deleteCPInstance(cpInstances.get(0));
+
+		Assert.assertEquals(cpInstances.toString(), 1, cpInstances.size());
 
 		cpDefinition = _cpDefinitionLocalService.getCPDefinition(
 			cpDefinition.getCPDefinitionId());
 
 		Assert.assertEquals(
 			WorkflowConstants.STATUS_APPROVED, cpDefinition.getStatus());
+	}
+
+	@Test
+	public void testDeleteCPDefinitions() throws Exception {
+		CPDefinition cpDefinition = CPTestUtil.addCPDefinitionFromCatalog(
+			_commerceCatalog.getGroupId(), SimpleCPTypeConstants.NAME, true,
+			true);
+
+		Assert.assertFalse(
+			ListUtil.isEmpty(
+				_cpInstanceLocalService.getCPDefinitionInstances(
+					cpDefinition.getCPDefinitionId(),
+					WorkflowConstants.STATUS_ANY, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, null)));
+
+		_assertSearchCPDefinitionsCount(cpDefinition, 1);
+
+		_cpDefinitionLocalService.deleteCPDefinitions(
+			cpDefinition.getCProductId(), cpDefinition.getStatus());
+
+		Assert.assertNull(
+			_cpDefinitionLocalService.fetchCPDefinition(
+				cpDefinition.getCPDefinitionId()));
+
+		Assert.assertTrue(
+			ListUtil.isEmpty(
+				_cpInstanceLocalService.getCPDefinitionInstances(
+					cpDefinition.getCPDefinitionId(),
+					WorkflowConstants.STATUS_ANY, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, null)));
+
+		_assertSearchCPDefinitionsCount(cpDefinition, 0);
+
+		List<SystemEvent> systemEvents =
+			_systemEventLocalService.getSystemEvents(
+				cpDefinition.getGroupId(),
+				_portal.getClassNameId(cpDefinition.getModelClassName()),
+				cpDefinition.getCPDefinitionId(),
+				SystemEventConstants.TYPE_DELETE);
+
+		SystemEvent systemEvent = systemEvents.get(0);
+
+		Assert.assertEquals(
+			SystemEventConstants.TYPE_DELETE, systemEvent.getType());
+
+		Assert.assertEquals(systemEvents.toString(), 1, systemEvents.size());
 	}
 
 	@Test
@@ -754,13 +962,13 @@ public class CPDefinitionLocalServiceTest {
 				new Date(time),
 				new QueryDefinition(WorkflowConstants.STATUS_APPROVED));
 
-		Assert.assertEquals(cpDefinitions.toString(), 1, cpDefinitions.size());
-
 		CPDefinition cpDefinition2 = cpDefinitions.get(0);
 
 		Assert.assertEquals(
 			cpDefinition1.getCPDefinitionId(),
 			cpDefinition2.getCPDefinitionId());
+
+		Assert.assertEquals(cpDefinitions.toString(), 1, cpDefinitions.size());
 	}
 
 	@Test
@@ -1031,6 +1239,79 @@ public class CPDefinitionLocalServiceTest {
 	@Rule
 	public final FrutillaRule frutillaRule = new FrutillaRule();
 
+	private CPConfigurationList _addCPConfigurationList(long groupId)
+		throws Exception {
+
+		CPConfigurationList masterCPConfigurationList =
+			_cpConfigurationListLocalService.getMasterCPConfigurationList(
+				groupId);
+
+		return _cpConfigurationListLocalService.addCPConfigurationList(
+			RandomTestUtil.randomString(), TestPropsValues.getUserId(), groupId,
+			masterCPConfigurationList.getCPConfigurationListId(), false,
+			RandomTestUtil.randomString(), 2, 1, 1, 2024, 0, 0, 0, 0, 0, 0, 0,
+			true, _serviceContext);
+	}
+
+	private void _assertCPConfigurationEntry(
+		CPConfigurationEntry expectedCPConfigurationEntry,
+		CPConfigurationEntry actualCPConfigurationEntry) {
+
+		Assert.assertEquals(
+			expectedCPConfigurationEntry.getAllowedOrderQuantities(),
+			actualCPConfigurationEntry.getAllowedOrderQuantities());
+		Assert.assertNotEquals(
+			expectedCPConfigurationEntry.getCPConfigurationEntryId(),
+			actualCPConfigurationEntry.getCPConfigurationEntryId());
+		Assert.assertEquals(
+			expectedCPConfigurationEntry.getCPDefinitionInventoryEngine(),
+			actualCPConfigurationEntry.getCPDefinitionInventoryEngine());
+		Assert.assertEquals(
+			expectedCPConfigurationEntry.isDisplayAvailability(),
+			actualCPConfigurationEntry.isDisplayAvailability());
+		Assert.assertNotEquals(
+			expectedCPConfigurationEntry.getExternalReferenceCode(),
+			actualCPConfigurationEntry.getExternalReferenceCode());
+		Assert.assertTrue(
+			BigDecimalUtil.eq(
+				expectedCPConfigurationEntry.getMaxOrderQuantity(),
+				actualCPConfigurationEntry.getMaxOrderQuantity()));
+	}
+
+	private void _assertPublished(CPDefinition cpDefinition) throws Exception {
+		cpDefinition = _cpDefinitionLocalService.getCPDefinition(
+			cpDefinition.getCPDefinitionId());
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, cpDefinition.getStatus());
+
+		CProduct cProduct = _cProductLocalService.getCProduct(
+			cpDefinition.getCProductId());
+
+		Assert.assertEquals(
+			cpDefinition.getCPDefinitionId(),
+			cProduct.getPublishedCPDefinitionId());
+	}
+
+	private void _assertSearchCPDefinitionsCount(
+		CPDefinition cpDefinition, int expectedCount) {
+
+		SearchResponse searchResponse = _searcher.search(
+			_searchRequestBuilderFactory.builder(
+			).companyId(
+				cpDefinition.getCompanyId()
+			).emptySearchEnabled(
+				true
+			).modelIndexerClasses(
+				CPDefinition.class
+			).query(
+				QueriesUtil.term(
+					Field.ENTRY_CLASS_PK, cpDefinition.getCPDefinitionId())
+			).build());
+
+		Assert.assertEquals(expectedCount, searchResponse.getTotalHits());
+	}
+
 	private void _assertUniqueExternalReferenceCodes(
 		CPDefinitionOptionRel sourceCPDefinitionOptionRel,
 		CPDefinition targetCPDefinition) {
@@ -1038,16 +1319,16 @@ public class CPDefinitionLocalServiceTest {
 		List<CPDefinitionOptionRel> cpDefinitionOptionRels =
 			targetCPDefinition.getCPDefinitionOptionRels();
 
-		Assert.assertEquals(
-			cpDefinitionOptionRels.toString(), 1,
-			cpDefinitionOptionRels.size());
-
 		CPDefinitionOptionRel targetCPDefinitionOptionRel =
 			cpDefinitionOptionRels.get(0);
 
 		Assert.assertNotEquals(
 			sourceCPDefinitionOptionRel.getExternalReferenceCode(),
 			targetCPDefinitionOptionRel.getExternalReferenceCode());
+
+		Assert.assertEquals(
+			cpDefinitionOptionRels.toString(), 1,
+			cpDefinitionOptionRels.size());
 
 		List<CPDefinitionOptionValueRel> sourceCPDefinitionOptionValueRels =
 			sourceCPDefinitionOptionRel.getCPDefinitionOptionValueRels();
@@ -1071,6 +1352,30 @@ public class CPDefinitionLocalServiceTest {
 		Assert.assertEquals(
 			externalReferenceCodes.toString(), externalReferenceCodes.size(),
 			externalReferenceCodesSet.size());
+	}
+
+	private CPDefinition _cloneAndPublishCPDefinition(CPDefinition cpDefinition)
+		throws Exception {
+
+		CPDefinition clonedCPDefinition =
+			_cpDefinitionLocalService.cloneCPDefinition(
+				TestPropsValues.getUserId(), cpDefinition.getCPDefinitionId(),
+				_commerceCatalog.getGroupId(), _serviceContext);
+
+		return _cpDefinitionLocalService.updateStatus(
+			TestPropsValues.getUserId(), clonedCPDefinition.getCPDefinitionId(),
+			WorkflowConstants.STATUS_APPROVED, _serviceContext,
+			Collections.emptyMap());
+	}
+
+	private String _getIndexIds(CPConfigurationEntry cpConfigurationEntry) {
+		CPConfigurationEntrySetting cpConfigurationEntrySetting =
+			_cpConfigurationEntrySettingLocalService.
+				fetchCPConfigurationEntrySetting(
+					cpConfigurationEntry.getCPConfigurationEntryId(),
+					CPConfigurationEntrySettingConstants.TYPE_INDEX_IDS);
+
+		return cpConfigurationEntrySetting.getValue();
 	}
 
 	private void _testAddFutureExpiredCPDefinition() throws Exception {
@@ -1173,6 +1478,146 @@ public class CPDefinitionLocalServiceTest {
 			cpDefinition.getExpirationDate());
 	}
 
+	private void _testAddOrUpdateCPDefinition() throws Exception {
+		frutillaRule.scenario(
+			"Add or update a product definition"
+		).given(
+			"A catalog"
+		).when(
+			"A product is added with a new external reference code"
+		).and(
+			"The product is updated with its product definition ID"
+		).then(
+			"The product definition is added"
+		).and(
+			"The product definition is updated"
+		);
+
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		CPDefinition cpDefinition1 =
+			_cpDefinitionLocalService.addOrUpdateCPDefinition(
+				externalReferenceCode, TestPropsValues.getUserId(),
+				_commerceCatalog.getGroupId(), 0, 0, false, false, null, null,
+				0, false, 1, null, null, 0, null, 1, 1, 0, 0, 2026, 1, 1, 0, 0,
+				2026, false, 0, false, 0, null, null, null,
+				RandomTestUtil.randomLocaleStringMap(), true,
+				SimpleCPTypeConstants.NAME, true, false, true, 0, null, false,
+				1, null, null, false, false, null, 0, 0,
+				WorkflowConstants.STATUS_APPROVED, _serviceContext);
+
+		Assert.assertEquals(
+			externalReferenceCode,
+			cpDefinition1.getCProductExternalReferenceCode());
+
+		Map<Locale, String> nameMap = RandomTestUtil.randomLocaleStringMap();
+
+		CPDefinition cpDefinition2 =
+			_cpDefinitionLocalService.addOrUpdateCPDefinition(
+				externalReferenceCode, TestPropsValues.getUserId(),
+				_commerceCatalog.getGroupId(),
+				cpDefinition1.getCPDefinitionId(), 0, false, false, null, null,
+				0, false, 1, null, null, 0, null, 1, 1, 0, 0, 2026, 1, 1, 0, 0,
+				2026, false, 0, false, 0, null, null, null, nameMap, true,
+				SimpleCPTypeConstants.NAME, true, false, true, 0, null, false,
+				1, null, null, false, false, null, 0, 0,
+				WorkflowConstants.STATUS_APPROVED, _serviceContext);
+
+		Assert.assertEquals(
+			cpDefinition1.getCPDefinitionId(),
+			cpDefinition2.getCPDefinitionId());
+
+		Assert.assertEquals(
+			nameMap,
+			_cpDefinitionLocalService.getCPDefinitionNameMap(
+				cpDefinition1.getCPDefinitionId()));
+	}
+
+	private void _testAddOrUpdateCPDefinitionWithDifferentCProduct()
+		throws Exception {
+
+		frutillaRule.scenario(
+			"Add or update a product definition with a different product"
+		).given(
+			"Two product definitions in a catalog"
+		).when(
+			"The first product is updated with the product definition ID of " +
+				"the second product"
+		).then(
+			"A NoSuchCPDefinitionException is thrown"
+		).and(
+			"The second product definition is not updated"
+		);
+
+		CPDefinition cpDefinition1 = CPTestUtil.addCPDefinitionFromCatalog(
+			_commerceCatalog.getGroupId(), SimpleCPTypeConstants.NAME, false,
+			false);
+
+		CPDefinition cpDefinition2 = CPTestUtil.addCPDefinitionFromCatalog(
+			_commerceCatalog.getGroupId(), SimpleCPTypeConstants.NAME, false,
+			false);
+
+		Map<Locale, String> nameMap =
+			_cpDefinitionLocalService.getCPDefinitionNameMap(
+				cpDefinition2.getCPDefinitionId());
+
+		Assert.assertThrows(
+			NoSuchCPDefinitionException.class,
+			() -> _cpDefinitionLocalService.addOrUpdateCPDefinition(
+				cpDefinition1.getCProductExternalReferenceCode(),
+				TestPropsValues.getUserId(), _commerceCatalog.getGroupId(),
+				cpDefinition2.getCPDefinitionId(), 0, false, false, null, null,
+				0, false, 1, null, null, 0, null, 1, 1, 0, 0, 2026, 1, 1, 0, 0,
+				2026, false, 0, false, 0, null, null, null,
+				RandomTestUtil.randomLocaleStringMap(), true,
+				SimpleCPTypeConstants.NAME, true, false, true, 0, null, false,
+				1, null, null, false, false, null, 0, 0,
+				WorkflowConstants.STATUS_APPROVED, _serviceContext));
+
+		Assert.assertEquals(
+			nameMap,
+			_cpDefinitionLocalService.getCPDefinitionNameMap(
+				cpDefinition2.getCPDefinitionId()));
+	}
+
+	private void _testAddOrUpdateCPDefinitionWithDifferentGroup()
+		throws Exception {
+
+		frutillaRule.scenario(
+			"Add or update a product definition with a different group"
+		).given(
+			"A product definition in a catalog"
+		).when(
+			"The product definition is updated with a different group"
+		).then(
+			"A CPDefinitionGroupIdException is thrown"
+		).and(
+			"The product definition stays in its catalog"
+		);
+
+		CPDefinition cpDefinition1 = CPTestUtil.addCPDefinitionFromCatalog(
+			_commerceCatalog.getGroupId(), SimpleCPTypeConstants.NAME, false,
+			false);
+
+		Assert.assertThrows(
+			CPDefinitionGroupIdException.class,
+			() -> _cpDefinitionLocalService.addOrUpdateCPDefinition(
+				cpDefinition1.getCProductExternalReferenceCode(),
+				TestPropsValues.getUserId(), RandomTestUtil.nextLong(), 0, 0,
+				false, false, null, null, 0, false, 1, null, null, 0, null, 1,
+				1, 0, 0, 2026, 1, 1, 0, 0, 2026, false, 0, false, 0, null, null,
+				null, RandomTestUtil.randomLocaleStringMap(), true,
+				SimpleCPTypeConstants.NAME, true, false, true, 0, null, false,
+				1, null, null, false, false, null, 0, 0,
+				WorkflowConstants.STATUS_APPROVED, _serviceContext));
+
+		CPDefinition cpDefinition2 = _cpDefinitionLocalService.getCPDefinition(
+			cpDefinition1.getCPDefinitionId());
+
+		Assert.assertEquals(
+			_commerceCatalog.getGroupId(), cpDefinition2.getGroupId());
+	}
+
 	private void _testCopyCPDefinition() throws Exception {
 		frutillaRule.scenario(
 			"Copy a product"
@@ -1273,6 +1718,21 @@ public class CPDefinitionLocalServiceTest {
 				_cpDefinitionInventoryLocalService.
 					fetchCPDefinitionInventoryByCPDefinitionId(
 						cpDefinition3.getCPDefinitionId()));
+
+			List<CPConfigurationEntry> cpConfigurationEntries =
+				_cpConfigurationEntryLocalService.getCPConfigurationEntries(
+					_portal.getClassNameId(CPDefinition.class),
+					cpDefinition3.getCPDefinitionId());
+
+			Assert.assertEquals(
+				cpConfigurationEntries.toString(), 2,
+				cpConfigurationEntries.size());
+
+			Assert.assertNotNull(
+				cpDefinition3.fetchCPConfigurationEntry(
+					cpConfigurationList.getCPConfigurationListId()));
+			Assert.assertNotNull(
+				cpDefinition3.fetchMasterCPConfigurationEntry());
 		}
 	}
 
@@ -1422,10 +1882,57 @@ public class CPDefinitionLocalServiceTest {
 
 			Assert.assertEquals(
 				1,
-				_cpDefinitionLocalService.getCProductCPDefinitionsCount(
+				CPDefinitionTestUtil.getCProductCPDefinitionsCount(
 					cpDefinition1.getCProductId(),
 					WorkflowConstants.STATUS_DRAFT));
 		}
+	}
+
+	private void _testCopyCPDefinitionWithDifferentGroupId() throws Exception {
+		frutillaRule.scenario(
+			"Copy a product definition into a different group"
+		).given(
+			"A published product definition in a catalog"
+		).when(
+			"the product definition is copied into a different group"
+		).then(
+			"a CPDefinitionGroupIdException is thrown"
+		).and(
+			"the product carries no new version"
+		);
+
+		CPDefinition cpDefinition = CPTestUtil.addCPDefinitionFromCatalog(
+			_commerceCatalog.getGroupId(), SimpleCPTypeConstants.NAME, false,
+			false);
+
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					new CompanyConfigurationTemporarySwapper(
+						TestPropsValues.getCompanyId(),
+						CProductVersionConfiguration.class.getName(),
+						HashMapDictionaryBuilder.<String, Object>put(
+							"enabled", true
+						).put(
+							"versionThreshold", 2
+						).build())) {
+
+			CommerceCatalog commerceCatalog =
+				CommerceCatalogLocalServiceUtil.addCommerceCatalog(
+					null, RandomTestUtil.randomString(),
+					RandomTestUtil.randomString(),
+					LocaleUtil.US.getDisplayLanguage(), _serviceContext);
+
+			Assert.assertThrows(
+				CPDefinitionGroupIdException.class,
+				() -> _cpDefinitionLocalService.copyCPDefinition(
+					cpDefinition.getCPDefinitionId(),
+					commerceCatalog.getGroupId(),
+					WorkflowConstants.STATUS_DRAFT));
+		}
+
+		CProduct cProduct = cpDefinition.getCProduct();
+
+		Assert.assertEquals(1, cProduct.getLatestVersion());
 	}
 
 	private void _testCopyCPDefinitionWithSKUCombinations() throws Exception {
@@ -1561,8 +2068,77 @@ public class CPDefinitionLocalServiceTest {
 
 		Assert.assertEquals(
 			1,
-			_cpDefinitionLocalService.getCProductCPDefinitionsCount(
+			CPDefinitionTestUtil.getCProductCPDefinitionsCount(
 				cpDefinition1.getCProductId(), WorkflowConstants.STATUS_DRAFT));
+	}
+
+	private void _testDeleteCPDefinitionWithClonedCPDefinitions()
+		throws Exception {
+
+		frutillaRule.scenario(
+			"Delete a product and its clone one by one"
+		).given(
+			"A published product, its published clone and the published " +
+				"clone of the clone, with versioning enabled"
+		).when(
+			"the product and then its clone are deleted"
+		).then(
+			"each deletion removes only that product"
+		).and(
+			"the remaining clones stay published"
+		);
+
+		CPDefinition cpDefinition = CPTestUtil.addCPDefinitionFromCatalog(
+			_commerceCatalog.getGroupId(), SimpleCPTypeConstants.NAME, false,
+			false);
+
+		try (CompanyConfigurationTemporarySwapper
+				companyConfigurationTemporarySwapper =
+					new CompanyConfigurationTemporarySwapper(
+						TestPropsValues.getCompanyId(),
+						CProductVersionConfiguration.class.getName(),
+						HashMapDictionaryBuilder.<String, Object>put(
+							"enabled", true
+						).put(
+							"versionThreshold", 2
+						).build())) {
+
+			CPDefinition clonedCPDefinition = _cloneAndPublishCPDefinition(
+				cpDefinition);
+
+			String languageId = LocaleUtil.toLanguageId(
+				LocaleUtil.getDefault());
+
+			Assert.assertEquals(
+				"Copy of " + cpDefinition.getName(languageId),
+				clonedCPDefinition.getName(languageId));
+
+			CPDefinition clonedClonedCPDefinition =
+				_cloneAndPublishCPDefinition(clonedCPDefinition);
+
+			Assert.assertEquals(
+				"Copy of Copy of " + cpDefinition.getName(languageId),
+				clonedClonedCPDefinition.getName(languageId));
+
+			_cpDefinitionLocalService.deleteCPDefinition(
+				cpDefinition.getCPDefinitionId());
+
+			Assert.assertNull(
+				_cProductLocalService.fetchCProduct(
+					cpDefinition.getCProductId()));
+
+			_assertPublished(clonedCPDefinition);
+			_assertPublished(clonedClonedCPDefinition);
+
+			_cpDefinitionLocalService.deleteCPDefinition(
+				clonedCPDefinition.getCPDefinitionId());
+
+			Assert.assertNull(
+				_cProductLocalService.fetchCProduct(
+					clonedCPDefinition.getCProductId()));
+
+			_assertPublished(clonedClonedCPDefinition);
+		}
 	}
 
 	private void _testDeleteCPDefinitionWithExistingDraftCPDefinition()
@@ -2223,7 +2799,7 @@ public class CPDefinitionLocalServiceTest {
 
 			Assert.assertEquals(
 				1,
-				_cpDefinitionLocalService.getCProductCPDefinitionsCount(
+				CPDefinitionTestUtil.getCProductCPDefinitionsCount(
 					cpDefinition1.getCProductId(),
 					WorkflowConstants.STATUS_DRAFT));
 		}
@@ -2552,7 +3128,7 @@ public class CPDefinitionLocalServiceTest {
 
 			Assert.assertEquals(
 				1,
-				_cpDefinitionLocalService.getCProductCPDefinitionsCount(
+				CPDefinitionTestUtil.getCProductCPDefinitionsCount(
 					cpDefinition1.getCProductId(),
 					WorkflowConstants.STATUS_DRAFT));
 		}
@@ -2743,6 +3319,10 @@ public class CPDefinitionLocalServiceTest {
 	private CPConfigurationEntryLocalService _cpConfigurationEntryLocalService;
 
 	@Inject
+	private CPConfigurationEntrySettingLocalService
+		_cpConfigurationEntrySettingLocalService;
+
+	@Inject
 	private CPConfigurationListLocalService _cpConfigurationListLocalService;
 
 	@Inject
@@ -2786,7 +3366,16 @@ public class CPDefinitionLocalServiceTest {
 	@Inject
 	private Portal _portal;
 
+	@Inject
+	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
+
+	@Inject
+	private Searcher _searcher;
+
 	private ServiceContext _serviceContext;
+
+	@Inject
+	private SystemEventLocalService _systemEventLocalService;
 
 	@Inject
 	private WorkflowDefinitionLinkLocalService

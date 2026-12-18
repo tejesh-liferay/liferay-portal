@@ -5,13 +5,13 @@
 
 package com.liferay.dynamic.data.mapping.internal.upgrade.v3_7_1;
 
+import com.liferay.dynamic.data.mapping.internal.util.DDMFormDeserializeUtil;
 import com.liferay.dynamic.data.mapping.io.DDMFormDeserializer;
 import com.liferay.dynamic.data.mapping.io.DDMFormSerializer;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
 import com.liferay.dynamic.data.mapping.model.DDMFormFieldValidation;
 import com.liferay.dynamic.data.mapping.model.DDMFormFieldValidationExpression;
-import com.liferay.dynamic.data.mapping.util.DDMFormDeserializeUtil;
 import com.liferay.dynamic.data.mapping.util.DDMFormSerializeUtil;
 import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
 import com.liferay.portal.kernel.upgrade.UpgradeProcess;
@@ -127,20 +127,22 @@ public class DDMStructureEmptyValidationUpgradeProcess extends UpgradeProcess {
 			DDMFormFieldValidation ddmFormFieldValidation =
 				ddmFormField.getDDMFormFieldValidation();
 
-			if (ddmFormFieldValidation != null) {
-				DDMFormFieldValidationExpression
-					ddmFormFieldValidationExpression =
-						ddmFormFieldValidation.
-							getDDMFormFieldValidationExpression();
-
-				if (Validator.isNull(
-						ddmFormFieldValidationExpression.getName()) &&
-					Validator.isNull(
-						ddmFormFieldValidationExpression.getValue())) {
-
-					ddmFormField.setDDMFormFieldValidation(null);
-				}
+			if (ddmFormFieldValidation == null) {
+				continue;
 			}
+
+			DDMFormFieldValidationExpression ddmFormFieldValidationExpression =
+				ddmFormFieldValidation.getDDMFormFieldValidationExpression();
+
+			if (Validator.isNotNull(
+					ddmFormFieldValidationExpression.getName()) ||
+				Validator.isNotNull(
+					ddmFormFieldValidationExpression.getValue())) {
+
+				continue;
+			}
+
+			ddmFormField.setDDMFormFieldValidation(null);
 		}
 
 		return DDMFormSerializeUtil.serialize(ddmForm, _ddmFormSerializer);

@@ -407,22 +407,6 @@ public class PasswordPolicyLocalServiceWrapper
 			companyId, organizationIds);
 	}
 
-	@Override
-	public com.liferay.portal.kernel.model.PasswordPolicy
-			getPasswordPolicyByUser(com.liferay.portal.kernel.model.User user)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _passwordPolicyLocalService.getPasswordPolicyByUser(user);
-	}
-
-	@Override
-	public com.liferay.portal.kernel.model.PasswordPolicy
-			getPasswordPolicyByUserId(long userId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _passwordPolicyLocalService.getPasswordPolicyByUserId(userId);
-	}
-
 	/**
 	 * Returns the password policy with the matching UUID and company.
 	 *
@@ -449,23 +433,6 @@ public class PasswordPolicyLocalServiceWrapper
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		return _passwordPolicyLocalService.getPersistedModel(primaryKeyObj);
-	}
-
-	@Override
-	public java.util.List<com.liferay.portal.kernel.model.PasswordPolicy>
-		search(
-			long companyId, String name, int start, int end,
-			com.liferay.portal.kernel.util.OrderByComparator
-				<com.liferay.portal.kernel.model.PasswordPolicy>
-					orderByComparator) {
-
-		return _passwordPolicyLocalService.search(
-			companyId, name, start, end, orderByComparator);
-	}
-
-	@Override
-	public int searchCount(long companyId, String name) {
-		return _passwordPolicyLocalService.searchCount(companyId, name);
 	}
 
 	@Override
@@ -527,4 +494,4 @@ public class PasswordPolicyLocalServiceWrapper
 	private PasswordPolicyLocalService _passwordPolicyLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:282024609
+// LIFERAY-SERVICE-BUILDER-HASH:1786007859

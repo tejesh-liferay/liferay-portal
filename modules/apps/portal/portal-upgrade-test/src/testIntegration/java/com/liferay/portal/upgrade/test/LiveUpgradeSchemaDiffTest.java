@@ -89,6 +89,21 @@ public class LiveUpgradeSchemaDiffTest {
 
 	@Test
 	public void testRecordAlterColumnName() throws Exception {
+		_liveUpgradeSchemaDiff.recordAlterColumnName("name", "title");
+
+		_checkSchemaDiff(
+			HashMapBuilder.put(
+				"description", "description"
+			).put(
+				"id", "id"
+			).put(
+				"name", "title"
+			).build(),
+			new HashMap<>());
+	}
+
+	@Test
+	public void testRecordAlterColumnNameTypedDefinition() throws Exception {
 		_liveUpgradeSchemaDiff.recordAlterColumnName(
 			"name", "title VARCHAR(128) not null");
 
@@ -148,10 +163,6 @@ public class LiveUpgradeSchemaDiffTest {
 		Map<String, String> actualColumnNamesMap =
 			_liveUpgradeSchemaDiff.getResultColumnNamesMap();
 
-		Assert.assertEquals(
-			actualColumnNamesMap.toString(), expectedColumnNamesMap.size(),
-			actualColumnNamesMap.size());
-
 		for (Map.Entry<String, String> entry :
 				expectedColumnNamesMap.entrySet()) {
 
@@ -165,12 +176,12 @@ public class LiveUpgradeSchemaDiffTest {
 				actualColumnNamesMap.get(expectedOldColumnName));
 		}
 
+		Assert.assertEquals(
+			actualColumnNamesMap.toString(), expectedColumnNamesMap.size(),
+			actualColumnNamesMap.size());
+
 		Map<String, String> actualDefaultValuesMap =
 			_liveUpgradeSchemaDiff.getResultDefaultValuesMap();
-
-		Assert.assertEquals(
-			actualDefaultValuesMap.toString(), expectedDefaultValuesMap.size(),
-			actualDefaultValuesMap.size());
 
 		for (Map.Entry<String, String> entry :
 				expectedDefaultValuesMap.entrySet()) {
@@ -181,6 +192,10 @@ public class LiveUpgradeSchemaDiffTest {
 			Assert.assertEquals(
 				entry.getValue(), actualDefaultValuesMap.get(columnName));
 		}
+
+		Assert.assertEquals(
+			actualDefaultValuesMap.toString(), expectedDefaultValuesMap.size(),
+			actualDefaultValuesMap.size());
 	}
 
 	private static final String _TABLE_NAME = "LiveUpgradeSchemaTest";

@@ -1,34 +1,17 @@
 import * as API from 'shared/api';
+import {isModalOpen} from 'test/mock-searchable-table-modal';
 import * as pedantic from 'test/pedantic';
 import mockStore from 'test/mock-store';
 import React from 'react';
 import UserList from '../UserList';
 import {ClayIconSpriteContext} from '@clayui/icon';
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
-import {open} from 'shared/actions/modals';
 import {Provider} from 'react-redux';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
+import {WorkspacePage} from 'test/mock-page-context';
 
-jest.unmock('react-dom');
-
-jest.mock('shared/actions/alerts', () => ({
-	actionTypes: {},
-	addAlert: jest.fn(() => ({meta: {}, payload: {}, type: 'addAlert'}))
-}));
-
-jest.mock('shared/actions/modals', () => ({
-	actionTypes: {
-		CLOSE_ALL_MODALS: 'CLOSE_ALL_MODALS',
-		CLOSE_MODAL: 'CLOSE_MODAL',
-		OPEN_MODAL: 'OPEN_MODAL'
-	},
-	close: jest.fn(() => ({meta: {}, payload: {}, type: 'close'})),
-	modalTypes: {
-		CONFIRMATION_MODAL: 'CONFIRMATION_MODAL',
-		SEARCHABLE_TABLE_MODAL: 'SEARCHABLE_TABLE_MODAL'
-	},
-	open: jest.fn(() => ({meta: {}, payload: {}, type: 'open'}))
+jest.mock('shared/util/alerts', () => ({
+	addAlert: jest.fn(),
 }));
 
 // Mock NameCell to avoid potential complex dependencies or meta property issues
@@ -69,11 +52,9 @@ const mockUsers = {
 
 const Wrapper = ({children, store = mockStore()}) => (
 	<Provider store={store}>
-		<MemoryRouter>
-			<ClayIconSpriteContext.Provider value='/o/osb-faro-web/dist/sprite.svg'>
-				{children}
-			</ClayIconSpriteContext.Provider>
-		</MemoryRouter>
+		<ClayIconSpriteContext.Provider value='/o/osb-faro-web/dist/sprite.svg'>
+			{children}
+		</ClayIconSpriteContext.Provider>
 	</Provider>
 );
 
@@ -90,9 +71,9 @@ describe('ChannelUserList', () => {
 
 	it('should render', async () => {
 		const {container} = render(
-			<Wrapper>
+			<WorkspacePage><Wrapper>
 				<UserList {...defaultProps} />
-			</Wrapper>
+			</Wrapper></WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved(container);
@@ -102,44 +83,43 @@ describe('ChannelUserList', () => {
 		expect(screen.getByText('User 2')).toBeInTheDocument();
 		expect(screen.getByText('test2@liferay.com')).toBeInTheDocument();
 
-		expect(screen.getByText('Add User')).toBeInTheDocument();
+		expect(screen.getByText(/^add user$/i)).toBeInTheDocument();
 	});
 
 	it('should render without checkboxes if user is not an AC admin', async () => {
 		const {container} = render(
-			<Wrapper>
+			<WorkspacePage><Wrapper>
 				<UserList {...defaultProps} authorized={false} />
-			</Wrapper>
+			</Wrapper></WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved(container);
 
 		expect(container.querySelector('input[type=checkbox]')).toBeNull();
-		expect(screen.queryByText('Add User')).toBeNull();
+		expect(screen.queryByText(/^add user$/i)).toBeNull();
 	});
 
 	it('should open a modal to add users', async () => {
 		render(
-			<Wrapper>
+			<WorkspacePage><Wrapper>
 				<UserList {...defaultProps} />
-			</Wrapper>
+			</Wrapper></WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved();
 
-		fireEvent.click(screen.getByText('Add User'));
+		expect(isModalOpen()).toBe(false);
 
-		expect(open).toHaveBeenCalledWith(
-			'SEARCHABLE_TABLE_MODAL',
-			expect.any(Object)
-		);
+		fireEvent.click(screen.getByText(/^add user$/i));
+
+		expect(isModalOpen()).toBe(true);
 	});
 
 	it('should open a modal to remove users', async () => {
 		render(
-			<Wrapper>
+			<WorkspacePage><Wrapper>
 				<UserList {...defaultProps} />
-			</Wrapper>
+			</Wrapper></WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved();
@@ -147,9 +127,6 @@ describe('ChannelUserList', () => {
 		const deleteButtons = screen.getAllByTestId('delete-user');
 		fireEvent.click(deleteButtons[0]);
 
-		expect(open).toHaveBeenCalledWith(
-			'CONFIRMATION_MODAL',
-			expect.any(Object)
-		);
+		expect(await screen.findByText(/^remove user$/i)).toBeInTheDocument();
 	});
 });

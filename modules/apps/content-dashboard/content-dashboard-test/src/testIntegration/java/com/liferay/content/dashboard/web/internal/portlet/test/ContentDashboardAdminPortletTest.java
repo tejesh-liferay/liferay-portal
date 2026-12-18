@@ -409,8 +409,9 @@ public class ContentDashboardAdminPortletTest {
 		DDMTemplate ddmTemplate = DDMTemplateTestUtil.addTemplate(
 			_group.getGroupId(), ddmStructure.getStructureId(),
 			PortalUtil.getClassNameId(JournalArticle.class),
-			TemplateConstants.LANG_TYPE_VM,
-			JournalTestUtil.getSampleTemplateVM(), LocaleUtil.getSiteDefault());
+			TemplateConstants.LANG_TYPE_FTL,
+			JournalTestUtil.getSampleTemplateFTL(),
+			LocaleUtil.getSiteDefault());
 
 		JournalArticle journalArticle =
 			JournalTestUtil.addArticleWithXMLContent(
@@ -866,8 +867,9 @@ public class ContentDashboardAdminPortletTest {
 		DDMTemplate ddmTemplate = DDMTemplateTestUtil.addTemplate(
 			_group.getGroupId(), ddmStructure1.getStructureId(),
 			PortalUtil.getClassNameId(JournalArticle.class),
-			TemplateConstants.LANG_TYPE_VM,
-			JournalTestUtil.getSampleTemplateVM(), LocaleUtil.getSiteDefault());
+			TemplateConstants.LANG_TYPE_FTL,
+			JournalTestUtil.getSampleTemplateFTL(),
+			LocaleUtil.getSiteDefault());
 
 		JournalArticle journalArticle1 =
 			JournalTestUtil.addArticleWithXMLContent(
@@ -1217,9 +1219,10 @@ public class ContentDashboardAdminPortletTest {
 			List<AssetCategory> assetCategories = ReflectionTestUtil.invoke(
 				results.get(0), "getAssetCategories", new Class<?>[0]);
 
+			Assert.assertEquals(assetCategory, assetCategories.get(0));
+
 			Assert.assertEquals(
 				String.valueOf(assetCategories), 1, assetCategories.size());
-			Assert.assertEquals(assetCategory, assetCategories.get(0));
 		}
 		finally {
 			_assetCategoryLocalService.deleteCategory(
@@ -1264,7 +1267,6 @@ public class ContentDashboardAdminPortletTest {
 			results.get(0), "getLatestContentDashboardItemVersions",
 			new Class<?>[] {Locale.class}, LocaleUtil.US);
 
-		Assert.assertEquals(versions.toString(), 2, versions.size());
 		Assert.assertEquals(
 			"Approved",
 			ReflectionTestUtil.invoke(
@@ -1273,6 +1275,8 @@ public class ContentDashboardAdminPortletTest {
 			"Draft",
 			ReflectionTestUtil.invoke(
 				versions.get(1), "getLabel", new Class<?>[0]));
+
+		Assert.assertEquals(versions.toString(), 2, versions.size());
 	}
 
 	@Test
@@ -1640,6 +1644,11 @@ public class ContentDashboardAdminPortletTest {
 
 		String path = "/view.jsp";
 
+		PortletPreferences portletPreferences =
+			mockLiferayPortletRenderRequest.getPreferences();
+
+		portletPreferences.setValues("assetVocabularyIds", assetVocabularyIds);
+
 		mockLiferayPortletRenderRequest.setParameter("mvcPath", path);
 		mockLiferayPortletRenderRequest.setAttribute(
 			MVCRenderConstants.
@@ -1652,11 +1661,6 @@ public class ContentDashboardAdminPortletTest {
 				"ContentDashboardAdminPortlet");
 		mockLiferayPortletRenderRequest.setAttribute(
 			WebKeys.THEME_DISPLAY, _getThemeDisplay(locale));
-
-		PortletPreferences portletPreferences =
-			mockLiferayPortletRenderRequest.getPreferences();
-
-		portletPreferences.setValues("assetVocabularyIds", assetVocabularyIds);
 
 		return mockLiferayPortletRenderRequest;
 	}

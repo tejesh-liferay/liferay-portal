@@ -24,18 +24,12 @@ import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Group;
-import com.liferay.portal.kernel.model.Layout;
-import com.liferay.portal.kernel.model.LayoutConstants;
 import com.liferay.portal.kernel.portlet.PortletIdCodec;
-import com.liferay.portal.kernel.portlet.PortletPreferencesFactory;
 import com.liferay.portal.kernel.resource.manager.ClassLoaderResourceManager;
 import com.liferay.portal.kernel.service.GroupLocalService;
-import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
-import com.liferay.portal.kernel.settings.ConfigurationBeanSettings;
 import com.liferay.portal.kernel.settings.LocationVariableResolver;
 import com.liferay.portal.kernel.settings.PortletPreferencesSettings;
-import com.liferay.portal.kernel.settings.PropertiesSettings;
 import com.liferay.portal.kernel.settings.Settings;
 import com.liferay.portal.kernel.settings.SettingsDescriptor;
 import com.liferay.portal.kernel.settings.SettingsLocatorHelper;
@@ -49,26 +43,27 @@ import com.liferay.portal.kernel.util.PortletKeys;
 import com.liferay.portal.kernel.util.PrefsProps;
 import com.liferay.portal.kernel.util.PropsUtil;
 
-import jakarta.portlet.PortletPreferences;
-
 import java.io.Serializable;
 
 import java.lang.reflect.Method;
 
 import java.util.ArrayList;
+import java.util.Dictionary;
 import java.util.Enumeration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.BundleEvent;
 import org.osgi.framework.Constants;
 import org.osgi.framework.ServiceRegistration;
+import org.osgi.service.cm.Configuration;
+import org.osgi.service.cm.ConfigurationAdmin;
 import org.osgi.service.cm.ManagedService;
 import org.osgi.service.cm.ManagedServiceFactory;
 import org.osgi.service.component.annotations.Activate;
@@ -184,32 +179,6 @@ public class SettingsLocatorHelperImpl implements SettingsLocatorHelper {
 	}
 
 	@Override
-	public Settings getPortletInstancePortletPreferencesSettings(
-		long companyId, long ownerId, int ownerType, long plid,
-		String portletId, Settings parentSettings) {
-
-		return new PortletPreferencesSettings(
-			_getPortletInstancePortletPreferences(
-				companyId, ownerId, ownerType, plid, portletId),
-			parentSettings);
-	}
-
-	@Override
-	public Settings getPortletInstancePortletPreferencesSettings(
-		long companyId, long plid, String portletId, Settings parentSettings) {
-
-		return getPortletInstancePortletPreferencesSettings(
-			companyId, PortletKeys.PREFS_OWNER_ID_DEFAULT,
-			PortletKeys.PREFS_OWNER_TYPE_LAYOUT, plid, portletId,
-			parentSettings);
-	}
-
-	@Override
-	public Settings getServerSettings(String settingsId) {
-		return getConfigurationBeanSettings(settingsId);
-	}
-
-	@Override
 	public SettingsDescriptor getSettingsDescriptor(String settingsId) {
 		settingsId = PortletIdCodec.decodePortletName(settingsId);
 
@@ -259,26 +228,39 @@ public class SettingsLocatorHelperImpl implements SettingsLocatorHelper {
 		return bundleTracker;
 	}
 
-	private PortletPreferences _getPortletInstancePortletPreferences(
-		long companyId, long ownerId, int ownerType, long plid,
-		String portletId) {
+	private long _getChangeCount(Configuration configuration) {
+		if (configuration == null) {
+			return 0;
+		}
 
-		if (plid != LayoutConstants.DEFAULT_PLID) {
-			Layout layout = _layoutLocalService.fetchLayout(plid);
+		return configuration.getChangeCount();
+	}
 
-			if (layout != null) {
-				return _portletPreferencesFactory.getStrictPortletSetup(
-					layout, portletId);
+	private Configuration _getConfiguration(String configurationPid) {
+		try {
+			Configuration[] configurations =
+				_configurationAdmin.listConfigurations(
+					"(service.pid=" + configurationPid + ")");
+
+			if (configurations != null) {
+				return configurations[0];
 			}
 		}
-
-		if (PortletIdCodec.hasUserId(portletId)) {
-			ownerId = PortletIdCodec.decodeUserId(portletId);
-			ownerType = PortletKeys.PREFS_OWNER_TYPE_USER;
+		catch (Exception exception) {
+			_log.error(exception);
 		}
 
-		return _portletPreferencesLocalService.getStrictPreferences(
-			companyId, ownerId, ownerType, plid, portletId);
+		return null;
+	}
+
+	private Dictionary<String, Object> _getProperties(
+		Configuration configuration) {
+
+		if (configuration == null) {
+			return null;
+		}
+
+		return configuration.getProcessedProperties(null);
 	}
 
 	private Settings _getScopedConfigurationBeanSettings(
@@ -311,6 +293,23 @@ public class SettingsLocatorHelperImpl implements SettingsLocatorHelper {
 			configurationBean, parentSettings);
 	}
 
+	private boolean _isUnchanged(
+		long changeCount, Configuration configuration,
+		Dictionary<String, ?> properties) {
+
+		if ((configuration == null) && (properties == null)) {
+			return true;
+		}
+
+		if ((configuration != null) && (properties != null) &&
+			(changeCount == configuration.getChangeCount())) {
+
+			return true;
+		}
+
+		return false;
+	}
+
 	private SafeCloseable _registerConfigurationBeanClass(
 		Class<?> configurationBeanClass) {
 
@@ -329,13 +328,11 @@ public class SettingsLocatorHelperImpl implements SettingsLocatorHelper {
 		for (Method method : configurationBeanClass.getMethods()) {
 			Meta.AD annotation = method.getAnnotation(Meta.AD.class);
 
-			if (annotation == null) {
+			if ((annotation == null) || !annotation.required()) {
 				continue;
 			}
 
-			if (annotation.required()) {
-				requiredKeys.add(method.getName());
-			}
+			requiredKeys.add(method.getName());
 		}
 
 		String configurationPid = ConfigurationPidUtil.getConfigurationPid(
@@ -351,51 +348,61 @@ public class SettingsLocatorHelperImpl implements SettingsLocatorHelper {
 			return null;
 		}
 
-		CountDownLatch countDownLatch = new CountDownLatch(1);
+		Configuration configuration = _getConfiguration(configurationPid);
 
+		long changeCount = _getChangeCount(configuration);
+
+		AtomicBoolean initialCallback = new AtomicBoolean();
 		LocationVariableResolver locationVariableResolver =
 			new LocationVariableResolver(
 				new ClassLoaderResourceManager(
 					configurationBeanClass.getClassLoader()),
 				SettingsLocatorHelperImpl.this);
 
-		ServiceRegistration<?> managedServiceServiceRegistration =
-			_bundleContext.registerService(
-				ManagedService.class,
-				properties -> {
-					if (properties == null) {
-						properties = new HashMapDictionary<>();
-					}
+		ManagedService managedService = properties -> {
+			if (initialCallback.getAndSet(false) &&
+				_isUnchanged(changeCount, configuration, properties)) {
 
-					Enumeration<String> enumeration = properties.keys();
+				return;
+			}
 
-					Set<String> localRequiredKeys = new HashSet<>(requiredKeys);
+			if (properties == null) {
+				properties = new HashMapDictionary<>();
+			}
 
-					while (enumeration.hasMoreElements()) {
-						localRequiredKeys.remove(enumeration.nextElement());
-					}
+			Enumeration<String> enumeration = properties.keys();
 
-					if (localRequiredKeys.isEmpty()) {
-						_configurationBeanSettings.put(
-							configurationPid,
-							new ConfigurationBeanSettings(
-								locationVariableResolver,
-								ConfigurableUtil.createConfigurable(
-									configurationBeanClass, properties),
-								_portalPropertiesSettings));
-					}
+			Set<String> localRequiredKeys = new HashSet<>(requiredKeys);
 
-					countDownLatch.countDown();
-				},
-				MapUtil.singletonDictionary(
-					Constants.SERVICE_PID, configurationPid));
+			while (enumeration.hasMoreElements()) {
+				localRequiredKeys.remove(enumeration.nextElement());
+			}
+
+			if (localRequiredKeys.isEmpty()) {
+				_configurationBeanSettings.put(
+					configurationPid,
+					new ConfigurationBeanSettings(
+						locationVariableResolver,
+						ConfigurableUtil.createConfigurable(
+							configurationBeanClass, properties),
+						_portalPropertiesSettings));
+			}
+		};
 
 		try {
-			countDownLatch.await();
+			managedService.updated(_getProperties(configuration));
 		}
-		catch (InterruptedException interruptedException) {
-			_log.error(interruptedException);
+		catch (Exception exception) {
+			_log.error(exception);
 		}
+
+		initialCallback.set(true);
+
+		ServiceRegistration<?> managedServiceServiceRegistration =
+			_bundleContext.registerService(
+				ManagedService.class, managedService,
+				MapUtil.singletonDictionary(
+					Constants.SERVICE_PID, configurationPid));
 
 		ScopedConfigurationManagedServiceFactory
 			scopedConfigurationManagedServiceFactory =
@@ -474,6 +481,10 @@ public class SettingsLocatorHelperImpl implements SettingsLocatorHelper {
 	private BundleContext _bundleContext;
 	private final DCLSingleton<BundleTracker<?>> _bundleTrackerDCLSingleton =
 		new DCLSingleton<>();
+
+	@Reference
+	private ConfigurationAdmin _configurationAdmin;
+
 	private final Map<String, Settings> _configurationBeanSettings =
 		new ConcurrentHashMap<>();
 
@@ -483,13 +494,7 @@ public class SettingsLocatorHelperImpl implements SettingsLocatorHelper {
 	@Reference
 	private GroupLocalService _groupLocalService;
 
-	@Reference
-	private LayoutLocalService _layoutLocalService;
-
 	private Settings _portalPropertiesSettings;
-
-	@Reference
-	private PortletPreferencesFactory _portletPreferencesFactory;
 
 	@Reference
 	private PortletPreferencesLocalService _portletPreferencesLocalService;
@@ -558,9 +563,11 @@ public class SettingsLocatorHelperImpl implements SettingsLocatorHelper {
 				SafeCloseable safeCloseable = _registerConfigurationBeanClass(
 					configurationBeanClass);
 
-				if (safeCloseable != null) {
-					autoCloseables.add(safeCloseable);
+				if (safeCloseable == null) {
+					continue;
 				}
+
+				autoCloseables.add(safeCloseable);
 			}
 
 			if (ListUtil.isEmpty(autoCloseables)) {

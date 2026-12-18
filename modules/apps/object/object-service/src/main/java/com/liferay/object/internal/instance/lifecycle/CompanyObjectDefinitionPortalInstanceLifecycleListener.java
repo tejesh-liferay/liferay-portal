@@ -9,8 +9,8 @@ import com.liferay.asset.list.model.AssetListEntryTable;
 import com.liferay.fragment.model.FragmentCompositionTable;
 import com.liferay.fragment.model.FragmentEntryLinkTable;
 import com.liferay.layout.page.template.model.LayoutPageTemplateStructureRelTable;
-import com.liferay.object.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.definition.util.ObjectDefinitionUtil;
+import com.liferay.object.internal.definition.security.permission.resource.util.ObjectDefinitionResourcePermissionUtil;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.service.ObjectActionLocalService;
 import com.liferay.object.service.ObjectDefinitionLocalService;
@@ -20,6 +20,7 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.dao.orm.common.SQLTransformer;
 import com.liferay.portal.instance.lifecycle.BasePortalInstanceLifecycleListener;
 import com.liferay.portal.instance.lifecycle.PortalInstanceLifecycleListener;
+import com.liferay.portal.kernel.dao.db.DBInspector;
 import com.liferay.portal.kernel.dao.jdbc.CurrentConnection;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -64,7 +65,7 @@ public class CompanyObjectDefinitionPortalInstanceLifecycleListener
 	@Override
 	public void portalInstancePreregistered(Company company) throws Exception {
 		if (!PropsValues.DATABASE_PARTITION_ENABLED ||
-			!PortalInstances.isCompanyInCopyProcess()) {
+			!PortalInstances.isCompanyInCopyProcess(company.getCompanyId())) {
 
 			return;
 		}
@@ -91,10 +92,10 @@ public class CompanyObjectDefinitionPortalInstanceLifecycleListener
 			}
 
 			_executeUpdates(
-				_classNameColumnNamesMap, company.getCompanyId(), connection,
+				_classNameColumnNamesMap, connection,
 				objectDefinition.getClassName(), className);
 			_executeUpdates(
-				_portletIdColumnNamesMap, company.getCompanyId(), connection,
+				_portletIdColumnNamesMap, connection,
 				ObjectDefinitionUtil.getPortletId(
 					objectDefinition.getClassName()),
 				ObjectDefinitionUtil.getPortletId(className));
@@ -149,7 +150,7 @@ public class CompanyObjectDefinitionPortalInstanceLifecycleListener
 	@Override
 	public void portalInstanceRegistered(Company company) throws Exception {
 		if (!PropsValues.DATABASE_PARTITION_ENABLED ||
-			!PortalInstances.isCompanyInCopyProcess()) {
+			!PortalInstances.isCompanyInCopyProcess(company.getCompanyId())) {
 
 			return;
 		}
@@ -171,18 +172,23 @@ public class CompanyObjectDefinitionPortalInstanceLifecycleListener
 	}
 
 	private void _executeUpdates(
-			Map<String, String> columnNamesMap, long companyId,
-			Connection connection, String newData, String oldData)
+			Map<String, String> columnNamesMap, Connection connection,
+			String newData, String oldData)
 		throws Exception {
 
+		DBInspector dbInspector = new DBInspector(connection);
+
 		for (Map.Entry<String, String> entry : columnNamesMap.entrySet()) {
+			if (!dbInspector.hasTable(entry.getKey())) {
+				continue;
+			}
+
 			String[] columnNames = StringUtil.split(entry.getValue());
 
 			try (PreparedStatement preparedStatement =
 					connection.prepareStatement(
 						SQLTransformer.transform(
-							_getUpdateSQL(
-								columnNames, companyId, entry.getKey())))) {
+							_getUpdateSQL(columnNames, entry.getKey())))) {
 
 				int parameterIndex = 1;
 
@@ -201,15 +207,10 @@ public class CompanyObjectDefinitionPortalInstanceLifecycleListener
 		}
 	}
 
-	private String _getUpdateSQL(
-		String[] columnNames, long companyId, String tableName) {
-
+	private String _getUpdateSQL(String[] columnNames, String tableName) {
 		StringBundler sb = new StringBundler();
 
 		sb.append("update ");
-		sb.append(PropsValues.DATABASE_PARTITION_SCHEMA_NAME_PREFIX);
-		sb.append(companyId);
-		sb.append(StringPool.PERIOD);
 		sb.append(tableName);
 		sb.append(" set ");
 
@@ -293,6 +294,8 @@ public class CompanyObjectDefinitionPortalInstanceLifecycleListener
 			UserNotificationEventTable.INSTANCE.payload.getName()
 		).put(
 			"Configuration_", "dictionary"
+		).put(
+			"SXPBlueprint", "configurationJSON"
 		).build();
 
 	@Reference

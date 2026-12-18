@@ -6,8 +6,6 @@
 package com.liferay.integration.point.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
-import com.liferay.exportimport.kernel.xstream.XStreamConverter;
-import com.liferay.exportimport.kernel.xstream.XStreamConverterRegistryUtil;
 import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
 import com.liferay.portal.kernel.module.service.Snapshot;
 import com.liferay.portal.kernel.sanitizer.Sanitizer;
@@ -17,13 +15,11 @@ import com.liferay.portal.kernel.security.auth.AuthTokenUtil;
 import com.liferay.portal.kernel.security.auth.FullNameGenerator;
 import com.liferay.portal.kernel.security.auth.FullNameGeneratorFactory;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
-import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.ProxyFactory;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -57,23 +53,6 @@ public class IntegrationPointTest {
 	}
 
 	@Test
-	public void testServiceTrackerCustomizerIntegrationPoint() {
-		XStreamConverter xStreamConverter = ProxyFactory.newDummyInstance(
-			XStreamConverter.class);
-
-		_serviceRegistration = _bundleContext.registerService(
-			XStreamConverter.class, xStreamConverter,
-			new HashMapDictionary<>());
-
-		Set<XStreamConverter> xStreamConverters =
-			XStreamConverterRegistryUtil.getXStreamConverters();
-
-		Assert.assertTrue(
-			"Mock XStreamConverter not found in " + xStreamConverters,
-			xStreamConverters.removeIf(item -> xStreamConverter == item));
-	}
-
-	@Test
 	public void testServiceTrackerIntegrationPoint() {
 		FullNameGenerator fullNameGenerator = ProxyFactory.newDummyInstance(
 			FullNameGenerator.class);
@@ -91,7 +70,7 @@ public class IntegrationPointTest {
 		Sanitizer sanitizer = ProxyFactory.newDummyInstance(Sanitizer.class);
 
 		_serviceRegistration = _bundleContext.registerService(
-			Sanitizer.class, sanitizer, new HashMapDictionary<>());
+			Sanitizer.class, sanitizer, null);
 
 		List<Sanitizer> sanitizers = new ArrayList<>();
 

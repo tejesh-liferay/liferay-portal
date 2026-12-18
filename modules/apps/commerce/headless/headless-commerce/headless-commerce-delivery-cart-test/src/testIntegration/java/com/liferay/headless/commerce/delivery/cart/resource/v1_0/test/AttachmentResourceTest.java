@@ -12,9 +12,10 @@ import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.commerce.currency.model.CommerceCurrency;
 import com.liferay.commerce.currency.service.CommerceCurrencyLocalService;
 import com.liferay.commerce.model.CommerceOrder;
+import com.liferay.commerce.model.CommerceOrderAttachment;
 import com.liferay.commerce.product.constants.CommerceChannelConstants;
 import com.liferay.commerce.product.service.CommerceChannelLocalService;
-import com.liferay.commerce.service.CommerceOrderLocalService;
+import com.liferay.commerce.service.CommerceOrderAttachmentLocalService;
 import com.liferay.commerce.test.util.CommerceOrderAttachmentTestUtil;
 import com.liferay.commerce.test.util.CommerceTestUtil;
 import com.liferay.headless.commerce.delivery.cart.client.dto.v1_0.Attachment;
@@ -106,6 +107,14 @@ public class AttachmentResourceTest extends BaseAttachmentResourceTestCase {
 
 		Attachment postAttachment =
 			testPostCartAttachmentByBase64_addAttachment(randomAttachment());
+
+		CommerceOrderAttachment commerceOrderAttachment =
+			_commerceOrderAttachmentLocalService.getCommerceOrderAttachment(
+				postAttachment.getId());
+
+		Assert.assertEquals(
+			Long.valueOf(commerceOrderAttachment.getFileEntryId()),
+			postAttachment.getFileEntryId());
 
 		Assert.assertEquals(
 			"commerce-order-attachment/" + postAttachment.getId(),
@@ -270,6 +279,7 @@ public class AttachmentResourceTest extends BaseAttachmentResourceTestCase {
 	private CommerceOrder _commerceOrder;
 
 	@Inject
-	private CommerceOrderLocalService _commerceOrderLocalService;
+	private CommerceOrderAttachmentLocalService
+		_commerceOrderAttachmentLocalService;
 
 }

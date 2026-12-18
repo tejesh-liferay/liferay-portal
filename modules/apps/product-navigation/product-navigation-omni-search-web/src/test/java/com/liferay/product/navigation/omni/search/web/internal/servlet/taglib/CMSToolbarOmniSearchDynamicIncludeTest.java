@@ -5,9 +5,7 @@
 
 package com.liferay.product.navigation.omni.search.web.internal.servlet.taglib;
 
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.model.Group;
-import com.liferay.portal.kernel.servlet.taglib.DynamicInclude;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -17,13 +15,11 @@ import com.liferay.product.navigation.control.menu.manager.ProductNavigationCont
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletContext;
 
-import org.junit.After;
 import org.junit.Before;
 import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 
-import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -41,13 +37,6 @@ public class CMSToolbarOmniSearchDynamicIncludeTest {
 
 	@Before
 	public void setUp() {
-		_featureFlagManagerUtilMockedStatic.when(
-			() -> FeatureFlagManagerUtil.isEnabled(
-				Mockito.anyLong(), Mockito.eq("LPD-78171"))
-		).thenReturn(
-			true
-		);
-
 		Mockito.when(
 			_servletContext.getRequestDispatcher("/cms_toolbar.jsp")
 		).thenReturn(
@@ -55,28 +44,9 @@ public class CMSToolbarOmniSearchDynamicIncludeTest {
 		);
 	}
 
-	@After
-	public void tearDown() {
-		_featureFlagManagerUtilMockedStatic.close();
-	}
-
 	@Test
 	public void testIncludeWhenControlMenuIsShown() throws Exception {
 		_include(_getMockHttpServletRequest(true, true), true);
-
-		_assertNotIncluded();
-	}
-
-	@Test
-	public void testIncludeWhenFeatureFlagIsDisabled() throws Exception {
-		_featureFlagManagerUtilMockedStatic.when(
-			() -> FeatureFlagManagerUtil.isEnabled(
-				Mockito.anyLong(), Mockito.eq("LPD-78171"))
-		).thenReturn(
-			false
-		);
-
-		_include(_getMockHttpServletRequest(true, true), false);
 
 		_assertNotIncluded();
 	}
@@ -111,24 +81,6 @@ public class CMSToolbarOmniSearchDynamicIncludeTest {
 		_include(_getMockHttpServletRequest(true, false), false);
 
 		_assertNotIncluded();
-	}
-
-	@Test
-	public void testRegister() {
-		DynamicInclude.DynamicIncludeRegistry dynamicIncludeRegistry =
-			Mockito.mock(DynamicInclude.DynamicIncludeRegistry.class);
-
-		_getCMSToolbarOmniSearchDynamicInclude(
-			false
-		).register(
-			dynamicIncludeRegistry
-		);
-
-		Mockito.verify(
-			dynamicIncludeRegistry, Mockito.times(1)
-		).register(
-			"/html/common/themes/bottom.jsp#post"
-		);
 	}
 
 	private void _assertNotIncluded() throws Exception {
@@ -214,9 +166,6 @@ public class CMSToolbarOmniSearchDynamicIncludeTest {
 		);
 	}
 
-	private final MockedStatic<FeatureFlagManagerUtil>
-		_featureFlagManagerUtilMockedStatic = Mockito.mockStatic(
-			FeatureFlagManagerUtil.class);
 	private final RequestDispatcher _requestDispatcher = Mockito.mock(
 		RequestDispatcher.class);
 	private final ServletContext _servletContext = Mockito.mock(

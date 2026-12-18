@@ -519,12 +519,12 @@ public class AssetVocabularySiteNavigationMenuItemTypeTest {
 				mockHttpServletRequest, assetCategorySiteNavigationMenuItem);
 
 		Assert.assertEquals(
-			siteNavigationMenuItems.toString(), 1,
-			siteNavigationMenuItems.size());
-
-		Assert.assertEquals(
 			assetCategorySiteNavigationMenuItem,
 			siteNavigationMenuItems.get(0));
+
+		Assert.assertEquals(
+			siteNavigationMenuItems.toString(), 1,
+			siteNavigationMenuItems.size());
 	}
 
 	@Test
@@ -605,12 +605,12 @@ public class AssetVocabularySiteNavigationMenuItemTypeTest {
 				mockHttpServletRequest, assetVocabularySiteNavigationMenuItem);
 
 		Assert.assertEquals(
-			siteNavigationMenuItems.toString(), 1,
-			siteNavigationMenuItems.size());
-
-		Assert.assertEquals(
 			assetVocabularySiteNavigationMenuItem,
 			siteNavigationMenuItems.get(0));
+
+		Assert.assertEquals(
+			siteNavigationMenuItems.toString(), 1,
+			siteNavigationMenuItems.size());
 	}
 
 	@Test
@@ -790,11 +790,14 @@ public class AssetVocabularySiteNavigationMenuItemTypeTest {
 
 		serviceContext.setAddGuestPermissions(false);
 
+		AssetVocabulary assetVocabulary =
+			_assetVocabularyLocalService.addVocabulary(
+				TestPropsValues.getUserId(), _group.getGroupId(),
+				RandomTestUtil.randomString(), serviceContext);
+
 		SiteNavigationMenuItem siteNavigationMenuItem =
 			_addSiteNavigationMenuItem(
-				_assetVocabularyLocalService.addVocabulary(
-					TestPropsValues.getUserId(), _group.getGroupId(),
-					RandomTestUtil.randomString(), serviceContext),
+				assetVocabulary,
 				_portal.getSiteDefaultLocale(_group.getGroupId()), "{}", false);
 
 		Assert.assertTrue(
@@ -805,6 +808,13 @@ public class AssetVocabularySiteNavigationMenuItemTypeTest {
 			siteNavigationMenuItemType.hasPermission(
 				PermissionCheckerFactoryUtil.create(
 					_userLocalService.getGuestUser(_group.getCompanyId())),
+				siteNavigationMenuItem));
+
+		_assetVocabularyLocalService.deleteVocabulary(assetVocabulary);
+
+		Assert.assertFalse(
+			siteNavigationMenuItemType.hasPermission(
+				PermissionThreadLocal.getPermissionChecker(),
 				siteNavigationMenuItem));
 	}
 
@@ -1048,10 +1058,6 @@ public class AssetVocabularySiteNavigationMenuItemTypeTest {
 			siteNavigationMenuItemType.getChildrenSiteNavigationMenuItems(
 				mockHttpServletRequest, assetVocabularySiteNavigationMenuItem);
 
-		Assert.assertEquals(
-			childrenSiteNavigationMenuItems.toString(), 1,
-			childrenSiteNavigationMenuItems.size());
-
 		SiteNavigationMenuItem assetCategorySiteNavigationMenuItem =
 			childrenSiteNavigationMenuItems.get(0);
 
@@ -1066,6 +1072,10 @@ public class AssetVocabularySiteNavigationMenuItemTypeTest {
 			assetCategory.getExternalReferenceCode(),
 			GetterUtil.getString(
 				typeSettingsUnicodeProperties.get("externalReferenceCode")));
+
+		Assert.assertEquals(
+			childrenSiteNavigationMenuItems.toString(), 1,
+			childrenSiteNavigationMenuItems.size());
 
 		AssetVocabulary assetVocabulary =
 			_assetVocabularyLocalService.getAssetVocabulary(

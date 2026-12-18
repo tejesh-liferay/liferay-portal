@@ -5,27 +5,39 @@
 
 package com.liferay.site.pim.site.initializer.internal.fragment.renderer;
 
-import com.liferay.fragment.renderer.FragmentRenderer;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectEntryLocalService;
+import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.WebKeys;
+import com.liferay.site.pim.site.initializer.connector.PIMConnectorRegistry;
 import com.liferay.site.pim.site.initializer.constants.PIMObjectDefinitionConstants;
 import com.liferay.site.pim.site.initializer.internal.display.context.PIMConnectorFieldMappingsDisplayContext;
 
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
-
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Reference;
 
 /**
  * @author Andrea Sbarra
  * @author Stefano Motta
  */
-@Component(service = FragmentRenderer.class)
 public class PIMConnectorFieldMappingsJSPSectionFragmentRenderer
 	extends BaseJSPSectionFragmentRenderer
 		<PIMConnectorFieldMappingsDisplayContext> {
+
+	public PIMConnectorFieldMappingsJSPSectionFragmentRenderer(
+		Language language,
+		ObjectDefinitionLocalService objectDefinitionLocalService,
+		ObjectEntryLocalService objectEntryLocalService,
+		PIMConnectorRegistry pimConnectorRegistry,
+		ServletContext servletContext) {
+
+		super(language, servletContext);
+
+		_objectDefinitionLocalService = objectDefinitionLocalService;
+		_objectEntryLocalService = objectEntryLocalService;
+		_pimConnectorRegistry = pimConnectorRegistry;
+	}
 
 	@Override
 	public String getLabelKey() {
@@ -47,13 +59,11 @@ public class PIMConnectorFieldMappingsJSPSectionFragmentRenderer
 					PIMObjectDefinitionConstants.
 						EXTERNAL_REFERENCE_CODE_CONNECTOR,
 					themeDisplay.getCompanyId()),
-			_objectEntryLocalService);
+			_objectEntryLocalService, _pimConnectorRegistry);
 	}
 
-	@Reference
-	private ObjectDefinitionLocalService _objectDefinitionLocalService;
-
-	@Reference
-	private ObjectEntryLocalService _objectEntryLocalService;
+	private final ObjectDefinitionLocalService _objectDefinitionLocalService;
+	private final ObjectEntryLocalService _objectEntryLocalService;
+	private final PIMConnectorRegistry _pimConnectorRegistry;
 
 }

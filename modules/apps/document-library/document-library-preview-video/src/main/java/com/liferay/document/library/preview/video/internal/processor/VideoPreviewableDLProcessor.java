@@ -7,6 +7,7 @@ package com.liferay.document.library.preview.video.internal.processor;
 
 import com.liferay.document.library.kernel.background.task.DLBackgroundTaskExecutorNames;
 import com.liferay.document.library.kernel.exception.NoSuchFileEntryException;
+import com.liferay.document.library.kernel.exception.NoSuchFileException;
 import com.liferay.document.library.kernel.model.DLProcessorConstants;
 import com.liferay.document.library.kernel.processor.DLProcessor;
 import com.liferay.document.library.kernel.processor.VideoProcessor;
@@ -26,11 +27,13 @@ import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.messaging.DestinationNames;
 import com.liferay.portal.kernel.model.UserConstants;
+import com.liferay.portal.kernel.module.service.Snapshot;
 import com.liferay.portal.kernel.repository.event.FileVersionPreviewEventListener;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.repository.model.FileVersion;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.PropsKeys;
@@ -108,12 +111,16 @@ public class VideoPreviewableDLProcessor
 	public InputStream getPreviewAsStream(FileVersion fileVersion, String type)
 		throws Exception {
 
+		_validatePreviewType(type);
+
 		return doGetPreviewAsStream(fileVersion, type);
 	}
 
 	@Override
 	public long getPreviewFileSize(FileVersion fileVersion, String type)
 		throws Exception {
+
+		_validatePreviewType(type);
 
 		return doGetPreviewFileSize(fileVersion, type);
 	}
@@ -162,12 +169,18 @@ public class VideoPreviewableDLProcessor
 
 	@Override
 	public boolean isAvailable() {
-		return _videoConverter.isEnabled();
+		VideoConverter videoConverter = _videoConverterSnapshot.get();
+
+		if (videoConverter == null) {
+			return false;
+		}
+
+		return videoConverter.isEnabled();
 	}
 
 	@Override
 	public boolean isSupported(String mimeType) {
-		if (_videoMimeTypes.contains(mimeType) && _videoConverter.isEnabled()) {
+		if (_videoMimeTypes.contains(mimeType) && isAvailable()) {
 			return true;
 		}
 
@@ -267,11 +280,13 @@ public class VideoPreviewableDLProcessor
 			}
 
 			for (String previewType : _PREVIEW_TYPES) {
-				if (previewType.equals("mp4") || previewType.equals("ogv")) {
-					exportPreview(
-						portletDataContext, fileEntry, fileEntryElement,
-						"video", previewType);
+				if (!previewType.equals("mp4") && !previewType.equals("ogv")) {
+					continue;
 				}
+
+				exportPreview(
+					portletDataContext, fileEntry, fileEntryElement, "video",
+					previewType);
 			}
 		}
 	}
@@ -306,11 +321,13 @@ public class VideoPreviewableDLProcessor
 		}
 
 		for (String previewType : _PREVIEW_TYPES) {
-			if (previewType.equals("mp4") || previewType.equals("ogv")) {
-				importPreview(
-					portletDataContext, fileEntry, importedFileEntry,
-					fileEntryElement, "video", previewType);
+			if (!previewType.equals("mp4") && !previewType.equals("ogv")) {
+				continue;
 			}
+
+			importPreview(
+				portletDataContext, fileEntry, importedFileEntry,
+				fileEntryElement, "video", previewType);
 		}
 	}
 
@@ -320,7 +337,7 @@ public class VideoPreviewableDLProcessor
 
 		if (!hasThumbnail(fileVersion, THUMBNAIL_INDEX_DEFAULT)) {
 			addFileToStore(
-				fileVersion.getCompanyId(), THUMBNAIL_PATH,
+				fileVersion.getCompanyId(),
 				getThumbnailFilePath(fileVersion, THUMBNAIL_INDEX_DEFAULT),
 				file);
 		}
@@ -350,9 +367,11 @@ public class VideoPreviewableDLProcessor
 
 		try {
 			try {
+				VideoConverter videoConverter = _videoConverterSnapshot.get();
+
 				FileUtil.write(
 					thumbnailTempFile,
-					_videoConverter.generateVideoThumbnail(
+					videoConverter.generateVideoThumbnail(
 						file, THUMBNAIL_TYPE));
 			}
 			catch (CancellationException cancellationException) {
@@ -404,10 +423,11 @@ public class VideoPreviewableDLProcessor
 		stopWatch.start();
 
 		try {
+			VideoConverter videoConverter = _videoConverterSnapshot.get();
+
 			FileUtil.write(
 				destinationFile,
-				_videoConverter.generateVideoPreview(
-					sourceFile, containerType));
+				videoConverter.generateVideoPreview(sourceFile, containerType));
 
 			_fileVersionPreviewEventListener.onSuccess(fileVersion);
 		}
@@ -429,7 +449,7 @@ public class VideoPreviewableDLProcessor
 		}
 
 		addFileToStore(
-			fileVersion.getCompanyId(), PREVIEW_PATH,
+			fileVersion.getCompanyId(),
 			getPreviewFilePath(fileVersion, containerType), destinationFile);
 
 		if (_log.isInfoEnabled()) {
@@ -478,7 +498,7 @@ public class VideoPreviewableDLProcessor
 			FileVersion sourceFileVersion, FileVersion destinationFileVersion)
 		throws Exception {
 
-		if (!_videoConverter.isEnabled() || _hasVideo(destinationFileVersion)) {
+		if (!isAvailable() || _hasVideo(destinationFileVersion)) {
 			return;
 		}
 
@@ -581,11 +601,20 @@ public class VideoPreviewableDLProcessor
 			sourceFileVersion, destinationFileVersion);
 	}
 
+	private void _validatePreviewType(String type) throws Exception {
+		if (!ArrayUtil.contains(_PREVIEW_TYPES, type)) {
+			throw new NoSuchFileException("Invalid preview type " + type);
+		}
+	}
+
 	private static final String[] _PREVIEW_TYPES =
 		PropsValues.DL_FILE_ENTRY_PREVIEW_VIDEO_CONTAINERS;
 
 	private static final Log _log = LogFactoryUtil.getLog(
 		VideoPreviewableDLProcessor.class);
+
+	private static final Snapshot<VideoConverter> _videoConverterSnapshot =
+		new Snapshot<>(VideoPreviewableDLProcessor.class, VideoConverter.class);
 
 	@Reference
 	private BackgroundTaskManager _backgroundTaskManager;
@@ -597,9 +626,6 @@ public class VideoPreviewableDLProcessor
 
 	@Reference
 	private FileVersionPreviewEventListener _fileVersionPreviewEventListener;
-
-	@Reference
-	private VideoConverter _videoConverter;
 
 	private final Set<String> _videoMimeTypes = SetUtil.fromArray(
 		PropsValues.DL_FILE_ENTRY_PREVIEW_VIDEO_MIME_TYPES);

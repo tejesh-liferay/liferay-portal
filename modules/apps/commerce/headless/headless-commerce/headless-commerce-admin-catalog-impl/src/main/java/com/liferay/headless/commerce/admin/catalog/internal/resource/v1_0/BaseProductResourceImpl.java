@@ -1061,6 +1061,8 @@ public abstract class BaseProductResourceImpl
 
 							return product;
 						}
+
+						throw exception;
 					}
 				}
 				else if (product.getExternalReferenceCode() != null) {
@@ -1759,4 +1761,4 @@ public abstract class BaseProductResourceImpl
 		LogFactoryUtil.getLog(BaseProductResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:891703037
+// LIFERAY-REST-BUILDER-HASH:-407805244

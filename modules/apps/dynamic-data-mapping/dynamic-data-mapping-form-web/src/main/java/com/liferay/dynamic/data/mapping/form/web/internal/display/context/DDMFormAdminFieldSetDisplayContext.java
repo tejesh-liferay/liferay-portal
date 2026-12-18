@@ -18,7 +18,6 @@ import com.liferay.dynamic.data.mapping.form.web.internal.display.context.helper
 import com.liferay.dynamic.data.mapping.form.web.internal.search.FieldSetRowChecker;
 import com.liferay.dynamic.data.mapping.form.web.internal.search.FieldSetSearch;
 import com.liferay.dynamic.data.mapping.form.web.internal.search.FieldSetSearchTerms;
-import com.liferay.dynamic.data.mapping.io.DDMFormFieldTypesSerializer;
 import com.liferay.dynamic.data.mapping.io.exporter.DDMFormInstanceRecordWriterRegistry;
 import com.liferay.dynamic.data.mapping.model.DDMFormInstance;
 import com.liferay.dynamic.data.mapping.model.DDMFormInstanceSettings;
@@ -34,7 +33,6 @@ import com.liferay.dynamic.data.mapping.service.DDMStructureService;
 import com.liferay.dynamic.data.mapping.storage.DDMFormValues;
 import com.liferay.dynamic.data.mapping.storage.DDMStorageAdapterRegistry;
 import com.liferay.dynamic.data.mapping.util.DDMFormLayoutFactory;
-import com.liferay.dynamic.data.mapping.util.DDMFormValuesMerger;
 import com.liferay.dynamic.data.mapping.util.comparator.StructureCreateDateComparator;
 import com.liferay.dynamic.data.mapping.util.comparator.StructureModifiedDateComparator;
 import com.liferay.dynamic.data.mapping.util.comparator.StructureNameComparator;
@@ -88,7 +86,6 @@ public class DDMFormAdminFieldSetDisplayContext
 		DDMFormBuilderSettingsRetriever ddmFormBuilderSettingsRetriever,
 		DDMFormContextDeserializer<DDMFormValues> ddmFormContextToDDMFormValues,
 		DDMFormFieldTypeServicesRegistry ddmFormFieldTypeServicesRegistry,
-		DDMFormFieldTypesSerializer ddmFormFieldTypesSerializer,
 		DDMFormInstanceLocalService ddmFormInstanceLocalService,
 		DDMFormInstanceRecordLocalService ddmFormInstanceRecordLocalService,
 		DDMFormInstanceRecordService ddmFormInstanceRecordService,
@@ -98,7 +95,6 @@ public class DDMFormAdminFieldSetDisplayContext
 		DDMFormRenderer ddmFormRenderer,
 		DDMFormTemplateContextFactory ddmFormTemplateContextFactory,
 		DDMFormValuesFactory ddmFormValuesFactory,
-		DDMFormValuesMerger ddmFormValuesMerger,
 		DDMFormWebConfiguration ddmFormWebConfiguration,
 		DDMStorageAdapterRegistry ddmStorageAdapterRegistry,
 		DDMStructureLocalService ddmStructureLocalService,
@@ -110,15 +106,14 @@ public class DDMFormAdminFieldSetDisplayContext
 		super(
 			renderRequest, renderResponse, ddmFormBuilderContextFactory,
 			ddmFormBuilderSettingsRetriever, ddmFormContextToDDMFormValues,
-			ddmFormFieldTypeServicesRegistry, ddmFormFieldTypesSerializer,
-			ddmFormInstanceLocalService, ddmFormInstanceRecordLocalService,
-			ddmFormInstanceRecordService, ddmFormInstanceRecordWriterRegistry,
-			ddmFormInstanceService, ddmFormInstanceVersionLocalService,
-			ddmFormRenderer, ddmFormTemplateContextFactory,
-			ddmFormValuesFactory, ddmFormValuesMerger, ddmFormWebConfiguration,
-			ddmStorageAdapterRegistry, ddmStructureLocalService,
-			ddmStructureService, jsonFactory, npmResolver,
-			objectDefinitionLocalService, portal);
+			ddmFormFieldTypeServicesRegistry, ddmFormInstanceLocalService,
+			ddmFormInstanceRecordLocalService, ddmFormInstanceRecordService,
+			ddmFormInstanceRecordWriterRegistry, ddmFormInstanceService,
+			ddmFormInstanceVersionLocalService, ddmFormRenderer,
+			ddmFormTemplateContextFactory, ddmFormValuesFactory,
+			ddmFormWebConfiguration, ddmStorageAdapterRegistry,
+			ddmStructureLocalService, ddmStructureService, jsonFactory,
+			npmResolver, objectDefinitionLocalService, portal);
 
 		_fieldSetPermissionCheckerHelper = new FieldSetPermissionCheckerHelper(
 			ddmFormAdminRequestHelper);

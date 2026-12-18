@@ -22,6 +22,7 @@ import com.liferay.layout.service.LayoutClassedModelUsageLocalService;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
@@ -31,13 +32,13 @@ import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUti
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletRenderRequest;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletRenderResponse;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletURL;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.rule.Sync;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -59,6 +60,7 @@ import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
@@ -84,8 +86,7 @@ public class DefaultDLViewFileVersionDisplayContextTest {
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@Before
 	public void setUp() throws Exception {
@@ -123,11 +124,14 @@ public class DefaultDLViewFileVersionDisplayContextTest {
 	}
 
 	@Test
+	@TestInfo("LPD-118930")
 	public void testGetActionDropdownItems() throws Exception {
 		DropdownItem dropdownItem = _getDropdownItem(_fileEntry, "Checkout");
 
 		Assert.assertEquals("lock", dropdownItem.get("icon"));
 		Assert.assertEquals("Checkout", dropdownItem.get("label"));
+
+		_testGetActionDropdownItemsWithImage();
 	}
 
 	@Test
@@ -284,6 +288,45 @@ public class DefaultDLViewFileVersionDisplayContextTest {
 				fileEntry.getFileVersion());
 
 		return dLViewFileVersionDisplayContext.getActionDropdownItems();
+	}
+
+	private List<String> _getLabels(
+		List<DropdownItem> dropdownItems, int groupIndex) {
+
+		return ListUtil.toList(
+			_getDropdownGroupItems(dropdownItems, groupIndex),
+			dropdownItem -> (String)dropdownItem.get("label"));
+	}
+
+	private void _testGetActionDropdownItemsWithImage() throws Exception {
+		FileEntry fileEntry = DLAppLocalServiceUtil.addFileEntry(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString() + ".png", ContentTypes.IMAGE_PNG,
+			RandomTestUtil.randomString(), StringPool.BLANK, StringPool.BLANK,
+			StringPool.BLANK, RandomTestUtil.randomBytes(), null, null, null,
+			_serviceContext);
+
+		List<DropdownItem> dropdownItems = _getDropdownItems(fileEntry);
+
+		Assert.assertEquals(
+			Arrays.asList(
+				StringBundler.concat(
+					"Download (",
+					LanguageUtil.formatStorageSize(
+						fileEntry.getSize(), LocaleUtil.getDefault()),
+					")"),
+				"Edit", "Edit Image"),
+			_getLabels(dropdownItems, 0));
+		Assert.assertEquals(
+			Arrays.asList(
+				"Checkout", "Subscribe", "View History", "View Usages"),
+			_getLabels(dropdownItems, 1));
+		Assert.assertEquals(
+			Arrays.asList("Move", "Copy To"), _getLabels(dropdownItems, 2));
+		Assert.assertEquals(
+			Arrays.asList("Permissions", "Delete"),
+			_getLabels(dropdownItems, 3));
 	}
 
 	private Company _company;

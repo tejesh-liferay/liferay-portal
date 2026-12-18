@@ -163,9 +163,9 @@ public class DDMTemplateSearchTest {
 			_ddmStructure.getStructureId(),
 			PortalUtil.getClassNameId(JournalArticle.class), null, nameMap,
 			null, DDMTemplateConstants.TEMPLATE_TYPE_DISPLAY, null,
-			TemplateConstants.LANG_TYPE_VM,
-			DDMTemplateTestUtil.getSampleTemplateVM(), false, false, null, null,
-			serviceContext);
+			TemplateConstants.LANG_TYPE_FTL,
+			DDMTemplateTestUtil.getSampleTemplateFTL(), false, false, null,
+			null, serviceContext);
 	}
 
 	protected void assertSearch() throws Exception {
@@ -178,8 +178,9 @@ public class DDMTemplateSearchTest {
 			StringPool.BLANK, StringPool.BLANK, WorkflowConstants.STATUS_ANY,
 			QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
 
-		Assert.assertEquals(ddmTemplates.toString(), 1, ddmTemplates.size());
 		Assert.assertEquals(ddmTemplates.get(0), _ddmTemplate);
+
+		Assert.assertEquals(ddmTemplates.toString(), 1, ddmTemplates.size());
 	}
 
 	@DeleteAfterTestRun

@@ -7,6 +7,7 @@ package com.liferay.portal.workflow.kaleo.service.impl;
 
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.model.ResourceAction;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
@@ -97,32 +98,10 @@ public class KaleoTaskAssignmentLocalServiceImpl
 
 	@Override
 	public List<KaleoTaskAssignment> getKaleoTaskAssignments(
-		long kaleoTaskId, String assigneeClassName) {
-
-		return kaleoTaskAssignmentPersistence.findByKCN_KCPK_ACN(
-			KaleoTask.class.getName(), kaleoTaskId, assigneeClassName);
-	}
-
-	@Override
-	public List<KaleoTaskAssignment> getKaleoTaskAssignments(
 		String kaleoClassName, long kaleoClassPK) {
 
 		return kaleoTaskAssignmentPersistence.findByKCN_KCPK(
 			kaleoClassName, kaleoClassPK);
-	}
-
-	@Override
-	public int getKaleoTaskAssignmentsCount(long kaleoTaskId) {
-		return kaleoTaskAssignmentPersistence.countByKCN_KCPK(
-			KaleoTask.class.getName(), kaleoTaskId);
-	}
-
-	@Override
-	public int getKaleoTaskAssignmentsCount(
-		long kaleoTaskId, String assigneeClassName) {
-
-		return kaleoTaskAssignmentPersistence.countByKCN_KCPK_ACN(
-			KaleoTask.class.getName(), kaleoTaskId, assigneeClassName);
 	}
 
 	private void _setAssignee(
@@ -149,7 +128,14 @@ public class KaleoTaskAssignmentLocalServiceImpl
 
 			Role role = null;
 
-			if (Validator.isNotNull(roleAssignment.getRoleName())) {
+			if (Validator.isNotNull(
+					roleAssignment.getRoleExternalReferenceCode())) {
+
+				role = RoleUtil.getOrAddEmptyRole(
+					roleAssignment.getRoleExternalReferenceCode(),
+					roleAssignment.getRoleType(), serviceContext);
+			}
+			else if (Validator.isNotNull(roleAssignment.getRoleName())) {
 				role = RoleUtil.getRole(
 					roleAssignment.getRoleName(),
 					RoleUtil.getRoleType(roleAssignment.getRoleType()),
@@ -185,7 +171,16 @@ public class KaleoTaskAssignmentLocalServiceImpl
 
 			User user = null;
 
-			if (userAssignment.getUserId() > 0) {
+			if (FeatureFlagManagerUtil.isEnabled(
+					serviceContext.getCompanyId(), "LPD-49856") &&
+				Validator.isNotNull(
+					userAssignment.getExternalReferenceCode())) {
+
+				user = _userLocalService.getUserByExternalReferenceCode(
+					userAssignment.getExternalReferenceCode(),
+					serviceContext.getCompanyId());
+			}
+			else if (userAssignment.getUserId() > 0) {
 				user = _userLocalService.getUser(userAssignment.getUserId());
 			}
 			else if (Validator.isNotNull(userAssignment.getEmailAddress())) {

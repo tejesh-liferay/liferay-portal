@@ -14,7 +14,9 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.ListUtil;
-import com.liferay.portal.search.test.util.IdempotentRetryAssert;
+import com.liferay.portal.search.engine.adapter.SearchEngineAdapter;
+import com.liferay.portal.search.engine.adapter.index.RefreshIndexRequest;
+import com.liferay.portal.search.index.IndexNameBuilder;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 
@@ -26,7 +28,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -95,17 +96,10 @@ public class FrequentPatternCommerceMLRecommendationManagerTest {
 				curFrequentPatternCommerceMLRecommendation);
 		}
 
-		IdempotentRetryAssert.retryAssert(
-			5, TimeUnit.SECONDS, 1, TimeUnit.SECONDS,
-			() -> {
-				_assetResultEquals(
-					antecedentIds,
-					new ArrayList<>(
-						expectedFrequentPatternCommerceMLRecommendations.
-							values()));
-
-				return null;
-			});
+		_assetResultEquals(
+			antecedentIds,
+			new ArrayList<>(
+				expectedFrequentPatternCommerceMLRecommendations.values()));
 	}
 
 	private List<FrequentPatternCommerceMLRecommendation>
@@ -144,6 +138,11 @@ public class FrequentPatternCommerceMLRecommendationManagerTest {
 					frequentPatternCommerceMLRecommendation);
 		}
 
+		_searchEngineAdapter.execute(
+			new RefreshIndexRequest(
+				_indexNameBuilder.getIndexName(TestPropsValues.getCompanyId()) +
+					"-frequent-pattern-commerce-ml-recommendation"));
+
 		return frequentPatternCommerceMLRecommendations;
 	}
 
@@ -161,10 +160,6 @@ public class FrequentPatternCommerceMLRecommendationManagerTest {
 
 		int expectedRecommendationsSize = Math.min(
 			10, expectedFrequentPatternCommerceMLRecommendations.size());
-
-		Assert.assertEquals(
-			"Recommendation list size", expectedRecommendationsSize,
-			frequentPatternCommerceMLRecommendations.size());
 
 		for (int i = 0; i < expectedRecommendationsSize; i++) {
 			FrequentPatternCommerceMLRecommendation
@@ -185,6 +180,10 @@ public class FrequentPatternCommerceMLRecommendationManagerTest {
 				expectedFrequentPatternCommerceMLRecommendation.getScore(),
 				frequentPatternCommerceMLRecommendation.getScore(), 0.0);
 		}
+
+		Assert.assertEquals(
+			"Recommendation list size", expectedRecommendationsSize,
+			frequentPatternCommerceMLRecommendations.size());
 	}
 
 	private FrequentPatternCommerceMLRecommendation
@@ -251,5 +250,11 @@ public class FrequentPatternCommerceMLRecommendationManagerTest {
 
 	private List<FrequentPatternCommerceMLRecommendation>
 		_frequentPatternCommerceMLRecommendations;
+
+	@Inject
+	private IndexNameBuilder _indexNameBuilder;
+
+	@Inject
+	private SearchEngineAdapter _searchEngineAdapter;
 
 }

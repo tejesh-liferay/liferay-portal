@@ -7,7 +7,6 @@ package com.liferay.site.configuration.manager.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.configuration.admin.util.ConfigurationFilterStringUtil;
-import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.configuration.test.util.GroupConfigurationTemporarySwapper;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Role;
@@ -74,11 +73,11 @@ public class MenuAccessConfigurationManagerTest {
 		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
 
 		_menuAccessConfigurationManager.updateMenuAccessConfiguration(
-			_group.getGroupId(),
-			new String[] {String.valueOf(role.getRoleId())}, true);
+			_group.getGroupId(), new String[] {role.getExternalReferenceCode()},
+			true);
 
 		_assertMenuAccessConfiguration(
-			new String[] {String.valueOf(role.getRoleId())});
+			new String[] {role.getExternalReferenceCode()});
 	}
 
 	@Test
@@ -96,8 +95,8 @@ public class MenuAccessConfigurationManagerTest {
 
 		_assertMenuAccessConfiguration(
 			new String[] {
-				String.valueOf(administratorRole.getRoleId()),
-				String.valueOf(siteAdministratorRole.getRoleId())
+				administratorRole.getExternalReferenceCode(),
+				siteAdministratorRole.getExternalReferenceCode()
 			});
 	}
 
@@ -112,7 +111,7 @@ public class MenuAccessConfigurationManagerTest {
 	}
 
 	private void _assertMenuAccessConfiguration(
-			String[] expectedAccessToControlMenuRoleIds)
+			String[] expectedAccessToControlMenuRoleExternalReferenceCodes)
 		throws Exception {
 
 		Configuration[] configurations = _configurationAdmin.listConfigurations(
@@ -121,30 +120,30 @@ public class MenuAccessConfigurationManagerTest {
 				MenuAccessConfiguration.class.getName(), null));
 
 		Assert.assertNotNull(configurations);
-		Assert.assertEquals(
-			Arrays.toString(configurations), 1, configurations.length);
 
 		Configuration configuration = configurations[0];
 
 		Dictionary<String, Object> properties = configuration.getProperties();
 
-		String[] actualAccessToControlMenuRoleIds = (String[])properties.get(
-			"accessToControlMenuRoleIds");
+		String[] actualAccessToControlMenuRoleExternalReferenceCodes =
+			(String[])properties.get(
+				"accessToControlMenuRoleExternalReferenceCodes");
 
 		Assert.assertArrayEquals(
-			Arrays.toString(actualAccessToControlMenuRoleIds),
-			expectedAccessToControlMenuRoleIds,
-			actualAccessToControlMenuRoleIds);
+			Arrays.toString(
+				actualAccessToControlMenuRoleExternalReferenceCodes),
+			expectedAccessToControlMenuRoleExternalReferenceCodes,
+			actualAccessToControlMenuRoleExternalReferenceCodes);
 
 		Assert.assertTrue(
 			GetterUtil.getBoolean(properties.get("showControlMenuByRole")));
+
+		Assert.assertEquals(
+			Arrays.toString(configurations), 1, configurations.length);
 	}
 
 	@Inject
 	private ConfigurationAdmin _configurationAdmin;
-
-	@Inject
-	private ConfigurationProvider _configurationProvider;
 
 	@DeleteAfterTestRun
 	private Group _group;

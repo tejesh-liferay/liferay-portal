@@ -1654,7 +1654,7 @@ test(
 		let newPage: Page;
 
 		try {
-			await accountsPage.goto(false);
+			await accountsPage.goto();
 
 			await expect(async () => {
 				await accountsPage.accountsTable.newButton.click();
@@ -1724,7 +1724,7 @@ test(
 				screenName: 'test',
 			});
 
-			await accountsPage.goto(false);
+			await accountsPage.goto();
 
 			await expect(async () => {
 				await accountsPage.accountsTable.newButton.click();
@@ -2136,6 +2136,42 @@ test(
 		).toHaveCount(0);
 		await expect(
 			accountUsersPage.usersTable.cell(user3.emailAddress)
+		).toHaveCount(0);
+	}
+);
+
+test(
+	'Account names are shown as text when selecting accounts to filter account users',
+	{tag: ['@LPD-119839']},
+	async ({accountUsersAccountSelectorPage, accountUsersPage, apiHelpers}) => {
+		const imageId = 'image' + getRandomString();
+
+		const account = await apiHelpers.headlessAdminUser.postAccount({
+			name: `<img id="${imageId}" src="x">`,
+			type: 'business',
+		});
+
+		await accountUsersPage.goto();
+
+		await expect(async () => {
+			await accountUsersPage.usersTable.filterButton.click({
+				timeout: 1000,
+			});
+
+			await expect(
+				accountUsersPage.usersTable.filterMenuItem('Selected Accounts')
+			).toBeVisible({timeout: 1000});
+		}).toPass();
+
+		await accountUsersPage.usersTable
+			.filterMenuItem('Selected Accounts')
+			.click({force: true});
+
+		await expect(
+			accountUsersAccountSelectorPage.accountsTable.cell(account.name)
+		).toBeVisible();
+		await expect(
+			accountUsersAccountSelectorPage.frame.locator(`#${imageId}`)
 		).toHaveCount(0);
 	}
 );

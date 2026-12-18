@@ -9,12 +9,12 @@ import com.liferay.expando.kernel.model.ExpandoBridge;
 import com.liferay.expando.util.ExpandoConverterUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.bean.BeanProperties;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.PwdEncryptorException;
 import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.BaseModel;
 import com.liferay.portal.kernel.model.Contact;
 import com.liferay.portal.kernel.model.Image;
 import com.liferay.portal.kernel.model.ListType;
@@ -28,6 +28,7 @@ import com.liferay.portal.kernel.security.pwd.PasswordEncryptorUtil;
 import com.liferay.portal.kernel.service.ImageLocalService;
 import com.liferay.portal.kernel.service.ListTypeService;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.security.exportimport.UserOperation;
 import com.liferay.portal.security.ldap.ContactConverterKeys;
@@ -43,12 +44,15 @@ import com.liferay.portal.security.ldap.exportimport.Modifications;
 import com.liferay.portal.security.ldap.exportimport.PortalToLDAPConverter;
 
 import java.io.Serializable;
-import java.io.UnsupportedEncodingException;
 
-import java.util.HashMap;
+import java.nio.charset.StandardCharsets;
+
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.function.Function;
 
 import javax.naming.Binding;
 import javax.naming.directory.Attribute;
@@ -71,17 +75,6 @@ import org.osgi.service.component.annotations.ReferencePolicyOption;
  */
 @Component(service = PortalToLDAPConverter.class)
 public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
-
-	public DefaultPortalToLDAPConverter() {
-		_reservedUserFieldNames.put(
-			UserConverterKeys.GROUP, UserConverterKeys.GROUP);
-		_reservedUserFieldNames.put(
-			UserConverterKeys.PASSWORD, UserConverterKeys.PASSWORD);
-		_reservedUserFieldNames.put(
-			UserConverterKeys.PORTRAIT, UserConverterKeys.PORTRAIT);
-		_reservedUserFieldNames.put(
-			UserConverterKeys.SCREEN_NAME, UserConverterKeys.SCREEN_NAME);
-	}
 
 	/**
 	 * @deprecated As of Mueller (7.2.x), replaced by {@link
@@ -158,7 +151,7 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 		}
 
 		Modifications modifications = _getModifications(
-			contact, contactMappings, _reservedContactFieldNames);
+			contact, contactMappings, Collections.emptySet());
 
 		_populateCustomAttributeModifications(
 			contact, contact.getExpandoBridge(), contactExpandoAttributes,
@@ -224,7 +217,7 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 		throws Exception {
 
 		Modifications modifications = _getModifications(
-			userGroup, groupMappings, new HashMap<String, String>());
+			userGroup, groupMappings, Collections.emptySet());
 
 		SafeLdapName userGroupSafeLdapName = getGroupSafeLdapName(
 			ldapServerId, userGroup, groupMappings);
@@ -374,6 +367,10 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 		Modifications modifications = _getModifications(
 			user, userMappings, _reservedUserFieldNames);
 
+		_addModificationItem(
+			userMappings.getProperty(UserConverterKeys.FULL_NAME),
+			user.getFullName(), modifications);
+
 		if (PasswordModificationThreadLocal.isPasswordModified() &&
 			Validator.isNotNull(
 				PasswordModificationThreadLocal.getPasswordUnencrypted())) {
@@ -424,10 +421,9 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 
 		return StringBundler.concat(
 			GetterUtil.getString(
-				userMappings.getProperty(_userDNFieldName), _DEFAULT_DN),
-			StringPool.EQUAL,
-			_beanProperties.getStringSilent(user, _userDNFieldName),
-			StringPool.COMMA,
+				userMappings.getProperty(UserConverterKeys.SCREEN_NAME),
+				_DEFAULT_DN),
+			StringPool.EQUAL, user.getScreenName(), StringPool.COMMA,
 			_safePortalLDAP.getUsersDNSafeLdapName(
 				ldapServerId, user.getCompanyId()));
 	}
@@ -446,34 +442,13 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 		}
 
 		String rdnType = GetterUtil.getString(
-			userMappings.getProperty(_userDNFieldName), _DEFAULT_DN);
-		String rdnValue = _beanProperties.getStringSilent(
-			user, _userDNFieldName);
+			userMappings.getProperty(UserConverterKeys.SCREEN_NAME),
+			_DEFAULT_DN);
 
 		return SafeLdapNameFactory.from(
-			rdnType, rdnValue,
+			rdnType, user.getScreenName(),
 			_safePortalLDAP.getUsersDNSafeLdapName(
 				ldapServerId, user.getCompanyId()));
-	}
-
-	public void setContactReservedFieldNames(
-		List<String> reservedContactFieldNames) {
-
-		for (String reservedContactFieldName : reservedContactFieldNames) {
-			_reservedContactFieldNames.put(
-				reservedContactFieldName, reservedContactFieldName);
-		}
-	}
-
-	public void setUserDNFieldName(String userDNFieldName) {
-		_userDNFieldName = userDNFieldName;
-	}
-
-	public void setUserReservedFieldNames(List<String> reservedUserFieldNames) {
-		for (String reservedUserFieldName : reservedUserFieldNames) {
-			_reservedUserFieldNames.put(
-				reservedUserFieldName, reservedUserFieldName);
-		}
 	}
 
 	private void _addAttributeMapping(
@@ -511,7 +486,8 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 		}
 	}
 
-	private Object _getAttributeValue(Object object, String fieldName)
+	private <T extends BaseModel<T>> Object _getAttributeValue(
+			T baseModel, String fieldName)
 		throws PortalException {
 
 		boolean listTypeFieldName = false;
@@ -525,8 +501,7 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 			listTypeFieldName = true;
 		}
 
-		Object attributeValue = _beanProperties.getObjectSilent(
-			object, fieldName);
+		Object attributeValue = _getValue(baseModel, fieldName);
 
 		if ((attributeValue != null) && listTypeFieldName) {
 			ListType listType = _listTypeService.getListType(
@@ -575,36 +550,33 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 			String quotedPassword = StringBundler.concat(
 				StringPool.QUOTE, password, StringPool.QUOTE);
 
-			try {
-				byte[] unicodePassword = quotedPassword.getBytes("UTF-16LE");
+			byte[] unicodePassword = quotedPassword.getBytes(
+				StandardCharsets.UTF_16LE);
 
-				return new String(unicodePassword);
-			}
-			catch (UnsupportedEncodingException unsupportedEncodingException) {
-				throw new SystemException(unsupportedEncodingException);
-			}
+			return new String(unicodePassword);
 		}
 
 		return password;
 	}
 
-	private Modifications _getModifications(
-		Object object, Properties objectMappings,
-		Map<String, String> reservedFieldNames) {
+	private <T extends BaseModel<T>> Modifications _getModifications(
+		T baseModel, Properties objectMappings,
+		Set<String> reservedFieldNames) {
 
 		Modifications modifications = Modifications.getInstance();
 
 		for (Map.Entry<Object, Object> entry : objectMappings.entrySet()) {
 			String fieldName = (String)entry.getKey();
 
-			if (reservedFieldNames.containsKey(fieldName)) {
+			if (reservedFieldNames.contains(fieldName)) {
 				continue;
 			}
 
 			String ldapAttributeName = (String)entry.getValue();
 
 			try {
-				Object attributeValue = _getAttributeValue(object, fieldName);
+				Object attributeValue = _getAttributeValue(
+					baseModel, fieldName);
 
 				if (attributeValue != null) {
 					_addModificationItem(
@@ -617,7 +589,7 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 					_log.warn(
 						StringBundler.concat(
 							"Unable to map field ", fieldName, " to class ",
-							object.getClass()),
+							baseModel.getClass()),
 						exception);
 				}
 			}
@@ -651,6 +623,22 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 		}
 
 		return bytes;
+	}
+
+	private <T extends BaseModel<T>> Object _getValue(
+		T baseModel, String fieldName) {
+
+		Map<String, Function<T, Object>> attributeGetterFunctions =
+			baseModel.getAttributeGetterFunctions();
+
+		Function<T, Object> attributeGetterFunction =
+			attributeGetterFunctions.get(fieldName);
+
+		if (attributeGetterFunction == null) {
+			return null;
+		}
+
+		return attributeGetterFunction.apply(baseModel);
 	}
 
 	private void _populateCustomAttributeModifications(
@@ -700,8 +688,11 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 	private static final Log _log = LogFactoryUtil.getLog(
 		DefaultPortalToLDAPConverter.class);
 
-	@Reference
-	private BeanProperties _beanProperties;
+	private static final Set<String> _reservedUserFieldNames =
+		SetUtil.fromArray(
+			UserConverterKeys.FULL_NAME, UserConverterKeys.GROUP,
+			UserConverterKeys.PASSWORD, UserConverterKeys.PORTRAIT,
+			UserConverterKeys.SCREEN_NAME);
 
 	@Reference
 	private ImageLocalService _imageLocalService;
@@ -724,16 +715,10 @@ public class DefaultPortalToLDAPConverter implements PortalToLDAPConverter {
 	@Reference
 	private ListTypeService _listTypeService;
 
-	private final Map<String, String> _reservedContactFieldNames =
-		new HashMap<>();
-	private final Map<String, String> _reservedUserFieldNames = new HashMap<>();
-
 	@Reference(
 		policy = ReferencePolicy.DYNAMIC,
 		policyOption = ReferencePolicyOption.GREEDY
 	)
 	private volatile SafePortalLDAP _safePortalLDAP;
-
-	private String _userDNFieldName = UserConverterKeys.SCREEN_NAME;
 
 }

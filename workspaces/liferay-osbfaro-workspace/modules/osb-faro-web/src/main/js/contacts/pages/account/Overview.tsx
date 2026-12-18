@@ -6,6 +6,7 @@ import ClayLayout from '@clayui/layout';
 import MostEngagedIndividuals from './components/MostEngagedIndividuals';
 import React from 'react';
 import TopAssets from './components/TopAssets';
+import TopCampaigns from './components/TopCampaigns';
 import TopCategoriesAndTags from './components/TopCategoriesAndTags';
 import TopPagesCard from './components/TopPagesCard';
 import {
@@ -14,22 +15,21 @@ import {
 } from './utils/types';
 import {IAccount} from './components/AccountInfo';
 import {SectionHeader} from 'shared/components/SectionHeader';
-import {useParams} from 'react-router-dom';
 import {useRequest} from 'shared/hooks/useRequest';
-import {useQueryParams} from 'shared/hooks/useQueryParams';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 interface IOverviewProps {
 	account?: IAccount;
 }
 
 const Overview: React.FC<IOverviewProps> = ({account}) => {
-	const {channelId, groupId, id} = useParams<{
-		channelId: string;
-		groupId: string;
-		id: string;
-	}>();
+	const config = usePageConfig();
 
-	const query = useQueryParams();
+	const {channelId, groupId} = config;
+
+	const {id} = config.params;
+
+	const query = config.params;
 
 	const {data, error, loading, refetch} = useRequest({
 		dataSourceFn: API.accounts.fetchAccountIndividualMetrics,
@@ -67,7 +67,7 @@ const Overview: React.FC<IOverviewProps> = ({account}) => {
 				annualRevenue={account?.annualRevenue}
 				country={account?.country}
 				industry={account?.industry}
-				lifecycleStage={account?.lifecycleStage}
+				lifecycleStages={account?.lifecycleStages}
 			/>
 
 			<ClayLayout.Row>
@@ -154,17 +154,23 @@ const Overview: React.FC<IOverviewProps> = ({account}) => {
 				</ClayLayout.Col>
 			</ClayLayout.Row>
 
+			<SectionHeader
+				className="mb-3 mt-4"
+				icon="display-content"
+				title={Liferay.Language.get('engagement-summary')}
+			/>
+
 			<ClayLayout.Row>
 				<ClayLayout.Col size={12}>
 					<MostEngagedIndividuals />
 				</ClayLayout.Col>
 			</ClayLayout.Row>
 
-			<SectionHeader
-				className="mb-3 mt-2"
-				icon="display-content"
-				title={Liferay.Language.get('engagement-summary')}
-			/>
+			<ClayLayout.Row>
+				<ClayLayout.Col size={12}>
+					<TopCampaigns accountName={account?.accountName} />
+				</ClayLayout.Col>
+			</ClayLayout.Row>
 
 			<ClayLayout.Row>
 				<ClayLayout.Col size={12}>

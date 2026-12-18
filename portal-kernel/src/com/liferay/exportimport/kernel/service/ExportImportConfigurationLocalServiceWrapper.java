@@ -325,17 +325,6 @@ public class ExportImportConfigurationLocalServiceWrapper
 			getExportImportConfiguration(exportImportConfigurationId);
 	}
 
-	@Override
-	public java.util.List
-		<com.liferay.exportimport.kernel.model.ExportImportConfiguration>
-				getExportImportConfigurations(
-					com.liferay.portal.kernel.search.Hits hits)
-			throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _exportImportConfigurationLocalService.
-			getExportImportConfigurations(hits);
-	}
-
 	/**
 	 * Returns a range of all the export import configurations.
 	 *
@@ -369,20 +358,6 @@ public class ExportImportConfigurationLocalServiceWrapper
 	public java.util.List
 		<com.liferay.exportimport.kernel.model.ExportImportConfiguration>
 			getExportImportConfigurations(
-				long groupId, int type, int start, int end,
-				com.liferay.portal.kernel.util.OrderByComparator
-					<com.liferay.exportimport.kernel.model.
-						ExportImportConfiguration> orderByComparator) {
-
-		return _exportImportConfigurationLocalService.
-			getExportImportConfigurations(
-				groupId, type, start, end, orderByComparator);
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.exportimport.kernel.model.ExportImportConfiguration>
-			getExportImportConfigurations(
 				long companyId, long groupId, String keywords, int type,
 				int start, int end,
 				com.liferay.portal.kernel.util.OrderByComparator
@@ -395,22 +370,6 @@ public class ExportImportConfigurationLocalServiceWrapper
 				orderByComparator);
 	}
 
-	@Override
-	public java.util.List
-		<com.liferay.exportimport.kernel.model.ExportImportConfiguration>
-			getExportImportConfigurations(
-				long companyId, long groupId, String name, String description,
-				int type, boolean andSearch, int start, int end,
-				com.liferay.portal.kernel.util.OrderByComparator
-					<com.liferay.exportimport.kernel.model.
-						ExportImportConfiguration> orderByComparator) {
-
-		return _exportImportConfigurationLocalService.
-			getExportImportConfigurations(
-				companyId, groupId, name, description, type, andSearch, start,
-				end, orderByComparator);
-	}
-
 	/**
 	 * Returns the number of export import configurations.
 	 *
@@ -420,12 +379,6 @@ public class ExportImportConfigurationLocalServiceWrapper
 	public int getExportImportConfigurationsCount() {
 		return _exportImportConfigurationLocalService.
 			getExportImportConfigurationsCount();
-	}
-
-	@Override
-	public int getExportImportConfigurationsCount(long groupId) {
-		return _exportImportConfigurationLocalService.
-			getExportImportConfigurationsCount(groupId);
 	}
 
 	@Override
@@ -441,16 +394,6 @@ public class ExportImportConfigurationLocalServiceWrapper
 		return _exportImportConfigurationLocalService.
 			getExportImportConfigurationsCount(
 				companyId, groupId, keywords, type);
-	}
-
-	@Override
-	public int getExportImportConfigurationsCount(
-		long companyId, long groupId, String name, String description, int type,
-		boolean andSearch) {
-
-		return _exportImportConfigurationLocalService.
-			getExportImportConfigurationsCount(
-				companyId, groupId, name, description, type, andSearch);
 	}
 
 	@Override
@@ -504,35 +447,6 @@ public class ExportImportConfigurationLocalServiceWrapper
 		return _exportImportConfigurationLocalService.
 			restoreExportImportConfigurationFromTrash(
 				userId, exportImportConfigurationId);
-	}
-
-	@Override
-	public com.liferay.portal.kernel.search.BaseModelSearchResult
-		<com.liferay.exportimport.kernel.model.ExportImportConfiguration>
-				searchExportImportConfigurations(
-					long companyId, long groupId, int type, String keywords,
-					int start, int end,
-					com.liferay.portal.kernel.search.Sort sort)
-			throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _exportImportConfigurationLocalService.
-			searchExportImportConfigurations(
-				companyId, groupId, type, keywords, start, end, sort);
-	}
-
-	@Override
-	public com.liferay.portal.kernel.search.BaseModelSearchResult
-		<com.liferay.exportimport.kernel.model.ExportImportConfiguration>
-				searchExportImportConfigurations(
-					long companyId, long groupId, int type, String name,
-					String description, boolean andSearch, int start, int end,
-					com.liferay.portal.kernel.search.Sort sort)
-			throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _exportImportConfigurationLocalService.
-			searchExportImportConfigurations(
-				companyId, groupId, type, name, description, andSearch, start,
-				end, sort);
 	}
 
 	/**
@@ -603,4 +517,4 @@ public class ExportImportConfigurationLocalServiceWrapper
 		_exportImportConfigurationLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-766216843
+// LIFERAY-SERVICE-BUILDER-HASH:325019269

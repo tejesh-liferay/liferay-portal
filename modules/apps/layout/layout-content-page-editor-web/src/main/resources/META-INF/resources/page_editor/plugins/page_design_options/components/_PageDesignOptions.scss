@@ -1,7 +1,7 @@
 html#{$cadmin-selector} {
 	.cadmin {
 		.page-editor__sidebar__page-design-options__tabs {
-			border-bottom: 1px solid $cadmin-secondary-l3;
+			border-bottom: 1px solid $cadmin-c-divider-color;
 			font-size: 12px;
 
 			.nav-link:not(.active) {
@@ -16,6 +16,10 @@ html#{$cadmin-selector} {
 
 		.page-editor__sidebar__design-options__design-library-icon {
 			color: $cadmin-purple;
+		}
+
+		.page-editor__sidebar__design-options__design-library-master-layout-icon {
+			color: $cadmin-blue;
 		}
 	}
 }

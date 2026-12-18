@@ -355,8 +355,6 @@ public class UpgradeRecorderTest {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertEquals(LoggerTestUtil.WARN, logEntry.getPriority());
@@ -364,6 +362,8 @@ public class UpgradeRecorderTest {
 				"Verify if the errors during the execution are related to " +
 					"the upgrade",
 				logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 
 		Assert.assertEquals("success", _getResult());
@@ -394,10 +394,29 @@ public class UpgradeRecorderTest {
 
 		bundle.start();
 
-		try {
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.upgrade.internal.release." +
+					"ReleaseManagerImpl",
+				LoggerTestUtil.ERROR)) {
+
 			_startUpgrade();
 
 			_stopUpgrade();
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			LogEntry logEntry = logEntries.get(0);
+
+			Assert.assertEquals(
+				StringBundler.concat(
+					"Unsatisfied component prevents upgrade processes to be ",
+					"registered: ",
+					UpgradeRecorderTestComponent.class.getName(),
+					" in bundle com.liferay.portal.upgrade.test.bundle has ",
+					"unsatisfied references upgradeRecorderTestReference"),
+				logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 		finally {
 			bundle.uninstall();

@@ -14,12 +14,12 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.util.ISO8601DateFormat;
 
 import com.liferay.headless.batch.engine.client.dto.v1_0.ImportTask;
-import com.liferay.headless.batch.engine.client.http.HttpInvoker.HttpResponse;
 import com.liferay.headless.batch.engine.client.resource.v1_0.ImportTaskResource;
 import com.liferay.headless.commerce.admin.payment.client.dto.v1_0.Payment;
 import com.liferay.headless.commerce.admin.payment.client.http.HttpInvoker;
 import com.liferay.headless.commerce.admin.payment.client.pagination.Page;
 import com.liferay.headless.commerce.admin.payment.client.pagination.Pagination;
+import com.liferay.headless.commerce.admin.payment.client.permission.Permission;
 import com.liferay.headless.commerce.admin.payment.client.resource.v1_0.PaymentResource;
 import com.liferay.headless.commerce.admin.payment.client.serdes.v1_0.PaymentSerDes;
 import com.liferay.oauth2.provider.scope.ScopeChecker;
@@ -33,16 +33,17 @@ import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.RoleConstants;
 import com.liferay.portal.kernel.service.CompanyLocalServiceUtil;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ResourceActionLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.JAXRSWhiteboardTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.DateUtil;
@@ -60,7 +61,7 @@ import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.vulcan.accept.language.AcceptLanguage;
-import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegate;
+import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilder.VulcanCRUDItemDelegateSafeCloseable;
 import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilderRegistry;
 import com.liferay.portal.vulcan.resource.EntityModelResource;
 
@@ -160,6 +161,19 @@ public abstract class BasePaymentResourceTestCase {
 		).locale(
 			LocaleUtil.getDefault()
 		).build();
+
+		permissionsPaymentResource = PaymentResource.builder(
+		).authentication(
+			_testCompanyAdminUser.getEmailAddress(),
+			PropsValues.DEFAULT_ADMIN_PASSWORD
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).parameter(
+			"nestedFields", "permissions"
+		).build();
 	}
 
 	@After
@@ -222,6 +236,7 @@ public abstract class BasePaymentResourceTestCase {
 		payment.setAuthor(regex);
 		payment.setCallbackURL(regex);
 		payment.setCancelURL(regex);
+		payment.setChannelExternalReferenceCode(regex);
 		payment.setComment(regex);
 		payment.setCurrencyCode(regex);
 		payment.setCurrencyExternalReferenceCode(regex);
@@ -232,6 +247,7 @@ public abstract class BasePaymentResourceTestCase {
 		payment.setPaymentIntegrationKey(regex);
 		payment.setReasonKey(regex);
 		payment.setRedirectURL(regex);
+		payment.setRelatedItemExternalReferenceCode(regex);
 		payment.setRelatedItemName(regex);
 		payment.setRelatedItemNameLabel(regex);
 		payment.setTransactionCode(regex);
@@ -247,6 +263,7 @@ public abstract class BasePaymentResourceTestCase {
 		Assert.assertEquals(regex, payment.getAuthor());
 		Assert.assertEquals(regex, payment.getCallbackURL());
 		Assert.assertEquals(regex, payment.getCancelURL());
+		Assert.assertEquals(regex, payment.getChannelExternalReferenceCode());
 		Assert.assertEquals(regex, payment.getComment());
 		Assert.assertEquals(regex, payment.getCurrencyCode());
 		Assert.assertEquals(regex, payment.getCurrencyExternalReferenceCode());
@@ -257,6 +274,8 @@ public abstract class BasePaymentResourceTestCase {
 		Assert.assertEquals(regex, payment.getPaymentIntegrationKey());
 		Assert.assertEquals(regex, payment.getReasonKey());
 		Assert.assertEquals(regex, payment.getRedirectURL());
+		Assert.assertEquals(
+			regex, payment.getRelatedItemExternalReferenceCode());
 		Assert.assertEquals(regex, payment.getRelatedItemName());
 		Assert.assertEquals(regex, payment.getRelatedItemNameLabel());
 		Assert.assertEquals(regex, payment.getTransactionCode());
@@ -549,6 +568,12 @@ public abstract class BasePaymentResourceTestCase {
 
 		assertEquals(postPayment, getPayment);
 		assertValid(getPayment);
+
+		Assert.assertNull(getPayment.getPermissions());
+
+		getPayment = permissionsPaymentResource.getPayment(postPayment.getId());
+
+		Assert.assertNotNull(getPayment.getPermissions());
 	}
 
 	@Test
@@ -557,52 +582,56 @@ public abstract class BasePaymentResourceTestCase {
 
 		Payment getPayment = paymentResource.getPayment(postPayment.getId());
 
-		VulcanCRUDItemDelegate vulcanCRUDItemDelegate =
-			_vulcanCRUDItemDelegateBuilderRegistry.builder(
-				testCompany,
-				"com.liferay.headless.commerce.admin.payment.dto.v1_0.Payment"
-			).acceptLanguage(
-				new AcceptLanguage() {
+		try (VulcanCRUDItemDelegateSafeCloseable<?>
+				vulcanCRUDItemDelegateSafeCloseable =
+					_vulcanCRUDItemDelegateBuilderRegistry.builder(
+						testCompany,
+						"com.liferay.headless.commerce.admin.payment.dto.v1_0.Payment"
+					).acceptLanguage(
+						new AcceptLanguage() {
 
-					@Override
-					public List<Locale> getLocales() {
-						return Arrays.asList(LocaleUtil.getDefault());
-					}
+							@Override
+							public List<Locale> getLocales() {
+								return Arrays.asList(LocaleUtil.getDefault());
+							}
 
-					@Override
-					public String getPreferredLanguageId() {
-						return LocaleUtil.toLanguageId(LocaleUtil.getDefault());
-					}
+							@Override
+							public String getPreferredLanguageId() {
+								return LocaleUtil.toLanguageId(
+									LocaleUtil.getDefault());
+							}
 
-					@Override
-					public Locale getPreferredLocale() {
-						return LocaleUtil.getDefault();
-					}
+							@Override
+							public Locale getPreferredLocale() {
+								return LocaleUtil.getDefault();
+							}
 
-				}
-			).groupLocalService(
-				_groupLocalService
-			).httpServletRequest(
-				testVulcanCRUDItemDelegate_getHttpServletRequest()
-			).httpServletResponse(
-				new MockHttpServletResponse()
-			).resourceActionLocalService(
-				_resourceActionLocalService
-			).resourcePermissionLocalService(
-				_resourcePermissionLocalService
-			).roleLocalService(
-				_roleLocalService
-			).scopeChecker(
-				_scopeChecker
-			).uriInfo(
-				testVulcanCRUDItemDelegate_getUriInfo()
-			).user(
-				testVulcanCRUDItemDelegate_getUser()
-			).build();
+						}
+					).groupLocalService(
+						_groupLocalService
+					).httpServletRequest(
+						testVulcanCRUDItemDelegate_getHttpServletRequest()
+					).httpServletResponse(
+						new MockHttpServletResponse()
+					).resourceActionLocalService(
+						_resourceActionLocalService
+					).resourcePermissionLocalService(
+						_resourcePermissionLocalService
+					).roleLocalService(
+						_roleLocalService
+					).scopeChecker(
+						_scopeChecker
+					).uriInfo(
+						testVulcanCRUDItemDelegate_getUriInfo()
+					).user(
+						testVulcanCRUDItemDelegate_getUser()
+					).buildWithSafeCloseable()) {
 
-		Object item = vulcanCRUDItemDelegate.getItem(postPayment.getId());
+			Object item = vulcanCRUDItemDelegateSafeCloseable.getItem(
+				postPayment.getId());
 
-		assertEquals(getPayment, PaymentSerDes.toDTO(item.toString()));
+			assertEquals(getPayment, PaymentSerDes.toDTO(item.toString()));
+		}
 	}
 
 	protected HttpServletRequest
@@ -850,6 +879,14 @@ public abstract class BasePaymentResourceTestCase {
 
 		assertEquals(postPayment, getPayment);
 		assertValid(getPayment);
+
+		Assert.assertNull(getPayment.getPermissions());
+
+		getPayment =
+			permissionsPaymentResource.getPaymentByExternalReferenceCode(
+				postPayment.getExternalReferenceCode());
+
+		Assert.assertNotNull(getPayment.getPermissions());
 	}
 
 	protected Payment testGetPaymentByExternalReferenceCode_addPayment()
@@ -973,6 +1010,51 @@ public abstract class BasePaymentResourceTestCase {
 	}
 
 	@Test
+	public void testGetPaymentPermissionsPage() throws Exception {
+		@SuppressWarnings("PMD.UnusedLocalVariable")
+		Payment postPayment = testGetPaymentPermissionsPage_addPayment();
+
+		Page<Permission> page = paymentResource.getPaymentPermissionsPage(
+			postPayment.getId(), RoleConstants.GUEST);
+
+		Assert.assertNotNull(page);
+	}
+
+	protected Payment testGetPaymentPermissionsPage_addPayment()
+		throws Exception {
+
+		throw new UnsupportedOperationException(
+			"This method needs to be implemented");
+	}
+
+	@Test
+	public void testGraphQLGetPaymentPermissionsPage() throws Exception {
+		@SuppressWarnings("PMD.UnusedLocalVariable")
+		Payment postPayment = testGraphQLGetPaymentPermissionsPage_addPayment();
+
+		GraphQLField graphQLField = new GraphQLField(
+			"paymentPermissions",
+			new HashMap<String, Object>() {
+				{
+					put("paymentId", postPayment.getId());
+				}
+			},
+			new GraphQLField("page"), new GraphQLField("totalCount"));
+
+		JSONObject paymentPermissionsJSONObject = JSONUtil.getValueAsJSONObject(
+			invokeGraphQLQuery(graphQLField), "JSONObject/data",
+			"JSONObject/paymentPermissions");
+
+		Assert.assertNotNull(paymentPermissionsJSONObject);
+	}
+
+	protected Payment testGraphQLGetPaymentPermissionsPage_addPayment()
+		throws Exception {
+
+		return testGraphQLPayment_addPayment();
+	}
+
+	@Test
 	public void testGetPaymentsPage() throws Exception {
 		Page<Payment> page = paymentResource.getPaymentsPage(
 			null, null, Pagination.of(1, 10), null);
@@ -991,6 +1073,17 @@ public abstract class BasePaymentResourceTestCase {
 		assertContains(payment1, (List<Payment>)page.getItems());
 		assertContains(payment2, (List<Payment>)page.getItems());
 		assertValid(page, testGetPaymentsPage_getExpectedActions());
+
+		for (Payment payment : page.getItems()) {
+			Assert.assertNull(payment.getPermissions());
+		}
+
+		page = permissionsPaymentResource.getPaymentsPage(
+			null, null, Pagination.of(1, 10), null);
+
+		for (Payment payment : page.getItems()) {
+			Assert.assertNotNull(payment.getPermissions());
+		}
 
 		paymentResource.deletePayment(payment1.getId());
 
@@ -1418,9 +1511,30 @@ public abstract class BasePaymentResourceTestCase {
 
 		assertEquals(randomPayment, postPayment);
 		assertValid(postPayment);
+
+		Payment randomPermissionsPayment1 = randomPermissionsPayment();
+
+		Payment postPermissionsPayment1 = testPostPayment_addPayment(
+			randomPermissionsPayment1);
+
+		Assert.assertNull(postPermissionsPayment1.getPermissions());
+
+		Payment randomPermissionsPayment2 = randomPermissionsPayment();
+
+		Payment postPermissionsPayment2 = testPostPayment_addPermissionsPayment(
+			randomPermissionsPayment2);
+
+		Assert.assertNotNull(postPermissionsPayment2.getPermissions());
 	}
 
 	protected Payment testPostPayment_addPayment(Payment payment)
+		throws Exception {
+
+		throw new UnsupportedOperationException(
+			"This method needs to be implemented");
+	}
+
+	protected Payment testPostPayment_addPermissionsPayment(Payment payment)
 		throws Exception {
 
 		throw new UnsupportedOperationException(
@@ -1508,11 +1622,30 @@ public abstract class BasePaymentResourceTestCase {
 		assertEquals(randomPayment, putPayment);
 		assertValid(putPayment);
 
+		Assert.assertNull(putPayment.getPermissions());
+
 		Payment getPayment = paymentResource.getPaymentByExternalReferenceCode(
 			putPayment.getExternalReferenceCode());
 
 		assertEquals(randomPayment, getPayment);
 		assertValid(getPayment);
+
+		Payment randomPermissionsPayment = randomPermissionsPayment();
+
+		putPayment = paymentResource.putPaymentByExternalReferenceCode(
+			postPayment.getExternalReferenceCode(), randomPermissionsPayment);
+
+		assertEquals(randomPermissionsPayment, putPayment);
+		assertValid(putPayment);
+
+		Assert.assertNull(putPayment.getPermissions());
+
+		putPayment =
+			permissionsPaymentResource.putPaymentByExternalReferenceCode(
+				postPayment.getExternalReferenceCode(),
+				randomPermissionsPayment);
+
+		Assert.assertNotNull(putPayment.getPermissions());
 
 		Payment newPayment =
 			testPutPaymentByExternalReferenceCode_createPayment();
@@ -1544,6 +1677,49 @@ public abstract class BasePaymentResourceTestCase {
 		throws Exception {
 
 		return randomPayment();
+	}
+
+	@Test
+	public void testPutPaymentPermissionsPage() throws Exception {
+		@SuppressWarnings("PMD.UnusedLocalVariable")
+		Payment payment = testPutPaymentPermissionsPage_addPayment();
+
+		@SuppressWarnings("PMD.UnusedLocalVariable")
+		com.liferay.portal.kernel.model.Role role = RoleTestUtil.addRole(
+			RoleConstants.TYPE_REGULAR);
+
+		assertHttpResponseStatusCode(
+			200,
+			paymentResource.putPaymentPermissionsPageHttpResponse(
+				payment.getId(),
+				new Permission[] {
+					new Permission() {
+						{
+							setActionIds(new String[] {"VIEW"});
+							setRoleName(role.getName());
+						}
+					}
+				}));
+
+		assertHttpResponseStatusCode(
+			404,
+			paymentResource.putPaymentPermissionsPageHttpResponse(
+				0L,
+				new Permission[] {
+					new Permission() {
+						{
+							setActionIds(new String[] {"-"});
+							setRoleName("-");
+						}
+					}
+				}));
+	}
+
+	protected Payment testPutPaymentPermissionsPage_addPayment()
+		throws Exception {
+
+		throw new UnsupportedOperationException(
+			"This method needs to be implemented");
 	}
 
 	@Test
@@ -1593,27 +1769,32 @@ public abstract class BasePaymentResourceTestCase {
 			String... parameters)
 		throws Exception {
 
-		ImportTaskResource importTaskResource = ImportTaskResource.builder(
-		).authentication(
-			_testCompanyAdminUser.getEmailAddress(),
-			PropsValues.DEFAULT_ADMIN_PASSWORD
-		).endpoint(
-			testCompany.getVirtualHostname(),
-			PortalUtil.getPortalServerPort(false), "http"
-		).parameters(
-			parameters
-		).build();
+		HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
 
-		HttpResponse httpResponse =
-			importTaskResource.deleteImportTaskHttpResponse(
-				"com.liferay.headless.commerce.admin.payment.dto.v1_0.Payment",
-				null, null, null, null,
-				JSONUtil.putAll(
-					JSONUtil.put(
-						"externalReferenceCode", () -> externalReferenceCode
-					).put(
-						"id", () -> id
-					)));
+		httpInvoker.body(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"externalReferenceCode", () -> externalReferenceCode
+				).put(
+					"id", () -> id
+				)
+			).toString(),
+			"application/json");
+		httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
+		for (int i = 0; i < parameters.length; i += 2) {
+			httpInvoker.parameter(parameters[i], parameters[i + 1]);
+		}
+
+		httpInvoker.path(
+			"http://" + testCompany.getVirtualHostname() + ":" +
+				PortalUtil.getPortalServerPort(false) +
+					"/o/headless-batch-engine/v1.0/import-task/com.liferay.headless.commerce.admin.payment.dto.v1_0.Payment");
+		httpInvoker.userNameAndPassword(
+			_testCompanyAdminUser.getEmailAddress() + ":" +
+				PropsValues.DEFAULT_ADMIN_PASSWORD);
+
+		HttpInvoker.HttpResponse httpResponse = httpInvoker.invoke();
 
 		Assert.assertEquals(expectedStatusCode, httpResponse.getStatusCode());
 
@@ -1810,6 +1991,14 @@ public abstract class BasePaymentResourceTestCase {
 	protected void assertValid(Payment payment) throws Exception {
 		boolean valid = true;
 
+		if (payment.getDateCreated() == null) {
+			valid = false;
+		}
+
+		if (payment.getDateModified() == null) {
+			valid = false;
+		}
+
 		if (payment.getId() == null) {
 			valid = false;
 		}
@@ -1865,6 +2054,17 @@ public abstract class BasePaymentResourceTestCase {
 				continue;
 			}
 
+			if (Objects.equals(
+					"channelExternalReferenceCode",
+					additionalAssertFieldName)) {
+
+				if (payment.getChannelExternalReferenceCode() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals("channelId", additionalAssertFieldName)) {
 				if (payment.getChannelId() == null) {
 					valid = false;
@@ -1883,6 +2083,14 @@ public abstract class BasePaymentResourceTestCase {
 
 			if (Objects.equals("createDate", additionalAssertFieldName)) {
 				if (payment.getCreateDate() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("creator", additionalAssertFieldName)) {
+				if (payment.getCreator() == null) {
 					valid = false;
 				}
 
@@ -1988,6 +2196,14 @@ public abstract class BasePaymentResourceTestCase {
 				continue;
 			}
 
+			if (Objects.equals("permissions", additionalAssertFieldName)) {
+				if (payment.getPermissions() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals("reasonKey", additionalAssertFieldName)) {
 				if (payment.getReasonKey() == null) {
 					valid = false;
@@ -2006,6 +2222,17 @@ public abstract class BasePaymentResourceTestCase {
 
 			if (Objects.equals("redirectURL", additionalAssertFieldName)) {
 				if (payment.getRedirectURL() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
+					"relatedItemExternalReferenceCode",
+					additionalAssertFieldName)) {
+
+				if (payment.getRelatedItemExternalReferenceCode() == null) {
 					valid = false;
 				}
 
@@ -2244,6 +2471,20 @@ public abstract class BasePaymentResourceTestCase {
 				continue;
 			}
 
+			if (Objects.equals(
+					"channelExternalReferenceCode",
+					additionalAssertFieldName)) {
+
+				if (!Objects.deepEquals(
+						payment1.getChannelExternalReferenceCode(),
+						payment2.getChannelExternalReferenceCode())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals("channelId", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
 						payment1.getChannelId(), payment2.getChannelId())) {
@@ -2267,6 +2508,16 @@ public abstract class BasePaymentResourceTestCase {
 			if (Objects.equals("createDate", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
 						payment1.getCreateDate(), payment2.getCreateDate())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("creator", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						payment1.getCreator(), payment2.getCreator())) {
 
 					return false;
 				}
@@ -2302,6 +2553,27 @@ public abstract class BasePaymentResourceTestCase {
 			if (Objects.equals("currencyId", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
 						payment1.getCurrencyId(), payment2.getCurrencyId())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("dateCreated", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						payment1.getDateCreated(), payment2.getDateCreated())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("dateModified", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						payment1.getDateModified(),
+						payment2.getDateModified())) {
 
 					return false;
 				}
@@ -2411,6 +2683,16 @@ public abstract class BasePaymentResourceTestCase {
 				continue;
 			}
 
+			if (Objects.equals("permissions", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						payment1.getPermissions(), payment2.getPermissions())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals("reasonKey", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
 						payment1.getReasonKey(), payment2.getReasonKey())) {
@@ -2435,6 +2717,20 @@ public abstract class BasePaymentResourceTestCase {
 			if (Objects.equals("redirectURL", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
 						payment1.getRedirectURL(), payment2.getRedirectURL())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
+					"relatedItemExternalReferenceCode",
+					additionalAssertFieldName)) {
+
+				if (!Objects.deepEquals(
+						payment1.getRelatedItemExternalReferenceCode(),
+						payment2.getRelatedItemExternalReferenceCode())) {
 
 					return false;
 				}
@@ -2809,6 +3105,52 @@ public abstract class BasePaymentResourceTestCase {
 			return sb.toString();
 		}
 
+		if (entityFieldName.equals("channelExternalReferenceCode")) {
+			Object object = payment.getChannelExternalReferenceCode();
+
+			String value = String.valueOf(object);
+
+			if (operator.equals("contains")) {
+				sb = new StringBundler();
+
+				sb.append("contains(");
+				sb.append(entityFieldName);
+				sb.append(",'");
+
+				if ((object != null) && (value.length() > 2)) {
+					sb.append(value.substring(1, value.length() - 1));
+				}
+				else {
+					sb.append(value);
+				}
+
+				sb.append("')");
+			}
+			else if (operator.equals("startswith")) {
+				sb = new StringBundler();
+
+				sb.append("startswith(");
+				sb.append(entityFieldName);
+				sb.append(",'");
+
+				if ((object != null) && (value.length() > 1)) {
+					sb.append(value.substring(0, value.length() - 1));
+				}
+				else {
+					sb.append(value);
+				}
+
+				sb.append("')");
+			}
+			else {
+				sb.append("'");
+				sb.append(value);
+				sb.append("'");
+			}
+
+			return sb.toString();
+		}
+
 		if (entityFieldName.equals("channelId")) {
 			throw new IllegalArgumentException(
 				"Invalid entity field " + entityFieldName);
@@ -2887,6 +3229,11 @@ public abstract class BasePaymentResourceTestCase {
 			}
 
 			return sb.toString();
+		}
+
+		if (entityFieldName.equals("creator")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
 		}
 
 		if (entityFieldName.equals("currencyCode")) {
@@ -2984,6 +3331,64 @@ public abstract class BasePaymentResourceTestCase {
 		if (entityFieldName.equals("currencyId")) {
 			throw new IllegalArgumentException(
 				"Invalid entity field " + entityFieldName);
+		}
+
+		if (entityFieldName.equals("dateCreated")) {
+			if (operator.equals("between")) {
+				Date date = payment.getDateCreated();
+
+				sb = new StringBundler();
+
+				sb.append("(");
+				sb.append(entityFieldName);
+				sb.append(" gt ");
+				sb.append(_format.format(date.getTime() - (2 * Time.SECOND)));
+				sb.append(" and ");
+				sb.append(entityFieldName);
+				sb.append(" lt ");
+				sb.append(_format.format(date.getTime() + (2 * Time.SECOND)));
+				sb.append(")");
+			}
+			else {
+				sb.append(entityFieldName);
+
+				sb.append(" ");
+				sb.append(operator);
+				sb.append(" ");
+
+				sb.append(_format.format(payment.getDateCreated()));
+			}
+
+			return sb.toString();
+		}
+
+		if (entityFieldName.equals("dateModified")) {
+			if (operator.equals("between")) {
+				Date date = payment.getDateModified();
+
+				sb = new StringBundler();
+
+				sb.append("(");
+				sb.append(entityFieldName);
+				sb.append(" gt ");
+				sb.append(_format.format(date.getTime() - (2 * Time.SECOND)));
+				sb.append(" and ");
+				sb.append(entityFieldName);
+				sb.append(" lt ");
+				sb.append(_format.format(date.getTime() + (2 * Time.SECOND)));
+				sb.append(")");
+			}
+			else {
+				sb.append(entityFieldName);
+
+				sb.append(" ");
+				sb.append(operator);
+				sb.append(" ");
+
+				sb.append(_format.format(payment.getDateModified()));
+			}
+
+			return sb.toString();
 		}
 
 		if (entityFieldName.equals("errorMessages")) {
@@ -3238,6 +3643,11 @@ public abstract class BasePaymentResourceTestCase {
 				"Invalid entity field " + entityFieldName);
 		}
 
+		if (entityFieldName.equals("permissions")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
+		}
+
 		if (entityFieldName.equals("reasonKey")) {
 			Object object = payment.getReasonKey();
 
@@ -3291,6 +3701,52 @@ public abstract class BasePaymentResourceTestCase {
 
 		if (entityFieldName.equals("redirectURL")) {
 			Object object = payment.getRedirectURL();
+
+			String value = String.valueOf(object);
+
+			if (operator.equals("contains")) {
+				sb = new StringBundler();
+
+				sb.append("contains(");
+				sb.append(entityFieldName);
+				sb.append(",'");
+
+				if ((object != null) && (value.length() > 2)) {
+					sb.append(value.substring(1, value.length() - 1));
+				}
+				else {
+					sb.append(value);
+				}
+
+				sb.append("')");
+			}
+			else if (operator.equals("startswith")) {
+				sb = new StringBundler();
+
+				sb.append("startswith(");
+				sb.append(entityFieldName);
+				sb.append(",'");
+
+				if ((object != null) && (value.length() > 1)) {
+					sb.append(value.substring(0, value.length() - 1));
+				}
+				else {
+					sb.append(value);
+				}
+
+				sb.append("')");
+			}
+			else {
+				sb.append("'");
+				sb.append(value);
+				sb.append("'");
+			}
+
+			return sb.toString();
+		}
+
+		if (entityFieldName.equals("relatedItemExternalReferenceCode")) {
+			Object object = payment.getRelatedItemExternalReferenceCode();
 
 			String value = String.valueOf(object);
 
@@ -3584,6 +4040,8 @@ public abstract class BasePaymentResourceTestCase {
 					RandomTestUtil.randomString());
 				cancelURL = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
+				channelExternalReferenceCode = StringUtil.toLowerCase(
+					RandomTestUtil.randomString());
 				channelId = RandomTestUtil.randomLong();
 				comment = StringUtil.toLowerCase(RandomTestUtil.randomString());
 				createDate = RandomTestUtil.nextDate();
@@ -3592,6 +4050,8 @@ public abstract class BasePaymentResourceTestCase {
 				currencyExternalReferenceCode = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
 				currencyId = RandomTestUtil.randomLong();
+				dateCreated = RandomTestUtil.nextDate();
+				dateModified = RandomTestUtil.nextDate();
 				errorMessages = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
 				externalReferenceCode = StringUtil.toLowerCase(
@@ -3607,6 +4067,8 @@ public abstract class BasePaymentResourceTestCase {
 				reasonKey = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
 				redirectURL = StringUtil.toLowerCase(
+					RandomTestUtil.randomString());
+				relatedItemExternalReferenceCode = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
 				relatedItemId = RandomTestUtil.randomLong();
 				relatedItemName = StringUtil.toLowerCase(
@@ -3630,6 +4092,25 @@ public abstract class BasePaymentResourceTestCase {
 
 	protected Payment randomPatchPayment() throws Exception {
 		return randomPayment();
+	}
+
+	protected Payment randomPermissionsPayment() throws Exception {
+		Payment payment = randomPayment();
+
+		com.liferay.portal.kernel.model.Role role = RoleTestUtil.addRole(
+			RoleConstants.TYPE_REGULAR);
+
+		payment.setPermissions(
+			new Permission[] {
+				new Permission() {
+					{
+						setActionIds(new String[] {"VIEW"});
+						setRoleName(role.getName());
+					}
+				}
+			});
+
+		return payment;
 	}
 
 	protected final JSONObject waitForFinish(
@@ -3657,6 +4138,7 @@ public abstract class BasePaymentResourceTestCase {
 	protected PaymentResource paymentResource;
 	protected ImportTaskResource importTaskResource;
 	protected com.liferay.portal.kernel.model.Group irrelevantGroup;
+	protected PaymentResource permissionsPaymentResource;
 	protected com.liferay.portal.kernel.model.Company testCompany;
 	protected com.liferay.portal.kernel.model.Group testGroup;
 
@@ -3881,11 +4363,8 @@ public abstract class BasePaymentResourceTestCase {
 	private ScopeChecker _scopeChecker;
 
 	@Inject
-	private UserLocalService _userLocalService;
-
-	@Inject
 	private VulcanCRUDItemDelegateBuilderRegistry
 		_vulcanCRUDItemDelegateBuilderRegistry;
 
 }
-// LIFERAY-REST-BUILDER-HASH:2069239583
+// LIFERAY-REST-BUILDER-HASH:1601764511

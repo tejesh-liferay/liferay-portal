@@ -22,6 +22,7 @@ import com.liferay.portal.kernel.servlet.taglib.DynamicInclude;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
+import com.liferay.portal.security.key.secret.SecretContextFactory;
 import com.liferay.portal.security.key.secret.SecretResolver;
 
 import jakarta.servlet.ServletContext;
@@ -38,7 +39,10 @@ import org.osgi.service.component.annotations.Reference;
 /**
  * @author José Abelenda
  */
-@Component(service = DynamicInclude.class)
+@Component(
+	property = "dynamic.include.key=/html/common/themes/bottom.jsp#post",
+	service = DynamicInclude.class
+)
 public class ClickToChatBottomJSPDynamicInclude extends BaseJSPDynamicInclude {
 
 	@Override
@@ -155,14 +159,14 @@ public class ClickToChatBottomJSPDynamicInclude extends BaseJSPDynamicInclude {
 			ClickToChatWebKeys.CLICK_TO_CHAT_CHAT_PROVIDER_SECRET_KEY,
 			_secretResolver.resolve(
 				themeDisplay.getCompanyId(),
+				SecretContextFactory.fromSettings(
+					"chatProviderSecretKey",
+					ClickToChatConfigurationUtil.getSettingsLocator(
+						themeDisplay.getCompanyId(),
+						themeDisplay.getSiteGroupId())),
 				clickToChatConfiguration.chatProviderSecretKey()));
 
 		super.include(httpServletRequest, httpServletResponse, key);
-	}
-
-	@Override
-	public void register(DynamicIncludeRegistry dynamicIncludeRegistry) {
-		dynamicIncludeRegistry.register("/html/common/themes/bottom.jsp#post");
 	}
 
 	@Override

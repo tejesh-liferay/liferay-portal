@@ -4,7 +4,7 @@ definition {
 	property app.server.types = "tomcat";
 	property ci.retries.disabled = "true";
 	property data.archive.type = "data-archive-portal";
-	property database.types = "mysql";
+	property database.types = "mysql,postgresql";
 	property database.upgrade.enabled = "true";
 	property portal.release = "true";
 	property portal.upstream = "true";
@@ -35,6 +35,7 @@ definition {
 	@priority = 2
 	test CheckUpgradeClientFailedGogoShellReturnsError {
 		property custom.mysql.sql.statement = "ALTER TABLE JournalArticle DROP resourcePrimKey;";
+		property custom.postgresql.sql.statement = "ALTER TABLE JournalArticle DROP resourcePrimKey;";
 		property custom.upgrade.properties = "module.framework.properties.osgi.console=80";
 		property skip.get.testcase.database.properties = "true";
 		property skip.upgrade-legacy-database = "true";
@@ -61,6 +62,7 @@ definition {
 	@priority = 4
 	test CheckUpgradeClientGogoShellFailedUpgrade {
 		property custom.mysql.sql.statement = "ALTER TABLE JournalArticle DROP resourcePrimKey;";
+		property custom.postgresql.sql.statement = "ALTER TABLE JournalArticle DROP resourcePrimKey;";
 		property skip.get.testcase.database.properties = "true";
 		property skip.upgrade-legacy-database = "true";
 		property timeout.explicit.wait = "600";
@@ -109,6 +111,7 @@ definition {
 	@priority = 4
 	test CheckUpgradeClientUpgradeReportFailedUpgrade {
 		property custom.mysql.sql.statement = "ALTER TABLE JournalArticle DROP resourcePrimKey;";
+		property custom.postgresql.sql.statement = "ALTER TABLE JournalArticle DROP resourcePrimKey;";
 		property custom.properties = "upgrade.report.enabled=true";
 		property skip.get.testcase.database.properties = "true";
 		property skip.upgrade-legacy-database = "true";

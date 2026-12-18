@@ -16,12 +16,12 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.struts.StrutsAction;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
-import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
@@ -36,7 +36,6 @@ import com.liferay.segments.service.SegmentsExperienceLocalService;
 import com.liferay.segments.test.util.SegmentsTestUtil;
 
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
@@ -58,183 +57,20 @@ public class GetLayoutReportsDataStrutsActionTest {
 			new LiferayIntegrationTestRule(),
 			PermissionCheckerMethodTestRule.INSTANCE);
 
-	@Before
-	public void setUp() throws Exception {
+	@Test
+	public void testExecute() throws Exception {
 		_group = GroupTestUtil.addGroup();
-	}
 
-	@Test
-	public void testGetLayoutReportsDataStrutsActionWithContentLayout()
-		throws Exception {
-
-		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
-
-		JSONObject jsonObject = _serveResource(layout);
-
-		JSONObject segmentsExperienceSelectorDataJSONObject =
-			jsonObject.getJSONObject("segmentsExperienceSelectorData");
-
-		Assert.assertNotNull(segmentsExperienceSelectorDataJSONObject);
-
-		JSONObject selectedSegmentsExperienceJSONObject =
-			segmentsExperienceSelectorDataJSONObject.getJSONObject(
-				"selectedSegmentsExperience");
-
-		_assertSelectedSegmentsExperienceJSONObject(
-			layout, selectedSegmentsExperienceJSONObject);
-
-		JSONArray segmentsExperiencesJSONArray =
-			segmentsExperienceSelectorDataJSONObject.getJSONArray(
-				"segmentsExperiences");
-
-		Assert.assertNotNull(segmentsExperiencesJSONArray);
-		Assert.assertEquals(1, segmentsExperiencesJSONArray.length());
-
-		JSONArray tabsDataJSONArray = jsonObject.getJSONArray("tabsData");
-
-		Assert.assertNotNull(tabsDataJSONArray);
-		Assert.assertEquals(2, tabsDataJSONArray.length());
-		_assertRenderTimesTabJSONObject(
-			layout, tabsDataJSONArray.getJSONObject(0));
-		_assertGooglePageSpeedInsightsTabJSONObject(
-			layout, tabsDataJSONArray.getJSONObject(1));
-	}
-
-	@Test
-	public void testGetLayoutReportsDataStrutsActionWithContentLayoutAndGooglePageSpeedDisabled()
-		throws Exception {
-
-		LayoutReportsTestUtil.
-			withLayoutReportsGooglePageSpeedGroupConfiguration(
-				RandomTestUtil.randomString(), false, _group.getGroupId(),
-				() -> {
-					Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
-
-					JSONObject jsonObject = _serveResource(layout);
-
-					JSONArray tabsDataJSONArray = jsonObject.getJSONArray(
-						"tabsData");
-
-					Assert.assertNotNull(tabsDataJSONArray);
-					Assert.assertEquals(1, tabsDataJSONArray.length());
-					_assertRenderTimesTabJSONObject(
-						layout, tabsDataJSONArray.getJSONObject(0));
-				});
-	}
-
-	@Test
-	public void testGetLayoutReportsDataStrutsActionWithContentLayoutAndSomeExperiences()
-		throws Exception {
-
-		SegmentsEntry segmentsEntry = SegmentsTestUtil.addSegmentsEntry(
-			_group.getGroupId());
-		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
-
-		SegmentsExperience segmentsExperience =
-			_segmentsExperienceLocalService.addSegmentsExperience(
-				null, TestPropsValues.getUserId(), _group.getGroupId(),
-				segmentsEntry.getExternalReferenceCode(), null,
-				layout.getPlid(), RandomTestUtil.randomLocaleStringMap(), true,
-				new UnicodeProperties(true),
-				ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
-
-		JSONObject jsonObject = _serveResource(layout);
-
-		JSONObject segmentsExperienceSelectorDataJSONObject =
-			jsonObject.getJSONObject("segmentsExperienceSelectorData");
-
-		Assert.assertNotNull(segmentsExperienceSelectorDataJSONObject);
-
-		JSONObject selectedSegmentsExperienceJSONObject =
-			segmentsExperienceSelectorDataJSONObject.getJSONObject(
-				"selectedSegmentsExperience");
-
-		_assertSelectedSegmentsExperienceJSONObject(
-			layout, selectedSegmentsExperienceJSONObject);
-
-		JSONArray segmentsExperiencesJSONArray =
-			segmentsExperienceSelectorDataJSONObject.getJSONArray(
-				"segmentsExperiences");
-
-		Assert.assertNotNull(segmentsExperiencesJSONArray);
-
-		Assert.assertEquals(2, segmentsExperiencesJSONArray.length());
-
-		JSONObject segmentsExperienceJSONObject =
-			segmentsExperiencesJSONArray.getJSONObject(1);
-
-		Assert.assertNotNull(segmentsExperienceJSONObject);
-
-		Assert.assertFalse(segmentsExperienceJSONObject.getBoolean("active"));
-		Assert.assertEquals(
-			segmentsExperience.getSegmentsEntryERC(),
-			segmentsExperienceJSONObject.getString("segmentsEntryERC"));
-		Assert.assertEquals(
-			segmentsExperience.getSegmentsEntryScopeERC(),
-			segmentsExperienceJSONObject.getString("segmentsEntryScopeERC"));
-		Assert.assertEquals(
-			segmentsEntry.getName(LocaleUtil.getDefault()),
-			segmentsExperienceJSONObject.getString("segmentsEntryName"));
-		Assert.assertEquals(
-			segmentsExperience.getSegmentsExperienceId(),
-			segmentsExperienceJSONObject.getLong("segmentsExperienceId"));
-		Assert.assertEquals(
-			segmentsExperience.getName(_group.getDefaultLanguageId()),
-			segmentsExperienceJSONObject.getString("segmentsExperienceName"));
-		Assert.assertEquals(
-			"Inactive", segmentsExperienceJSONObject.getString("statusLabel"));
-	}
-
-	@Test
-	public void testGetLayoutReportsDataStrutsActionWithPortletLayout()
-		throws Exception {
-
-		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
-
-		JSONObject jsonObject = _serveResource(layout);
-
-		JSONObject segmentsExperienceSelectorDataJSONObject =
-			jsonObject.getJSONObject("segmentsExperienceSelectorData");
-
-		Assert.assertNotNull(segmentsExperienceSelectorDataJSONObject);
-		Assert.assertEquals(
-			0,
-			segmentsExperienceSelectorDataJSONObject.getJSONArray(
-				"segmentsExperiences"
-			).length());
-
-		JSONArray tabsDataJSONArray = jsonObject.getJSONArray("tabsData");
-
-		Assert.assertNotNull(tabsDataJSONArray);
-		Assert.assertEquals(1, tabsDataJSONArray.length());
-		_assertGooglePageSpeedInsightsTabJSONObject(
-			layout, tabsDataJSONArray.getJSONObject(0));
-	}
-
-	@Test
-	public void testGetLayoutReportsDataStrutsActionWithPortletLayoutAndGooglePageSpeedDisabled()
-		throws Exception {
-
-		LayoutReportsTestUtil.
-			withLayoutReportsGooglePageSpeedGroupConfiguration(
-				RandomTestUtil.randomString(), false, _group.getGroupId(),
-				() -> {
-					Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
-
-					JSONObject jsonObject = _serveResource(layout);
-
-					JSONArray tabsDataJSONArray = jsonObject.getJSONArray(
-						"tabsData");
-
-					Assert.assertNotNull(tabsDataJSONArray);
-					Assert.assertEquals(0, tabsDataJSONArray.length());
-				});
+		_testExecuteWithContentLayout();
+		_testExecuteWithContentLayoutAndGooglePageSpeedDisabled();
+		_testExecuteWithContentLayoutAndSomeExperiences();
+		_testExecuteWithPortletLayout();
+		_testExecuteWithPortletLayoutAndGooglePageSpeedDisabled();
 	}
 
 	private void _assertGooglePageSpeedInsightsTabJSONObject(
 		Layout layout, JSONObject jsonObject) {
 
-		Assert.assertNotNull(jsonObject);
 		Assert.assertEquals("page-speed-insights", jsonObject.getString("id"));
 		Assert.assertEquals("PageSpeed Insights", jsonObject.getString("name"));
 		Assert.assertEquals(
@@ -261,23 +97,22 @@ public class GetLayoutReportsDataStrutsActionTest {
 	private void _assertSelectedSegmentsExperienceJSONObject(
 		Layout layout, JSONObject selectedSegmentsExperienceJSONObject) {
 
-		Assert.assertNotNull(selectedSegmentsExperienceJSONObject);
 		Assert.assertTrue(
 			selectedSegmentsExperienceJSONObject.getBoolean("active"));
-		Assert.assertEquals(
-			0, selectedSegmentsExperienceJSONObject.getLong("segmentsEntryId"));
 		Assert.assertTrue(
 			Validator.isNull(
 				selectedSegmentsExperienceJSONObject.getString(
 					"segmentsEntryERC")));
-		Assert.assertTrue(
-			Validator.isNull(
-				selectedSegmentsExperienceJSONObject.getString(
-					"segmentsEntryScopeERC")));
+		Assert.assertEquals(
+			0, selectedSegmentsExperienceJSONObject.getLong("segmentsEntryId"));
 		Assert.assertEquals(
 			"Anyone",
 			selectedSegmentsExperienceJSONObject.getString(
 				"segmentsEntryName"));
+		Assert.assertTrue(
+			Validator.isNull(
+				selectedSegmentsExperienceJSONObject.getString(
+					"segmentsEntryScopeERC")));
 		Assert.assertEquals(
 			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
 				layout.getPlid()),
@@ -317,8 +152,174 @@ public class GetLayoutReportsDataStrutsActionTest {
 		_getLayoutReportsDataStrutsAction.execute(
 			mockHttpServletRequest, mockHttpServletResponse);
 
+		Assert.assertEquals(
+			ContentTypes.APPLICATION_JSON,
+			mockHttpServletResponse.getContentType());
+
 		return JSONFactoryUtil.createJSONObject(
 			mockHttpServletResponse.getContentAsString());
+	}
+
+	private void _testExecuteWithContentLayout() throws Exception {
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		JSONObject jsonObject = _serveResource(layout);
+
+		JSONObject segmentsExperienceSelectorDataJSONObject =
+			jsonObject.getJSONObject("segmentsExperienceSelectorData");
+
+		Assert.assertNotNull(segmentsExperienceSelectorDataJSONObject);
+
+		JSONObject selectedSegmentsExperienceJSONObject =
+			segmentsExperienceSelectorDataJSONObject.getJSONObject(
+				"selectedSegmentsExperience");
+
+		_assertSelectedSegmentsExperienceJSONObject(
+			layout, selectedSegmentsExperienceJSONObject);
+
+		JSONArray segmentsExperiencesJSONArray =
+			segmentsExperienceSelectorDataJSONObject.getJSONArray(
+				"segmentsExperiences");
+
+		Assert.assertNotNull(segmentsExperiencesJSONArray);
+		Assert.assertEquals(1, segmentsExperiencesJSONArray.length());
+
+		JSONArray tabsDataJSONArray = jsonObject.getJSONArray("tabsData");
+
+		Assert.assertNotNull(tabsDataJSONArray);
+		_assertRenderTimesTabJSONObject(
+			layout, tabsDataJSONArray.getJSONObject(0));
+		_assertGooglePageSpeedInsightsTabJSONObject(
+			layout, tabsDataJSONArray.getJSONObject(1));
+
+		Assert.assertEquals(2, tabsDataJSONArray.length());
+	}
+
+	private void _testExecuteWithContentLayoutAndGooglePageSpeedDisabled()
+		throws Exception {
+
+		LayoutReportsTestUtil.
+			withLayoutReportsGooglePageSpeedGroupConfiguration(
+				RandomTestUtil.randomString(), false, _group.getGroupId(),
+				() -> {
+					Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+					JSONObject jsonObject = _serveResource(layout);
+
+					JSONArray tabsDataJSONArray = jsonObject.getJSONArray(
+						"tabsData");
+
+					Assert.assertNotNull(tabsDataJSONArray);
+					_assertRenderTimesTabJSONObject(
+						layout, tabsDataJSONArray.getJSONObject(0));
+
+					Assert.assertEquals(1, tabsDataJSONArray.length());
+				});
+	}
+
+	private void _testExecuteWithContentLayoutAndSomeExperiences()
+		throws Exception {
+
+		SegmentsEntry segmentsEntry = SegmentsTestUtil.addSegmentsEntry(
+			_group.getGroupId());
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		SegmentsExperience segmentsExperience =
+			_segmentsExperienceLocalService.addSegmentsExperience(
+				null, TestPropsValues.getUserId(), _group.getGroupId(),
+				segmentsEntry.getExternalReferenceCode(), null,
+				layout.getPlid(), RandomTestUtil.randomLocaleStringMap(), true,
+				new UnicodeProperties(true),
+				ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		JSONObject jsonObject = _serveResource(layout);
+
+		JSONObject segmentsExperienceSelectorDataJSONObject =
+			jsonObject.getJSONObject("segmentsExperienceSelectorData");
+
+		Assert.assertNotNull(segmentsExperienceSelectorDataJSONObject);
+
+		JSONObject selectedSegmentsExperienceJSONObject =
+			segmentsExperienceSelectorDataJSONObject.getJSONObject(
+				"selectedSegmentsExperience");
+
+		_assertSelectedSegmentsExperienceJSONObject(
+			layout, selectedSegmentsExperienceJSONObject);
+
+		JSONArray segmentsExperiencesJSONArray =
+			segmentsExperienceSelectorDataJSONObject.getJSONArray(
+				"segmentsExperiences");
+
+		Assert.assertNotNull(segmentsExperiencesJSONArray);
+
+		JSONObject segmentsExperienceJSONObject =
+			segmentsExperiencesJSONArray.getJSONObject(1);
+
+		Assert.assertNotNull(segmentsExperienceJSONObject);
+
+		Assert.assertFalse(segmentsExperienceJSONObject.getBoolean("active"));
+		Assert.assertEquals(
+			segmentsExperience.getSegmentsEntryERC(),
+			segmentsExperienceJSONObject.getString("segmentsEntryERC"));
+		Assert.assertEquals(
+			segmentsEntry.getName(LocaleUtil.getDefault()),
+			segmentsExperienceJSONObject.getString("segmentsEntryName"));
+		Assert.assertEquals(
+			segmentsExperience.getSegmentsEntryScopeERC(),
+			segmentsExperienceJSONObject.getString("segmentsEntryScopeERC"));
+		Assert.assertEquals(
+			segmentsExperience.getSegmentsExperienceId(),
+			segmentsExperienceJSONObject.getLong("segmentsExperienceId"));
+		Assert.assertEquals(
+			segmentsExperience.getName(_group.getDefaultLanguageId()),
+			segmentsExperienceJSONObject.getString("segmentsExperienceName"));
+		Assert.assertEquals(
+			"Inactive", segmentsExperienceJSONObject.getString("statusLabel"));
+
+		Assert.assertEquals(2, segmentsExperiencesJSONArray.length());
+	}
+
+	private void _testExecuteWithPortletLayout() throws Exception {
+		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+		JSONObject jsonObject = _serveResource(layout);
+
+		JSONObject segmentsExperienceSelectorDataJSONObject =
+			jsonObject.getJSONObject("segmentsExperienceSelectorData");
+
+		Assert.assertNotNull(segmentsExperienceSelectorDataJSONObject);
+		Assert.assertEquals(
+			0,
+			segmentsExperienceSelectorDataJSONObject.getJSONArray(
+				"segmentsExperiences"
+			).length());
+
+		JSONArray tabsDataJSONArray = jsonObject.getJSONArray("tabsData");
+
+		Assert.assertNotNull(tabsDataJSONArray);
+		_assertGooglePageSpeedInsightsTabJSONObject(
+			layout, tabsDataJSONArray.getJSONObject(0));
+
+		Assert.assertEquals(1, tabsDataJSONArray.length());
+	}
+
+	private void _testExecuteWithPortletLayoutAndGooglePageSpeedDisabled()
+		throws Exception {
+
+		LayoutReportsTestUtil.
+			withLayoutReportsGooglePageSpeedGroupConfiguration(
+				RandomTestUtil.randomString(), false, _group.getGroupId(),
+				() -> {
+					Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+					JSONObject jsonObject = _serveResource(layout);
+
+					JSONArray tabsDataJSONArray = jsonObject.getJSONArray(
+						"tabsData");
+
+					Assert.assertNotNull(tabsDataJSONArray);
+					Assert.assertEquals(0, tabsDataJSONArray.length());
+				});
 	}
 
 	@Inject(
@@ -326,7 +327,6 @@ public class GetLayoutReportsDataStrutsActionTest {
 	)
 	private StrutsAction _getLayoutReportsDataStrutsAction;
 
-	@DeleteAfterTestRun
 	private Group _group;
 
 	@Inject

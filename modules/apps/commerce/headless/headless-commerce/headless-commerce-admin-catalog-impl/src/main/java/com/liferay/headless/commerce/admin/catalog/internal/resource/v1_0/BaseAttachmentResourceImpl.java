@@ -1062,11 +1062,13 @@ public abstract class BaseAttachmentResourceImpl
 			"createStrategy", "INSERT");
 
 		if (StringUtil.equalsIgnoreCase(createStrategy, "INSERT")) {
-			if (parameters.containsKey("externalReferenceCode")) {
+			Serializable externalReferenceCode = parameters.get(
+				"externalReferenceCode");
+
+			if (externalReferenceCode != null) {
 				attachmentUnsafeFunction =
 					attachment -> postProductByExternalReferenceCodeAttachment(
-						(String)parameters.get("externalReferenceCode"),
-						attachment);
+						(String)externalReferenceCode, attachment);
 			}
 			else {
 				throw new NotSupportedException(
@@ -1132,6 +1134,8 @@ public abstract class BaseAttachmentResourceImpl
 
 							return attachment;
 						}
+
+						throw exception;
 					}
 				}
 				else if (attachment.getExternalReferenceCode() != null) {
@@ -1802,4 +1806,4 @@ public abstract class BaseAttachmentResourceImpl
 		LogFactoryUtil.getLog(BaseAttachmentResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:1588989208
+// LIFERAY-REST-BUILDER-HASH:2050966980

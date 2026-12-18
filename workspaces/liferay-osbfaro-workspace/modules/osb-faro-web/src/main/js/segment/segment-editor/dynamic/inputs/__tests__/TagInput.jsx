@@ -1,4 +1,3 @@
-import 'test/mock-modal';
 
 import mockStore from 'test/mock-store';
 import React from 'react';
@@ -15,8 +14,6 @@ import {
 } from '../../utils/custom-inputs';
 import {Property} from 'shared/util/records';
 import {Provider} from 'react-redux';
-
-jest.unmock('react-dom');
 
 const TAG_ID = 'tag-id';
 const TAG_NAME = 'My Tag';

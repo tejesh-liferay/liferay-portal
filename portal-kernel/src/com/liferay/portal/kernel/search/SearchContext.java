@@ -9,7 +9,6 @@ import com.liferay.petra.concurrent.NoticeableFuture;
 import com.liferay.petra.lang.CentralizedThreadLocal;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.reflect.ReflectionUtil;
-import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.module.service.Snapshot;
 import com.liferay.portal.kernel.search.facet.Facet;
@@ -311,10 +310,6 @@ public class SearchContext implements Serializable {
 		return _queryConfig;
 	}
 
-	public float getScoresThreshold() {
-		return _scoresThreshold;
-	}
-
 	public Sort[] getSorts() {
 		return _sorts;
 	}
@@ -531,10 +526,6 @@ public class SearchContext implements Serializable {
 		_scopeStrict = scopeStrict;
 	}
 
-	public void setScoresThreshold(float scoresThreshold) {
-		_scoresThreshold = scoresThreshold;
-	}
-
 	public void setSorts(Sort... sorts) {
 		_sorts = sorts;
 	}
@@ -576,7 +567,7 @@ public class SearchContext implements Serializable {
 	private long[] _classTypeIds;
 	private boolean _commitImmediately;
 	private long _companyId;
-	private int _end = QueryUtil.ALL_POS;
+	private int _end = 5;
 	private String[] _entryClassNames;
 	private final Map<String, Facet> _facets = new ConcurrentHashMap<>();
 	private long[] _folderIds;
@@ -599,9 +590,8 @@ public class SearchContext implements Serializable {
 	private String[] _portletIds;
 	private QueryConfig _queryConfig;
 	private boolean _scopeStrict = true;
-	private float _scoresThreshold;
 	private Sort[] _sorts;
-	private int _start = QueryUtil.ALL_POS;
+	private int _start;
 	private final Map<String, Stats> _stats = new ConcurrentHashMap<>();
 	private TimeZone _timeZone;
 	private long _userId;

@@ -104,16 +104,18 @@ public class EmailAddressObjectFieldBusinessType
 				continue;
 			}
 
-			if (objectFieldSetting.compareName(
-					ObjectFieldSettingConstants.NAME_AUTOCOMPLETE_DOMAINS) ||
-				objectFieldSetting.compareName(
-					ObjectFieldSettingConstants.NAME_BLOCKED_DOMAINS) ||
-				objectFieldSetting.compareName(
+			if (!objectFieldSetting.compareName(
+					ObjectFieldSettingConstants.NAME_AUTOCOMPLETE_DOMAINS) &&
+				!objectFieldSetting.compareName(
+					ObjectFieldSettingConstants.NAME_BLOCKED_DOMAINS) &&
+				!objectFieldSetting.compareName(
 					ObjectFieldSettingConstants.NAME_DEFAULT_VALUE)) {
 
-				objectFieldSetting.setValue(
-					StringUtil.toLowerCase(objectFieldSetting.getValue()));
+				continue;
 			}
+
+			objectFieldSetting.setValue(
+				StringUtil.toLowerCase(objectFieldSetting.getValue()));
 		}
 	}
 
@@ -179,24 +181,10 @@ public class EmailAddressObjectFieldBusinessType
 	}
 
 	@Override
-	public void validateObjectFieldSettingsDefaultValue(
-			ObjectField objectField,
+	protected void validateDefaultValue(
+			ObjectField objectField, String defaultValue,
 			Map<String, String> objectFieldSettingsValuesMap)
 		throws PortalException {
-
-		if (objectFieldSettingsValuesMap.isEmpty()) {
-			return;
-		}
-
-		super.validateObjectFieldSettingsDefaultValue(
-			objectField, objectFieldSettingsValuesMap);
-
-		String defaultValue = objectFieldSettingsValuesMap.get(
-			ObjectFieldSettingConstants.NAME_DEFAULT_VALUE);
-
-		if (Validator.isNull(defaultValue)) {
-			return;
-		}
 
 		try {
 			_validateEmailAddress(

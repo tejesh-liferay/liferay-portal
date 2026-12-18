@@ -76,9 +76,7 @@ public class ObjectEntryInfoItemUtil {
 
 		int version = serviceBuilderObjectEntry.getVersion();
 
-		if ((serviceBuilderObjectEntry.getHeadObjectEntryId() > 0) &&
-			!serviceBuilderObjectEntry.isHead()) {
-
+		if (serviceBuilderObjectEntry.isTypeLatestApproved()) {
 			serviceBuilderObjectEntry =
 				ObjectEntryLocalServiceUtil.fetchObjectEntry(
 					serviceBuilderObjectEntry.getHeadObjectEntryId());
@@ -190,15 +188,12 @@ public class ObjectEntryInfoItemUtil {
 				setLocale(
 					LocaleUtil.fromLanguageId(serviceContext.getLanguageId()));
 				setSiteGroupId(serviceContext.getScopeGroupId());
-				setUser(getUser());
+				setUser(ObjectEntryInfoItemUtil.getUser(serviceContext));
 			}
 		};
 	}
 
-	public static User getUser() {
-		ServiceContext serviceContext =
-			ServiceContextThreadLocal.getServiceContext();
-
+	public static User getUser(ServiceContext serviceContext) {
 		if (serviceContext == null) {
 			return null;
 		}

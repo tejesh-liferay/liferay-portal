@@ -8,7 +8,7 @@ package com.liferay.portal.license.test;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.petra.function.UnsafeSupplier;
 import com.liferay.petra.lang.SafeCloseable;
-import com.liferay.portal.kernel.module.util.SystemBundleUtil;
+import com.liferay.portal.kernel.test.util.BundleContextTestUtil;
 import com.liferay.portal.kernel.util.Time;
 
 import java.io.File;
@@ -18,6 +18,7 @@ import java.util.Objects;
 import org.junit.After;
 import org.junit.AfterClass;
 import org.junit.Assert;
+import org.junit.Assume;
 import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -32,6 +33,10 @@ import org.osgi.framework.BundleContext;
  */
 @RunWith(Arquillian.class)
 public class DXPModuleLicenseTest extends BaseLicenseTestCase {
+
+	public static void assume() {
+		Assume.assumeTrue(isReleaseBundle() && !isCMS());
+	}
 
 	@BeforeClass
 	public static void setUpClass() {
@@ -69,7 +74,8 @@ public class DXPModuleLicenseTest extends BaseLicenseTestCase {
 	public void testLicenseFreeTierWithManualDeploy() throws Exception {
 		assertLicensePropertiesNotExisted(getPortalProductId());
 
-		BundleContext bundleContext = SystemBundleUtil.getBundleContext();
+		BundleContext bundleContext = BundleContextTestUtil.getBundleContext(
+			DXPModuleLicenseTest.class);
 
 		Bundle dxpOnlyBundle = null;
 		Bundle enterpriseAppBundle = null;
@@ -84,12 +90,14 @@ public class DXPModuleLicenseTest extends BaseLicenseTestCase {
 				continue;
 			}
 
-			if (Objects.equals(
+			if (!Objects.equals(
 					bundle.getSymbolicName(),
 					_getEnterpriseAppSymbolicName())) {
 
-				enterpriseAppBundle = bundle;
+				continue;
 			}
+
+			enterpriseAppBundle = bundle;
 		}
 
 		Assert.assertNotNull(dxpOnlyBundle);

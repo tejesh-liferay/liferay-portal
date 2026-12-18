@@ -13,6 +13,7 @@ export type ObjectField = {
 		| 'DateTime'
 		| 'EmailAddress'
 		| 'Integer'
+		| 'Location'
 		| 'MultiselectPicklist'
 		| 'Long'
 		| 'LongText'
@@ -91,6 +92,7 @@ export type ObjectDefinition = {
 	enableObjectEntryDraft: boolean;
 	enableObjectEntryHistory: boolean;
 	enableObjectEntrySchedule: boolean;
+	enableObjectEntrySubscription: boolean;
 	enableObjectEntryVersioning: boolean;
 	externalReferenceCode: string;
 	friendlyURLSeparator?: string;

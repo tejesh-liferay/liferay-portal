@@ -348,13 +348,6 @@ public class CommerceSubscriptionEntryPersistenceTest {
 	}
 
 	@Test
-	public void testCountByCompanyId() throws Exception {
-		_persistence.countByCompanyId(RandomTestUtil.nextLong());
-
-		_persistence.countByCompanyId(0L);
-	}
-
-	@Test
 	public void testCountByCommerceOrderItemId() throws Exception {
 		_persistence.countByCommerceOrderItemId(RandomTestUtil.nextLong());
 
@@ -366,14 +359,6 @@ public class CommerceSubscriptionEntryPersistenceTest {
 		_persistence.countBySubscriptionStatus(RandomTestUtil.nextInt());
 
 		_persistence.countBySubscriptionStatus(0);
-	}
-
-	@Test
-	public void testCountByC_U() throws Exception {
-		_persistence.countByC_U(
-			RandomTestUtil.nextLong(), RandomTestUtil.nextLong());
-
-		_persistence.countByC_U(0L, 0L);
 	}
 
 	@Test
@@ -870,4 +855,4 @@ public class CommerceSubscriptionEntryPersistenceTest {
 	private ClassLoader _dynamicQueryClassLoader;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-227292997
+// LIFERAY-SERVICE-BUILDER-HASH:-20052123

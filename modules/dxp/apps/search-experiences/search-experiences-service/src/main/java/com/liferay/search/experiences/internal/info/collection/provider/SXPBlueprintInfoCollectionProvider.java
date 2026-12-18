@@ -16,6 +16,7 @@ import com.liferay.info.filter.TagsInfoFilter;
 import com.liferay.info.pagination.Pagination;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
@@ -39,6 +40,14 @@ import java.util.Locale;
 public abstract class SXPBlueprintInfoCollectionProvider<T>
 	implements FilteredInfoCollectionProvider<T>,
 			   SingleFormVariationInfoCollectionProvider<T> {
+
+	public static String getKey(
+		String className, long companyId, String externalReferenceCode) {
+
+		return StringBundler.concat(
+			className, StringPool.UNDERLINE, companyId, StringPool.UNDERLINE,
+			externalReferenceCode);
+	}
 
 	public SXPBlueprintInfoCollectionProvider(
 		AssetHelper assetHelper, Searcher searcher,
@@ -69,9 +78,8 @@ public abstract class SXPBlueprintInfoCollectionProvider<T>
 
 	@Override
 	public String getKey() {
-		return StringBundler.concat(
-			SXPBlueprint.class.getName(), StringPool.UNDERLINE,
-			sxpBlueprint.getCompanyId(), StringPool.UNDERLINE,
+		return getKey(
+			SXPBlueprint.class.getName(), sxpBlueprint.getCompanyId(),
 			sxpBlueprint.getExternalReferenceCode());
 	}
 
@@ -99,6 +107,16 @@ public abstract class SXPBlueprintInfoCollectionProvider<T>
 	protected SearchRequestBuilder getSearchRequestBuilder(
 		CollectionQuery collectionQuery, Pagination pagination) {
 
+		Integer from = null;
+		Integer size = null;
+
+		if ((pagination.getEnd() != QueryUtil.ALL_POS) &&
+			(pagination.getStart() != QueryUtil.ALL_POS)) {
+
+			from = pagination.getStart();
+			size = pagination.getEnd() - pagination.getStart();
+		}
+
 		ServiceContext serviceContext =
 			ServiceContextThreadLocal.getServiceContext();
 
@@ -110,11 +128,11 @@ public abstract class SXPBlueprintInfoCollectionProvider<T>
 		).fields(
 			new String[0]
 		).from(
-			pagination.getStart()
+			from
 		).emptySearchEnabled(
 			true
 		).size(
-			pagination.getEnd() - pagination.getStart()
+			size
 		).withSearchContext(
 			searchContext -> {
 				CategoriesInfoFilter categoriesInfoFilter =

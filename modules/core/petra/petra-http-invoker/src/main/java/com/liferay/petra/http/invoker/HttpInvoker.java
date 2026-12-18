@@ -21,6 +21,8 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.net.URLEncoder;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.Base64;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -72,8 +74,6 @@ public class HttpInvoker {
 			httpURLConnection.getHeaderField("Content-Type"));
 		httpResponse.setMessage(httpURLConnection.getResponseMessage());
 		httpResponse.setStatusCode(httpURLConnection.getResponseCode());
-
-		httpURLConnection.disconnect();
 
 		return httpResponse;
 	}
@@ -136,13 +136,21 @@ public class HttpInvoker {
 		return this;
 	}
 
+	public HttpInvoker timeout(int timeout) {
+		_timeout = timeout;
+
+		return this;
+	}
+
 	public HttpInvoker userNameAndPassword(String userNameAndPassword)
 		throws IOException {
 
 		Base64.Encoder encoder = Base64.getEncoder();
 
 		_encodedUserNameAndPassword = new String(
-			encoder.encode(userNameAndPassword.getBytes("UTF-8")), "UTF-8");
+			encoder.encode(
+				userNameAndPassword.getBytes(StandardCharsets.UTF_8)),
+			StandardCharsets.UTF_8);
 
 		return this;
 	}
@@ -302,24 +310,30 @@ public class HttpInvoker {
 			String[] values = entry.getValue();
 
 			for (int i = 0; i < values.length; i++) {
-				String name = URLEncoder.encode(entry.getKey(), "UTF-8");
+				String name = URLEncoder.encode(
+					entry.getKey(), StandardCharsets.UTF_8);
 
 				sb.append(name);
 
 				sb.append("=");
 
-				String value = URLEncoder.encode(values[i], "UTF-8");
+				String value = URLEncoder.encode(
+					values[i], StandardCharsets.UTF_8);
 
 				sb.append(value);
 
-				if ((i + 1) < values.length) {
-					sb.append("&");
+				if ((i + 1) >= values.length) {
+					continue;
 				}
-			}
 
-			if (iterator.hasNext()) {
 				sb.append("&");
 			}
+
+			if (!iterator.hasNext()) {
+				continue;
+			}
+
+			sb.append("&");
 		}
 
 		return sb.toString();
@@ -341,6 +355,11 @@ public class HttpInvoker {
 		HttpURLConnection httpURLConnection = getHttpURLConnection(
 			_httpMethod, urlString);
 
+		if (_timeout > 0) {
+			httpURLConnection.setConnectTimeout(_timeout);
+			httpURLConnection.setReadTimeout(_timeout);
+		}
+
 		if (_encodedUserNameAndPassword != null) {
 			httpURLConnection.setRequestProperty(
 				"Authorization", "Basic " + _encodedUserNameAndPassword);
@@ -349,6 +368,9 @@ public class HttpInvoker {
 		if (_contentType != null) {
 			httpURLConnection.setRequestProperty("Content-Type", _contentType);
 		}
+
+		httpURLConnection.setRequestProperty(
+			"User-Agent", "Liferay Petra HTTP Invoker");
 
 		for (Map.Entry<String, String> header : _headers.entrySet()) {
 			httpURLConnection.setRequestProperty(
@@ -370,7 +392,7 @@ public class HttpInvoker {
 
 		int responseCode = httpURLConnection.getResponseCode();
 
-		if (responseCode > 299) {
+		if (responseCode > 399) {
 			inputStream = httpURLConnection.getErrorStream();
 		}
 		else {
@@ -378,16 +400,21 @@ public class HttpInvoker {
 		}
 
 		if (inputStream != null) {
-			byte[] bytes = new byte[8192];
+			try {
+				byte[] bytes = new byte[8192];
 
-			while (true) {
-				int read = inputStream.read(bytes, 0, bytes.length);
+				while (true) {
+					int read = inputStream.read(bytes, 0, bytes.length);
 
-				if (read == -1) {
-					break;
+					if (read == -1) {
+						break;
+					}
+
+					byteArrayOutputStream.write(bytes, 0, read);
 				}
-
-				byteArrayOutputStream.write(bytes, 0, read);
+			}
+			finally {
+				inputStream.close();
 			}
 		}
 
@@ -408,7 +435,8 @@ public class HttpInvoker {
 		OutputStream outputStream = httpURLConnection.getOutputStream();
 
 		try (PrintWriter printWriter = new PrintWriter(
-				new OutputStreamWriter(outputStream, "UTF-8"), true)) {
+				new OutputStreamWriter(outputStream, StandardCharsets.UTF_8),
+				true)) {
 
 			if (_contentType.startsWith("multipart/form-data")) {
 				for (Map.Entry<String, String> entry : _parts.entrySet()) {
@@ -460,5 +488,6 @@ public class HttpInvoker {
 	private final Map<String, String[]> _parameters = new LinkedHashMap<>();
 	private final Map<String, String> _parts = new LinkedHashMap<>();
 	private String _path;
+	private int _timeout;
 
 }

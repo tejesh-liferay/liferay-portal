@@ -5,6 +5,7 @@
 
 package com.liferay.headless.admin.user.resource.v1_0.test;
 
+import com.liferay.account.constants.AccountActionKeys;
 import com.liferay.account.constants.AccountConstants;
 import com.liferay.account.model.AccountEntry;
 import com.liferay.account.model.AccountRole;
@@ -68,6 +69,7 @@ import com.liferay.petra.function.UnsafeRunnable;
 import com.liferay.petra.function.UnsafeSupplier;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.io.unsync.UnsyncByteArrayInputStream;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.test.util.ConfigurationTemporarySwapper;
@@ -117,6 +119,7 @@ import com.liferay.portal.kernel.test.rule.DataGuard;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.HTTPTestUtil;
 import com.liferay.portal.kernel.test.util.OrganizationTestUtil;
+import com.liferay.portal.kernel.test.util.PrefsPropsTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -136,6 +139,7 @@ import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.kernel.util.PortletKeys;
 import com.liferay.portal.kernel.util.PrefsPropsUtil;
 import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsValues;
@@ -386,6 +390,14 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 		Assert.assertEquals(
 			Response.Status.NOT_FOUND.getStatusCode(),
 			httpResponse2.getStatusCode());
+	}
+
+	@Override
+	@Test
+	public void testGetOrganizationUserAccountsPage() throws Exception {
+		super.testGetOrganizationUserAccountsPage();
+
+		_testGetOrganizationUserAccountsPageWithNumericExternalReferenceCode();
 	}
 
 	@Override
@@ -758,6 +770,7 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 		_testGetUserAccountsPagePastLastPage();
 		_testGetUserAccountsPageWithBirthDateFilter();
 		_testGetUserAccountsPageWithCustomFields();
+		_testGetUserAccountsPageWithNumericExternalReferenceCode();
 		_testGetUserAccountsPageWithSortCustomField();
 		_testGetUserAccountsPageWithSortFullName();
 		_testGetUserAccountsPageWithSortId();
@@ -894,6 +907,9 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 			userAccountResource.patchSiteAccountUserAccountSelectedHttpResponse(
 				testGroup.getGroupId(), accountEntry2.getAccountEntryId(),
 				user.getUserId()));
+
+		_testPatchSiteAccountUserAccountSelectedWithRegularRole(
+			accountEntry1, user);
 	}
 
 	@Override
@@ -1173,6 +1189,7 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 		_testPostUserAccountBatch();
 		_testPostUserAccountWithApprovalWorkflow();
 		_testPostUserAccountWithCaptcha();
+		_testPostUserAccountWithCompanySecurityStrangersDisabled();
 		_testPostUserAccountWithGender();
 		_testPostUserAccountWithImageExternalReferenceCode();
 		_testPostUserAccountWithObjectValidationRule();
@@ -1249,7 +1266,8 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 			_regularUserAccount.getId(),
 			_randomUserAccount(
 				userAccount -> {
-					userAccount.setCurrentPassword(() -> null);
+					userAccount.setCurrentPassword(
+						() -> _regularUserAccountCurrentPassword);
 					userAccount.setPassword(() -> null);
 				}));
 
@@ -1312,7 +1330,8 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 			_regularUserAccount.getExternalReferenceCode(),
 			_randomUserAccount(
 				userAccount -> {
-					userAccount.setCurrentPassword(() -> null);
+					userAccount.setCurrentPassword(
+						() -> _regularUserAccountCurrentPassword);
 					userAccount.setPassword(() -> null);
 				}));
 
@@ -2022,8 +2041,6 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 	private void _assertListEntries(
 		JSONArray jsonArray, String... listTypeEntryKeys) {
 
-		Assert.assertEquals(listTypeEntryKeys.length, jsonArray.length());
-
 		for (int i = 0; i < listTypeEntryKeys.length; i++) {
 			JSONObject jsonObject = jsonArray.getJSONObject(i);
 
@@ -2032,6 +2049,8 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 			Assert.assertEquals(
 				listTypeEntryKeys[i], jsonObject.getString("name"));
 		}
+
+		Assert.assertEquals(listTypeEntryKeys.length, jsonArray.length());
 	}
 
 	private <T extends Exception> void _assertProblem(
@@ -2231,6 +2250,29 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 		).locale(
 			LocaleUtil.getDefault()
 		).build();
+	}
+
+	private void _testGetOrganizationUserAccountsPageWithNumericExternalReferenceCode()
+		throws Exception {
+
+		String organizationId =
+			testGetOrganizationUserAccountsPage_getOrganizationId();
+
+		UserAccount userAccount =
+			testGetOrganizationUserAccountsPage_addUserAccount(
+				organizationId, randomUserAccount());
+
+		Organization organization = OrganizationTestUtil.addOrganization();
+
+		organization.setExternalReferenceCode(organizationId);
+
+		_organizationLocalService.updateOrganization(organization);
+
+		Page<UserAccount> page =
+			userAccountResource.getOrganizationUserAccountsPage(
+				organizationId, null, null, Pagination.of(1, 10), null);
+
+		assertContains(userAccount, (List<UserAccount>)page.getItems());
 	}
 
 	private void _testGetUserAccountWithCustomObjectField() throws Exception {
@@ -2809,6 +2851,23 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 		}
 	}
 
+	private void _testGetUserAccountsPageWithNumericExternalReferenceCode()
+		throws Exception {
+
+		UserAccount userAccount1 = randomUserAccount();
+
+		UserAccount userAccount2 = testGetUserAccountsPage_addUserAccount(
+			randomUserAccount());
+
+		userAccount1.setExternalReferenceCode(
+			String.valueOf(userAccount2.getId()));
+
+		testGetUserAccountsPage_addUserAccount(userAccount1);
+
+		_testGetUserAccountsPage(
+			String.format("id in ('%s')", userAccount2.getId()), userAccount2);
+	}
+
 	private void _testGetUserAccountsPageWithSortCustomField()
 		throws Exception {
 
@@ -2943,6 +3002,38 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 		assertEquals(userAccounts, (List<UserAccount>)page.getItems());
 	}
 
+	private void _testPatchSiteAccountUserAccountSelectedWithRegularRole(
+			AccountEntry accountEntry, User user)
+		throws Exception {
+
+		_setUpTestUserAccountResource();
+
+		_accountEntryUserRelLocalService.addAccountEntryUserRel(
+			accountEntry.getAccountEntryId(), _regularUserAccount.getId());
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_resourcePermissionLocalService.addResourcePermission(
+			TestPropsValues.getCompanyId(), AccountEntry.class.getName(),
+			ResourceConstants.SCOPE_COMPANY,
+			String.valueOf(TestPropsValues.getCompanyId()), role.getRoleId(),
+			AccountActionKeys.VIEW_USERS);
+
+		_userLocalService.addRoleUser(
+			role.getRoleId(), _regularUserAccount.getId());
+
+		assertHttpResponseStatusCode(
+			404,
+			_regularUserAccountResource.
+				patchSiteAccountUserAccountSelectedHttpResponse(
+					testGroup.getGroupId(), accountEntry.getAccountEntryId(),
+					user.getUserId()));
+
+		_regularUserAccountResource.patchSiteAccountUserAccountSelected(
+			testGroup.getGroupId(), accountEntry.getAccountEntryId(),
+			_regularUserAccount.getId());
+	}
+
 	private void _testPatchUserAccountWithGender() throws Exception {
 		PortletPreferences portletPreferences = PrefsPropsUtil.getPreferences(
 			testCompany.getCompanyId());
@@ -3014,7 +3105,7 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 				_regularUserAccount.getId(), userAccount);
 
 		Assert.assertEquals(
-			Response.Status.FORBIDDEN.getStatusCode(),
+			Response.Status.NOT_FOUND.getStatusCode(),
 			httpResponse.getStatusCode());
 
 		userAccount = new UserAccount() {
@@ -3027,7 +3118,7 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 			_regularUserAccount.getId(), userAccount);
 
 		Assert.assertEquals(
-			Response.Status.FORBIDDEN.getStatusCode(),
+			Response.Status.NOT_FOUND.getStatusCode(),
 			httpResponse.getStatusCode());
 
 		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
@@ -3229,6 +3320,130 @@ public class UserAccountResourceTest extends BaseUserAccountResourceTestCase {
 				_userLocalService.fetchUserByEmailAddress(
 					TestPropsValues.getCompanyId(),
 					userAccount.getEmailAddress()));
+		}
+		finally {
+			_sapEntryLocalService.deleteSAPEntry(sapEntry);
+		}
+	}
+
+	private void _testPostUserAccountWithCompanySecurityStrangersDisabled()
+		throws Exception {
+
+		SAPEntry sapEntry = _sapEntryLocalService.addSAPEntry(
+			TestPropsValues.getUserId(),
+			"com.liferay.headless.admin.user.internal.resource.v1_0." +
+				"UserAccountResourceImpl#postUserAccount",
+			true, true, "Guest",
+			HashMapBuilder.put(
+				LocaleUtil.getDefault(), "Guest"
+			).build(),
+			ServiceContextTestUtil.getServiceContext());
+
+		try (ConfigurationTemporarySwapper configurationTemporarySwapper =
+				new ConfigurationTemporarySwapper(
+					"com.liferay.captcha.configuration.CaptchaConfiguration",
+					HashMapDictionaryBuilder.<String, Object>put(
+						"createAccountCaptchaEnabled", false
+					).build())) {
+
+			UserAccountResource userAccountResource1 =
+				UserAccountResource.builder(
+				).endpoint(
+					testCompany.getVirtualHostname(),
+					PortalUtil.getPortalServerPort(false), "http"
+				).locale(
+					LocaleUtil.getDefault()
+				).build();
+
+			UserAccount userAccount = randomUserAccount();
+
+			HttpInvoker.HttpResponse httpResponse =
+				userAccountResource1.postUserAccountHttpResponse(
+					null, null, userAccount);
+
+			Assert.assertEquals(
+				Response.Status.OK.getStatusCode(),
+				httpResponse.getStatusCode());
+
+			Assert.assertNotNull(
+				_userLocalService.fetchUserByEmailAddress(
+					testCompany.getCompanyId(), userAccount.getEmailAddress()));
+
+			try (SafeCloseable safeCloseable =
+					PrefsPropsTestUtil.swapWithSafeCloseable(
+						testCompany.getCompanyId(),
+						PropsKeys.COMPANY_SECURITY_STRANGERS,
+						Boolean.FALSE.toString())) {
+
+				userAccount = randomUserAccount();
+
+				httpResponse = userAccountResource1.postUserAccountHttpResponse(
+					null, null, userAccount);
+
+				Assert.assertEquals(
+					Response.Status.FORBIDDEN.getStatusCode(),
+					httpResponse.getStatusCode());
+
+				Assert.assertNull(
+					_userLocalService.fetchUserByEmailAddress(
+						testCompany.getCompanyId(),
+						userAccount.getEmailAddress()));
+
+				RoleTestUtil.addResourcePermission(
+					RoleConstants.GUEST, PortletKeys.PORTAL,
+					ResourceConstants.SCOPE_COMPANY,
+					String.valueOf(testCompany.getCompanyId()),
+					ActionKeys.ADD_USER);
+
+				try {
+					userAccount = randomUserAccount();
+
+					httpResponse =
+						userAccountResource1.postUserAccountHttpResponse(
+							null, null, userAccount);
+
+					Assert.assertEquals(
+						Response.Status.FORBIDDEN.getStatusCode(),
+						httpResponse.getStatusCode());
+
+					Assert.assertNull(
+						_userLocalService.fetchUserByEmailAddress(
+							testCompany.getCompanyId(),
+							userAccount.getEmailAddress()));
+				}
+				finally {
+					RoleTestUtil.removeResourcePermission(
+						RoleConstants.GUEST, PortletKeys.PORTAL,
+						ResourceConstants.SCOPE_COMPANY,
+						String.valueOf(testCompany.getCompanyId()),
+						ActionKeys.ADD_USER);
+				}
+
+				UserAccountResource userAccountResource2 =
+					UserAccountResource.builder(
+					).endpoint(
+						testCompany.getVirtualHostname(),
+						PortalUtil.getPortalServerPort(false), "http"
+					).locale(
+						LocaleUtil.getDefault()
+					).parameters(
+						"anonymousUser", Boolean.TRUE.toString()
+					).build();
+
+				userAccount = randomUserAccount();
+
+				httpResponse = userAccountResource2.postUserAccountHttpResponse(
+					null, null, userAccount);
+
+				Assert.assertEquals(
+					Response.Status.FORBIDDEN.getStatusCode(),
+					httpResponse.getStatusCode());
+
+				Assert.assertNull(
+					_userLocalService.fetchUserByEmailAddress(
+						testCompany.getCompanyId(),
+						userAccount.getEmailAddress()));
+			}
 		}
 		finally {
 			_sapEntryLocalService.deleteSAPEntry(sapEntry);

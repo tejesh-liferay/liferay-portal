@@ -11,7 +11,6 @@ import com.liferay.portal.kernel.exception.UserEmailAddressException;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.service.ServiceContext;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.UserService;
 import com.liferay.portal.kernel.service.persistence.CompanyUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
@@ -54,6 +53,8 @@ public class UserServiceWhenCompanySecurityStrangersWithMXDisabledTest {
 		_safeCloseable = PrefsPropsTestUtil.swapWithSafeCloseable(
 			TestPropsValues.getCompanyId(),
 			PropsKeys.COMPANY_SECURITY_STRANGERS_WITH_MX,
+			Boolean.FALSE.toString(),
+			PropsKeys.COMPANY_SECURITY_UPDATE_PASSWORD_REQUIRED,
 			Boolean.FALSE.toString());
 	}
 
@@ -171,9 +172,6 @@ public class UserServiceWhenCompanySecurityStrangersWithMXDisabledTest {
 
 	@DeleteAfterTestRun
 	private User _user;
-
-	@Inject
-	private UserLocalService _userLocalService;
 
 	@Inject
 	private UserService _userService;

@@ -56,6 +56,17 @@ public class FilterMappingTest {
 	}
 
 	@Test
+	public void testHasURLRegexPattern() {
+		_testHasURLRegexPattern(false, Dispatcher.INCLUDE, null, null);
+		_testHasURLRegexPattern(
+			false, Dispatcher.REQUEST, _TEST_URL_REGEX_IGNORE_PATTERN, null);
+		_testHasURLRegexPattern(
+			true, Dispatcher.INCLUDE, _TEST_URL_REGEX_IGNORE_PATTERN, null);
+		_testHasURLRegexPattern(
+			true, Dispatcher.INCLUDE, null, _TEST_URL_REGEX_PATTERN);
+	}
+
+	@Test
 	public void testIsMatch() {
 		_testWithLog(
 			new String[] {
@@ -276,6 +287,20 @@ public class FilterMappingTest {
 		return sb.toString();
 	}
 
+	private void _testHasURLRegexPattern(
+		boolean expectedResult, Dispatcher dispatcher,
+		String urlRegexIgnorePattern, String urlRegexPattern) {
+
+		FilterMapping filterMapping = new FilterMapping(
+			_TEST_FILTER_NAME, _dummyFilter,
+			new TestFilterConfig(urlRegexIgnorePattern, urlRegexPattern),
+			Collections.singletonList(_TEST_URL_PATTERN),
+			EnumSet.of(Dispatcher.INCLUDE));
+
+		Assert.assertEquals(
+			expectedResult, filterMapping.hasURLRegexPattern(dispatcher));
+	}
+
 	private void _testIsMatch(
 		boolean expectedResult, Dispatcher dispatcher, String uri,
 		List<String> urlPatterns) {
@@ -328,15 +353,15 @@ public class FilterMappingTest {
 
 			runnable.run();
 
-			Assert.assertEquals(
-				logEntries.toString(), expectedMessages.length,
-				logEntries.size());
-
 			for (int i = 0; i < logEntries.size(); i++) {
 				LogEntry logEntry = logEntries.get(i);
 
 				Assert.assertEquals(expectedMessages[i], logEntry.getMessage());
 			}
+
+			Assert.assertEquals(
+				logEntries.toString(), expectedMessages.length,
+				logEntries.size());
 		}
 	}
 

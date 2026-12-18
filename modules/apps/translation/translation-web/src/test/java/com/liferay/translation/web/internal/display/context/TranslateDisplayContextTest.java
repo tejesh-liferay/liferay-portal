@@ -7,8 +7,6 @@ package com.liferay.translation.web.internal.display.context;
 
 import com.liferay.info.form.InfoForm;
 import com.liferay.info.item.InfoItemFieldValues;
-import com.liferay.portal.bean.BeanPropertiesImpl;
-import com.liferay.portal.kernel.bean.BeanPropertiesUtil;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.redirect.RedirectURLSettingsUtil;
 import com.liferay.portal.kernel.service.ClassNameLocalServiceUtil;
@@ -28,7 +26,6 @@ import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.language.LanguageImpl;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 import com.liferay.portal.util.PortalImpl;
-import com.liferay.translation.info.field.TranslationInfoFieldChecker;
 import com.liferay.translation.service.TranslationEntryLocalServiceUtil;
 
 import java.util.ArrayList;
@@ -66,7 +63,6 @@ public class TranslateDisplayContextTest {
 
 	@Before
 	public void setUp() {
-		_setUpBeanPropertiesUtil();
 		_setUpLanguageUtil();
 		_setUpPortalUtil();
 		_setUpRedirectURLSettingsUtil();
@@ -134,8 +130,7 @@ public class TranslateDisplayContextTest {
 				Mockito.mock(InfoItemFieldValues.class),
 				LanguageUtil.getLanguageId(LocaleUtil.ENGLISH),
 				Mockito.mock(InfoItemFieldValues.class),
-				LanguageUtil.getLanguageId(LocaleUtil.SPAIN),
-				Mockito.mock(TranslationInfoFieldChecker.class));
+				LanguageUtil.getLanguageId(LocaleUtil.SPAIN));
 
 		Assert.assertNotNull(translateDisplayContext);
 
@@ -144,12 +139,6 @@ public class TranslateDisplayContextTest {
 			new Class<?>[0]);
 
 		return infoFieldSetEntriesData.get("redirectURL");
-	}
-
-	private void _setUpBeanPropertiesUtil() {
-		BeanPropertiesUtil beanPropertiesUtil = new BeanPropertiesUtil();
-
-		beanPropertiesUtil.setBeanProperties(new BeanPropertiesImpl());
 	}
 
 	private void _setUpLanguageUtil() {

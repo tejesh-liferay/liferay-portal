@@ -8,14 +8,12 @@ package com.liferay.commerce.catalog.web.internal.portlet;
 import com.liferay.account.service.AccountEntryService;
 import com.liferay.commerce.catalog.web.internal.display.context.CommerceCatalogDisplayContext;
 import com.liferay.commerce.currency.service.CommerceCurrencyLocalService;
-import com.liferay.commerce.inventory.method.CommerceInventoryMethodRegistry;
 import com.liferay.commerce.media.CommerceCatalogDefaultImage;
 import com.liferay.commerce.price.list.service.CommercePriceListService;
 import com.liferay.commerce.product.configuration.AttachmentsConfiguration;
 import com.liferay.commerce.product.constants.CPPortletKeys;
 import com.liferay.commerce.product.model.CommerceCatalog;
 import com.liferay.commerce.product.service.CommerceCatalogService;
-import com.liferay.document.library.kernel.service.DLAppService;
 import com.liferay.item.selector.ItemSelector;
 import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
@@ -77,9 +75,8 @@ public class CommerceCatalogsPortlet extends MVCPortlet {
 				_portal.getHttpServletRequest(renderRequest),
 				_commerceCatalogDefaultImage, _commerceCatalogService,
 				_commerceCatalogModelResourcePermission,
-				_commerceCurrencyLocalService, _commerceInventoryMethodRegistry,
-				_commercePriceListService, _configurationProvider,
-				_dlAppService, _itemSelector, _portal);
+				_commerceCurrencyLocalService, _commercePriceListService,
+				_configurationProvider, _itemSelector, _portal);
 
 		renderRequest.setAttribute(
 			WebKeys.PORTLET_DISPLAY_CONTEXT, commerceCatalogDisplayContext);
@@ -115,16 +112,10 @@ public class CommerceCatalogsPortlet extends MVCPortlet {
 	private CommerceCurrencyLocalService _commerceCurrencyLocalService;
 
 	@Reference
-	private CommerceInventoryMethodRegistry _commerceInventoryMethodRegistry;
-
-	@Reference
 	private CommercePriceListService _commercePriceListService;
 
 	@Reference
 	private ConfigurationProvider _configurationProvider;
-
-	@Reference
-	private DLAppService _dlAppService;
 
 	@Reference
 	private ItemSelector _itemSelector;

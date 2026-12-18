@@ -36,17 +36,12 @@ public class ApplicationsHomePanelApp extends BasePanelApp {
 
 	@Override
 	public String getLabel(Locale locale) {
-		return LanguageUtil.get(locale, "home");
+		return LanguageUtil.get(locale, "home[page]");
 	}
 
 	@Override
 	public Portlet getPortlet() {
 		return _portlet;
-	}
-
-	@Override
-	public String getPortletId() {
-		return ProductNavigationApplicationsMenuPortletKeys.APPLICATIONS_HOME;
 	}
 
 	@Reference(

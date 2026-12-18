@@ -40,7 +40,6 @@ import com.liferay.portal.kernel.service.UserGroupLocalService;
 import com.liferay.portal.kernel.service.UserGroupRoleLocalService;
 import com.liferay.portal.kernel.service.UserNotificationEventLocalService;
 import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.SetUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 
@@ -50,7 +49,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -104,8 +102,7 @@ public class UserNotificationType extends BaseNotificationType {
 			values.add(notificationRecipientSetting.getValue());
 		}
 
-		return ListUtil.toString(
-			values, (String)null, StringPool.COMMA_AND_SPACE);
+		return StringUtil.merge(values, StringPool.COMMA_AND_SPACE);
 	}
 
 	@Override
@@ -219,7 +216,7 @@ public class UserNotificationType extends BaseNotificationType {
 	}
 
 	@Activate
-	protected void activate(BundleContext bundleContext) {
+	protected void activate() {
 		RoleUsersProvider roleUsersProvider = new RoleUsersProvider(
 			_permissionCheckerFactory, _roleLocalService,
 			_userGroupRoleLocalService, userLocalService);

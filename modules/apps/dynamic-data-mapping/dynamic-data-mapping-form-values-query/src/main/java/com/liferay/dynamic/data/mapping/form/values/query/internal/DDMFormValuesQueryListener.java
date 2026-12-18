@@ -12,7 +12,6 @@ import com.liferay.dynamic.data.mapping.form.values.query.internal.model.DDMForm
 import com.liferay.dynamic.data.mapping.form.values.query.internal.model.DDMFormFieldValueTypeMatcher;
 import com.liferay.dynamic.data.mapping.form.values.query.internal.model.DDMFormFieldValueValueMatcher;
 import com.liferay.dynamic.data.mapping.form.values.query.internal.model.DDMFormValuesFilter;
-import com.liferay.dynamic.data.mapping.form.values.query.internal.model.DDMFormValuesFilterImpl;
 import com.liferay.dynamic.data.mapping.form.values.query.internal.parser.DDMFormValuesQueryBaseListener;
 import com.liferay.dynamic.data.mapping.form.values.query.internal.parser.DDMFormValuesQueryParser;
 import com.liferay.dynamic.data.mapping.form.values.query.internal.parser.DDMFormValuesQueryParser.AttributeTypeContext;
@@ -80,7 +79,7 @@ public class DDMFormValuesQueryListener extends DDMFormValuesQueryBaseListener {
 	public void enterSelectorExpression(
 		SelectorExpressionContext selectorExpressionContext) {
 
-		ddmFormValuesFilters.add(new DDMFormValuesFilterImpl());
+		ddmFormValuesFilters.add(new DDMFormValuesFilter());
 	}
 
 	@Override
@@ -112,8 +111,8 @@ public class DDMFormValuesQueryListener extends DDMFormValuesQueryBaseListener {
 		DDMFormFieldValueMatcher ddmFormFieldValueMatcher =
 			ddmFormFieldValueMatchers.pop();
 
-		DDMFormValuesFilter lastDDMFormValuesFilter = ddmFormValuesFilters.get(
-			ddmFormValuesFilters.size() - 1);
+		DDMFormValuesFilter lastDDMFormValuesFilter =
+			ddmFormValuesFilters.getLast();
 
 		lastDDMFormValuesFilter.setDDMFormFieldValueMatcher(
 			ddmFormFieldValueMatcher);
@@ -208,8 +207,8 @@ public class DDMFormValuesQueryListener extends DDMFormValuesQueryBaseListener {
 
 		String text = stepTypeContext.getText();
 
-		DDMFormValuesFilter lastDDMFormValuesFilter = ddmFormValuesFilters.get(
-			ddmFormValuesFilters.size() - 1);
+		DDMFormValuesFilter lastDDMFormValuesFilter =
+			ddmFormValuesFilters.getLast();
 
 		if (text.equals(StringPool.SLASH)) {
 			lastDDMFormValuesFilter.setGreedy(false);

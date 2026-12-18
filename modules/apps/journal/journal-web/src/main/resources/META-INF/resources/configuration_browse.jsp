@@ -45,12 +45,11 @@ portletDisplay.setURLBackTitle("web-content");
 			lg="9"
 		>
 			<h2>
-				<%= journalConfigurationDisplayContext.getTitle() %>
+				<%= HtmlUtil.escape(journalConfigurationDisplayContext.getTitle()) %>
 			</h2>
 
 			<liferay-portlet:actionURL portletConfiguration="<%= true %>" var="configurationActionURL">
 				<portlet:param name="navigation" value="<%= journalConfigurationDisplayContext.getNavigation() %>" />
-				<portlet:param name="serviceName" value="<%= JournalConstants.SERVICE_NAME %>" />
 				<portlet:param name="settingsScope" value="group" />
 			</liferay-portlet:actionURL>
 

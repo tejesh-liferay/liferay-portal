@@ -9,6 +9,7 @@ import com.liferay.oauth.client.persistence.exception.DuplicateOAuthClientASLoca
 import com.liferay.oauth.client.persistence.exception.OAuthClientASLocalMetadataIssuerException;
 import com.liferay.oauth.client.persistence.exception.OAuthClientASLocalMetadataLocalWellKnownURIException;
 import com.liferay.oauth.client.persistence.exception.OAuthClientASLocalMetadataMetadataJSONException;
+import com.liferay.oauth.client.persistence.internal.util.OAuthClientURLUtil;
 import com.liferay.oauth.client.persistence.model.OAuthClientASLocalMetadata;
 import com.liferay.oauth.client.persistence.service.base.OAuthClientASLocalMetadataLocalServiceBaseImpl;
 import com.liferay.petra.function.transform.TransformUtil;
@@ -20,14 +21,14 @@ import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.ModelHintsUtil;
 import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.ResourceLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.Base64;
 import com.liferay.portal.kernel.util.DigesterUtil;
-import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.OrderByComparator;
-import com.liferay.portal.kernel.util.PortalRunMode;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
@@ -174,7 +175,8 @@ public class OAuthClientASLocalMetadataLocalServiceImpl
 			oAuthClientASLocalMetadataPersistence.findByPrimaryKey(
 				oAuthClientASLocalMetadataId);
 
-		return deleteOAuthClientASLocalMetadata(oAuthClientASLocalMetadata);
+		return oAuthClientASLocalMetadataLocalService.
+			deleteOAuthClientASLocalMetadata(oAuthClientASLocalMetadata);
 	}
 
 	@Override
@@ -186,10 +188,12 @@ public class OAuthClientASLocalMetadataLocalServiceImpl
 			oAuthClientASLocalMetadataPersistence.findByC_LWKURI(
 				companyId, localWellKnownURI);
 
-		return deleteOAuthClientASLocalMetadata(oAuthClientASLocalMetadata);
+		return oAuthClientASLocalMetadataLocalService.
+			deleteOAuthClientASLocalMetadata(oAuthClientASLocalMetadata);
 	}
 
 	@Override
+	@SystemEvent(type = SystemEventConstants.TYPE_DELETE)
 	public OAuthClientASLocalMetadata deleteOAuthClientASLocalMetadata(
 			OAuthClientASLocalMetadata oAuthClientASLocalMetadata)
 		throws PortalException {
@@ -327,8 +331,8 @@ public class OAuthClientASLocalMetadataLocalServiceImpl
 		issuer = _removeTrailingSlash(issuer);
 
 		OAuthClientASLocalMetadata oAuthClientASLocalMetadata =
-			oAuthClientASLocalMetadataLocalService.
-				getOAuthClientASLocalMetadata(oAuthClientASLocalMetadataId);
+			oAuthClientASLocalMetadataPersistence.findByPrimaryKey(
+				oAuthClientASLocalMetadataId);
 
 		String oldLocalWellKnownURI =
 			oAuthClientASLocalMetadata.getLocalWellKnownURI();
@@ -655,8 +659,8 @@ public class OAuthClientASLocalMetadataLocalServiceImpl
 		try {
 			URL url = new URL(urlString);
 
-			if (!Http.HTTPS.equalsIgnoreCase(url.getProtocol()) &&
-				!PortalRunMode.isTestMode()) {
+			if (!OAuthClientURLUtil.isHTTPSOrLoopbackHTTP(
+					url.getProtocol(), url.getHost())) {
 
 				throw new OAuthClientASLocalMetadataLocalWellKnownURIException.
 					MustBeValidHTTPSURL(urlString);

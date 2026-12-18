@@ -21,7 +21,9 @@ import com.liferay.portal.search.web.internal.facet.display.context.BucketDispla
 import com.liferay.portal.search.web.internal.facet.display.context.FolderSearchFacetDisplayContext;
 import com.liferay.portal.search.web.internal.facet.display.context.FolderTitleLookup;
 import com.liferay.portal.search.web.internal.folder.facet.configuration.FolderFacetPortletInstanceConfiguration;
-import com.liferay.portal.search.web.internal.util.DisplayContextHelperUtil;
+import com.liferay.portal.search.web.internal.util.BucketDisplayContextUtil;
+import com.liferay.portal.search.web.internal.util.DisplayContextUtil;
+import com.liferay.portal.search.web.internal.util.LimitResultCountAccuracyUtil;
 import com.liferay.portal.search.web.internal.util.comparator.BucketDisplayContextComparatorFactoryUtil;
 
 import jakarta.portlet.RenderRequest;
@@ -53,6 +55,10 @@ public class FolderSearchFacetDisplayContextBuilder {
 
 		List<BucketDisplayContext> bucketDisplayContexts =
 			_buildBucketDisplayContexts();
+
+		if (LimitResultCountAccuracyUtil.isLimitResultCountAccuracy(_facet)) {
+			BucketDisplayContextUtil.hideFrequencies(bucketDisplayContexts);
+		}
 
 		folderSearchFacetDisplayContext.setBucketDisplayContexts(
 			bucketDisplayContexts);
@@ -133,7 +139,7 @@ public class FolderSearchFacetDisplayContextBuilder {
 	}
 
 	protected long getDisplayStyleGroupId() {
-		return DisplayContextHelperUtil.getDisplayStyleGroupId(
+		return DisplayContextUtil.getDisplayStyleGroupId(
 			_folderFacetPortletInstanceConfiguration.
 				displayStyleGroupExternalReferenceCode(),
 			_themeDisplay);
@@ -243,15 +249,21 @@ public class FolderSearchFacetDisplayContextBuilder {
 			BucketDisplayContext bucketDisplayContext =
 				_buildBucketDisplayContext(termCollector);
 
-			if (bucketDisplayContext != null) {
-				bucketDisplayContexts.add(bucketDisplayContext);
+			if (bucketDisplayContext == null) {
+				continue;
 			}
+
+			bucketDisplayContexts.add(bucketDisplayContext);
 		}
 
-		if (_order != null) {
+		String order = BucketDisplayContextUtil.fetchOrder(
+			LimitResultCountAccuracyUtil.isLimitResultCountAccuracy(_facet),
+			_order);
+
+		if (order != null) {
 			bucketDisplayContexts.sort(
 				BucketDisplayContextComparatorFactoryUtil.
-					getBucketDisplayContextComparator(_order));
+					getBucketDisplayContextComparator(order));
 		}
 
 		return bucketDisplayContexts;

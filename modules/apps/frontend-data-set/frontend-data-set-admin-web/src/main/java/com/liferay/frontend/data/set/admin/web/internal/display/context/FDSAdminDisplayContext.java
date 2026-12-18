@@ -6,13 +6,13 @@
 package com.liferay.frontend.data.set.admin.web.internal.display.context;
 
 import com.liferay.client.extension.constants.ClientExtensionEntryConstants;
+import com.liferay.client.extension.type.FDSVisualizationModeCET;
 import com.liferay.client.extension.type.manager.CETManager;
 import com.liferay.frontend.data.set.SystemFDSEntry;
 import com.liferay.frontend.data.set.SystemFDSEntryRegistry;
 import com.liferay.frontend.data.set.admin.web.internal.constants.FDSAdminPortletFDSNames;
 import com.liferay.frontend.data.set.admin.web.internal.portlet.FDSAdminPortlet;
 import com.liferay.frontend.data.set.constants.FDSAdminPortletKeys;
-import com.liferay.frontend.data.set.serializer.FDSSerializer;
 import com.liferay.frontend.data.set.url.FDSAPIURLResolver;
 import com.liferay.frontend.data.set.url.FDSAPIURLResolverRegistry;
 import com.liferay.object.constants.ObjectActionKeys;
@@ -54,7 +54,6 @@ public class FDSAdminDisplayContext {
 	public FDSAdminDisplayContext(
 		CETManager cetManager,
 		FDSAPIURLResolverRegistry fdsAPIURLResolverRegistry,
-		FDSSerializer fdsSerializer,
 		ObjectDefinitionLocalService objectDefinitionLocalService,
 		RenderRequest renderRequest, RenderResponse renderResponse,
 		ServiceTrackerList<FDSAdminPortlet.CompanyScopedOpenAPIResource>
@@ -63,7 +62,6 @@ public class FDSAdminDisplayContext {
 
 		_cetManager = cetManager;
 		_fdsAPIURLResolverRegistry = fdsAPIURLResolverRegistry;
-		_fdsSerializer = fdsSerializer;
 		_renderRequest = renderRequest;
 		_renderResponse = renderResponse;
 		_serviceTrackerList = serviceTrackerList;
@@ -163,6 +161,28 @@ public class FDSAdminDisplayContext {
 				"externalReferenceCode", fdsFilterCET.getExternalReferenceCode()
 			).put(
 				"name", fdsFilterCET.getName(themeDisplay.getLocale())
+			));
+	}
+
+	public JSONArray getFDSVisualizationModeCETsJSONArray() throws Exception {
+		ThemeDisplay themeDisplay = (ThemeDisplay)_renderRequest.getAttribute(
+			WebKeys.THEME_DISPLAY);
+
+		return JSONUtil.toJSONArray(
+			(List<FDSVisualizationModeCET>)(List)_cetManager.getCETs(
+				themeDisplay.getCompanyId(), null,
+				ClientExtensionEntryConstants.TYPE_FDS_VISUALIZATION_MODE,
+				Pagination.of(QueryUtil.ALL_POS, QueryUtil.ALL_POS), null),
+			fdsVisualizationModeCET -> JSONUtil.put(
+				"externalReferenceCode",
+				fdsVisualizationModeCET.getExternalReferenceCode()
+			).put(
+				"icon", fdsVisualizationModeCET.getIcon()
+			).put(
+				"name",
+				fdsVisualizationModeCET.getName(themeDisplay.getLocale())
+			).put(
+				"sections", fdsVisualizationModeCET.getSections()
 			));
 	}
 
@@ -321,7 +341,6 @@ public class FDSAdminDisplayContext {
 	private final CETManager _cetManager;
 	private final ObjectDefinition _dataSetObjectDefinition;
 	private final FDSAPIURLResolverRegistry _fdsAPIURLResolverRegistry;
-	private final FDSSerializer _fdsSerializer;
 	private final RenderRequest _renderRequest;
 	private final RenderResponse _renderResponse;
 	private final ServiceTrackerList

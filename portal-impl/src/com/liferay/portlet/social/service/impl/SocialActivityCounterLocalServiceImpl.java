@@ -9,10 +9,6 @@ import com.liferay.asset.kernel.model.AssetEntry;
 import com.liferay.asset.kernel.service.persistence.AssetEntryPersistence;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.bean.BeanReference;
-import com.liferay.portal.kernel.cache.PortalCache;
-import com.liferay.portal.kernel.cache.PortalCacheHelperUtil;
-import com.liferay.portal.kernel.cache.PortalCacheManagerNames;
-import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.lock.LockProtectedAction;
 import com.liferay.portal.kernel.model.Group;
@@ -23,10 +19,7 @@ import com.liferay.portal.kernel.service.persistence.UserPersistence;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.StringUtil;
-import com.liferay.portal.kernel.util.Tuple;
-import com.liferay.portlet.social.model.impl.SocialActivityImpl;
 import com.liferay.portlet.social.service.base.SocialActivityCounterLocalServiceBaseImpl;
-import com.liferay.social.kernel.model.SocialAchievement;
 import com.liferay.social.kernel.model.SocialActivity;
 import com.liferay.social.kernel.model.SocialActivityConstants;
 import com.liferay.social.kernel.model.SocialActivityCounter;
@@ -37,16 +30,11 @@ import com.liferay.social.kernel.model.SocialActivityLimit;
 import com.liferay.social.kernel.model.SocialActivityProcessor;
 import com.liferay.social.kernel.service.SocialActivityLimitLocalService;
 import com.liferay.social.kernel.service.SocialActivitySettingLocalService;
-import com.liferay.social.kernel.service.persistence.SocialActivityCounterFinder;
 import com.liferay.social.kernel.service.persistence.SocialActivityLimitPersistence;
 import com.liferay.social.kernel.util.SocialCounterPeriodUtil;
 
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * The social activity counter local service. This service is responsible for
@@ -250,16 +238,18 @@ public class SocialActivityCounterLocalServiceImpl
 		for (SocialActivityCounterDefinition activityCounterDefinition :
 				activityDefinition.getActivityCounterDefinitions()) {
 
-			if (isAddActivityCounter(
+			if (!isAddActivityCounter(
 					user, assetEntryUser, assetEntry,
 					activityCounterDefinition)) {
 
-				SocialActivityCounter activityCounter = addActivityCounter(
-					activity.getGroupId(), user, activity,
-					activityCounterDefinition);
-
-				activityCounters.add(activityCounter);
+				continue;
 			}
+
+			SocialActivityCounter activityCounter = addActivityCounter(
+				activity.getGroupId(), user, activity,
+				activityCounterDefinition);
+
+			activityCounters.add(activityCounter);
 		}
 
 		SocialActivityCounter assetActivitiesCounter = null;
@@ -281,10 +271,14 @@ public class SocialActivityCounterLocalServiceImpl
 				activityDefinition.getActivityCounterDefinition(
 					activityCounter.getName());
 
-			if (checkActivityLimit(user, activity, activityCounterDefinition)) {
-				incrementActivityCounter(
-					activityCounter, activityCounterDefinition);
+			if (!checkActivityLimit(
+					user, activity, activityCounterDefinition)) {
+
+				continue;
 			}
+
+			incrementActivityCounter(
+				activityCounter, activityCounterDefinition);
 		}
 
 		if (assetActivitiesCounter != null) {
@@ -297,12 +291,6 @@ public class SocialActivityCounterLocalServiceImpl
 			incrementActivityCounter(
 				userActivitiesCounter,
 				_userActivitiesActivityCounterDefinition);
-		}
-
-		for (SocialAchievement achievement :
-				activityDefinition.getAchievements()) {
-
-			achievement.processActivity(activity);
 		}
 	}
 
@@ -336,8 +324,6 @@ public class SocialActivityCounterLocalServiceImpl
 		_socialActivitySettingLocalService.deleteActivitySetting(
 			assetEntry.getGroupId(), assetEntry.getClassName(),
 			assetEntry.getClassPK());
-
-		clearFinderCache();
 	}
 
 	/**
@@ -364,8 +350,6 @@ public class SocialActivityCounterLocalServiceImpl
 
 			_socialActivityLimitPersistence.removeByUserId(classPK);
 		}
-
-		clearFinderCache();
 	}
 
 	/**
@@ -392,8 +376,6 @@ public class SocialActivityCounterLocalServiceImpl
 
 			_socialActivityLimitPersistence.removeByUserId(classPK);
 		}
-
-		clearFinderCache();
 	}
 
 	/**
@@ -429,14 +411,14 @@ public class SocialActivityCounterLocalServiceImpl
 		adjustUserContribution(assetEntry, false);
 
 		for (SocialActivityCounter activityCounter : activityCounters) {
-			if (activityCounter.isActive()) {
-				activityCounter.setActive(false);
-
-				socialActivityCounterPersistence.update(activityCounter);
+			if (!activityCounter.isActive()) {
+				continue;
 			}
-		}
 
-		clearFinderCache();
+			activityCounter.setActive(false);
+
+			socialActivityCounterPersistence.update(activityCounter);
+		}
 	}
 
 	/**
@@ -492,14 +474,14 @@ public class SocialActivityCounterLocalServiceImpl
 		adjustUserContribution(assetEntry, true);
 
 		for (SocialActivityCounter activityCounter : activityCounters) {
-			if (!activityCounter.isActive()) {
-				activityCounter.setActive(true);
-
-				socialActivityCounterPersistence.update(activityCounter);
+			if (activityCounter.isActive()) {
+				continue;
 			}
-		}
 
-		clearFinderCache();
+			activityCounter.setActive(true);
+
+			socialActivityCounterPersistence.update(activityCounter);
+		}
 	}
 
 	/**
@@ -523,48 +505,6 @@ public class SocialActivityCounterLocalServiceImpl
 	}
 
 	/**
-	 * Returns the activity counter with the given name, owner, and end period
-	 * that belong to the given entity.
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  classNameId the primary key of the entity's class
-	 * @param  classPK the primary key of the entity
-	 * @param  name the counter name
-	 * @param  ownerType the owner type
-	 * @param  endPeriod the end period, <code>-1</code> for the latest one
-	 * @return the matching activity counter
-	 */
-	@Override
-	public SocialActivityCounter fetchActivityCounterByEndPeriod(
-		long groupId, long classNameId, long classPK, String name,
-		int ownerType, int endPeriod) {
-
-		return socialActivityCounterPersistence.fetchByG_C_C_N_O_E(
-			groupId, classNameId, classPK, name, ownerType, endPeriod);
-	}
-
-	/**
-	 * Returns the activity counter with the given name, owner, and start period
-	 * that belong to the given entity.
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  classNameId the primary key of the entity's class
-	 * @param  classPK the primary key of the entity
-	 * @param  name the counter name
-	 * @param  ownerType the owner type
-	 * @param  startPeriod the start period
-	 * @return the matching activity counter
-	 */
-	@Override
-	public SocialActivityCounter fetchActivityCounterByStartPeriod(
-		long groupId, long classNameId, long classPK, String name,
-		int ownerType, int startPeriod) {
-
-		return socialActivityCounterPersistence.fetchByG_C_C_N_O_S(
-			groupId, classNameId, classPK, name, ownerType, startPeriod);
-	}
-
-	/**
 	 * Returns the latest activity counter with the given name and owner that
 	 * belong to the given entity.
 	 *
@@ -583,226 +523,6 @@ public class SocialActivityCounterLocalServiceImpl
 		return socialActivityCounterPersistence.fetchByG_C_C_N_O_E(
 			groupId, classNameId, classPK, name, ownerType,
 			SocialActivityCounterConstants.END_PERIOD_UNDEFINED);
-	}
-
-	/**
-	 * Returns all the activity counters with the given name and period offsets.
-	 *
-	 * <p>
-	 * The start and end offsets can belong to different periods. This method
-	 * groups the counters by name and returns the sum of their current values.
-	 * </p>
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  name the counter name
-	 * @param  startOffset the offset for the start period
-	 * @param  endOffset the offset for the end period
-	 * @return the matching activity counters
-	 */
-	@Override
-	public List<SocialActivityCounter> getOffsetActivityCounters(
-		long groupId, String name, int startOffset, int endOffset) {
-
-		return getPeriodActivityCounters(
-			groupId, name, SocialCounterPeriodUtil.getStartPeriod(startOffset),
-			SocialCounterPeriodUtil.getEndPeriod(endOffset));
-	}
-
-	/**
-	 * Returns the distribution of the activity counters with the given name and
-	 * period offsets.
-	 *
-	 * <p>
-	 * The start and end offsets can belong to different periods. This method
-	 * groups the counters by their owner entity (usually some asset) and
-	 * returns a counter for each entity class with the sum of the counters'
-	 * current values.
-	 * </p>
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  name the counter name
-	 * @param  startOffset the offset for the start period
-	 * @param  endOffset the offset for the end period
-	 * @return the distribution of matching activity counters
-	 */
-	@Override
-	public List<SocialActivityCounter> getOffsetDistributionActivityCounters(
-		long groupId, String name, int startOffset, int endOffset) {
-
-		return getPeriodDistributionActivityCounters(
-			groupId, name, SocialCounterPeriodUtil.getStartPeriod(startOffset),
-			SocialCounterPeriodUtil.getEndPeriod(endOffset));
-	}
-
-	/**
-	 * Returns all the activity counters with the given name and time period.
-	 *
-	 * <p>
-	 * The start and end period values can belong to different periods. This
-	 * method groups the counters by name and returns the sum of their current
-	 * values.
-	 * </p>
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  name the counter name
-	 * @param  startPeriod the start period
-	 * @param  endPeriod the end period
-	 * @return the matching activity counters
-	 */
-	@Override
-	public List<SocialActivityCounter> getPeriodActivityCounters(
-		long groupId, String name, int startPeriod, int endPeriod) {
-
-		if (endPeriod == SocialActivityCounterConstants.END_PERIOD_UNDEFINED) {
-			endPeriod = SocialCounterPeriodUtil.getEndPeriod();
-		}
-
-		int periodLength = SocialCounterPeriodUtil.getPeriodLength(
-			SocialCounterPeriodUtil.getOffset(endPeriod));
-
-		return socialActivityCounterFinder.findAC_ByG_N_S_E_1(
-			groupId, name, startPeriod, endPeriod, periodLength);
-	}
-
-	/**
-	 * Returns the distribution of activity counters with the given name and
-	 * time period.
-	 *
-	 * <p>
-	 * The start and end period values can belong to different periods. This
-	 * method groups the counters by their owner entity (usually some asset) and
-	 * returns a counter for each entity class with the sum of the counters'
-	 * current values.
-	 * </p>
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  name the counter name
-	 * @param  startPeriod the start period
-	 * @param  endPeriod the end period
-	 * @return the distribution of matching activity counters
-	 */
-	@Override
-	public List<SocialActivityCounter> getPeriodDistributionActivityCounters(
-		long groupId, String name, int startPeriod, int endPeriod) {
-
-		int periodLength = SocialCounterPeriodUtil.getPeriodLength(
-			SocialCounterPeriodUtil.getOffset(endPeriod));
-
-		return socialActivityCounterFinder.findAC_ByG_N_S_E_2(
-			groupId, name, startPeriod, endPeriod, periodLength);
-	}
-
-	/**
-	 * Returns the range of tuples that contain users and a list of activity
-	 * counters.
-	 *
-	 * <p>
-	 * The counters returned for each user are passed to this method in the
-	 * selectedNames array. The method also accepts an array of counter names
-	 * that are used to rank the users.
-	 * </p>
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to {@link QueryUtil#ALL_POS} will return the full
-	 * result set.
-	 * </p>
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  rankingNames the ranking counter names
-	 * @param  selectedNames the counter names that will be returned with each
-	 *         user
-	 * @param  start the lower bound of the range of results
-	 * @param  end the upper bound of the range of results (not inclusive)
-	 * @return the range of matching tuples
-	 */
-	@Override
-	public List<Tuple> getUserActivityCounters(
-		long groupId, String[] rankingNames, String[] selectedNames, int start,
-		int end) {
-
-		List<Long> userIds = socialActivityCounterFinder.findU_ByG_N(
-			groupId, rankingNames, start, end);
-
-		if (userIds.isEmpty()) {
-			return Collections.emptyList();
-		}
-
-		Tuple[] userActivityCounters = new Tuple[userIds.size()];
-
-		List<SocialActivityCounter> activityCounters =
-			socialActivityCounterFinder.findAC_By_G_C_C_N_S_E(
-				groupId, userIds, selectedNames, QueryUtil.ALL_POS,
-				QueryUtil.ALL_POS);
-
-		long userId = 0;
-		Map<String, SocialActivityCounter> activityCountersMap = null;
-
-		for (SocialActivityCounter activityCounter : activityCounters) {
-			if (userId != activityCounter.getClassPK()) {
-				userId = activityCounter.getClassPK();
-				activityCountersMap = new HashMap<>();
-
-				Tuple userActivityCounter = new Tuple(
-					userId, activityCountersMap);
-
-				for (int i = 0; i < userIds.size(); i++) {
-					long curUserId = userIds.get(i);
-
-					if (userId == curUserId) {
-						userActivityCounters[i] = userActivityCounter;
-
-						break;
-					}
-				}
-			}
-
-			activityCountersMap.put(activityCounter.getName(), activityCounter);
-		}
-
-		return Arrays.asList(userActivityCounters);
-	}
-
-	/**
-	 * Returns the number of users having a rank based on the given counters.
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  rankingNames the ranking counter names
-	 * @return the number of matching users
-	 */
-	@Override
-	public int getUserActivityCountersCount(
-		long groupId, String[] rankingNames) {
-
-		return socialActivityCounterFinder.countU_ByG_N(groupId, rankingNames);
-	}
-
-	/**
-	 * Increments the <code>user.achievements</code> counter for a user.
-	 *
-	 * <p>
-	 * This method should be used by an external achievement class when the
-	 * users unlocks an achievement.
-	 * </p>
-	 *
-	 * @param userId the primary key of the user
-	 * @param groupId the primary key of the group
-	 */
-	@Override
-	public void incrementUserAchievementCounter(long userId, long groupId)
-		throws PortalException {
-
-		User user = _userPersistence.findByPrimaryKey(userId);
-
-		SocialActivityCounter activityCounter = addActivityCounter(
-			groupId, user, new SocialActivityImpl(),
-			_userAchievementsActivityCounterDefinition);
-
-		incrementActivityCounter(
-			activityCounter, _userAchievementsActivityCounterDefinition);
 	}
 
 	protected SocialActivityCounter addActivityCounter(
@@ -979,15 +699,6 @@ public class SocialActivityCounterLocalServiceImpl
 		}
 
 		return false;
-	}
-
-	protected void clearFinderCache() {
-		PortalCache<String, SocialActivityCounter> portalCache =
-			PortalCacheHelperUtil.getPortalCache(
-				PortalCacheManagerNames.MULTI_VM,
-				SocialActivityCounterFinder.class.getName());
-
-		portalCache.removeAll();
 	}
 
 	protected long getClassNameId(AssetEntry assetEntry, int ownerType) {
@@ -1193,11 +904,6 @@ public class SocialActivityCounterLocalServiceImpl
 	private SocialActivitySettingLocalService
 		_socialActivitySettingLocalService;
 
-	private final SocialActivityCounterDefinition
-		_userAchievementsActivityCounterDefinition =
-			new SocialActivityCounterDefinition(
-				SocialActivityCounterConstants.NAME_USER_ACHIEVEMENTS,
-				SocialActivityCounterConstants.TYPE_ACTOR);
 	private final SocialActivityCounterDefinition
 		_userActivitiesActivityCounterDefinition =
 			new SocialActivityCounterDefinition(

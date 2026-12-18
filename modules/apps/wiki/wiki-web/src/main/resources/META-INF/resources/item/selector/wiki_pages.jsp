@@ -53,7 +53,7 @@ String searchURL = HttpComponentsUtil.removeParameter(
 		<liferay-ui:search-container-row
 			className="com.liferay.wiki.model.WikiPage"
 			cssClass="wiki-page-item"
-			keyProperty="pageId"
+			keyPropertyName="pageId"
 			modelVar="curPage"
 		>
 			<liferay-ui:search-container-column-icon
@@ -122,7 +122,7 @@ String searchURL = HttpComponentsUtil.removeParameter(
 			var linkItem = selectedItem.one('.wiki-page');
 
 			Util.getOpener().Liferay.fire(
-				'<%= wikiPageItemSelectorViewDisplayContext.getItemSelectedEventName() %>',
+				'<%= HtmlUtil.escapeJS(wikiPageItemSelectorViewDisplayContext.getItemSelectedEventName()) %>',
 				{
 					data: {
 						title: linkItem.attr('data-title'),

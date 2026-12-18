@@ -50,7 +50,7 @@ public class SharingPermissionImpl implements SharingPermission {
 				permissionChecker, classNameId, classPK, groupId,
 				sharingEntryActions)) {
 
-			ClassName className = _classNameLocalService.fetchByClassNameId(
+			ClassName className = _classNameLocalService.fetchClassName(
 				classNameId);
 
 			String resourceName = String.valueOf(classNameId);
@@ -111,7 +111,7 @@ public class SharingPermissionImpl implements SharingPermission {
 		SharingPermissionChecker sharingPermissionChecker = null;
 
 		try {
-			ClassName className = _classNameLocalService.fetchByClassNameId(
+			ClassName className = _classNameLocalService.fetchClassName(
 				classNameId);
 
 			if (className == null) {
@@ -222,10 +222,7 @@ public class SharingPermissionImpl implements SharingPermission {
 	@Activate
 	protected void activate(BundleContext bundleContext) {
 		_serviceTrackerMap = ServiceTrackerMapFactory.openSingleValueMap(
-			bundleContext, SharingPermissionChecker.class,
-			"(model.class.name=*)",
-			(serviceReference, emitter) -> emitter.emit(
-				(String)serviceReference.getProperty("model.class.name")));
+			bundleContext, SharingPermissionChecker.class, "model.class.name");
 	}
 
 	@Deactivate

@@ -6,7 +6,6 @@
 
 	layoutSet = layout.getLayoutSet()
 
-	theme_timestamp = themeDisplay.getTheme().getTimestamp()
 	theme_settings = themeDisplay.getThemeSettings()
 
 	root_css_class = languageUtil.get(locale, "lang.dir")
@@ -104,7 +103,7 @@
 
 <#if show_home>
 	<#assign
-		home_text = languageUtil.get(locale, "home")
+		home_text = languageUtil.get(locale, "home[page]")
 		home_url = htmlUtil.escape(theme_display.getURLHome())
 	/>
 

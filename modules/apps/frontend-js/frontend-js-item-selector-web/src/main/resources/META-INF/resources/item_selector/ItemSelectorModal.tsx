@@ -18,6 +18,8 @@ import {FileData} from 'frontend-js-components-web';
 import {getObjectValueFromPath, sub} from 'frontend-js-web';
 import React, {useEffect, useMemo, useState} from 'react';
 
+import '../css/ItemSelectorModal.scss';
+
 type IItemSelectorModalFDSProps = Omit<
 	IFrontendDataSetProps,
 	| 'apiURL'
@@ -63,9 +65,11 @@ export interface IItemSelectorModalProps<T> {
 	allowedExtensions?: string;
 
 	/**
-	 * The URL that will be fetched to return the items.
+	 * The URL that will be fetched to return the items. When omitted, FDS
+	 * renders the items passed via fdsProps.items without making a network
+	 * request.
 	 */
-	apiURL: string;
+	apiURL?: string;
 
 	/**
 	 * Configuration of @clayui/breadcrumb items to show above the FDS table
@@ -81,6 +85,11 @@ export interface IItemSelectorModalProps<T> {
 	 * Label for the footer confirmation button. Defaults to "Select".
 	 */
 	confirmButtonLabel?: string;
+
+	/**
+	 * When set, replaces the data set. The footer remains visible.
+	 */
+	customBody?: React.ReactNode;
 
 	/**
 	 * Label shown in the footer as "{label} Selected" when
@@ -158,6 +167,12 @@ export interface IItemSelectorModalProps<T> {
 	open: boolean;
 
 	/**
+	 * When provided, renders a vertical navigation panel to the left of the
+	 * main content area and switches the modal body from column to row layout.
+	 */
+	sidebar?: React.ReactNode;
+
+	/**
 	 * Modal size. Defaults to "full-screen" to preserve the file-picker
 	 * layout; pass a smaller value (e.g. "lg") for compact list pickers.
 	 */
@@ -176,6 +191,7 @@ function ItemSelectorModal<T extends Record<string, any>>({
 	breadcrumbs,
 	breadcrumbsLabel = true,
 	confirmButtonLabel,
+	customBody,
 	emptySelectionLabel,
 	fdsProps,
 	filesUploaderComponent: FilesUploaderComponent,
@@ -194,6 +210,7 @@ function ItemSelectorModal<T extends Record<string, any>>({
 	onItemsChange,
 	onOpenChange,
 	open,
+	sidebar,
 	size = 'full-screen',
 	title,
 }: IItemSelectorModalProps<T>) {
@@ -215,7 +232,7 @@ function ItemSelectorModal<T extends Record<string, any>>({
 		});
 	};
 
-	const hasSelectedItems = !!selectedItems.length;
+	const hasSelectedItems = !customBody && !!selectedItems.length;
 
 	const isSelectEnabled = hasSelectedItems || allowEmptySelection;
 
@@ -256,10 +273,20 @@ function ItemSelectorModal<T extends Record<string, any>>({
 
 			{message}
 
-			<ClayModal.Body className="d-flex flex-column p-0">
-				<ClayLayout.Container
-					className={classNames({'d-none': view !== 'fds'})}
-					fluid
+			<ClayModal.Body
+				className={classNames(
+					'p-0',
+					sidebar ? 'item-selector-modal-body' : 'd-flex flex-column'
+				)}
+			>
+				{sidebar && (
+					<div className="item-selector-modal-sidebar">{sidebar}</div>
+				)}
+
+				<div
+					className={classNames({
+						'item-selector-modal-content': !!sidebar,
+					})}
 				>
 					{breadcrumbs && (
 						<ClayLayout.Container
@@ -281,49 +308,65 @@ function ItemSelectorModal<T extends Record<string, any>>({
 						</ClayLayout.Container>
 					)}
 
-					<FrontendDataSet
-						{...fdsProps}
-						apiURL={apiURL}
-						creationMenu={
-							FilesUploaderComponent
-								? {
-										primaryItems: [
-											{
-												label: Liferay.Language.get(
-													'upload-files'
-												),
-												onClick: () =>
-													setViewType('upload'),
-											},
-										],
+					{customBody ?? (
+						<>
+							<ClayLayout.Container
+								className={classNames({
+									'd-none': view !== 'fds',
+									'px-0': !!sidebar,
+								})}
+								fluid
+							>
+								<FrontendDataSet
+									{...fdsProps}
+									apiURL={apiURL}
+									creationMenu={
+										FilesUploaderComponent
+											? {
+													primaryItems: [
+														{
+															label: Liferay.Language.get(
+																'upload-files'
+															),
+															onClick: () =>
+																setViewType(
+																	'upload'
+																),
+														},
+													],
+												}
+											: undefined
 									}
-								: undefined
-						}
-						emptyState={fdsProps.emptyState}
-						fileDropSettings={fileDropSettings}
-						key={fdsRefreshKey}
-						onSelectedItemsChange={setSelectedItems}
-						selectedItems={selectedItems}
-						selectedItemsKey={locator.id}
-						selectionType={multiSelect ? 'multiple' : 'single'}
-						showNavBarWhenSelected={true}
-						style="fluid"
-					/>
-				</ClayLayout.Container>
+									emptyState={fdsProps.emptyState}
+									fileDropSettings={fileDropSettings}
+									key={fdsRefreshKey}
+									onSelectedItemsChange={setSelectedItems}
+									selectedItems={selectedItems}
+									selectedItemsKey={locator.id}
+									selectionType={
+										multiSelect ? 'multiple' : 'single'
+									}
+									showNavBarWhenSelected={true}
+									style="fluid"
+								/>
+							</ClayLayout.Container>
 
-				{view === 'upload' && FilesUploaderComponent && (
-					<FilesUploaderComponent
-						allowedExtensions={allowedExtensions}
-						files={filesToUpload}
-						groupId={groupId}
-						maxFileSize={maxFileSize}
-						onCloseUploadView={() => {
-							setViewType('fds');
-							setFilesToUpload([]);
-							setFdsRefreshKey(fdsRefreshKey + 1);
-						}}
-					/>
-				)}
+							{view === 'upload' && FilesUploaderComponent && (
+								<FilesUploaderComponent
+									allowedExtensions={allowedExtensions}
+									files={filesToUpload}
+									groupId={groupId}
+									maxFileSize={maxFileSize}
+									onCloseUploadView={() => {
+										setViewType('fds');
+										setFilesToUpload([]);
+										setFdsRefreshKey(fdsRefreshKey + 1);
+									}}
+								/>
+							)}
+						</>
+					)}
+				</div>
 			</ClayModal.Body>
 
 			{view === 'fds' && (

@@ -149,6 +149,12 @@ public class OAuth2ApplicationLocalServiceUtil {
 			serviceContext);
 	}
 
+	public static void checkDynamicRegistratorOAuth2Application(long companyId)
+		throws PortalException {
+
+		getService().checkDynamicRegistratorOAuth2Application(companyId);
+	}
+
 	/**
 	 * Creates a new o auth2 application with the primary key. Does not add the o auth2 application to the database.
 	 *
@@ -541,6 +547,14 @@ public class OAuth2ApplicationLocalServiceUtil {
 			userId, userName, oAuth2ApplicationId, scopeAliasesList);
 	}
 
+	public static boolean verifyClientSecret(
+			long companyId, String clientId, String clientSecret)
+		throws PortalException {
+
+		return getService().verifyClientSecret(
+			companyId, clientId, clientSecret);
+	}
+
 	public static OAuth2ApplicationLocalService getService() {
 		return _serviceSnapshot.get();
 	}
@@ -551,4 +565,4 @@ public class OAuth2ApplicationLocalServiceUtil {
 			OAuth2ApplicationLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-2022099425
+// LIFERAY-SERVICE-BUILDER-HASH:-1535568498

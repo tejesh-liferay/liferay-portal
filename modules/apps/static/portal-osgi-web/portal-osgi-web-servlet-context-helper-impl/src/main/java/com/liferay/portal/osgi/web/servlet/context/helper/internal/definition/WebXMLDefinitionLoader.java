@@ -5,6 +5,7 @@
 
 package com.liferay.portal.osgi.web.servlet.context.helper.internal.definition;
 
+import com.liferay.petra.reflect.ReflectionUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -690,23 +691,25 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 				String assembledInitParameterValue =
 					assembledInitParameters.get(initParameterName);
 
-				if (Validator.isNull(assembledInitParameterValue)) {
-					if ((webXMLInitParameterValue == null) &&
-						!Objects.equals(
-							assembledInitParameterValue,
-							initParametersEntry.getValue())) {
-
-						// Servlet 3 spec 8.2.3
-
-						throw new Exception(
-							StringBundler.concat(
-								"Init parameter name ", initParameterName,
-								" conflicts with filter name ", filterName));
-					}
-
-					assembledInitParameters.put(
-						initParameterName, initParametersEntry.getValue());
+				if (Validator.isNotNull(assembledInitParameterValue)) {
+					continue;
 				}
+
+				if ((webXMLInitParameterValue == null) &&
+					!Objects.equals(
+						assembledInitParameterValue,
+						initParametersEntry.getValue())) {
+
+					// Servlet 3 spec 8.2.3
+
+					throw new Exception(
+						StringBundler.concat(
+							"Init parameter name ", initParameterName,
+							" conflicts with filter name ", filterName));
+				}
+
+				assembledInitParameters.put(
+					initParameterName, initParametersEntry.getValue());
 			}
 
 			List<String> assembledDispatchers =
@@ -716,9 +719,11 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 				fragmentFilterDefinition.getDispatchers();
 
 			for (String dispatcher : fragmentDispatchers) {
-				if (!assembledDispatchers.contains(dispatcher)) {
-					assembledDispatchers.add(dispatcher);
+				if (assembledDispatchers.contains(dispatcher)) {
+					continue;
 				}
+
+				assembledDispatchers.add(dispatcher);
 			}
 
 			List<String> assembledServletNames =
@@ -728,9 +733,11 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 				fragmentFilterDefinition.getServletNames();
 
 			for (String servletName : fragmentServletNames) {
-				if (!assembledServletNames.contains(servletName)) {
-					assembledServletNames.add(servletName);
+				if (assembledServletNames.contains(servletName)) {
+					continue;
 				}
+
+				assembledServletNames.add(servletName);
 			}
 
 			List<String> assembledURLPatterns =
@@ -740,9 +747,11 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 				fragmentFilterDefinition.getURLPatterns();
 
 			for (String urlPattern : fragmentURLPatterns) {
-				if (!assembledURLPatterns.contains(urlPattern)) {
-					assembledURLPatterns.add(urlPattern);
+				if (assembledURLPatterns.contains(urlPattern)) {
+					continue;
 				}
+
+				assembledURLPatterns.add(urlPattern);
 			}
 		}
 	}
@@ -754,11 +763,13 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 		for (ListenerDefinition fragmentListenerDefinition :
 				fragmentListenerDefinitions) {
 
-			if (!assembledListenerDefinitions.contains(
+			if (assembledListenerDefinitions.contains(
 					fragmentListenerDefinition)) {
 
-				assembledListenerDefinitions.add(fragmentListenerDefinition);
+				continue;
 			}
+
+			assembledListenerDefinitions.add(fragmentListenerDefinition);
 		}
 	}
 
@@ -817,23 +828,25 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 				String assembledInitParameterValue =
 					assembledInitInitParameters.get(initParameterName);
 
-				if (Validator.isNull(assembledInitParameterValue)) {
-					if ((webXMLInitParameterValue == null) &&
-						!Objects.equals(
-							assembledInitParameterValue,
-							initParameterEntry.getValue())) {
-
-						// Servlet 3 spec 8.2.3
-
-						throw new Exception(
-							StringBundler.concat(
-								"Init parameter name ", initParameterName,
-								" conflicts with servlet name ", servletName));
-					}
-
-					assembledInitInitParameters.put(
-						initParameterName, initParameterEntry.getValue());
+				if (Validator.isNotNull(assembledInitParameterValue)) {
+					continue;
 				}
+
+				if ((webXMLInitParameterValue == null) &&
+					!Objects.equals(
+						assembledInitParameterValue,
+						initParameterEntry.getValue())) {
+
+					// Servlet 3 spec 8.2.3
+
+					throw new Exception(
+						StringBundler.concat(
+							"Init parameter name ", initParameterName,
+							" conflicts with servlet name ", servletName));
+				}
+
+				assembledInitInitParameters.put(
+					initParameterName, initParameterEntry.getValue());
 			}
 
 			List<String> assembledURLPatterns =
@@ -843,15 +856,19 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 				fragmentServletDefinition.getURLPatterns();
 
 			for (String urlPattern : fragmentURLPatterns) {
-				if (!assembledURLPatterns.contains(urlPattern)) {
-					assembledURLPatterns.add(urlPattern);
+				if (assembledURLPatterns.contains(urlPattern)) {
+					continue;
 				}
+
+				assembledURLPatterns.add(urlPattern);
 			}
 
-			if (Validator.isNull(assembledServletDefinition.getJspFile())) {
-				assembledServletDefinition.setJSPFile(
-					fragmentServletDefinition.getJspFile());
+			if (Validator.isNotNull(assembledServletDefinition.getJspFile())) {
+				continue;
 			}
+
+			assembledServletDefinition.setJSPFile(
+				fragmentServletDefinition.getJspFile());
 		}
 	}
 
@@ -919,29 +936,9 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 	private void _collectAnnotatedClasses(
 		WebXMLDefinition webXMLDefinition, Class<?> clazz) {
 
-		WebServlet webServlet = null;
-
-		try {
-			webServlet = clazz.getAnnotation(WebServlet.class);
-		}
-		catch (Exception exception) {
-
-			// See http://bugs.java.com/view_bug.do?bug_id=7183985 and LPS-69679
-
-			if (_log.isDebugEnabled()) {
-				_log.debug(
-					StringBundler.concat(
-						"Unexpected error retrieving the annotation ",
-						WebServlet.class, "from class ", clazz,
-						" because a some dependency may not be present in the ",
-						"classpath"),
-					exception);
-			}
-
-			return;
-		}
-
 		boolean annotated = false;
+
+		WebServlet webServlet = clazz.getAnnotation(WebServlet.class);
 
 		if (webServlet != null) {
 			annotated = true;
@@ -1042,7 +1039,7 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 			Class<? extends Filter> filterClass = clazz.asSubclass(
 				Filter.class);
 
-			return filterClass.newInstance();
+			return ReflectionUtil.newInstance(filterClass);
 		}
 		catch (Exception exception) {
 			_log.error(
@@ -1062,7 +1059,7 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 			Class<? extends EventListener> eventListenerClass =
 				clazz.asSubclass(EventListener.class);
 
-			return eventListenerClass.newInstance();
+			return ReflectionUtil.newInstance(eventListenerClass);
 		}
 		catch (Exception exception) {
 			_log.error(
@@ -1082,7 +1079,7 @@ public class WebXMLDefinitionLoader extends DefaultHandler {
 			Class<? extends Servlet> servletClass = clazz.asSubclass(
 				Servlet.class);
 
-			return servletClass.newInstance();
+			return ReflectionUtil.newInstance(servletClass);
 		}
 		catch (Exception exception) {
 			_log.error(

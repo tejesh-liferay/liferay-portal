@@ -6,14 +6,14 @@
 import ClayButton from '@clayui/button';
 import {TreeView as ClayTreeView} from '@clayui/core';
 import ClayEmptyState from '@clayui/empty-state';
-import {ClayCheckbox} from '@clayui/form';
+import ClayForm, {ClayCheckbox, ClayInput} from '@clayui/form';
 import ClayIcon from '@clayui/icon';
 import ClayLoadingIndicator from '@clayui/loading-indicator';
 import ClayModal from '@clayui/modal';
 import {SearchResultsMessage} from '@liferay/layout-js-components-web';
 import {openToast} from 'frontend-js-components-web';
-import {navigate, sub} from 'frontend-js-web';
-import React, {useEffect, useMemo, useState} from 'react';
+import {escapeHTML, sub} from 'frontend-js-web';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 
 import useTaxonomyCategoryTreeNodes, {
 	ITaxonomyCategory,
@@ -25,10 +25,14 @@ import '../css/TreeItemSelectorModal.scss';
 export interface ITreeItemSelectorModalProps {
 
 	/**
-	 * URL navigated to when the user clicks the inline "+" button next to the
-	 * search field. Renders the button only when set.
+	 * Renders a "+" button next to the search field, labeled with `label`,
+	 * that opens a name field. Saving calls `onCreate` with the name and
+	 * reloads the tree.
 	 */
-	createItemURL?: string;
+	createItem?: {
+		label: string;
+		onCreate: (name: string) => Promise<void>;
+	};
 
 	/**
 	 * Multi-select mode. When false, selecting a category immediately confirms
@@ -190,7 +194,7 @@ function buildParentMap(
 }
 
 function TreeItemSelectorModal({
-	createItemURL,
+	createItem,
 	multiSelect = false,
 	observer,
 	onCancel,
@@ -201,7 +205,10 @@ function TreeItemSelectorModal({
 	title,
 	vocabularyIds,
 }: ITreeItemSelectorModalProps) {
-	const {error, loading, nodes} = useTaxonomyCategoryTreeNodes(vocabularyIds);
+	const {error, loading, nodes, reload} =
+		useTaxonomyCategoryTreeNodes(vocabularyIds);
+
+	const [addingItem, setAddingItem] = useState(false);
 
 	const [filterQuery, setFilterQuery] = useState('');
 
@@ -211,7 +218,17 @@ function TreeItemSelectorModal({
 
 	const [expandedKeys, setExpandedKeys] = useState<Set<React.Key>>(new Set());
 
+	const [itemName, setItemName] = useState('');
+
+	const [saving, setSaving] = useState(false);
+
+	const savingRef = useRef(false);
+
+	const expandedInitializedRef = useRef(false);
+
 	const itemsById = useMemo(() => flattenById(nodes), [nodes]);
+
+	const skipSelectionChangeRef = useRef(false);
 
 	const parentById = useMemo(() => buildParentMap(nodes), [nodes]);
 
@@ -223,6 +240,16 @@ function TreeItemSelectorModal({
 		setSelectedKeys(
 			new Set(externalSelectedItems.map((item) => String(item.id)))
 		);
+
+		expandedInitializedRef.current = false;
+	}, [externalSelectedItems, open]);
+
+	useEffect(() => {
+		if (!open || expandedInitializedRef.current || !parentById.size) {
+			return;
+		}
+
+		expandedInitializedRef.current = true;
 
 		// Auto-expand ancestor chains of pre-selected categories so
 		// indicators are visible when the modal opens.
@@ -293,7 +320,48 @@ function TreeItemSelectorModal({
 		onOpenChange(false);
 	};
 
+	const handleCancelAddItem = () => {
+		setAddingItem(false);
+		setItemName('');
+	};
+
+	const handleSaveItem = async () => {
+		if (savingRef.current || !itemName.trim()) {
+			return;
+		}
+
+		savingRef.current = true;
+
+		setSaving(true);
+
+		try {
+			await createItem?.onCreate(itemName.trim());
+
+			handleCancelAddItem();
+
+			reload();
+		}
+		catch (error) {
+			openToast({
+				message: escapeHTML((error as Error).message),
+				title: Liferay.Language.get('error'),
+				type: 'danger',
+			});
+		}
+		finally {
+			savingRef.current = false;
+
+			setSaving(false);
+		}
+	};
+
 	const handleSelectionChange = (keys: Set<React.Key>) => {
+		if (skipSelectionChangeRef.current) {
+			skipSelectionChangeRef.current = false;
+
+			return;
+		}
+
 		setSelectedKeys(keys);
 
 		if (!multiSelect) {
@@ -328,6 +396,34 @@ function TreeItemSelectorModal({
 			parentSelection: false,
 			selectionMode: shiftKey ? 'multiple-recursive' : null,
 		});
+	};
+
+	const handleCheckboxChange = (
+		event: React.ChangeEvent<HTMLInputElement>,
+		selection: Parameters<typeof toggleWithShift>[0],
+		id: React.Key
+	) => {
+		const {shiftKey} = event.nativeEvent as MouseEvent;
+
+		toggleWithShift(selection, id, shiftKey);
+
+		skipSelectionChangeRef.current = shiftKey;
+	};
+
+	const handleShiftKeyDown = (
+		event: React.KeyboardEvent,
+		selection: Parameters<typeof toggleWithShift>[0],
+		id: React.Key
+	) => {
+		if (
+			multiSelect &&
+			event.shiftKey &&
+			(event.key === ' ' || event.key === 'Enter')
+		) {
+			event.preventDefault();
+
+			toggleWithShift(selection, id, true);
+		}
 	};
 
 	if (!open) {
@@ -380,16 +476,45 @@ function TreeItemSelectorModal({
 						</div>
 					</div>
 
-					{createItemURL && (
+					{createItem && (
 						<ClayButton
+							aria-label={createItem.label}
 							className="btn-monospaced ml-3 nav-btn nav-btn-monospaced"
 							displayType="primary"
-							onClick={() => navigate(createItemURL)}
+							onClick={() => setAddingItem(true)}
+							title={createItem.label}
 						>
 							<ClayIcon symbol="plus" />
 						</ClayButton>
 					)}
 				</form>
+
+				{addingItem && (
+					<form
+						onSubmit={(event) => {
+							event.preventDefault();
+
+							handleSaveItem();
+						}}
+					>
+						<ClayForm.Group className="px-3">
+							<label htmlFor="treeItemSelectorModalItemName">
+								{Liferay.Language.get('name')}
+							</label>
+
+							<ClayInput
+								autoFocus
+								disabled={saving}
+								id="treeItemSelectorModalItemName"
+								onChange={(event) =>
+									setItemName(event.target.value)
+								}
+								type="text"
+								value={itemName}
+							/>
+						</ClayForm.Group>
+					</form>
+				)}
 
 				{showSelectionBanner && (
 					<div className="align-items-center category-tree-count-feedback d-flex justify-content-between px-3 py-2">
@@ -431,7 +556,13 @@ function TreeItemSelectorModal({
 									description={Liferay.Language.get(
 										'no-categories-were-found'
 									)}
-									imgSrc={`${Liferay.ThemeDisplay.getPathThemeImages()}/states/empty_state.svg`}
+									image={
+										<ClayIcon
+											className="c-empty-state-icon c-empty-state-icon-empty-state"
+											illustration
+											symbol="empty-state"
+										/>
+									}
 									title={Liferay.Language.get(
 										'no-results-found'
 									)}
@@ -443,7 +574,13 @@ function TreeItemSelectorModal({
 									description={Liferay.Language.get(
 										'try-again-with-a-different-search'
 									)}
-									imgSrc={`${Liferay.ThemeDisplay.getPathThemeImages()}/states/search_state.svg`}
+									image={
+										<ClayIcon
+											className="c-empty-state-icon c-empty-state-icon-search-state"
+											illustration
+											symbol="search-state"
+										/>
+									}
 									small
 									title={Liferay.Language.get(
 										'no-results-found'
@@ -493,17 +630,25 @@ function TreeItemSelectorModal({
 						>
 							{(item: ITaxonomyCategoryTreeNode, selection) => (
 								<ClayTreeView.Item>
-									<ClayTreeView.ItemStack>
+									<ClayTreeView.ItemStack
+										onKeyDown={(
+											event: React.KeyboardEvent
+										) =>
+											handleShiftKeyDown(
+												event,
+												selection,
+												item.id
+											)
+										}
+									>
 										{multiSelect && (
 											<ClayCheckbox
 												checked={selection.has(item.id)}
 												onChange={(event) =>
-													toggleWithShift(
+													handleCheckboxChange(
+														event,
 														selection,
-														item.id,
-														(
-															event.nativeEvent as MouseEvent
-														).shiftKey
+														item.id
 													)
 												}
 												onClick={(event) =>
@@ -525,19 +670,27 @@ function TreeItemSelectorModal({
 											{(
 												child: ITaxonomyCategoryTreeNode
 											) => (
-												<ClayTreeView.Item>
+												<ClayTreeView.Item
+													onKeyDown={(
+														event: React.KeyboardEvent
+													) =>
+														handleShiftKeyDown(
+															event,
+															selection,
+															child.id
+														)
+													}
+												>
 													{multiSelect && (
 														<ClayCheckbox
 															checked={selection.has(
 																child.id
 															)}
 															onChange={(event) =>
-																toggleWithShift(
+																handleCheckboxChange(
+																	event,
 																	selection,
-																	child.id,
-																	(
-																		event.nativeEvent as MouseEvent
-																	).shiftKey
+																	child.id
 																)
 															}
 															onClick={(event) =>
@@ -567,12 +720,23 @@ function TreeItemSelectorModal({
 						<ClayButton
 							className="btn-cancel"
 							displayType="secondary"
-							onClick={handleCancel}
+							onClick={
+								addingItem ? handleCancelAddItem : handleCancel
+							}
 						>
 							{Liferay.Language.get('cancel')}
 						</ClayButton>
 
-						{multiSelect && (
+						{addingItem && (
+							<ClayButton
+								disabled={saving || !itemName.trim()}
+								onClick={handleSaveItem}
+							>
+								{Liferay.Language.get('save')}
+							</ClayButton>
+						)}
+
+						{!addingItem && multiSelect && (
 							<ClayButton
 								disabled={selectedKeys.size === 0}
 								onClick={() => handleConfirm(selectedItems)}

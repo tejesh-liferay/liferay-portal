@@ -26,12 +26,13 @@ import com.liferay.headless.admin.fragment.internal.odata.entity.v1_0.FragmentEn
 import com.liferay.headless.admin.fragment.internal.resource.v1_0.util.FragmentSetUtil;
 import com.liferay.headless.admin.fragment.internal.resource.v1_0.util.ServiceContextUtil;
 import com.liferay.headless.admin.fragment.internal.util.ConfigurationUtil;
-import com.liferay.headless.admin.fragment.internal.util.EnabledUtil;
 import com.liferay.headless.admin.fragment.internal.util.FieldTypeUtil;
 import com.liferay.headless.admin.fragment.resource.v1_0.FragmentResource;
 import com.liferay.headless.admin.site.dto.v1_0.util.FileEntryUtil;
 import com.liferay.headless.common.spi.util.GroupUtil;
 import com.liferay.info.item.InfoItemServiceRegistry;
+import com.liferay.layout.util.LayoutServiceContextHelper;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.kernel.exception.NoSuchModelException;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.Language;
@@ -40,11 +41,16 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.UserConstants;
 import com.liferay.portal.kernel.search.Field;
 import com.liferay.portal.kernel.search.filter.Filter;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.security.permission.resource.PortletResourcePermission;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.odata.entity.EntityModel;
 import com.liferay.portal.vulcan.dto.converter.DTOConverter;
@@ -53,6 +59,8 @@ import com.liferay.portal.vulcan.dto.converter.DefaultDTOConverterContext;
 import com.liferay.portal.vulcan.pagination.Page;
 import com.liferay.portal.vulcan.pagination.Pagination;
 import com.liferay.portal.vulcan.util.SearchUtil;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 import jakarta.ws.rs.core.MultivaluedMap;
 
@@ -77,8 +85,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String fragmentExternalReferenceCode)
 		throws Exception {
 
-		EnabledUtil.checkEnabled(contextCompany);
-
 		_fragmentEntryService.deleteFragmentEntry(
 			fragmentExternalReferenceCode,
 			GroupUtil.getStagingAwareGroupId(
@@ -96,8 +102,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String siteExternalReferenceCode,
 			String fragmentExternalReferenceCode)
 		throws Exception {
-
-		EnabledUtil.checkEnabled(contextCompany);
 
 		long groupId = GroupUtil.getGroupId(
 			true, true, contextCompany.getCompanyId(),
@@ -132,8 +136,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String fragmentSetExternalReferenceCode, Pagination pagination)
 		throws Exception {
 
-		EnabledUtil.checkEnabled(contextCompany);
-
 		long groupId = GroupUtil.getGroupId(
 			true, true, contextCompany.getCompanyId(),
 			siteExternalReferenceCode);
@@ -158,8 +160,6 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			Pagination pagination)
 		throws Exception {
 
-		EnabledUtil.checkEnabled(contextCompany);
-
 		long groupId = GroupUtil.getGroupId(
 			true, true, contextCompany.getCompanyId(),
 			siteExternalReferenceCode);
@@ -176,14 +176,16 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String siteExternalReferenceCode, Fragment fragment)
 		throws Exception {
 
-		EnabledUtil.checkEnabled(contextCompany);
-
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			true, contextCompany.getCompanyId(), siteExternalReferenceCode);
 
-		return _addFragmentEntry(
-			fragment.getExternalReferenceCode(), fragment,
-			_getOrAddFragmentCollection(fragment, groupId), groupId);
+		try (AutoCloseable autoCloseable = _getServiceContextAutoCloseable(
+				groupId)) {
+
+			return _addFragmentEntry(
+				fragment.getExternalReferenceCode(), fragment,
+				_getOrAddFragmentCollection(fragment, groupId), groupId);
+		}
 	}
 
 	@Override
@@ -192,17 +194,19 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String fragmentSetExternalReferenceCode, Fragment fragment)
 		throws Exception {
 
-		EnabledUtil.checkEnabled(contextCompany);
-
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			true, contextCompany.getCompanyId(), siteExternalReferenceCode);
 
-		return _addFragmentEntry(
-			fragment.getExternalReferenceCode(), fragment,
-			_fragmentCollectionService.
-				getFragmentCollectionByExternalReferenceCode(
-					fragmentSetExternalReferenceCode, groupId),
-			groupId);
+		try (AutoCloseable autoCloseable = _getServiceContextAutoCloseable(
+				groupId)) {
+
+			return _addFragmentEntry(
+				fragment.getExternalReferenceCode(), fragment,
+				_fragmentCollectionService.
+					getFragmentCollectionByExternalReferenceCode(
+						fragmentSetExternalReferenceCode, groupId),
+				groupId);
+		}
 	}
 
 	@Override
@@ -211,36 +215,39 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			String fragmentExternalReferenceCode, Fragment fragment)
 		throws Exception {
 
-		EnabledUtil.checkEnabled(contextCompany);
-
 		long groupId = GroupUtil.getStagingAwareGroupId(
 			true, contextCompany.getCompanyId(), siteExternalReferenceCode);
 
-		try {
-			FragmentEntry fragmentEntry =
-				_fragmentEntryService.getFragmentEntryByExternalReferenceCode(
-					fragmentExternalReferenceCode, groupId);
+		try (AutoCloseable autoCloseable = _getServiceContextAutoCloseable(
+				groupId)) {
 
-			return _updateFragmentEntry(fragment, fragmentEntry, groupId);
-		}
-		catch (NoSuchModelException noSuchModelException) {
-			if (_log.isDebugEnabled()) {
-				_log.debug(noSuchModelException);
+			try {
+				FragmentEntry fragmentEntry =
+					_fragmentEntryService.
+						getFragmentEntryByExternalReferenceCode(
+							fragmentExternalReferenceCode, groupId);
+
+				return _updateFragmentEntry(fragment, fragmentEntry, groupId);
 			}
+			catch (NoSuchModelException noSuchModelException) {
+				if (_log.isDebugEnabled()) {
+					_log.debug(noSuchModelException);
+				}
 
-			FragmentEntry draftFragmentEntry =
-				_fragmentEntryLocalService.
-					fetchFragmentEntryByExternalReferenceCode(
-						fragmentExternalReferenceCode, groupId, false);
+				FragmentEntry draftFragmentEntry =
+					_fragmentEntryLocalService.
+						fetchFragmentEntryByExternalReferenceCode(
+							fragmentExternalReferenceCode, groupId, false);
 
-			if (draftFragmentEntry != null) {
-				return _updateFragmentEntry(
-					fragment, draftFragmentEntry, groupId);
+				if (draftFragmentEntry != null) {
+					return _updateFragmentEntry(
+						fragment, draftFragmentEntry, groupId);
+				}
+
+				return _addFragmentEntry(
+					fragmentExternalReferenceCode, fragment,
+					_getOrAddFragmentCollection(fragment, groupId), groupId);
 			}
-
-			return _addFragmentEntry(
-				fragmentExternalReferenceCode, fragment,
-				_getOrAddFragmentCollection(fragment, groupId), groupId);
 		}
 	}
 
@@ -262,6 +269,8 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 			contextCompany.getCompanyId(), fragment.getDateCreated(), groupId,
 			contextHttpServletRequest, fragment.getDateModified(),
 			contextUser.getUserId());
+
+		serviceContext.setRequest(_getHttpServletRequest());
 
 		long previewFileEntryId = _getPreviewFileEntryId(fragment, groupId);
 
@@ -361,8 +370,33 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 					return null;
 				}
 
-				return _toFragment(fragmentEntry);
+				Fragment fragment = _toFragment(fragmentEntry);
+
+				if (ArrayUtil.isEmpty(fragment.getFragmentVersions())) {
+					return null;
+				}
+
+				return fragment;
 			});
+	}
+
+	private HttpServletRequest _getHttpServletRequest() {
+		ServiceContext serviceContext =
+			ServiceContextThreadLocal.getServiceContext();
+
+		if (serviceContext == null) {
+			return null;
+		}
+
+		HttpServletRequest httpServletRequest = serviceContext.getRequest();
+
+		if ((httpServletRequest == null) ||
+			(httpServletRequest.getAttribute(WebKeys.THEME_DISPLAY) == null)) {
+
+			return null;
+		}
+
+		return httpServletRequest;
 	}
 
 	private FragmentCollection _getOrAddFragmentCollection(
@@ -385,6 +419,28 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 		return FileEntryUtil.getPreviewFileEntryId(
 			groupId, FragmentPortletKeys.FRAGMENT,
 			fragment.getThumbnailURLReference(), contextUser.getUserId());
+	}
+
+	private AutoCloseable _getServiceContextAutoCloseable(long groupId)
+		throws Exception {
+
+		if ((contextHttpServletRequest != null) &&
+			(contextHttpServletRequest.getAttribute(WebKeys.THEME_DISPLAY) !=
+				null)) {
+
+			return SafeCloseable.EMPTY;
+		}
+
+		PermissionChecker permissionChecker =
+			PermissionThreadLocal.getPermissionChecker();
+
+		try {
+			return _layoutServiceContextHelper.getServiceContextAutoCloseable(
+				_groupLocalService.getGroup(groupId), contextUser);
+		}
+		finally {
+			PermissionThreadLocal.setPermissionChecker(permissionChecker);
+		}
 	}
 
 	private int _getType(Fragment fragment) {
@@ -573,10 +629,16 @@ public class FragmentResourceImpl extends BaseFragmentResourceImpl {
 	private FragmentEntryService _fragmentEntryService;
 
 	@Reference
+	private GroupLocalService _groupLocalService;
+
+	@Reference
 	private InfoItemServiceRegistry _infoItemServiceRegistry;
 
 	@Reference
 	private Language _language;
+
+	@Reference
+	private LayoutServiceContextHelper _layoutServiceContextHelper;
 
 	@Reference(
 		target = "(resource.name=" + FragmentConstants.RESOURCE_NAME + ")"

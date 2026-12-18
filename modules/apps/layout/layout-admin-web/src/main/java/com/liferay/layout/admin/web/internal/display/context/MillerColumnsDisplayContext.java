@@ -6,7 +6,12 @@
 package com.liferay.layout.admin.web.internal.display.context;
 
 import com.liferay.exportimport.kernel.staging.LayoutStagingUtil;
+import com.liferay.launch.set.details.LaunchSetDetails;
+import com.liferay.launch.set.details.provider.LaunchSetDetailsProvider;
+import com.liferay.launch.set.permission.LaunchSetPermission;
+import com.liferay.launch.set.util.comparator.LaunchSetDetailsNameComparator;
 import com.liferay.layout.set.prototype.helper.LayoutSetPrototypeHelper;
+import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
@@ -47,6 +52,7 @@ import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.ResourceBundleUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.WebKeys;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.util.LayoutTypeControllerTracker;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,11 +67,15 @@ import java.util.Map;
 public class MillerColumnsDisplayContext {
 
 	public MillerColumnsDisplayContext(
+		LaunchSetDetailsProvider launchSetDetailsProvider,
+		LaunchSetPermission launchSetPermission,
 		LayoutSetPrototypeHelper layoutSetPrototypeHelper,
 		LayoutsAdminDisplayContext layoutsAdminDisplayContext,
 		LiferayPortletRequest liferayPortletRequest,
 		LiferayPortletResponse liferayPortletResponse) {
 
+		_launchSetDetailsProvider = launchSetDetailsProvider;
+		_launchSetPermission = launchSetPermission;
 		_layoutSetPrototypeHelper = layoutSetPrototypeHelper;
 		_layoutsAdminDisplayContext = layoutsAdminDisplayContext;
 		_liferayPortletResponse = liferayPortletResponse;
@@ -278,6 +288,9 @@ public class MillerColumnsDisplayContext {
 					"id", layout.getPlid()
 				).put(
 					"key", String.valueOf(layout.getPlid())
+				).put(
+					"launchSetDraftNames",
+					_getLaunchSetDraftNamesJSONArray(layout)
 				).put(
 					"parentable",
 					() -> {
@@ -496,6 +509,47 @@ public class MillerColumnsDisplayContext {
 		return jsonArray;
 	}
 
+	private JSONArray _getLaunchSetDraftNamesJSONArray(Layout layout)
+		throws Exception {
+
+		if (!FeatureFlagManagerUtil.isEnabled(
+				_themeDisplay.getCompanyId(), "LPD-72278") ||
+			!layout.isTypeContent()) {
+
+			return JSONFactoryUtil.createJSONArray();
+		}
+
+		String restrictedLaunchSetName = LanguageUtil.get(
+			_httpServletRequest, "restricted-launch");
+
+		List<LaunchSetDetails> launchSetDetails = TransformUtil.transform(
+			layout.fetchDraftLayouts(),
+			draftLayout -> {
+				long launchSetId = draftLayout.getLaunchSetId();
+
+				if (launchSetId == 0) {
+					return null;
+				}
+
+				if (!_launchSetPermission.contains(
+						_themeDisplay.getPermissionChecker(), launchSetId,
+						ActionKeys.VIEW)) {
+
+					return new LaunchSetDetails(
+						0, restrictedLaunchSetName,
+						WorkflowConstants.STATUS_ANY);
+				}
+
+				return _launchSetDetailsProvider.fetchLaunchSetDetails(
+					launchSetId);
+			});
+
+		launchSetDetails.sort(LaunchSetDetailsNameComparator.INSTANCE);
+
+		return JSONUtil.toJSONArray(
+			launchSetDetails, LaunchSetDetails::getName);
+	}
+
 	private String _getLayoutPageTemplateCollectionsURL() {
 		return ResourceURLBuilder.createResourceURL(
 			_liferayPortletResponse
@@ -647,6 +701,8 @@ public class MillerColumnsDisplayContext {
 
 	private List<Long> _duplicatedFriendlyURLPlids;
 	private final HttpServletRequest _httpServletRequest;
+	private final LaunchSetDetailsProvider _launchSetDetailsProvider;
+	private final LaunchSetPermission _launchSetPermission;
 	private final LayoutSetPrototypeHelper _layoutSetPrototypeHelper;
 	private final LayoutsAdminDisplayContext _layoutsAdminDisplayContext;
 	private final LiferayPortletResponse _liferayPortletResponse;

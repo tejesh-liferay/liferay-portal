@@ -70,11 +70,11 @@ else {
 		/>
 	</c:if>
 
-	<c:if test="<%= wikiGroupServiceOverriddenConfiguration.enableRss() %>">
+	<c:if test="<%= WikiUtil.isRSSFeedsEnabled(wikiGroupServiceConfiguration) %>">
 		<liferay-rss:rss
-			delta="<%= GetterUtil.getInteger(wikiGroupServiceOverriddenConfiguration.rssDelta()) %>"
-			displayStyle="<%= wikiGroupServiceOverriddenConfiguration.rssDisplayStyle() %>"
-			feedType="<%= wikiGroupServiceOverriddenConfiguration.rssFeedType() %>"
+			delta="<%= GetterUtil.getInteger(wikiGroupServiceConfiguration.rssDelta()) %>"
+			displayStyle="<%= wikiGroupServiceConfiguration.rssDisplayStyle() %>"
+			feedType="<%= wikiGroupServiceConfiguration.rssFeedType() %>"
 			url='<%= themeDisplay.getPathMain() + "/wiki/rss?nodeId=" + node.getNodeId() %>'
 		/>
 	</c:if>

@@ -5,8 +5,13 @@
 
 package com.liferay.osb.faro.rest.internal.dto.v1_0.util;
 
+import com.liferay.osb.faro.engine.client.util.OrderByField;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.vulcan.pagination.Pagination;
+
+import java.util.Collections;
+import java.util.List;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -15,6 +20,74 @@ import org.junit.Test;
  * @author Leslie Wong
  */
 public class FaroPaginationUtilTest {
+
+	@Test
+	public void testGetGraphQLPage() {
+		Assert.assertEquals(
+			0,
+			FaroPaginationUtil.getGraphQLPage(
+				Pagination.of(0, RandomTestUtil.randomInt())));
+
+		int page = RandomTestUtil.randomInt();
+
+		Assert.assertEquals(
+			page - 1,
+			FaroPaginationUtil.getGraphQLPage(
+				Pagination.of(page, RandomTestUtil.randomInt())));
+
+		Assert.assertEquals(0, FaroPaginationUtil.getGraphQLPage(null));
+	}
+
+	@Test
+	public void testPaginate() {
+		List<String> items = List.of(
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString());
+
+		Assert.assertEquals(
+			Collections.emptyList(),
+			FaroPaginationUtil.paginate(items, Pagination.of(2, 5)));
+		Assert.assertEquals(
+			items.subList(2, 4),
+			FaroPaginationUtil.paginate(items, Pagination.of(2, 2)));
+		Assert.assertSame(items, FaroPaginationUtil.paginate(items, null));
+	}
+
+	@Test
+	public void testToOrderByFields() {
+		Assert.assertNull(FaroPaginationUtil.toOrderByFields(null));
+		Assert.assertNull(
+			FaroPaginationUtil.toOrderByFields(new Sort[0], true));
+
+		String fieldName1 = RandomTestUtil.randomString();
+		String fieldName2 = RandomTestUtil.randomString();
+
+		Sort[] sorts = {
+			new Sort(fieldName1, Sort.STRING_TYPE, true),
+			new Sort(null, Sort.STRING_TYPE, false),
+			new Sort(fieldName2, Sort.STRING_TYPE, false)
+		};
+
+		List<OrderByField> orderByFields = FaroPaginationUtil.toOrderByFields(
+			sorts);
+
+		_assertOrderByField(
+			fieldName1, OrderByField.OrderBy.desc, orderByFields.get(0), false);
+		_assertOrderByField(
+			fieldName2, OrderByField.OrderBy.asc, orderByFields.get(1), false);
+
+		Assert.assertEquals(orderByFields.toString(), 2, orderByFields.size());
+
+		orderByFields = FaroPaginationUtil.toOrderByFields(sorts, true);
+
+		_assertOrderByField(
+			fieldName1, OrderByField.OrderBy.desc, orderByFields.get(0), true);
+		_assertOrderByField(
+			fieldName2, OrderByField.OrderBy.asc, orderByFields.get(1), true);
+
+		Assert.assertEquals(orderByFields.toString(), 2, orderByFields.size());
+	}
 
 	@Test
 	public void testToSortString() {
@@ -38,6 +111,15 @@ public class FaroPaginationUtilTest {
 					new Sort(
 						RandomTestUtil.randomString(), Sort.STRING_TYPE, true)
 				}));
+	}
+
+	private void _assertOrderByField(
+		String fieldName, OrderByField.OrderBy orderBy,
+		OrderByField orderByField, boolean system) {
+
+		Assert.assertEquals(fieldName, orderByField.getFieldName());
+		Assert.assertEquals(orderBy, orderByField.getOrderBy());
+		Assert.assertEquals(system, orderByField.isSystem());
 	}
 
 }

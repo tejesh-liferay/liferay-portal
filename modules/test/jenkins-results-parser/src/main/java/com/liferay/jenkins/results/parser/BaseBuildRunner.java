@@ -6,6 +6,7 @@
 package com.liferay.jenkins.results.parser;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 
 import java.util.ArrayList;
@@ -54,6 +55,21 @@ public abstract class BaseBuildRunner<T extends BuildData>
 		host.cleanUpServices();
 	}
 
+	protected long getAllowedBuildStartTime() {
+		long allowedBuildAge = 7 * _MILLISECONDS_PER_DAY;
+
+		String allowedBuildAgeInDays = Environment.get(
+			"ALLOWED_BUILD_AGE_IN_DAYS");
+
+		if (!JenkinsResultsParserUtil.isNullOrEmpty(allowedBuildAgeInDays)) {
+			allowedBuildAge =
+				Integer.parseInt(allowedBuildAgeInDays) * _MILLISECONDS_PER_DAY;
+		}
+
+		return JenkinsResultsParserUtil.getCurrentTimeMillis() -
+			allowedBuildAge;
+	}
+
 	protected Job getJob() {
 		if (_job != null) {
 			return _job;
@@ -83,10 +99,18 @@ public abstract class BaseBuildRunner<T extends BuildData>
 			for (int i = 0; i < buildsJSONArray.length(); i++) {
 				JSONObject buildJSONObject = buildsJSONArray.getJSONObject(i);
 
-				_previousBuildJSONObjects.add(
-					JenkinsResultsParserUtil.toJSONObject(
-						JenkinsResultsParserUtil.getLocalURL(
-							buildJSONObject.getString("url") + "api/json")));
+				String buildURL = buildJSONObject.getString("url");
+
+				try {
+					_previousBuildJSONObjects.add(
+						JenkinsResultsParserUtil.toJSONObject(
+							JenkinsResultsParserUtil.getLocalURL(
+								buildURL + "api/json")));
+				}
+				catch (FileNotFoundException fileNotFoundException) {
+					System.out.println(
+						"WARNING: Skipping discarded build " + buildURL);
+				}
 			}
 		}
 		catch (IOException ioException) {
@@ -160,20 +184,7 @@ public abstract class BaseBuildRunner<T extends BuildData>
 	}
 
 	protected void retirePreviousBuilds() {
-		long allowedBuildAge = 7 * _MILLISECONDS_PER_DAY;
-
-		String allowedBuildAgeInDays = Environment.get(
-			"ALLOWED_BUILD_AGE_IN_DAYS");
-
-		if ((allowedBuildAgeInDays != null) &&
-			!allowedBuildAgeInDays.isEmpty()) {
-
-			allowedBuildAge =
-				Integer.parseInt(allowedBuildAgeInDays) * _MILLISECONDS_PER_DAY;
-		}
-
-		long allowedBuildStartTime =
-			JenkinsResultsParserUtil.getCurrentTimeMillis() - allowedBuildAge;
+		long allowedBuildStartTime = getAllowedBuildStartTime();
 
 		for (JSONObject previousBuildJSONObject :
 				getPreviousBuildJSONObjects()) {
@@ -185,12 +196,13 @@ public abstract class BaseBuildRunner<T extends BuildData>
 				continue;
 			}
 
+			String previousBuildURL = previousBuildJSONObject.getString("url");
+
 			try {
 				JSONObject injectedEnvVarsJSONObject =
 					JenkinsResultsParserUtil.toJSONObject(
 						JenkinsResultsParserUtil.getLocalURL(
-							previousBuildJSONObject.getString("url") +
-								"/injectedEnvVars/api/json"));
+							previousBuildURL + "/injectedEnvVars/api/json"));
 
 				JSONObject envMapJSONObject =
 					injectedEnvVarsJSONObject.getJSONObject("envMap");
@@ -204,6 +216,14 @@ public abstract class BaseBuildRunner<T extends BuildData>
 					Integer.valueOf(envMapJSONObject.getString("BUILD_NUMBER")),
 					envMapJSONObject.getString("JOB_NAME"),
 					envMapJSONObject.getString("HOSTNAME"));
+			}
+			catch (FileNotFoundException fileNotFoundException) {
+				if (JenkinsAPIUtil.isBuildAvailable(previousBuildURL)) {
+					throw new RuntimeException(fileNotFoundException);
+				}
+
+				System.out.println(
+					"WARNING: Skipping discarded build " + previousBuildURL);
 			}
 			catch (IOException ioException) {
 				throw new RuntimeException(ioException);

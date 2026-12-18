@@ -17,6 +17,10 @@
 		padding: 0;
 	}
 
+	.fds .visualization-mode-table .table-responsive {
+		border-width: 0;
+	}
+
 	.table-list {
 		border: 0;
 		margin-bottom: 0;
@@ -42,6 +46,18 @@
 	&.cms-space-summary .table-responsive {
 		border-bottom-left-radius: 10px;
 		border-bottom-right-radius: 10px;
+	}
+}
+
+.cms-fds-full-bleed {
+	.data-set-pagination-wrapper {
+		padding-left: 1rem;
+		padding-right: 1rem;
+	}
+
+	.fds .visualization-mode-table .table-responsive {
+		border-left-width: 0;
+		border-right-width: 0;
 	}
 }
 
@@ -201,9 +217,11 @@
 	}
 }
 
+.custom-empty-state.cms-content-age-distribution,
 .custom-empty-state.cms-content-progress,
 .custom-empty-state.cms-contributor-concentration,
-.custom-empty-state.cms-long-standing-drafts,
+.custom-empty-state.cms-governance-asset-list,
+.custom-empty-state.cms-home-my-tasks,
 .custom-empty-state.cms-related-assets,
 .custom-empty-state.cms-space-summary {
 	.fds.c-slideout-container {

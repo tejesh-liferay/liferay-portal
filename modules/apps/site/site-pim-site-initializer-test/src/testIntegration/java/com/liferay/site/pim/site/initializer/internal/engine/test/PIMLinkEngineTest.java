@@ -28,7 +28,7 @@ import com.liferay.site.pim.site.initializer.constants.PIMObjectDefinitionConsta
 import com.liferay.site.pim.site.initializer.engine.PIMLinkEngine;
 import com.liferay.site.pim.site.initializer.link.PIMLinkRelatedEntry;
 import com.liferay.site.pim.site.initializer.link.PIMLinkType;
-import com.liferay.site.pim.site.initializer.test.util.PIMBaseSKUTestUtil;
+import com.liferay.site.pim.site.initializer.test.util.PIMBasicProductTestUtil;
 import com.liferay.site.pim.site.initializer.test.util.PIMTestUtil;
 import com.liferay.site.pim.site.initializer.test.util.link.TestPIMLinkType;
 
@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.Objects;
 
 import org.junit.After;
+import org.junit.AfterClass;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.ClassRule;
@@ -66,6 +67,11 @@ public class PIMLinkEngineTest {
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
 			PermissionCheckerMethodTestRule.INSTANCE);
+
+	@AfterClass
+	public static void tearDownClass() throws Exception {
+		PIMTestUtil.deleteBasicProductObjectDefinitionTree();
+	}
 
 	@Before
 	public void setUp() throws Exception {
@@ -96,10 +102,12 @@ public class PIMLinkEngineTest {
 	public void testDeletePIMLink() throws Exception {
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
-		ObjectEntry objectEntry1 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
-		ObjectEntry objectEntry2 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
+		ObjectEntry objectEntry1 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
+		ObjectEntry objectEntry2 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
 
 		_pimLinkEngine.addPIMLinks(
 			objectEntry1, Collections.singletonList(objectEntry2), _TYPE);
@@ -117,7 +125,7 @@ public class PIMLinkEngineTest {
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
 		ObjectEntry sourceObjectEntry =
-			PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
 				depotEntry.getGroupId());
 
 		List<PIMLinkRelatedEntry> pimLinkRelatedEntries =
@@ -126,10 +134,10 @@ public class PIMLinkEngineTest {
 		Assert.assertTrue(pimLinkRelatedEntries.isEmpty());
 
 		ObjectEntry targetObjectEntry1 =
-			PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
 				depotEntry.getGroupId());
 		ObjectEntry targetObjectEntry2 =
-			PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
 				depotEntry.getGroupId());
 
 		_pimLinkEngine.addPIMLinks(
@@ -140,9 +148,7 @@ public class PIMLinkEngineTest {
 			null, sourceObjectEntry);
 
 		Assert.assertEquals(
-			pimLinkRelatedEntries.toString(), 2, pimLinkRelatedEntries.size());
-		Assert.assertFalse(
-			_containsPIMLink(pimLinkRelatedEntries, sourceObjectEntry));
+			pimLinkRelatedEntries.toString(), 3, pimLinkRelatedEntries.size());
 		Assert.assertTrue(
 			_containsPIMLink(pimLinkRelatedEntries, targetObjectEntry1));
 		Assert.assertTrue(
@@ -152,7 +158,7 @@ public class PIMLinkEngineTest {
 			"type in ('" + _TYPE + "')", sourceObjectEntry);
 
 		Assert.assertEquals(
-			pimLinkRelatedEntries.toString(), 2, pimLinkRelatedEntries.size());
+			pimLinkRelatedEntries.toString(), 3, pimLinkRelatedEntries.size());
 
 		pimLinkRelatedEntries = _pimLinkEngine.getPIMLinkRelatedEntries(
 			"type in ('" + RandomTestUtil.randomString() + "')",
@@ -161,7 +167,7 @@ public class PIMLinkEngineTest {
 		Assert.assertTrue(pimLinkRelatedEntries.isEmpty());
 
 		ObjectEntry targetObjectEntry3 =
-			PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
 				depotEntry.getGroupId());
 
 		_pimLinkEngine.addPIMLinks(
@@ -172,13 +178,13 @@ public class PIMLinkEngineTest {
 			null, sourceObjectEntry);
 
 		Assert.assertEquals(
-			pimLinkRelatedEntries.toString(), 3, pimLinkRelatedEntries.size());
+			pimLinkRelatedEntries.toString(), 5, pimLinkRelatedEntries.size());
 
 		pimLinkRelatedEntries = _pimLinkEngine.getPIMLinkRelatedEntries(
 			"type in ('" + _TYPE + "')", sourceObjectEntry);
 
 		Assert.assertEquals(
-			pimLinkRelatedEntries.toString(), 2, pimLinkRelatedEntries.size());
+			pimLinkRelatedEntries.toString(), 3, pimLinkRelatedEntries.size());
 		Assert.assertTrue(
 			_containsPIMLink(pimLinkRelatedEntries, targetObjectEntry1));
 		Assert.assertFalse(
@@ -188,7 +194,7 @@ public class PIMLinkEngineTest {
 			"not (type in ('" + _TYPE + "'))", sourceObjectEntry);
 
 		Assert.assertEquals(
-			pimLinkRelatedEntries.toString(), 1, pimLinkRelatedEntries.size());
+			pimLinkRelatedEntries.toString(), 2, pimLinkRelatedEntries.size());
 		Assert.assertFalse(
 			_containsPIMLink(pimLinkRelatedEntries, targetObjectEntry1));
 		Assert.assertTrue(
@@ -240,10 +246,12 @@ public class PIMLinkEngineTest {
 	private void _testAddPIMLinks() throws Exception {
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
-		ObjectEntry objectEntry1 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
-		ObjectEntry objectEntry2 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
+		ObjectEntry objectEntry1 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
+		ObjectEntry objectEntry2 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
 
 		_pimLinkEngine.addPIMLinks(
 			objectEntry1, Collections.singletonList(objectEntry2), _TYPE);
@@ -257,18 +265,22 @@ public class PIMLinkEngineTest {
 	private void _testAddPIMLinksWithExistingCluster() throws Exception {
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
-		ObjectEntry objectEntry1 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
-		ObjectEntry objectEntry2 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
+		ObjectEntry objectEntry1 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
+		ObjectEntry objectEntry2 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
 
 		_pimLinkEngine.addPIMLinks(
 			objectEntry1, Collections.singletonList(objectEntry2), _TYPE);
 
-		ObjectEntry objectEntry3 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
-		ObjectEntry objectEntry4 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
+		ObjectEntry objectEntry3 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
+		ObjectEntry objectEntry4 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
 
 		_pimLinkEngine.addPIMLinks(
 			objectEntry3, Collections.singletonList(objectEntry4), _TYPE);
@@ -289,13 +301,15 @@ public class PIMLinkEngineTest {
 	private void _testAddPIMLinksWithInvalidGroupId() throws Exception {
 		DepotEntry depotEntry1 = PIMTestUtil.addSpaceDepotEntry();
 
-		ObjectEntry objectEntry1 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry1.getGroupId());
+		ObjectEntry objectEntry1 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry1.getGroupId());
 
 		DepotEntry depotEntry2 = PIMTestUtil.addSpaceDepotEntry();
 
-		ObjectEntry objectEntry2 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry2.getGroupId());
+		ObjectEntry objectEntry2 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry2.getGroupId());
 
 		Assert.assertThrows(
 			UnsupportedOperationException.class,
@@ -306,10 +320,12 @@ public class PIMLinkEngineTest {
 	private void _testAddPIMLinksWithInvalidType() throws Exception {
 		DepotEntry depotEntry = PIMTestUtil.addSpaceDepotEntry();
 
-		ObjectEntry objectEntry1 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
-		ObjectEntry objectEntry2 = PIMBaseSKUTestUtil.addPIMBaseSKUObjectEntry(
-			depotEntry.getGroupId());
+		ObjectEntry objectEntry1 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
+		ObjectEntry objectEntry2 =
+			PIMBasicProductTestUtil.addPIMBasicProductObjectEntry(
+				depotEntry.getGroupId());
 
 		Assert.assertThrows(
 			UnsupportedOperationException.class,

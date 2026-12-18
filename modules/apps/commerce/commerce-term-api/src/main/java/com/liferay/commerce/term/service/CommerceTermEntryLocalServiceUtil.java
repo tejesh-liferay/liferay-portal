@@ -441,23 +441,6 @@ public class CommerceTermEntryLocalServiceUtil {
 		return getService().getPersistedModel(primaryKeyObj);
 	}
 
-	public static com.liferay.portal.kernel.search.Hits search(
-		com.liferay.portal.kernel.search.SearchContext searchContext) {
-
-		return getService().search(searchContext);
-	}
-
-	public static com.liferay.portal.kernel.search.BaseModelSearchResult
-		<CommerceTermEntry> searchCommerceTermEntries(
-				long companyId, long accountEntryId, String type,
-				String keywords, int start, int end,
-				com.liferay.portal.kernel.search.Sort sort)
-			throws PortalException {
-
-		return getService().searchCommerceTermEntries(
-			companyId, accountEntryId, type, keywords, start, end, sort);
-	}
-
 	/**
 	 * Updates the commerce term entry in the database or adds it if it does not yet exist. Also notifies the appropriate model listeners.
 	 *
@@ -544,4 +527,4 @@ public class CommerceTermEntryLocalServiceUtil {
 			CommerceTermEntryLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-965785376
+// LIFERAY-SERVICE-BUILDER-HASH:-1887137890

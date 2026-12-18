@@ -10,12 +10,10 @@ import com.liferay.frontend.data.set.SystemFDSEntryRegistry;
 import com.liferay.frontend.data.set.admin.web.internal.constants.FDSAdminWebKeys;
 import com.liferay.frontend.data.set.admin.web.internal.display.context.FDSAdminDisplayContext;
 import com.liferay.frontend.data.set.constants.FDSAdminPortletKeys;
-import com.liferay.frontend.data.set.serializer.FDSSerializer;
 import com.liferay.frontend.data.set.url.FDSAPIURLResolverRegistry;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
 import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerListFactory;
-import com.liferay.portal.kernel.module.util.BundleUtil;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCPortlet;
 import com.liferay.portal.kernel.util.GetterUtil;
 
@@ -26,7 +24,6 @@ import jakarta.portlet.RenderResponse;
 
 import java.io.IOException;
 
-import org.osgi.framework.Bundle;
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceReference;
 import org.osgi.service.component.annotations.Activate;
@@ -87,8 +84,6 @@ public class FDSAdminPortlet extends MVCPortlet {
 
 	@Activate
 	protected void activate(BundleContext bundleContext) {
-		_bundle = BundleUtil.getBundle(
-			bundleContext, "com.liferay.frontend.data.set.admin.web");
 		_serviceTrackerList = ServiceTrackerListFactory.open(
 			bundleContext, null, "(openapi.resource=true)",
 			new CompanyScopedRESTApplicationServiceTrackerCustomizer(
@@ -108,23 +103,18 @@ public class FDSAdminPortlet extends MVCPortlet {
 		renderRequest.setAttribute(
 			FDSAdminWebKeys.FDS_ADMIN_DISPLAY_CONTEXT,
 			new FDSAdminDisplayContext(
-				_cetManager, _fdsAPIURLResolverRegistry, _fdsSerializer,
+				_cetManager, _fdsAPIURLResolverRegistry,
 				_objectDefinitionLocalService, renderRequest, renderResponse,
 				_serviceTrackerList, _systemFDSEntryRegistry));
 
 		super.doDispatch(renderRequest, renderResponse);
 	}
 
-	private Bundle _bundle;
-
 	@Reference
 	private CETManager _cetManager;
 
 	@Reference
 	private FDSAPIURLResolverRegistry _fdsAPIURLResolverRegistry;
-
-	@Reference
-	private FDSSerializer _fdsSerializer;
 
 	@Reference
 	private ObjectDefinitionLocalService _objectDefinitionLocalService;

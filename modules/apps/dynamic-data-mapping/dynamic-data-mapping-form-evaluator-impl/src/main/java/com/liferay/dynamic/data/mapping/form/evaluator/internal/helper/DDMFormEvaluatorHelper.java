@@ -25,8 +25,6 @@ import com.liferay.dynamic.data.mapping.form.field.type.DDMFormFieldValueEditing
 import com.liferay.dynamic.data.mapping.form.field.type.DDMFormFieldValueLocalizer;
 import com.liferay.dynamic.data.mapping.form.field.type.DefaultDDMFormFieldValueAccessor;
 import com.liferay.dynamic.data.mapping.form.field.type.constants.DDMFormFieldTypeConstants;
-import com.liferay.dynamic.data.mapping.form.page.change.DDMFormPageChange;
-import com.liferay.dynamic.data.mapping.form.page.change.DDMFormPageChangeRegistry;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
 import com.liferay.dynamic.data.mapping.model.DDMFormFieldValidation;
@@ -77,13 +75,11 @@ public class DDMFormEvaluatorHelper {
 	public DDMFormEvaluatorHelper(
 		DDMExpressionFactory ddmExpressionFactory,
 		DDMFormEvaluatorEvaluateRequest ddmFormEvaluatorEvaluateRequest,
-		DDMFormFieldTypeServicesRegistry ddmFormFieldTypeServicesRegistry,
-		DDMFormPageChangeRegistry ddmFormPageChangeRegistry) {
+		DDMFormFieldTypeServicesRegistry ddmFormFieldTypeServicesRegistry) {
 
 		_ddmExpressionFactory = ddmExpressionFactory;
 		_ddmFormEvaluatorEvaluateRequest = ddmFormEvaluatorEvaluateRequest;
 		_ddmFormFieldTypeServicesRegistry = ddmFormFieldTypeServicesRegistry;
-		_ddmFormPageChangeRegistry = ddmFormPageChangeRegistry;
 
 		_ddmForm = ddmFormEvaluatorEvaluateRequest.getDDMForm();
 
@@ -99,9 +95,6 @@ public class DDMFormEvaluatorHelper {
 		_ddmFormFieldsMap = _ddmForm.getDDMFormFieldsMap(true);
 
 		_ddmFormLayout = ddmFormEvaluatorEvaluateRequest.getDDMFormLayout();
-
-		_ddmFormEvaluatorRuleHelper = new DDMFormEvaluatorRuleHelper(
-			_ddmFormFieldsMap, ddmFormEvaluatorExpressionObserver);
 
 		ddmFormEvaluatorDDMExpressionFieldAccessor =
 			new DDMFormEvaluatorExpressionFieldAccessor(
@@ -120,8 +113,6 @@ public class DDMFormEvaluatorHelper {
 	}
 
 	public DDMFormEvaluatorEvaluateResponse evaluate() {
-		_evaluateDDMFormPageChange();
-
 		_evaluateVisibilityExpressions();
 
 		List<DDMFormRule> ddmFormRules = null;
@@ -135,9 +126,16 @@ public class DDMFormEvaluatorHelper {
 			ddmFormRules = _ddmForm.getDDMFormRules();
 		}
 
-		_evaluateDDMFormRules(ddmFormRules, false);
+		for (int i = 0; i < Math.min(ddmFormRules.size() + 1, 5); i++) {
+			Map<String, Object> fieldValues = _getFieldValues();
 
-		_evaluateDDMFormRules(ddmFormRules, true);
+			_evaluateDDMFormRules(ddmFormRules, false);
+			_evaluateDDMFormRules(ddmFormRules, true);
+
+			if (fieldValues.equals(_getFieldValues())) {
+				break;
+			}
+		}
 
 		_resetInvisibleFieldValue();
 
@@ -230,6 +228,69 @@ public class DDMFormEvaluatorHelper {
 		return formEvaluatorEvaluateResponse.build();
 	}
 
+	private void _checkFieldAffectedByAction(
+		DDMFormField ddmFormField, DDMFormRule ddmFormRule) {
+
+		_checkFieldAffectedBySetReadOnlyAction(ddmFormField, ddmFormRule);
+		_checkFieldAffectedBySetRequiredAction(ddmFormField, ddmFormRule);
+		_checkFieldAffectedBySetVisibleAction(ddmFormField, ddmFormRule);
+	}
+
+	private void _checkFieldAffectedByAction(DDMFormRule ddmFormRule) {
+		for (DDMFormField ddmFormField : _ddmFormFieldsMap.values()) {
+			_checkFieldAffectedByAction(ddmFormField, ddmFormRule);
+		}
+	}
+
+	private void _checkFieldAffectedBySetReadOnlyAction(
+		DDMFormField ddmFormField, DDMFormRule ddmFormRule) {
+
+		if (_hasAction(
+				ddmFormField.getName(), ddmFormRule, !ddmFormField.isReadOnly(),
+				"setEnabled")) {
+
+			UpdateFieldPropertyRequest.Builder builder =
+				UpdateFieldPropertyRequest.Builder.newBuilder(
+					ddmFormField.getName(), "readOnly",
+					!ddmFormField.isReadOnly());
+
+			ddmFormEvaluatorExpressionObserver.updateFieldProperty(
+				builder.build());
+		}
+	}
+
+	private void _checkFieldAffectedBySetRequiredAction(
+		DDMFormField ddmFormField, DDMFormRule ddmFormRule) {
+
+		if (_hasAction(
+				ddmFormField.getName(), ddmFormRule, ddmFormField.isRequired(),
+				"setRequired")) {
+
+			UpdateFieldPropertyRequest.Builder builder =
+				UpdateFieldPropertyRequest.Builder.newBuilder(
+					ddmFormField.getName(), "required",
+					!ddmFormField.isRequired());
+
+			ddmFormEvaluatorExpressionObserver.updateFieldProperty(
+				builder.build());
+		}
+	}
+
+	private void _checkFieldAffectedBySetVisibleAction(
+		DDMFormField ddmFormField, DDMFormRule ddmFormRule) {
+
+		if (_hasAction(
+				ddmFormField.getName(), ddmFormRule, true, "setVisible")) {
+
+			UpdateFieldPropertyRequest.Builder builder =
+				UpdateFieldPropertyRequest.Builder.newBuilder(
+					ddmFormField.getName(), "visible", false);
+
+			ddmFormEvaluatorExpressionObserver.updateFieldProperty(
+				builder.build());
+		}
+	}
+
 	private <T> DDMExpression<T> _createExpression(String expression)
 		throws DDMExpressionException {
 
@@ -245,30 +306,6 @@ public class DDMFormEvaluatorHelper {
 			).withDDMExpressionParameterAccessor(
 				ddmFormEvaluatorExpressionParameterAccessor
 			).build());
-	}
-
-	private void _evaluateDDMFormPageChange() {
-		if ((_ddmFormLayout == null) ||
-			(_ddmFormLayout.getNextPage() ==
-				_ddmFormLayout.getPreviousPage())) {
-
-			return;
-		}
-
-		DDMFormPageChange ddmFormPageChange =
-			_ddmFormPageChangeRegistry.getDDMFormPageChangeByDDMFormInstanceId(
-				String.valueOf(
-					_ddmFormEvaluatorEvaluateRequest.getDDMFormInstanceId()));
-
-		if (ddmFormPageChange == null) {
-			return;
-		}
-
-		DDMFormEvaluatorEvaluateResponse ddmFormEvaluatorEvaluateResponse =
-			ddmFormPageChange.evaluate(_ddmFormEvaluatorEvaluateRequest);
-
-		_ddmFormFieldsPropertyChanges.putAll(
-			ddmFormEvaluatorEvaluateResponse.getDDMFormFieldsPropertyChanges());
 	}
 
 	private void _evaluateDDMFormRule(
@@ -301,8 +338,7 @@ public class DDMFormEvaluatorHelper {
 						action -> !_evaluatedActions.contains(action)));
 			}
 
-			_ddmFormEvaluatorRuleHelper.checkFieldAffectedByAction(
-				copyDDMFormRule);
+			_checkFieldAffectedByAction(copyDDMFormRule);
 		}
 	}
 
@@ -335,16 +371,18 @@ public class DDMFormEvaluatorHelper {
 		Boolean ddmFormRuleConditionEvaluationResult) {
 
 		for (DDMFormRule ddmFormRule : ddmFormRules) {
-			if (ddmFormRule.isEnabled() &&
-				Validator.isNotNull(ddmFormRule.getCondition()) &&
-				Objects.equals(
+			if (!ddmFormRule.isEnabled() ||
+				Validator.isNull(ddmFormRule.getCondition()) ||
+				!Objects.equals(
 					ddmFormRuleConditionEvaluationResult,
 					_evaluateDDMFormRuleCondition(
 						ddmFormRule.getCondition()))) {
 
-				_evaluateDDMFormRule(
-					ddmFormRule, ddmFormRuleConditionEvaluationResult);
+				continue;
 			}
+
+			_evaluateDDMFormRule(
+				ddmFormRule, ddmFormRuleConditionEvaluationResult);
 		}
 	}
 
@@ -379,11 +417,12 @@ public class DDMFormEvaluatorHelper {
 		Map<String, String> nameVisibilityExpressionMap = new HashMap<>();
 
 		for (DDMFormField ddmFormField : _ddmFormFieldsMap.values()) {
-			if (Validator.isNotNull(ddmFormField.getVisibilityExpression())) {
-				nameVisibilityExpressionMap.put(
-					ddmFormField.getName(),
-					ddmFormField.getVisibilityExpression());
+			if (Validator.isNull(ddmFormField.getVisibilityExpression())) {
+				continue;
 			}
+
+			nameVisibilityExpressionMap.put(
+				ddmFormField.getName(), ddmFormField.getVisibilityExpression());
 		}
 
 		for (Map.Entry<String, String> entry :
@@ -467,6 +506,33 @@ public class DDMFormEvaluatorHelper {
 		return getFieldPropertyResponse.getValue();
 	}
 
+	private Map<String, Object> _getFieldValues() {
+		Map<String, Object> fieldValues = new HashMap<>();
+
+		if (!_ddmFormEvaluatorEvaluateRequest.isViewMode()) {
+			return fieldValues;
+		}
+
+		for (Map.Entry<DDMFormEvaluatorFieldContextKey, Map<String, Object>>
+				entry : _ddmFormFieldsPropertyChanges.entrySet()) {
+
+			Map<String, Object> ddmFormFieldProperties = entry.getValue();
+
+			if (!ddmFormFieldProperties.containsKey("value")) {
+				continue;
+			}
+
+			DDMFormEvaluatorFieldContextKey ddmFormEvaluatorFieldContextKey =
+				entry.getKey();
+
+			fieldValues.put(
+				ddmFormEvaluatorFieldContextKey.getName(),
+				ddmFormFieldProperties.get("value"));
+		}
+
+		return fieldValues;
+	}
+
 	private Locale _getLocale() {
 		HttpServletRequest httpServletRequest =
 			HttpServletRequestThreadLocal.getHttpServletRequest();
@@ -502,6 +568,22 @@ public class DDMFormEvaluatorHelper {
 		}
 
 		return nonevaluableFieldNames;
+	}
+
+	private boolean _hasAction(
+		String ddmFormFieldName, DDMFormRule ddmFormRule, boolean defaultValue,
+		String functionName) {
+
+		String setBooleanPropertyAction = String.format(
+			"%s('%s', %s)", functionName, ddmFormFieldName, defaultValue);
+
+		for (String action : ddmFormRule.getActions()) {
+			if (Objects.equals(setBooleanPropertyAction, action)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private boolean _isBooleanPropertyValue(
@@ -794,32 +876,32 @@ public class DDMFormEvaluatorHelper {
 		Map<Locale, String> map = value.getValues();
 
 		for (Map.Entry<Locale, String> entry : map.entrySet()) {
-			if (Validator.isNotNull(entry.getValue())) {
-				DDMFormFieldValueLocalizer ddmFormFieldValueLocalizer =
-					_ddmFormFieldTypeServicesRegistry.
-						getDDMFormFieldValueLocalizer(
-							ddmFormFieldValue.getType());
-
-				if (ddmFormFieldValueLocalizer != null) {
-					if (ddmFormFieldValueLocalizer instanceof
-							DDMFormFieldValueEditingAware) {
-
-						DDMFormFieldValueEditingAware
-							ddmFormFieldValueEditingAware =
-								(DDMFormFieldValueEditingAware)
-									ddmFormFieldValueLocalizer;
-
-						ddmFormFieldValueEditingAware.setEditingFieldValue(
-							_ddmFormEvaluatorEvaluateRequest.
-								isEditingFieldValue());
-					}
-
-					value.addString(
-						entry.getKey(),
-						ddmFormFieldValueLocalizer.localize(
-							entry.getValue(), entry.getKey()));
-				}
+			if (Validator.isNull(entry.getValue())) {
+				continue;
 			}
+
+			DDMFormFieldValueLocalizer ddmFormFieldValueLocalizer =
+				_ddmFormFieldTypeServicesRegistry.getDDMFormFieldValueLocalizer(
+					ddmFormFieldValue.getType());
+
+			if (ddmFormFieldValueLocalizer == null) {
+				continue;
+			}
+
+			if (ddmFormFieldValueLocalizer instanceof
+					DDMFormFieldValueEditingAware) {
+
+				DDMFormFieldValueEditingAware ddmFormFieldValueEditingAware =
+					(DDMFormFieldValueEditingAware)ddmFormFieldValueLocalizer;
+
+				ddmFormFieldValueEditingAware.setEditingFieldValue(
+					_ddmFormEvaluatorEvaluateRequest.isEditingFieldValue());
+			}
+
+			value.addString(
+				entry.getKey(),
+				ddmFormFieldValueLocalizer.localize(
+					entry.getValue(), entry.getKey()));
 		}
 	}
 
@@ -1180,14 +1262,12 @@ public class DDMFormEvaluatorHelper {
 		_ddmFormEvaluatorEvaluateRequest;
 	private final DDMFormEvaluatorFormValuesHelper
 		_ddmFormEvaluatorFormValuesHelper;
-	private final DDMFormEvaluatorRuleHelper _ddmFormEvaluatorRuleHelper;
 	private final DDMFormFieldTypeServicesRegistry
 		_ddmFormFieldTypeServicesRegistry;
 	private final Map<String, DDMFormField> _ddmFormFieldsMap;
 	private final Map<DDMFormEvaluatorFieldContextKey, Map<String, Object>>
 		_ddmFormFieldsPropertyChanges = new HashMap<>();
 	private final DDMFormLayout _ddmFormLayout;
-	private final DDMFormPageChangeRegistry _ddmFormPageChangeRegistry;
 	private List<String> _evaluatedActions;
 	private final Map<Integer, Integer> _pageFlow = new HashMap<>();
 

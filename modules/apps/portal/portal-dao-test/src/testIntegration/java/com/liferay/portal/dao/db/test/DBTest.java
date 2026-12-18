@@ -21,6 +21,7 @@ import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.AssumeTestRule;
 import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
+import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ObjectValuePair;
@@ -110,20 +111,52 @@ public class DBTest {
 	@Test
 	public void testAlterColumnNameNoNullableChange() throws Exception {
 		db.alterColumnName(
-			connection, TABLE_NAME_1, "nilColumn",
-			"nilColumnTest VARCHAR(75) null");
+			connection, TABLE_NAME_1, "nilColumn", "nilColumnTest");
 
 		Assert.assertTrue(
 			dbInspector.hasColumnType(
 				TABLE_NAME_1, "nilColumnTest", "VARCHAR(75) null"));
 
 		db.alterColumnName(
-			connection, TABLE_NAME_1, "notNilColumn",
-			"notNilColumnTest VARCHAR(75) not null");
+			connection, TABLE_NAME_1, "notNilColumn", "notNilColumnTest");
 
 		Assert.assertTrue(
 			dbInspector.hasColumnType(
 				TABLE_NAME_1, "notNilColumnTest", "VARCHAR(75) not null"));
+	}
+
+	@Test
+	public void testAlterColumnNameWithType() throws Exception {
+		addIndex(new String[] {"typeVarchar", "typeBoolean"});
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.dao.db.BaseDB", LoggerTestUtil.WARN)) {
+
+			db.alterColumnName(
+				connection, TABLE_NAME_1, "typeVarchar",
+				"typeVarcharTest VARCHAR(75) null");
+
+			List<String> messages = logCapture.getMessages();
+
+			Assert.assertEquals(
+				StringBundler.concat(
+					"Ignoring column definition \"typeVarcharTest VARCHAR(75) ",
+					"null\" passed as the new name of ", TABLE_NAME_1,
+					".typeVarchar"),
+				messages.get(0));
+
+			Assert.assertEquals(messages.toString(), 1, messages.size());
+		}
+
+		Assert.assertTrue(
+			dbInspector.hasColumnType(
+				TABLE_NAME_1, "typeVarcharTest", "VARCHAR(75) null"));
+
+		_validateIndex(
+			new String[] {
+				dbInspector.normalizeName("typeVarcharTest"),
+				dbInspector.normalizeName("typeBoolean")
+			});
 	}
 
 	@Test
@@ -307,8 +340,7 @@ public class DBTest {
 		addIndex(new String[] {"typeVarchar", "typeBoolean"});
 
 		db.alterColumnName(
-			connection, TABLE_NAME_1, "typeVarchar",
-			"typeVarcharTest VARCHAR(75) null");
+			connection, TABLE_NAME_1, "typeVarchar", "typeVarcharTest");
 
 		Assert.assertTrue(
 			dbInspector.hasColumn(TABLE_NAME_1, "typeVarcharTest"));
@@ -340,8 +372,7 @@ public class DBTest {
 
 	@Test
 	public void testAlterPrimaryKeyName() throws Exception {
-		db.alterColumnName(
-			connection, TABLE_NAME_1, "id", "idTest LONG not null");
+		db.alterColumnName(connection, TABLE_NAME_1, "id", "idTest");
 
 		Assert.assertTrue(
 			ArrayUtil.contains(
@@ -1267,7 +1298,7 @@ public class DBTest {
 		DBType dbType = db.getDBType();
 
 		if (dbType == DBType.DB2) {
-			return "dbms_lock.sleep";
+			return "dbms_pipe.receive_message";
 		}
 		else if ((dbType == DBType.MARIADB) || (dbType == DBType.MYSQL)) {
 			return "sleep";
@@ -1289,7 +1320,9 @@ public class DBTest {
 		DBType dbType = db.getDBType();
 
 		if (dbType == DBType.DB2) {
-			return "call dbms_lock.sleep(" + _SLOW_QUERY_SECONDS + ")";
+			return StringBundler.concat(
+				"values dbms_pipe.receive_message('",
+				RandomTestUtil.randomString(), "', ", _SLOW_QUERY_SECONDS, ")");
 		}
 		else if ((dbType == DBType.MARIADB) || (dbType == DBType.MYSQL)) {
 			return "select sleep(" + _SLOW_QUERY_SECONDS + ")";
@@ -1313,9 +1346,6 @@ public class DBTest {
 		List<IndexMetadata> indexMetadatas = _getIndexMetadatas(
 			TABLE_NAME_1, columnNames);
 
-		Assert.assertEquals(
-			indexMetadatas.toString(), 1, indexMetadatas.size());
-
 		IndexMetadata indexMetadata = indexMetadatas.get(0);
 
 		Assert.assertEquals(
@@ -1325,6 +1355,9 @@ public class DBTest {
 		Assert.assertArrayEquals(
 			ArrayUtil.sortedUnique(columnNames),
 			ArrayUtil.sortedUnique(indexMetadata.getColumnNames()));
+
+		Assert.assertEquals(
+			indexMetadatas.toString(), 1, indexMetadatas.size());
 	}
 
 	private void _wait(FutureTask<Void> futureTask, String message)

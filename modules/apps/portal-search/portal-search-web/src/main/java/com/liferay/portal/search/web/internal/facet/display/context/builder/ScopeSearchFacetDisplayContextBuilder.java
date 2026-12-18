@@ -23,7 +23,9 @@ import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.search.web.internal.facet.display.context.BucketDisplayContext;
 import com.liferay.portal.search.web.internal.facet.display.context.ScopeSearchFacetDisplayContext;
 import com.liferay.portal.search.web.internal.site.facet.configuration.SiteFacetPortletInstanceConfiguration;
-import com.liferay.portal.search.web.internal.util.DisplayContextHelperUtil;
+import com.liferay.portal.search.web.internal.util.BucketDisplayContextUtil;
+import com.liferay.portal.search.web.internal.util.DisplayContextUtil;
+import com.liferay.portal.search.web.internal.util.LimitResultCountAccuracyUtil;
 import com.liferay.portal.search.web.internal.util.comparator.BucketDisplayContextComparatorFactoryUtil;
 
 import jakarta.portlet.RenderRequest;
@@ -55,8 +57,16 @@ public class ScopeSearchFacetDisplayContextBuilder {
 		ScopeSearchFacetDisplayContext scopeSearchFacetDisplayContext =
 			new ScopeSearchFacetDisplayContext();
 
+		List<BucketDisplayContext> bucketDisplayContexts =
+			_buildBucketDisplayContexts(getTermCollectors());
+
+		if (LimitResultCountAccuracyUtil.isLimitResultCountAccuracy(_facet)) {
+			BucketDisplayContextUtil.hideFrequencies(bucketDisplayContexts);
+		}
+
 		scopeSearchFacetDisplayContext.setBucketDisplayContexts(
-			_buildBucketDisplayContexts(getTermCollectors()));
+			bucketDisplayContexts);
+
 		scopeSearchFacetDisplayContext.setDisplayStyleGroupId(
 			getDisplayStyleGroupId());
 		scopeSearchFacetDisplayContext.setNothingSelected(isNothingSelected());
@@ -178,7 +188,7 @@ public class ScopeSearchFacetDisplayContextBuilder {
 	}
 
 	protected long getDisplayStyleGroupId() {
-		return DisplayContextHelperUtil.getDisplayStyleGroupId(
+		return DisplayContextUtil.getDisplayStyleGroupId(
 			_siteFacetPortletInstanceConfiguration.
 				displayStyleGroupExternalReferenceCode(),
 			_themeDisplay);
@@ -261,16 +271,22 @@ public class ScopeSearchFacetDisplayContextBuilder {
 
 			int count = termCollector.getFrequency();
 
-			if (_countThreshold <= count) {
-				bucketDisplayContexts.add(
-					buildBucketDisplayContext(termCollector, count));
+			if (_countThreshold > count) {
+				continue;
 			}
+
+			bucketDisplayContexts.add(
+				buildBucketDisplayContext(termCollector, count));
 		}
 
-		if (_order != null) {
+		String order = BucketDisplayContextUtil.fetchOrder(
+			LimitResultCountAccuracyUtil.isLimitResultCountAccuracy(_facet),
+			_order);
+
+		if (order != null) {
 			bucketDisplayContexts.sort(
 				BucketDisplayContextComparatorFactoryUtil.
-					getBucketDisplayContextComparator(_order));
+					getBucketDisplayContextComparator(order));
 		}
 
 		return bucketDisplayContexts;

@@ -35,6 +35,7 @@ import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.ResourceBundleUtil;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.security.key.secret.SecretContextFactory;
 import com.liferay.portal.security.key.secret.SecretResolver;
 
 import com.paypal.api.payments.Agreement;
@@ -208,13 +209,15 @@ public class PayPalCommercePaymentMethod implements CommercePaymentMethod {
 					for (LinkDescription linkDescription :
 							authorizeOrder.links()) {
 
-						if (Objects.equals(
+						if (!Objects.equals(
 								PayPalCommercePaymentMethodConstants.
 									APPROVE_URL,
 								linkDescription.rel())) {
 
-							url = linkDescription.href();
+							continue;
 						}
+
+						url = linkDescription.href();
 					}
 
 					success = true;
@@ -643,12 +646,14 @@ public class PayPalCommercePaymentMethod implements CommercePaymentMethod {
 				Order createOrder = orderCreateHttpResponse.result();
 
 				for (LinkDescription linkDescription : createOrder.links()) {
-					if (Objects.equals(
+					if (!Objects.equals(
 							PayPalCommercePaymentMethodConstants.APPROVE_URL,
 							linkDescription.rel())) {
 
-						url = linkDescription.href();
+						continue;
 					}
+
+					url = linkDescription.href();
 				}
 
 				if (Validator.isNull(url)) {
@@ -1027,7 +1032,14 @@ public class PayPalCommercePaymentMethod implements CommercePaymentMethod {
 		return new APIContext(
 			payPalGroupServiceConfiguration.clientId(),
 			_secretResolver.resolve(
-				companyId, payPalGroupServiceConfiguration.clientSecret()),
+				companyId,
+				SecretContextFactory.fromSettings(
+					"clientSecret",
+					new GroupServiceSettingsLocator(
+						groupId,
+						PayPalCommercePaymentMethodConstants.
+							COMMERCE_PAYMENT_ENGINE_SERVICE_NAME)),
+				payPalGroupServiceConfiguration.clientSecret()),
 			payPalGroupServiceConfiguration.mode());
 	}
 
@@ -1161,6 +1173,12 @@ public class PayPalCommercePaymentMethod implements CommercePaymentMethod {
 
 		String clientSecret = _secretResolver.resolve(
 			commerceOrder.getCompanyId(),
+			SecretContextFactory.fromSettings(
+				"clientSecret",
+				new GroupServiceSettingsLocator(
+					commerceOrder.getGroupId(),
+					PayPalCommercePaymentMethodConstants.
+						COMMERCE_PAYMENT_ENGINE_SERVICE_NAME)),
 			payPalGroupServiceConfiguration.clientSecret());
 
 		PayPalEnvironment payPalEnvironment = new PayPalEnvironment.Sandbox(

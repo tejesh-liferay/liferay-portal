@@ -258,6 +258,16 @@ public class CommerceInventoryAuditLocalServiceWrapper
 	}
 
 	@Override
+	public com.liferay.commerce.inventory.model.CommerceInventoryAudit
+		fetchCommerceInventoryAuditByExternalReferenceCode(
+			String externalReferenceCode, long companyId) {
+
+		return _commerceInventoryAuditLocalService.
+			fetchCommerceInventoryAuditByExternalReferenceCode(
+				externalReferenceCode, companyId);
+	}
+
+	@Override
 	public com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery
 		getActionableDynamicQuery() {
 
@@ -280,6 +290,17 @@ public class CommerceInventoryAuditLocalServiceWrapper
 			commerceInventoryAuditId);
 	}
 
+	@Override
+	public com.liferay.commerce.inventory.model.CommerceInventoryAudit
+			getCommerceInventoryAuditByExternalReferenceCode(
+				String externalReferenceCode, long companyId)
+		throws com.liferay.portal.kernel.exception.PortalException {
+
+		return _commerceInventoryAuditLocalService.
+			getCommerceInventoryAuditByExternalReferenceCode(
+				externalReferenceCode, companyId);
+	}
+
 	/**
 	 * Returns a range of all the commerce inventory audits.
 	 *
@@ -300,17 +321,6 @@ public class CommerceInventoryAuditLocalServiceWrapper
 			start, end);
 	}
 
-	@Override
-	public java.util.List
-		<com.liferay.commerce.inventory.model.CommerceInventoryAudit>
-			getCommerceInventoryAudits(
-				long companyId, String sku, String unitOfMeasureKey, int start,
-				int end) {
-
-		return _commerceInventoryAuditLocalService.getCommerceInventoryAudits(
-			companyId, sku, unitOfMeasureKey, start, end);
-	}
-
 	/**
 	 * Returns the number of commerce inventory audits.
 	 *
@@ -320,14 +330,6 @@ public class CommerceInventoryAuditLocalServiceWrapper
 	public int getCommerceInventoryAuditsCount() {
 		return _commerceInventoryAuditLocalService.
 			getCommerceInventoryAuditsCount();
-	}
-
-	@Override
-	public int getCommerceInventoryAuditsCount(
-		long companyId, String sku, String unitOfMeasureKey) {
-
-		return _commerceInventoryAuditLocalService.
-			getCommerceInventoryAuditsCount(companyId, sku, unitOfMeasureKey);
 	}
 
 	@Override
@@ -402,4 +404,4 @@ public class CommerceInventoryAuditLocalServiceWrapper
 		_commerceInventoryAuditLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1298876049
+// LIFERAY-SERVICE-BUILDER-HASH:-186321893

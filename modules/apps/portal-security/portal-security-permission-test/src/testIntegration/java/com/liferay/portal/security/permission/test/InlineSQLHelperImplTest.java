@@ -31,7 +31,6 @@ import com.liferay.portal.kernel.security.permission.InlineSQLHelper;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
-import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.UserGroupRoleLocalService;
@@ -339,6 +338,11 @@ public class InlineSQLHelperImplTest {
 
 	@Test
 	public void testIsDisabledForCompanyAdminWithNewCompany() throws Exception {
+		_setPermissionChecker();
+
+		Assert.assertTrue(_inlineSQLHelper.isEnabled());
+		Assert.assertTrue(_inlineSQLHelper.isEnabled(new long[0]));
+
 		_company = CompanyTestUtil.addCompany();
 
 		_user = UserTestUtil.addCompanyAdminUser(_company);
@@ -456,7 +460,11 @@ public class InlineSQLHelperImplTest {
 
 		_setPermissionChecker();
 
-		String sql = _replacePermissionCheckJoin(_SQL_PLAIN, _groupIds);
+		String sql = _replacePermissionCheckJoin(_SQL_PLAIN);
+
+		_checkSQLComposition(sql);
+
+		sql = _replacePermissionCheckJoin(_SQL_PLAIN, _groupIds);
 
 		_checkSQLComposition(sql);
 
@@ -620,9 +628,6 @@ public class InlineSQLHelperImplTest {
 	private Company _company;
 
 	private long[] _groupIds;
-
-	@Inject
-	private GroupLocalService _groupLocalService;
 
 	@DeleteAfterTestRun
 	private Group _groupOne;

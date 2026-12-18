@@ -1,15 +1,15 @@
 import * as API from 'shared/api';
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import getCN from 'classnames';
 import Loading, {Align} from 'shared/components/Loading';
+import EditEmailReportsModal from 'shared/components/modals/EditEmailReportsModal';
 import React, {useEffect, useState} from 'react';
-import {addAlert} from 'shared/actions/alerts';
+import {addAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
-import {close, modalTypes, open} from 'shared/actions/modals';
-import {connect, ConnectedProps} from 'react-redux';
 import {sub} from 'shared/util/lang';
-import {useParams} from 'react-router-dom';
+import {useModal} from '@clayui/modal';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 export enum Frequency {
 	Daily = 'daily',
@@ -30,31 +30,20 @@ export const FREQUENCIES: {[key: string]: string} = {
 
 export const FREQUENCY_KEYS = Object.keys(FREQUENCIES);
 
-interface IEmailReportsProps
-	extends React.HTMLAttributes<HTMLElement>,
-		PropsFromRedux {
+interface IEmailReportsProps extends React.HTMLAttributes<HTMLElement> {
 	channelId: string;
 	sitesSynced?: boolean;
 }
 
-const connector = connect(null, {
-	addAlert,
-	close,
-	open,
-});
-
-type PropsFromRedux = ConnectedProps<typeof connector>;
-
 const EmailReports: React.FC<IEmailReportsProps> = ({
-	addAlert,
 	channelId,
 	className,
-	close,
-	open,
 	sitesSynced = false,
 }) => {
-	const {groupId} = useParams();
+	const {groupId} = usePageConfig();
 	const [report, setReport] = useState<Report | null>(null);
+
+	const emailReportsModal = useModal();
 
 	useEffect(() => {
 		API.preferences
@@ -76,7 +65,7 @@ const EmailReports: React.FC<IEmailReportsProps> = ({
 		API.preferences
 			.updateEmailReport({channelId, groupId, report})
 			.then(() => {
-				close();
+				emailReportsModal.onOpenChange(false);
 
 				addAlert({
 					alertType: Alert.Types.Success,
@@ -126,11 +115,7 @@ const EmailReports: React.FC<IEmailReportsProps> = ({
 							return;
 						}
 
-						open(modalTypes.EDIT_EMAIL_REPORTS, {
-							onCancel: close,
-							onSave: handleSaveReport,
-							report,
-						});
+						emailReportsModal.onOpenChange(true);
 					}}
 					size="sm"
 				>
@@ -144,8 +129,17 @@ const EmailReports: React.FC<IEmailReportsProps> = ({
 					</span>
 				</ClayButton>
 			)}
+
+			{emailReportsModal.open && report && (
+				<EditEmailReportsModal
+					observer={emailReportsModal.observer}
+					onCancel={() => emailReportsModal.onOpenChange(false)}
+					onSave={handleSaveReport}
+					report={report}
+				/>
+			)}
 		</span>
 	);
 };
 
-export default connector(EmailReports);
+export default EmailReports;

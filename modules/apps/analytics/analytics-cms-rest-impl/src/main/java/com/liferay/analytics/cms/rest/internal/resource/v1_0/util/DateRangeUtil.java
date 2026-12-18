@@ -5,14 +5,18 @@
 
 package com.liferay.analytics.cms.rest.internal.resource.v1_0.util;
 
+import com.liferay.analytics.cms.rest.internal.resource.v1_0.TimeRange;
 import com.liferay.portal.kernel.util.DateFormatFactoryUtil;
-import com.liferay.portal.kernel.util.DateUtil;
 import com.liferay.portal.kernel.util.Validator;
 
 import jakarta.validation.ValidationException;
 
 import java.text.DateFormat;
 import java.text.ParseException;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
 
 import java.util.Calendar;
 import java.util.Date;
@@ -43,12 +47,15 @@ public class DateRangeUtil {
 		if (Validator.isNotNull(rangeEnd) && Validator.isNotNull(rangeStart)) {
 			calendar.setTime(getStartDate(rangeEnd, null, rangeStart));
 
-			int delta = DateUtil.getDaysBetween(
-				_parseRangeStart(rangeStart), _parseRangeEnd(rangeEnd));
+			long delta = ChronoUnit.DAYS.between(
+				_toLocalDate(_parseRangeStart(rangeStart)),
+				_toLocalDate(_parseRangeEnd(rangeEnd)));
 
-			calendar.add(Calendar.DAY_OF_MONTH, -delta);
+			calendar.add(Calendar.DAY_OF_MONTH, -(int)Math.abs(delta));
 		}
 		else if (rangeKey != null) {
+			_validateRangeKey(rangeKey);
+
 			calendar.add(Calendar.DAY_OF_MONTH, -(rangeKey * 2));
 		}
 		else {
@@ -72,6 +79,8 @@ public class DateRangeUtil {
 			calendar.setTime(_parseRangeStart(rangeStart));
 		}
 		else if (rangeKey != null) {
+			_validateRangeKey(rangeKey);
+
 			calendar.add(Calendar.DAY_OF_MONTH, -rangeKey);
 		}
 		else {
@@ -112,6 +121,20 @@ public class DateRangeUtil {
 			throw new ValidationException(
 				"Invalid range start: " + rangeStart, parseException);
 		}
+	}
+
+	private static LocalDate _toLocalDate(Date date) {
+		return LocalDate.ofInstant(date.toInstant(), ZoneId.systemDefault());
+	}
+
+	private static void _validateRangeKey(int rangeKey) {
+		for (TimeRange timeRange : TimeRange.values()) {
+			if (timeRange.getRangeKey() == rangeKey) {
+				return;
+			}
+		}
+
+		throw new ValidationException("Invalid range key: " + rangeKey);
 	}
 
 }

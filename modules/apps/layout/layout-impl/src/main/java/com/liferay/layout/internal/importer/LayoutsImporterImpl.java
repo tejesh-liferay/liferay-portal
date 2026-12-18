@@ -51,6 +51,7 @@ import com.liferay.layout.importer.LayoutsImportStrategy;
 import com.liferay.layout.importer.LayoutsImporter;
 import com.liferay.layout.importer.LayoutsImporterResultEntry;
 import com.liferay.layout.importer.PortletPermissionsImporter;
+import com.liferay.layout.importer.PortletPreferencesPortletConfigurationImporter;
 import com.liferay.layout.internal.importer.exception.DropzoneLayoutStructureItemException;
 import com.liferay.layout.internal.importer.helper.PortletConfigurationImporterHelper;
 import com.liferay.layout.internal.importer.structure.util.CollectionItemLayoutStructureItemImporter;
@@ -133,10 +134,10 @@ import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortletKeys;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
+import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.zip.ZipReader;
-import com.liferay.portal.kernel.zip.ZipReaderFactory;
 import com.liferay.segments.service.SegmentsExperienceLocalService;
 import com.liferay.style.book.model.StyleBookEntry;
 import com.liferay.style.book.service.StyleBookEntryLocalService;
@@ -156,7 +157,6 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
-import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -191,7 +191,7 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 		List<LayoutsImporterResultEntry> layoutsImporterResultEntries =
 			new ArrayList<>();
 
-		try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+		try (ZipReader zipReader = new ZipReader(file)) {
 			_processMasterLayoutLayoutPageTemplateEntries(
 				groupId, layoutsImporterResultEntries, layoutsImportStrategy,
 				preserveItemIds, userId, zipReader);
@@ -290,7 +290,7 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 			long groupId, long layoutPageTemplateCollectionId, File file)
 		throws Exception {
 
-		try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+		try (ZipReader zipReader = new ZipReader(file)) {
 			List<String> entries = zipReader.getEntries();
 
 			for (String entry : entries) {
@@ -347,7 +347,7 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 	}
 
 	@Activate
-	protected void activate(BundleContext bundleContext) {
+	protected void activate() {
 		_addLayoutStructureItemImporter(
 			new CollectionItemLayoutStructureItemImporter());
 		_addLayoutStructureItemImporter(
@@ -372,6 +372,12 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 			new FormStepItemLayoutStructureItemImporter());
 		_addLayoutStructureItemImporter(
 			new FragmentDropZoneLayoutStructureItemImporter());
+
+		PortletConfigurationImporterHelper portletConfigurationImporterHelper =
+			new PortletConfigurationImporterHelper(
+				_layoutLocalService, _portletLocalService,
+				_portletPreferencesPortletConfigurationImporter);
+
 		_addLayoutStructureItemImporter(
 			new FragmentLayoutStructureItemImporter(
 				_companyLocalService, _depotEntryGroupRelLocalService,
@@ -379,14 +385,15 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 				_fragmentCollectionService, _fragmentEntryLinkLocalService,
 				_fragmentEntryLocalService, _fragmentEntryProcessorRegistry,
 				_fragmentEntryValidator, _fragmentRendererRegistry,
-				_portletConfigurationImporterHelper, _portletFileRepository,
+				portletConfigurationImporterHelper, _portletFileRepository,
 				_portletLocalService, _portletPermissionsImporter,
 				_segmentsExperienceLocalService));
+
 		_addLayoutStructureItemImporter(new RowLayoutStructureItemImporter());
 		_addLayoutStructureItemImporter(
 			new WidgetLayoutStructureItemImporter(
 				_fragmentEntryLinkLocalService, _fragmentEntryProcessorRegistry,
-				_portletConfigurationImporterHelper, _portletLocalService,
+				portletConfigurationImporterHelper, _portletLocalService,
 				_portletPermissionsImporter, _portletRegistry));
 	}
 
@@ -409,12 +416,14 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 		for (ClientExtensionEntryRel clientExtensionEntryRel :
 				clientExtensionEntryRels) {
 
-			if (cetExternalReferenceCode.equals(
+			if (!cetExternalReferenceCode.equals(
 					clientExtensionEntryRel.getCETExternalReferenceCode())) {
 
-				_clientExtensionEntryRelLocalService.
-					deleteClientExtensionEntryRel(clientExtensionEntryRel);
+				continue;
 			}
+
+			_clientExtensionEntryRelLocalService.deleteClientExtensionEntryRel(
+				clientExtensionEntryRel);
 		}
 
 		UnicodeProperties unicodeProperties = new UnicodeProperties(true);
@@ -1990,7 +1999,7 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 				for (PageElement childPageElement :
 						pageElement.getPageElements()) {
 
-					if (_processPageElement(
+					if (!_processPageElement(
 							new ArrayList<>(), draftLayout, layoutStructure,
 							pageDefinitionVersion, childPageElement,
 							rootLayoutStructureItem.getItemId(), position,
@@ -2000,8 +2009,10 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 									draftLayout.getPlid()),
 							warningMessages)) {
 
-						position++;
+						continue;
 					}
+
+					position++;
 				}
 			}
 
@@ -2078,14 +2089,16 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 		int childPosition = 0;
 
 		for (PageElement childPageElement : pageElement.getPageElements()) {
-			if (_processPageElement(
+			if (!_processPageElement(
 					fragmentEntryLinks, layout, layoutStructure,
 					pageDefinitionVersion, childPageElement,
 					layoutStructureItem.getItemId(), childPosition,
 					preserveItemIds, segmentsExperienceId, warningMessages)) {
 
-				childPosition++;
+				continue;
 			}
+
+			childPosition++;
 		}
 
 		return true;
@@ -2215,7 +2228,8 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 	}
 
 	private Layout _updateLayoutSettings(
-		long userId, Layout layout, Settings settings) {
+			long userId, Layout layout, Settings settings)
+		throws Exception {
 
 		if (settings == null) {
 			layout.setThemeId(null);
@@ -2442,7 +2456,21 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 				userId);
 		}
 
-		return _layoutLocalService.updateLayout(layout);
+		Layout updatedLayout = _layoutLocalService.updateLayout(layout);
+
+		if (Validator.isNull(settings.getJavascript())) {
+			return updatedLayout;
+		}
+
+		return _layoutLocalService.updateTypeSettings(
+			updatedLayout,
+			UnicodePropertiesBuilder.create(
+				true
+			).fastLoad(
+				updatedLayout.getTypeSettings()
+			).setProperty(
+				"javascript", settings.getJavascript()
+			).buildString());
 	}
 
 	private static final String _PAGE_TEMPLATE_COLLECTION_KEY_DEFAULT =
@@ -2563,10 +2591,6 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 	private Portal _portal;
 
 	@Reference
-	private PortletConfigurationImporterHelper
-		_portletConfigurationImporterHelper;
-
-	@Reference
 	private PortletFileRepository _portletFileRepository;
 
 	@Reference
@@ -2579,6 +2603,10 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 	private PortletPreferencesLocalService _portletPreferencesLocalService;
 
 	@Reference
+	private PortletPreferencesPortletConfigurationImporter
+		_portletPreferencesPortletConfigurationImporter;
+
+	@Reference
 	private PortletRegistry _portletRegistry;
 
 	@Reference
@@ -2589,9 +2617,6 @@ public class LayoutsImporterImpl implements LayoutsImporter {
 
 	@Reference
 	private ThemeLocalService _themeLocalService;
-
-	@Reference
-	private ZipReaderFactory _zipReaderFactory;
 
 	private static class Thumbnail {
 

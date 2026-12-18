@@ -64,6 +64,7 @@ AssetListEntry assetListEntry = assetListDisplayContext.getAssetListEntry();
 			<aui:input name="redirect" type="hidden" value="<%= currentURL %>" />
 			<aui:input name="backURL" type="hidden" value="<%= editAssetListDisplayContext.getBackURL() %>" />
 			<aui:input name="assetListEntryId" type="hidden" value="<%= assetListDisplayContext.getAssetListEntryId() %>" />
+			<aui:input name="audienceEntryERC" type="hidden" value="<%= assetListDisplayContext.getAudienceEntryERC() %>" />
 			<aui:input name="segmentsEntryId" type="hidden" value="<%= assetListDisplayContext.getSegmentsEntryId() %>" />
 			<aui:input name="assetEntryIds" type="hidden" />
 
@@ -73,8 +74,19 @@ AssetListEntry assetListEntry = assetListDisplayContext.getAssetListEntry();
 						verticalAlign="center"
 					>
 						<clay:content-col>
-							<%= HtmlUtil.escape(editAssetListDisplayContext.getSegmentsEntryName(editAssetListDisplayContext.getSegmentsEntryId(), locale)) %>
+							<%= HtmlUtil.escape(editAssetListDisplayContext.getVariationName(locale)) %>
 						</clay:content-col>
+
+						<c:if test="<%= editAssetListDisplayContext.isSegmentsEntryDeprecated(editAssetListDisplayContext.getSegmentsEntryId()) %>">
+							<clay:content-col
+								cssClass="inline-item-after"
+							>
+								<react:component
+									module="{SegmentsEntryDeprecationFeatureIndicator} from asset-list-web"
+									props="<%= editAssetListDisplayContext.getSegmentsEntryDeprecationFeatureIndicatorProps() %>"
+								/>
+							</clay:content-col>
+						</c:if>
 
 						<clay:content-col
 							cssClass="inline-item-after"
@@ -108,14 +120,18 @@ AssetListEntry assetListEntry = assetListDisplayContext.getAssetListEntry();
 							</span>
 						</clay:content-col>
 
-						<c:if test="<%= !editAssetListDisplayContext.isLiveGroup() %>">
+						<%
+						JSONArray assetEntryTypesJSONArray = editAssetListDisplayContext.getAssetEntryTypesJSONArray();
+						%>
+
+						<c:if test="<%= !editAssetListDisplayContext.isLiveGroup() && (assetEntryTypesJSONArray.length() > 0) %>">
 							<clay:content-col
 								containerElement="span"
 							>
 								<clay:button
 									additionalProps='<%=
 										HashMapBuilder.<String, Object>put(
-											"assetEntryTypes", editAssetListDisplayContext.getAssetEntryTypesJSONArray()
+											"assetEntryTypes", assetEntryTypesJSONArray
 										).put(
 											"groupIds", editAssetListDisplayContext.getConnectedGroupIdsString()
 										).build()
@@ -139,7 +155,7 @@ AssetListEntry assetListEntry = assetListDisplayContext.getAssetListEntry();
 					<liferay-ui:search-container-row
 						className="com.liferay.asset.list.model.AssetListEntryAssetEntryRel"
 						escapedModel="<%= true %>"
-						keyProperty="entryId"
+						keyPropertyName="assetEntryId"
 						modelVar="assetListEntryAssetEntryRel"
 					>
 

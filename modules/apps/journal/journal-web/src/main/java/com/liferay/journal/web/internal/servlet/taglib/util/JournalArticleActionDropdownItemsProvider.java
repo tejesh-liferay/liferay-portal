@@ -34,6 +34,7 @@ import com.liferay.journal.web.internal.security.permission.resource.JournalArti
 import com.liferay.journal.web.internal.security.permission.resource.JournalFolderPermission;
 import com.liferay.journal.web.internal.util.JournalPortletUtil;
 import com.liferay.journal.web.internal.util.JournalUtil;
+import com.liferay.launch.entry.permission.LaunchEntryPermission;
 import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -148,10 +149,17 @@ public class JournalArticleActionDropdownItemsProvider {
 							_article.hasApprovedVersion(),
 						_getDiscardDraftActionUnsafeConsumer()
 					).add(
-						() ->
-							FeatureFlagManagerUtil.isEnabled(
-								_article.getCompanyId(), "LPD-72278") &&
-							hasUpdatePermission && _article.isDraft(),
+						() -> {
+							if (!hasUpdatePermission || !_article.isDraft()) {
+								return false;
+							}
+
+							LaunchEntryPermission launchEntryPermission =
+								_launchEntryPermissionSnapshot.get();
+
+							return launchEntryPermission.hasAddPermission(
+								_themeDisplay.getPermissionChecker());
+						},
 						_getAddToLaunchArticleActionUnsafeConsumer()
 					).add(
 						() ->
@@ -308,14 +316,22 @@ public class JournalArticleActionDropdownItemsProvider {
 						_getRevertArticleActionConsumer(
 							_themeDisplay.getURLCurrent())
 					).add(
-						() ->
-							FeatureFlagManagerUtil.isEnabled(
-								_article.getCompanyId(), "LPD-72278") &&
-							JournalArticlePermission.contains(
-								_themeDisplay.getPermissionChecker(), _article,
-								ActionKeys.UPDATE) &&
-							(_article.getStatus() ==
-								WorkflowConstants.STATUS_APPROVED),
+						() -> {
+							if (!JournalArticlePermission.contains(
+									_themeDisplay.getPermissionChecker(),
+									_article, ActionKeys.UPDATE) ||
+								(_article.getStatus() !=
+									WorkflowConstants.STATUS_APPROVED)) {
+
+								return false;
+							}
+
+							LaunchEntryPermission launchEntryPermission =
+								_launchEntryPermissionSnapshot.get();
+
+							return launchEntryPermission.hasAddPermission(
+								_themeDisplay.getPermissionChecker());
+						},
 						_getAddToLaunchArticleActionUnsafeConsumer()
 					).build());
 				dropdownGroupItem.setSeparator(true);
@@ -1282,6 +1298,10 @@ public class JournalArticleActionDropdownItemsProvider {
 		_ddmFormValuesValidatorSnapshot = new Snapshot<>(
 			JournalArticleActionDropdownItemsProvider.class,
 			DDMFormValuesValidator.class);
+	private static final Snapshot<LaunchEntryPermission>
+		_launchEntryPermissionSnapshot = new Snapshot<>(
+			JournalArticleActionDropdownItemsProvider.class,
+			LaunchEntryPermission.class);
 
 	private final JournalArticle _article;
 	private final AssetDisplayPageFriendlyURLProvider

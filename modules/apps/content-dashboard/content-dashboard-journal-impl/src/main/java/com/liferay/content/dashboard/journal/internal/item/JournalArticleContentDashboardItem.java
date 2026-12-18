@@ -131,7 +131,7 @@ public class JournalArticleContentDashboardItem
 
 		if ((user.getUserId() == _journalArticle.getUserId()) ||
 			permissionChecker.isContentReviewer(
-				user.getCompanyId(), themeDisplay.getScopeGroupId())) {
+				_journalArticle.getCompanyId(), _journalArticle.getGroupId())) {
 
 			status = WorkflowConstants.STATUS_ANY;
 		}
@@ -522,8 +522,7 @@ public class JournalArticleContentDashboardItem
 		List<ContentDashboardItemVersion> contentDashboardItemVersions =
 			getLatestContentDashboardItemVersions(locale);
 
-		return contentDashboardItemVersions.get(
-			contentDashboardItemVersions.size() - 1);
+		return contentDashboardItemVersions.getLast();
 	}
 
 	private String _getStringValue(String infoFieldName, Locale locale) {

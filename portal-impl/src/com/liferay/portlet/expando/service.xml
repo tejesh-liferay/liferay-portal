@@ -94,7 +94,7 @@
 			<finder-column name="name" />
 		</finder>
 	</entity>
-	<entity dynamic-update-enabled="true" local-service="true" name="ExpandoValue" remote-service="true">
+	<entity dynamic-update-enabled="true" local-service="true" name="ExpandoValue" remote-service="false">
 
 		<!-- PK fields -->
 
@@ -136,10 +136,6 @@
 			<finder-column name="tableId" />
 			<finder-column name="columnId" />
 		</finder>
-		<finder name="T_R" return-type="Collection">
-			<finder-column name="tableId" />
-			<finder-column name="rowId" />
-		</finder>
 		<finder name="T_CPK" return-type="Collection">
 			<finder-column name="tableId" />
 			<finder-column name="classPK" />
@@ -152,9 +148,9 @@
 			<finder-column name="classNameId" />
 			<finder-column name="classPK" />
 		</finder>
-		<finder name="T_C_C" return-type="ExpandoValue" unique="true">
+		<finder name="T_C_C" return-type="Collection" unique="true">
 			<finder-column name="tableId" />
-			<finder-column name="columnId" />
+			<finder-column arrayable-operator="OR" name="columnId" />
 			<finder-column name="classPK" />
 		</finder>
 		<finder db-index="false" name="T_C_D" return-type="Collection">

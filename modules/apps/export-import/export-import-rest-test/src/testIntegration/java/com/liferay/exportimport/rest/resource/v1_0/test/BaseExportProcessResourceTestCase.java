@@ -25,7 +25,6 @@ import com.liferay.exportimport.rest.client.pagination.Pagination;
 import com.liferay.exportimport.rest.client.resource.v1_0.ExportProcessResource;
 import com.liferay.exportimport.rest.client.serdes.v1_0.ExportProcessSerDes;
 import com.liferay.headless.batch.engine.client.dto.v1_0.ImportTask;
-import com.liferay.headless.batch.engine.client.http.HttpInvoker.HttpResponse;
 import com.liferay.headless.batch.engine.client.resource.v1_0.ImportTaskResource;
 import com.liferay.oauth2.provider.scope.ScopeChecker;
 import com.liferay.petra.function.UnsafeTriConsumer;
@@ -42,7 +41,6 @@ import com.liferay.portal.kernel.service.ResourceActionLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.JAXRSWhiteboardTestUtil;
@@ -63,7 +61,7 @@ import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.vulcan.accept.language.AcceptLanguage;
-import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegate;
+import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilder.VulcanCRUDItemDelegateSafeCloseable;
 import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilderRegistry;
 import com.liferay.portal.vulcan.resource.EntityModelResource;
 
@@ -716,53 +714,57 @@ public abstract class BaseExportProcessResourceTestCase {
 		ExportProcess getExportProcess = exportProcessResource.getExportProcess(
 			postExportProcess.getId());
 
-		VulcanCRUDItemDelegate vulcanCRUDItemDelegate =
-			_vulcanCRUDItemDelegateBuilderRegistry.builder(
-				testCompany,
-				"com.liferay.exportimport.rest.dto.v1_0.ExportProcess"
-			).acceptLanguage(
-				new AcceptLanguage() {
+		try (VulcanCRUDItemDelegateSafeCloseable<?>
+				vulcanCRUDItemDelegateSafeCloseable =
+					_vulcanCRUDItemDelegateBuilderRegistry.builder(
+						testCompany,
+						"com.liferay.exportimport.rest.dto.v1_0.ExportProcess"
+					).acceptLanguage(
+						new AcceptLanguage() {
 
-					@Override
-					public List<Locale> getLocales() {
-						return Arrays.asList(LocaleUtil.getDefault());
-					}
+							@Override
+							public List<Locale> getLocales() {
+								return Arrays.asList(LocaleUtil.getDefault());
+							}
 
-					@Override
-					public String getPreferredLanguageId() {
-						return LocaleUtil.toLanguageId(LocaleUtil.getDefault());
-					}
+							@Override
+							public String getPreferredLanguageId() {
+								return LocaleUtil.toLanguageId(
+									LocaleUtil.getDefault());
+							}
 
-					@Override
-					public Locale getPreferredLocale() {
-						return LocaleUtil.getDefault();
-					}
+							@Override
+							public Locale getPreferredLocale() {
+								return LocaleUtil.getDefault();
+							}
 
-				}
-			).groupLocalService(
-				_groupLocalService
-			).httpServletRequest(
-				testVulcanCRUDItemDelegate_getHttpServletRequest()
-			).httpServletResponse(
-				new MockHttpServletResponse()
-			).resourceActionLocalService(
-				_resourceActionLocalService
-			).resourcePermissionLocalService(
-				_resourcePermissionLocalService
-			).roleLocalService(
-				_roleLocalService
-			).scopeChecker(
-				_scopeChecker
-			).uriInfo(
-				testVulcanCRUDItemDelegate_getUriInfo()
-			).user(
-				testVulcanCRUDItemDelegate_getUser()
-			).build();
+						}
+					).groupLocalService(
+						_groupLocalService
+					).httpServletRequest(
+						testVulcanCRUDItemDelegate_getHttpServletRequest()
+					).httpServletResponse(
+						new MockHttpServletResponse()
+					).resourceActionLocalService(
+						_resourceActionLocalService
+					).resourcePermissionLocalService(
+						_resourcePermissionLocalService
+					).roleLocalService(
+						_roleLocalService
+					).scopeChecker(
+						_scopeChecker
+					).uriInfo(
+						testVulcanCRUDItemDelegate_getUriInfo()
+					).user(
+						testVulcanCRUDItemDelegate_getUser()
+					).buildWithSafeCloseable()) {
 
-		Object item = vulcanCRUDItemDelegate.getItem(postExportProcess.getId());
+			Object item = vulcanCRUDItemDelegateSafeCloseable.getItem(
+				postExportProcess.getId());
 
-		assertEquals(
-			getExportProcess, ExportProcessSerDes.toDTO(item.toString()));
+			assertEquals(
+				getExportProcess, ExportProcessSerDes.toDTO(item.toString()));
+		}
 	}
 
 	protected HttpServletRequest
@@ -1212,7 +1214,8 @@ public abstract class BaseExportProcessResourceTestCase {
 		Page<ExportProcess> page =
 			exportProcessResource.getSiteExportProcessesPage(
 				siteExternalReferenceCode, null, RandomTestUtil.randomString(),
-				null, null, Pagination.of(1, 10), null);
+				null, RandomTestUtil.randomString(), null, Pagination.of(1, 10),
+				null);
 
 		long totalCount = page.getTotalCount();
 
@@ -1224,7 +1227,7 @@ public abstract class BaseExportProcessResourceTestCase {
 
 			page = exportProcessResource.getSiteExportProcessesPage(
 				irrelevantSiteExternalReferenceCode, null, null, null, null,
-				Pagination.of(1, (int)totalCount + 1), null);
+				null, Pagination.of(1, (int)totalCount + 1), null);
 
 			Assert.assertEquals(totalCount + 1, page.getTotalCount());
 
@@ -1245,7 +1248,7 @@ public abstract class BaseExportProcessResourceTestCase {
 				siteExternalReferenceCode, randomExportProcess());
 
 		page = exportProcessResource.getSiteExportProcessesPage(
-			siteExternalReferenceCode, null, null, null, null,
+			siteExternalReferenceCode, null, null, null, null, null,
 			Pagination.of(1, (int)totalCount + 2), null);
 
 		Assert.assertEquals(totalCount + 2, page.getTotalCount());
@@ -1293,7 +1296,8 @@ public abstract class BaseExportProcessResourceTestCase {
 
 		Page<ExportProcess> exportProcessesPage =
 			exportProcessResource.getSiteExportProcessesPage(
-				siteExternalReferenceCode, null, null, null, null, null, null);
+				siteExternalReferenceCode, null, null, null, null, null, null,
+				null);
 
 		int totalCount = GetterUtil.getInteger(
 			exportProcessesPage.getTotalCount());
@@ -1317,7 +1321,7 @@ public abstract class BaseExportProcessResourceTestCase {
 		if (totalCount >= (pageSizeLimit - 2)) {
 			Page<ExportProcess> page1 =
 				exportProcessResource.getSiteExportProcessesPage(
-					siteExternalReferenceCode, null, null, null, null,
+					siteExternalReferenceCode, null, null, null, null, null,
 					Pagination.of(
 						(int)Math.ceil((totalCount + 1.0) / pageSizeLimit),
 						pageSizeLimit),
@@ -1330,7 +1334,7 @@ public abstract class BaseExportProcessResourceTestCase {
 
 			Page<ExportProcess> page2 =
 				exportProcessResource.getSiteExportProcessesPage(
-					siteExternalReferenceCode, null, null, null, null,
+					siteExternalReferenceCode, null, null, null, null, null,
 					Pagination.of(
 						(int)Math.ceil((totalCount + 2.0) / pageSizeLimit),
 						pageSizeLimit),
@@ -1341,7 +1345,7 @@ public abstract class BaseExportProcessResourceTestCase {
 
 			Page<ExportProcess> page3 =
 				exportProcessResource.getSiteExportProcessesPage(
-					siteExternalReferenceCode, null, null, null, null,
+					siteExternalReferenceCode, null, null, null, null, null,
 					Pagination.of(
 						(int)Math.ceil((totalCount + 3.0) / pageSizeLimit),
 						pageSizeLimit),
@@ -1353,7 +1357,7 @@ public abstract class BaseExportProcessResourceTestCase {
 		else {
 			Page<ExportProcess> page1 =
 				exportProcessResource.getSiteExportProcessesPage(
-					siteExternalReferenceCode, null, null, null, null,
+					siteExternalReferenceCode, null, null, null, null, null,
 					Pagination.of(1, totalCount + 2), null);
 
 			List<ExportProcess> exportProcesses1 =
@@ -1365,7 +1369,7 @@ public abstract class BaseExportProcessResourceTestCase {
 
 			Page<ExportProcess> page2 =
 				exportProcessResource.getSiteExportProcessesPage(
-					siteExternalReferenceCode, null, null, null, null,
+					siteExternalReferenceCode, null, null, null, null, null,
 					Pagination.of(2, totalCount + 2), null);
 
 			Assert.assertEquals(totalCount + 3, page2.getTotalCount());
@@ -1378,7 +1382,7 @@ public abstract class BaseExportProcessResourceTestCase {
 
 			Page<ExportProcess> page3 =
 				exportProcessResource.getSiteExportProcessesPage(
-					siteExternalReferenceCode, null, null, null, null,
+					siteExternalReferenceCode, null, null, null, null, null,
 					Pagination.of(1, (int)totalCount + 3), null);
 
 			assertContains(
@@ -1516,12 +1520,13 @@ public abstract class BaseExportProcessResourceTestCase {
 
 		Page<ExportProcess> page =
 			exportProcessResource.getSiteExportProcessesPage(
-				siteExternalReferenceCode, null, null, null, null, null, null);
+				siteExternalReferenceCode, null, null, null, null, null, null,
+				null);
 
 		for (EntityField entityField : entityFields) {
 			Page<ExportProcess> ascPage =
 				exportProcessResource.getSiteExportProcessesPage(
-					siteExternalReferenceCode, null, null, null, null,
+					siteExternalReferenceCode, null, null, null, null, null,
 					Pagination.of(1, (int)page.getTotalCount() + 1),
 					entityField.getName() + ":asc");
 
@@ -1532,7 +1537,7 @@ public abstract class BaseExportProcessResourceTestCase {
 
 			Page<ExportProcess> descPage =
 				exportProcessResource.getSiteExportProcessesPage(
-					siteExternalReferenceCode, null, null, null, null,
+					siteExternalReferenceCode, null, null, null, null, null,
 					Pagination.of(1, (int)page.getTotalCount() + 1),
 					entityField.getName() + ":desc");
 
@@ -1667,27 +1672,32 @@ public abstract class BaseExportProcessResourceTestCase {
 			String... parameters)
 		throws Exception {
 
-		ImportTaskResource importTaskResource = ImportTaskResource.builder(
-		).authentication(
-			_testCompanyAdminUser.getEmailAddress(),
-			PropsValues.DEFAULT_ADMIN_PASSWORD
-		).endpoint(
-			testCompany.getVirtualHostname(),
-			PortalUtil.getPortalServerPort(false), "http"
-		).parameters(
-			parameters
-		).build();
+		HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
 
-		HttpResponse httpResponse =
-			importTaskResource.deleteImportTaskHttpResponse(
-				"com.liferay.exportimport.rest.dto.v1_0.ExportProcess", null,
-				null, null, null,
-				JSONUtil.putAll(
-					JSONUtil.put(
-						"externalReferenceCode", () -> externalReferenceCode
-					).put(
-						"id", () -> id
-					)));
+		httpInvoker.body(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"externalReferenceCode", () -> externalReferenceCode
+				).put(
+					"id", () -> id
+				)
+			).toString(),
+			"application/json");
+		httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
+		for (int i = 0; i < parameters.length; i += 2) {
+			httpInvoker.parameter(parameters[i], parameters[i + 1]);
+		}
+
+		httpInvoker.path(
+			"http://" + testCompany.getVirtualHostname() + ":" +
+				PortalUtil.getPortalServerPort(false) +
+					"/o/headless-batch-engine/v1.0/import-task/com.liferay.exportimport.rest.dto.v1_0.ExportProcess");
+		httpInvoker.userNameAndPassword(
+			_testCompanyAdminUser.getEmailAddress() + ":" +
+				PropsValues.DEFAULT_ADMIN_PASSWORD);
+
+		HttpInvoker.HttpResponse httpResponse = httpInvoker.invoke();
 
 		Assert.assertEquals(expectedStatusCode, httpResponse.getStatusCode());
 
@@ -2750,11 +2760,8 @@ public abstract class BaseExportProcessResourceTestCase {
 	private ScopeChecker _scopeChecker;
 
 	@Inject
-	private UserLocalService _userLocalService;
-
-	@Inject
 	private VulcanCRUDItemDelegateBuilderRegistry
 		_vulcanCRUDItemDelegateBuilderRegistry;
 
 }
-// LIFERAY-REST-BUILDER-HASH:-747273035
+// LIFERAY-REST-BUILDER-HASH:1693323531

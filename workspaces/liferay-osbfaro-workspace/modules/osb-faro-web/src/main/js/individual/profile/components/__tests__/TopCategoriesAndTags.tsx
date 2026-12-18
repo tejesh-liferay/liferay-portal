@@ -7,14 +7,12 @@ import {
 	ITopCategory,
 	ITopTag,
 } from 'shared/components/TopCategoriesAndTagsBaseCard';
-import {MemoryRouter} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {mockPreferenceReq, mockTimeRangeReq} from 'test/graphql-data';
 import {Provider} from 'react-redux';
 import {RangeKeyTimeRanges} from 'shared/util/constants';
 import {useRequest} from 'shared/hooks/useRequest';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 jest.mock('shared/api', () => ({
 	categories: {
@@ -27,11 +25,6 @@ jest.mock('shared/api', () => ({
 
 jest.mock('shared/hooks/useRequest', () => ({
 	useRequest: jest.fn(),
-}));
-
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useParams: () => ({channelId: '5', groupId: '23', id: 'ind-1'}),
 }));
 
 const mockedUseRequest = useRequest as jest.Mock;
@@ -52,14 +45,18 @@ const renderTopCategoriesAndTags = () =>
 	render(
 		<Provider store={mockStore()}>
 			<BasePage.Context.Provider value={MOCK_CONTEXT}>
-				<MemoryRouter>
+				<WorkspacePage
+					channelId="5"
+					groupId="23"
+					params={{id: INDIVIDUAL_ID}}
+				>
 					<MockedProvider
 						addTypename={false}
 						mocks={[mockTimeRangeReq(), mockPreferenceReq()]}
 					>
 						<TopCategoriesAndTags individualId={INDIVIDUAL_ID} />
 					</MockedProvider>
-				</MemoryRouter>
+				</WorkspacePage>
 			</BasePage.Context.Provider>
 		</Provider>
 	);
@@ -140,18 +137,22 @@ describe('TopCategoriesAndTags', () => {
 			renderTopCategoriesAndTags();
 
 			expect(
-				screen.getByRole('tab', {name: 'Category'})
+				screen.getByRole('tab', {name: /^category$/i})
 			).toBeInTheDocument();
-			expect(screen.getByRole('tab', {name: 'Tag'})).toBeInTheDocument();
+			expect(
+				screen.getByRole('tab', {name: /^tag$/i})
+			).toBeInTheDocument();
 		});
 
 		it('should render the Group By picker with the default metric (Impressions)', () => {
 			renderTopCategoriesAndTags();
 
-			expect(screen.getAllByText('Group By').length).toBeGreaterThan(0);
-			expect(screen.getAllByText('Impressions').length).toBeGreaterThan(
+			expect(screen.getAllByText(/^group by$/i).length).toBeGreaterThan(
 				0
 			);
+			expect(
+				screen.getAllByText(/^impressions$/i).length
+			).toBeGreaterThan(0);
 		});
 	});
 
@@ -162,7 +163,9 @@ describe('TopCategoriesAndTags', () => {
 			expect(
 				screen.getAllByText('Department Names').length
 			).toBeGreaterThan(0);
-			expect(screen.getAllByText('Department').length).toBeGreaterThan(0);
+			expect(screen.getAllByText(/^department$/i).length).toBeGreaterThan(
+				0
+			);
 			expect(screen.getAllByText('Specialties').length).toBeGreaterThan(
 				0
 			);
@@ -225,7 +228,7 @@ describe('TopCategoriesAndTags', () => {
 
 			renderTopCategoriesAndTags();
 
-			fireEvent.click(screen.getByRole('tab', {name: 'Tag'}));
+			fireEvent.click(screen.getByRole('tab', {name: /^tag$/i}));
 
 			const lastCall =
 				mockedUseRequest.mock.calls[
@@ -273,7 +276,7 @@ describe('TopCategoriesAndTags', () => {
 				},
 			});
 
-			fireEvent.click(screen.getByRole('tab', {name: 'Tag'}));
+			fireEvent.click(screen.getByRole('tab', {name: /^tag$/i}));
 
 			expect(screen.getAllByText('promo').length).toBeGreaterThan(0);
 		});
@@ -284,11 +287,11 @@ describe('TopCategoriesAndTags', () => {
 			renderTopCategoriesAndTags();
 
 			fireEvent.click(
-				screen.getAllByRole('combobox', {name: 'Group By'})[0]
+				screen.getAllByRole('combobox', {name: /^group by$/i})[0]
 			);
 
 			fireEvent.click(
-				screen.getAllByRole('option', {name: 'Downloads'})[0]
+				screen.getAllByRole('option', {name: /^downloads$/i})[0]
 			);
 
 			const lastCall =
@@ -319,7 +322,7 @@ describe('TopCategoriesAndTags', () => {
 			renderTopCategoriesAndTags();
 
 			expect(
-				screen.getAllByText('No Categories Available').length
+				screen.getAllByText(/^no categories available$/i).length
 			).toBeGreaterThan(0);
 		});
 
@@ -328,10 +331,10 @@ describe('TopCategoriesAndTags', () => {
 
 			renderTopCategoriesAndTags();
 
-			fireEvent.click(screen.getByRole('tab', {name: 'Tag'}));
+			fireEvent.click(screen.getByRole('tab', {name: /^tag$/i}));
 
 			expect(
-				screen.getAllByText('No Tags Available').length
+				screen.getAllByText(/^no tags available$/i).length
 			).toBeGreaterThan(0);
 		});
 	});

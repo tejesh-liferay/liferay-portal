@@ -41,6 +41,7 @@ import java.io.Writer;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.charset.StandardCharsets;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -491,9 +492,11 @@ public class FileImpl implements com.liferay.portal.kernel.util.File {
 		File[] fileArray = file.listFiles();
 
 		for (int i = 0; (fileArray != null) && (i < fileArray.length); i++) {
-			if (fileArray[i].isDirectory()) {
-				dirs.add(fileArray[i].getName());
+			if (!fileArray[i].isDirectory()) {
+				continue;
 			}
+
+			dirs.add(fileArray[i].getName());
 		}
 
 		return dirs.toArray(new String[0]);
@@ -511,9 +514,11 @@ public class FileImpl implements com.liferay.portal.kernel.util.File {
 		File[] fileArray = file.listFiles();
 
 		for (int i = 0; (fileArray != null) && (i < fileArray.length); i++) {
-			if (fileArray[i].isFile()) {
-				files.add(fileArray[i].getName());
+			if (!fileArray[i].isFile()) {
+				continue;
 			}
+
+			files.add(fileArray[i].getName());
 		}
 
 		return files.toArray(new String[0]);
@@ -601,7 +606,7 @@ public class FileImpl implements com.liferay.portal.kernel.util.File {
 			return null;
 		}
 
-		String s = new String(bytes, StringPool.UTF8);
+		String s = new String(bytes, StandardCharsets.UTF_8);
 
 		if (raw) {
 			return s;
@@ -877,7 +882,7 @@ public class FileImpl implements com.liferay.portal.kernel.util.File {
 		}
 
 		try (Writer writer = new OutputStreamWriter(
-				new FileOutputStream(file, append), StringPool.UTF8)) {
+				new FileOutputStream(file, append), StandardCharsets.UTF_8)) {
 
 			writer.write(s);
 		}
@@ -937,7 +942,7 @@ public class FileImpl implements com.liferay.portal.kernel.util.File {
 		write(new File(pathName, fileName), s, lazy, append);
 	}
 
-	protected void mkdirsParentFile(File file) throws IOException {
+	protected void mkdirsParentFile(File file) {
 		File parentFile = file.getParentFile();
 
 		if (parentFile == null) {

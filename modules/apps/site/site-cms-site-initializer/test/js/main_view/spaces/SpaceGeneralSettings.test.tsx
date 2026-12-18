@@ -151,6 +151,11 @@ describe('SpaceGeneralSettings', () => {
 					description: 'My space description',
 					externalReferenceCode: 'My New ERC',
 					name: 'My Space',
+					settings: {
+						...space.settings,
+						googleMapsAPIKey: '',
+						mapProviderKey: '',
+					},
 				}
 			);
 
@@ -330,6 +335,49 @@ describe('SpaceGeneralSettings', () => {
 				screen.getByText(/please-enter-no-more-than/)
 			).toBeInTheDocument();
 			expect(SpaceService.updateSpace).not.toHaveBeenCalled();
+		});
+	});
+
+	describe('Location provider', () => {
+		it('saves the instance default with an empty API key', async () => {
+			renderComponent({
+				space: {
+					...SPACE,
+					settings: {
+						...SPACE.settings!,
+						googleMapsAPIKey: 'google-maps-api-key',
+						mapProviderKey: 'GoogleMaps',
+					},
+				} as Partial<Space>,
+			});
+
+			await userEvent.click(
+				screen.getByRole('radio', {name: /^instance-default/})
+			);
+
+			await userEvent.click(screen.getByRole('button', {name: 'save'}));
+
+			await waitFor(() => {
+				expect(SpaceService.updateSpace).toHaveBeenCalledWith(
+					expect.any(String),
+					expect.objectContaining({
+						settings: expect.objectContaining({
+							googleMapsAPIKey: '',
+							mapProviderKey: '',
+						}),
+					})
+				);
+			});
+
+			await closeToast();
+		});
+
+		it('selects the instance default when the space has no provider', () => {
+			renderComponent();
+
+			expect(
+				screen.getByRole('radio', {name: /^instance-default/})
+			).toBeChecked();
 		});
 	});
 });

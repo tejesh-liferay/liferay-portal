@@ -1,6 +1,6 @@
 import * as API from 'shared/api';
 import AssociatedSegmentsList from 'contacts/components/AssociatedSegmentsList';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import NoResultsDisplay from 'shared/components/NoResultsDisplay';
 import React, {useState} from 'react';
@@ -13,8 +13,8 @@ import {
 } from 'shared/util/pagination';
 import {EntityTypes, Sizes} from 'shared/util/constants';
 import {RootState} from 'shared/store';
-import {Routes, SEGMENTS, toRoute} from 'shared/util/router';
 import {useQueryPagination} from 'shared/hooks/useQueryPagination';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 interface IFetchAssociatedSegmentsArgs {
 	[key: string]: unknown;
@@ -71,6 +71,8 @@ const AssociatedSegments: React.FC<IAssociatedSegmentsProps> = ({
 	id,
 	timeZoneId,
 }) => {
+	const {segmentsURL} = usePageConfig();
+
 	const {delta, orderIOMap, page, query} = useQueryPagination({
 		initialOrderIOMap: createOrderIOMap(NAME, getDefaultSortOrder(NAME)),
 	});
@@ -128,11 +130,7 @@ const AssociatedSegments: React.FC<IAssociatedSegmentsProps> = ({
 				button
 				className="button-root"
 				displayType="primary"
-				href={toRoute(Routes.CONTACTS_LIST_SEGMENT, {
-					channelId,
-					groupId,
-					type: SEGMENTS,
-				})}
+				href={segmentsURL}
 			>
 				{Liferay.Language.get('create-segment')}
 			</ClayLink>

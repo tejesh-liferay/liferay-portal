@@ -27,6 +27,7 @@ import com.liferay.oauth2.provider.service.OAuth2ApplicationScopeAliasesLocalSer
 import com.liferay.oauth2.provider.service.OAuth2AuthorizationLocalService;
 import com.liferay.oauth2.provider.service.OAuth2ScopeGrantLocalService;
 import com.liferay.oauth2.provider.util.OAuth2JWKValidatorUtil;
+import com.liferay.oauth2.provider.util.OAuth2TokenContentUtil;
 import com.liferay.petra.concurrent.DCLSingleton;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringBundler;
@@ -48,18 +49,26 @@ import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.settings.SystemSettingsLocator;
 import com.liferay.portal.kernel.transaction.Propagation;
 import com.liferay.portal.kernel.transaction.TransactionConfig;
 import com.liferay.portal.kernel.transaction.TransactionInvokerUtil;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.DateUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.Http;
+import com.liferay.portal.kernel.util.HttpComponentsUtil;
+import com.liferay.portal.kernel.util.InetAddressUtil;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.security.configuration.URLFetchSecurityCompanyConfiguration;
+import com.liferay.portal.security.key.secret.SecretContext;
+import com.liferay.portal.security.key.secret.SecretContextFactory;
+import com.liferay.portal.security.key.secret.SecretResolver;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -71,6 +80,8 @@ import jakarta.ws.rs.core.SecurityContext;
 import java.io.IOException;
 
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.URI;
 
 import java.nio.charset.StandardCharsets;
 
@@ -91,10 +102,8 @@ import org.apache.cxf.jaxrs.utils.ExceptionUtils;
 import org.apache.cxf.jaxrs.utils.HttpUtils;
 import org.apache.cxf.rs.security.jose.common.JoseConstants;
 import org.apache.cxf.rs.security.jose.jwk.JwkUtils;
-import org.apache.cxf.rs.security.jose.jws.JwsHeaders;
 import org.apache.cxf.rs.security.jose.jws.JwsUtils;
 import org.apache.cxf.rs.security.jose.jwt.JwtClaims;
-import org.apache.cxf.rs.security.jose.jwt.JwtToken;
 import org.apache.cxf.rs.security.oauth2.common.AccessTokenRegistration;
 import org.apache.cxf.rs.security.oauth2.common.Client;
 import org.apache.cxf.rs.security.oauth2.common.OAuthPermission;
@@ -104,6 +113,7 @@ import org.apache.cxf.rs.security.oauth2.grants.code.AbstractAuthorizationCodeDa
 import org.apache.cxf.rs.security.oauth2.grants.code.AuthorizationCodeRegistration;
 import org.apache.cxf.rs.security.oauth2.grants.code.ServerAuthorizationCodeGrant;
 import org.apache.cxf.rs.security.oauth2.grants.jwt.Constants;
+import org.apache.cxf.rs.security.oauth2.provider.ClientSecretVerifier;
 import org.apache.cxf.rs.security.oauth2.provider.OAuthJoseJwtProducer;
 import org.apache.cxf.rs.security.oauth2.provider.OAuthServiceException;
 import org.apache.cxf.rs.security.oauth2.tokens.bearer.BearerAccessToken;
@@ -127,7 +137,8 @@ import org.osgi.service.component.annotations.ReferencePolicyOption;
 	service = LiferayOAuthDataProvider.class
 )
 public class LiferayOAuthDataProvider
-	extends AbstractAuthorizationCodeDataProvider {
+	extends AbstractAuthorizationCodeDataProvider
+	implements ClientSecretVerifier {
 
 	public LiferayOAuthDataProvider() {
 		setInvisibleToClientScopes(
@@ -334,7 +345,7 @@ public class LiferayOAuthDataProvider
 		}
 
 		try {
-			return _populateAccessToken(oAuth2Authorization);
+			return _populateAccessToken(oAuth2Authorization, accessToken);
 		}
 		catch (PortalException portalException) {
 			_log.error(
@@ -364,7 +375,9 @@ public class LiferayOAuthDataProvider
 		for (OAuth2Authorization oAuth2Authorization : oAuth2Authorizations) {
 			try {
 				serverAccessTokens.add(
-					_populateAccessToken(oAuth2Authorization));
+					_populateAccessToken(
+						oAuth2Authorization,
+						oAuth2Authorization.getAccessTokenContent()));
 			}
 			catch (PortalException portalException) {
 				_log.error(
@@ -535,9 +548,6 @@ public class LiferayOAuthDataProvider
 				_populateClient(oAuth2Application, getMessageContext()),
 				refreshTokenKey, lifetime, issuedAt);
 
-			refreshToken.setAccessTokens(
-				Collections.singletonList(
-					oAuth2Authorization.getAccessTokenContent()));
 			refreshToken.setAudiences(oAuth2Authorization.getAudiencesList());
 			refreshToken.setScopes(
 				convertScopeToPermissions(
@@ -748,16 +758,13 @@ public class LiferayOAuthDataProvider
 			throw ExceptionUtils.toForbiddenException(null, null);
 		}
 
-		OAuth2Application dynamicRegistrationOAuth2Application =
+		OAuth2Application authorizationOAuth2Application =
 			_oAuth2ApplicationLocalService.fetchOAuth2Application(
 				oAuth2Authorization.getOAuth2ApplicationId());
 
 		if (!StringUtil.equals(
-				dynamicRegistrationOAuth2Application.getClientId(),
-				oAuth2Application.getClientId()) &&
-			!StringUtil.equals(
-				dynamicRegistrationOAuth2Application.getName(),
-				OAuth2ApplicationConstants.NAME_DYNAMIC_REGISTRATOR)) {
+				authorizationOAuth2Application.getClientId(),
+				oAuth2Application.getClientId())) {
 
 			if (_log.isDebugEnabled()) {
 				_log.debug(
@@ -767,8 +774,6 @@ public class LiferayOAuthDataProvider
 
 			throw ExceptionUtils.toForbiddenException(null, null);
 		}
-
-		removeClientTokens(client);
 
 		doRemoveClient(client);
 
@@ -846,7 +851,7 @@ public class LiferayOAuthDataProvider
 
 		if (oAuth2Application != null) {
 			clientId = oAuth2Application.getClientId();
-			clientSecret = _getPlaintextClientSecret(oAuth2Application);
+			clientSecret = null;
 			externalReferenceCode =
 				oAuth2Application.getExternalReferenceCode();
 		}
@@ -863,7 +868,8 @@ public class LiferayOAuthDataProvider
 			String jwks = properties.get("jwks");
 
 			if (jwks == null) {
-				jwks = _extractJwksFromJwksUri(properties.get("jwks_uri"));
+				jwks = _extractJWKSFromJWKSURI(
+					companyId, properties.get("jwks_uri"));
 			}
 
 			oAuth2Application =
@@ -936,6 +942,23 @@ public class LiferayOAuthDataProvider
 			refreshTokenContent, rememberDeviceContent);
 	}
 
+	@Override
+	public boolean validateClientSecret(Client client, String clientSecret) {
+		try {
+			Map<String, String> properties = client.getProperties();
+
+			return _oAuth2ApplicationLocalService.verifyClientSecret(
+				GetterUtil.getLong(
+					properties.get(
+						OAuth2ProviderRESTEndpointConstants.
+							PROPERTY_KEY_COMPANY_ID)),
+				client.getClientId(), clientSecret);
+		}
+		catch (PortalException portalException) {
+			throw new OAuthServiceException(portalException);
+		}
+	}
+
 	@Activate
 	@SuppressWarnings("unchecked")
 	protected void activate(Map<String, Object> properties) {
@@ -957,9 +980,18 @@ public class LiferayOAuthDataProvider
 	protected JwtClaims createJwtAccessToken(
 		ServerAccessToken serverAccessToken) {
 
-		// Fix a bug in CXF. Scopes in JWT claim should be a string.
-
 		JwtClaims jwtClaims = super.createJwtAccessToken(serverAccessToken);
+
+		OAuth2Application oAuth2Application = resolveOAuth2Application(
+			serverAccessToken.getClient());
+
+		if (oAuth2Application != null) {
+			jwtClaims.setClaim(
+				"external_reference_code",
+				oAuth2Application.getExternalReferenceCode());
+		}
+
+		// Fix a bug in CXF. Scopes in JWT claim should be a string.
 
 		List<OAuthPermission> oAuthPermissions = serverAccessToken.getScopes();
 
@@ -1153,21 +1185,6 @@ public class LiferayOAuthDataProvider
 	}
 
 	@Override
-	protected String processJwtAccessToken(JwtClaims jwtClaims) {
-		OAuthJoseJwtProducer oAuthJoseJwtProducer = getJwtAccessTokenProducer();
-
-		// Fix a bug in CXF. See
-		// https://datatracker.ietf.org/doc/html/rfc9068#section-2.1.
-
-		JwsHeaders jwsHeaders = new JwsHeaders();
-
-		jwsHeaders.setHeader("typ", "at+jwt");
-
-		return oAuthJoseJwtProducer.processJwt(
-			new JwtToken(jwsHeaders, jwtClaims));
-	}
-
-	@Override
 	protected void saveAccessToken(ServerAccessToken serverAccessToken) {
 		try {
 			_invokeTransactionally(
@@ -1195,7 +1212,8 @@ public class LiferayOAuthDataProvider
 				fetchOAuth2AuthorizationByAccessTokenContent(
 					accessTokenContent);
 
-		oAuth2Authorization.setRefreshTokenContent(refreshToken.getTokenKey());
+		oAuth2Authorization.setRefreshTokenContent(
+			OAuth2TokenContentUtil.getTokenContent(refreshToken.getTokenKey()));
 
 		Date createDate = _toDate(refreshToken.getIssuedAt());
 
@@ -1225,15 +1243,21 @@ public class LiferayOAuthDataProvider
 	private OAuthJoseJwtProducer _createJwtAccessTokenProducer() {
 		OAuthJoseJwtProducer oAuthJoseJwtProducer = new OAuthJoseJwtProducer();
 
-		OAuth2JWKValidatorUtil.validateJWK(
+		SecretContext secretContext = SecretContextFactory.fromSettings(
+			"oauth2.authorization.server.jwt.access.token.signing.json.web.key",
+			new SystemSettingsLocator(
+				OAuth2AuthorizationServerConfiguration.class.getName()));
+
+		String jwtAccessTokenSigningJSONWebKey = _secretResolver.resolve(
+			CompanyConstants.SYSTEM, secretContext,
 			_oAuth2AuthorizationServerConfiguration.
 				jwtAccessTokenSigningJSONWebKey());
 
+		OAuth2JWKValidatorUtil.validateJWK(jwtAccessTokenSigningJSONWebKey);
+
 		oAuthJoseJwtProducer.setSignatureProvider(
 			JwsUtils.getSignatureProvider(
-				JwkUtils.readJwkKey(
-					_oAuth2AuthorizationServerConfiguration.
-						jwtAccessTokenSigningJSONWebKey())));
+				JwkUtils.readJwkKey(jwtAccessTokenSigningJSONWebKey)));
 
 		return oAuthJoseJwtProducer;
 	}
@@ -1310,7 +1334,9 @@ public class LiferayOAuthDataProvider
 		serverAccessToken.setTokenType(accessToken.getTokenType());
 	}
 
-	private String _extractJwksFromJwksUri(String jwksURI) throws Exception {
+	private String _extractJWKSFromJWKSURI(long companyId, String jwksURI)
+		throws Exception {
+
 		if (Validator.isBlank(jwksURI)) {
 			return null;
 		}
@@ -1321,8 +1347,15 @@ public class LiferayOAuthDataProvider
 				OAuthConstants.INVALID_REQUEST, Response.Status.BAD_REQUEST);
 		}
 
+		if (!_isAllowedJWKSURI(companyId, jwksURI)) {
+			OAuth2ErrorUtil.reportInvalidRequestError(
+				"The JWKS URI field must use an allowed host",
+				OAuthConstants.INVALID_REQUEST, Response.Status.BAD_REQUEST);
+		}
+
 		Http.Options options = new Http.Options();
 
+		options.setFollowRedirects(false);
 		options.setLocation(jwksURI);
 
 		try {
@@ -1501,8 +1534,56 @@ public class LiferayOAuthDataProvider
 			});
 	}
 
+	private boolean _isAllowedJWKSURI(long companyId, String jwksURI) {
+		try {
+			URI uri = HttpComponentsUtil.getURI(jwksURI);
+
+			String host = uri.getHost();
+
+			if (Validator.isNull(host)) {
+				return false;
+			}
+
+			URLFetchSecurityCompanyConfiguration
+				urlFetchSecurityCompanyConfiguration =
+					_configurationProvider.getCompanyConfiguration(
+						URLFetchSecurityCompanyConfiguration.class, companyId);
+
+			String[] urlHostsAllowed =
+				urlFetchSecurityCompanyConfiguration.urlHostsAllowed();
+
+			if (ArrayUtil.isNotEmpty(urlHostsAllowed) &&
+				!ArrayUtil.contains(urlHostsAllowed, host, true)) {
+
+				return false;
+			}
+
+			if (urlFetchSecurityCompanyConfiguration.
+					urlLocalNetworkAccessEnabled()) {
+
+				return true;
+			}
+
+			InetAddress inetAddress = InetAddressUtil.getInetAddressByName(
+				host);
+
+			if (inetAddress == null) {
+				return false;
+			}
+
+			return !InetAddressUtil.isLocalInetAddress(inetAddress);
+		}
+		catch (Exception exception) {
+			if (_log.isDebugEnabled()) {
+				_log.debug(exception);
+			}
+		}
+
+		return false;
+	}
+
 	private ServerAccessToken _populateAccessToken(
-			OAuth2Authorization oAuth2Authorization)
+			OAuth2Authorization oAuth2Authorization, String tokenKey)
 		throws PortalException {
 
 		OAuth2Application oAuth2Application =
@@ -1519,8 +1600,7 @@ public class LiferayOAuthDataProvider
 		long lifetime = expires - issuedAt;
 
 		ServerAccessToken serverAccessToken = new BearerAccessToken(
-			client, oAuth2Authorization.getAccessTokenContent(), lifetime,
-			issuedAt);
+			client, tokenKey, lifetime, issuedAt);
 
 		List<String> audiencesList = oAuth2Authorization.getAudiencesList();
 
@@ -1739,7 +1819,8 @@ public class LiferayOAuthDataProvider
 						serverAccessToken.getRefreshToken());
 
 			oAuth2Authorization.setAccessTokenContent(
-				serverAccessToken.getTokenKey());
+				OAuth2TokenContentUtil.getTokenContent(
+					serverAccessToken.getTokenKey()));
 			oAuth2Authorization.setAccessTokenCreateDate(createDate);
 			oAuth2Authorization.setAccessTokenExpirationDate(expirationDate);
 			oAuth2Authorization.setAudiencesList(
@@ -1856,6 +1937,9 @@ public class LiferayOAuthDataProvider
 
 	@Reference
 	private ScopeLocator _scopeLocator;
+
+	@Reference
+	private SecretResolver _secretResolver;
 
 	@Reference
 	private ServerAuthorizationCodeGrantProvider

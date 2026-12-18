@@ -129,12 +129,6 @@ public interface AccountEntryOrganizationRelLocalService
 			long accountEntryId, long[] organizationIds)
 		throws PortalException;
 
-	public void deleteAccountEntryOrganizationRelsByAccountEntryId(
-		long accountEntryId);
-
-	public void deleteAccountEntryOrganizationRelsByOrganizationId(
-		long organizationId);
-
 	/**
 	 * @throws PortalException
 	 */
@@ -234,11 +228,6 @@ public interface AccountEntryOrganizationRelLocalService
 			long accountEntryOrganizationRelId)
 		throws PortalException;
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public AccountEntryOrganizationRel getAccountEntryOrganizationRel(
-			long accountEntryId, long organizationId)
-		throws PortalException;
-
 	/**
 	 * Returns a range of all the account entry organization rels.
 	 *
@@ -259,17 +248,8 @@ public interface AccountEntryOrganizationRelLocalService
 		long accountEntryId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<AccountEntryOrganizationRel> getAccountEntryOrganizationRels(
-		long accountEntryId, int start, int end);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public List<AccountEntryOrganizationRel>
 		getAccountEntryOrganizationRelsByOrganizationId(long organizationId);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<AccountEntryOrganizationRel>
-		getAccountEntryOrganizationRelsByOrganizationId(
-			long organizationId, int start, int end);
 
 	/**
 	 * Returns the number of account entry organization rels.
@@ -341,4 +321,4 @@ public interface AccountEntryOrganizationRelLocalService
 		AccountEntryOrganizationRel accountEntryOrganizationRel);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:799721750
+// LIFERAY-SERVICE-BUILDER-HASH:1899266543

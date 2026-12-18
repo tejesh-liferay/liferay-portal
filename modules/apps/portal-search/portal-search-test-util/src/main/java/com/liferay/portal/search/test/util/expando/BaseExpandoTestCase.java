@@ -9,7 +9,7 @@ import com.liferay.expando.kernel.model.ExpandoBridge;
 import com.liferay.expando.kernel.model.ExpandoColumn;
 import com.liferay.expando.kernel.model.ExpandoColumnConstants;
 import com.liferay.expando.kernel.service.ExpandoColumnLocalService;
-import com.liferay.expando.kernel.util.ExpandoBridgeFactory;
+import com.liferay.expando.kernel.util.ExpandoBridgeFactoryUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.search.BooleanQuery;
@@ -23,20 +23,17 @@ import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.search.analysis.FieldQueryBuilderFactory;
 import com.liferay.portal.search.expando.ExpandoBridgeUtil;
 import com.liferay.portal.search.internal.analysis.DescriptionFieldQueryBuilder;
-import com.liferay.portal.search.internal.analysis.SimpleKeywordTokenizer;
 import com.liferay.portal.search.internal.analysis.SubstringFieldQueryBuilder;
 import com.liferay.portal.search.internal.expando.ExpandoFieldQueryBuilderFactory;
 import com.liferay.portal.search.internal.expando.helper.ExpandoQueryContributorHelper;
 import com.liferay.portal.search.internal.expando.helper.ExpandoQueryContributorHelperImpl;
 import com.liferay.portal.search.internal.query.FieldQueryFactoryImpl;
 import com.liferay.portal.search.test.util.DocumentsAssert;
-import com.liferay.portal.search.test.util.IdempotentRetryAssert;
 import com.liferay.portal.search.test.util.indexing.BaseIndexingTestCase;
 import com.liferay.portal.search.test.util.indexing.DocumentCreationHelper;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.After;
 import org.junit.AfterClass;
@@ -81,6 +78,7 @@ public abstract class BaseExpandoTestCase extends BaseIndexingTestCase {
 
 	@After
 	public void tearDown() {
+		_expandoBridgeFactoryUtilMockedStatic.close();
 		_expandoBridgeUtilMockedStatic.close();
 	}
 
@@ -105,26 +103,12 @@ public abstract class BaseExpandoTestCase extends BaseIndexingTestCase {
 		assertSearch("text", 1);
 	}
 
-	protected static DescriptionFieldQueryBuilder
-		createDescriptionFieldQueryBuilder() {
-
-		return new DescriptionFieldQueryBuilder() {
-			{
-				keywordTokenizer = new SimpleKeywordTokenizer();
-			}
-		};
-	}
-
 	protected static ExpandoFieldQueryBuilderFactory
 		createExpandoFieldQueryBuilderFactory() {
 
 		return new ExpandoFieldQueryBuilderFactory() {
 			{
-				substringQueryBuilder = new SubstringFieldQueryBuilder() {
-					{
-						keywordTokenizer = new SimpleKeywordTokenizer();
-					}
-				};
+				substringQueryBuilder = new SubstringFieldQueryBuilder();
 			}
 		};
 	}
@@ -136,7 +120,7 @@ public abstract class BaseExpandoTestCase extends BaseIndexingTestCase {
 
 		ReflectionTestUtil.setFieldValue(
 			_fieldQueryFactoryImpl, "_descriptionFieldQueryBuilder",
-			createDescriptionFieldQueryBuilder());
+			new DescriptionFieldQueryBuilder());
 
 		ReflectionTestUtil.invoke(
 			_fieldQueryFactoryImpl, "activate",
@@ -164,8 +148,23 @@ public abstract class BaseExpandoTestCase extends BaseIndexingTestCase {
 	protected void assertSearch(String keywords, int expectedCount)
 		throws Exception {
 
-		IdempotentRetryAssert.retryAssert(
-			3, TimeUnit.SECONDS, () -> doAssertSearch(keywords, expectedCount));
+		BooleanQuery booleanQuery = new BooleanQuery();
+
+		SearchContext searchContext = createSearchContext();
+
+		ExpandoQueryContributorHelper expandoQueryContributorHelper =
+			createExpandoQueryContributorHelper();
+
+		expandoQueryContributorHelper.contribute(
+			keywords, booleanQuery,
+			Arrays.asList(_CLASS_NAME_KEYWORD, _CLASS_NAME_TEXT),
+			searchContext);
+
+		Hits hits = search(searchContext, booleanQuery);
+
+		DocumentsAssert.assertCount(
+			(String)searchContext.getAttribute("queryString"), hits.getDocs(),
+			Field.STATUS, expectedCount);
 	}
 
 	protected ExpandoBridge createExpandoBridge(
@@ -188,31 +187,6 @@ public abstract class BaseExpandoTestCase extends BaseIndexingTestCase {
 		);
 
 		return expandoBridge;
-	}
-
-	protected ExpandoBridgeFactory createExpandoBridgeFactory() {
-		ExpandoBridgeFactory expandoBridgeFactory = Mockito.mock(
-			ExpandoBridgeFactory.class);
-
-		Mockito.doReturn(
-			createExpandoBridge(
-				_ATTRIBUTE_KEYWORD, ExpandoColumnConstants.INDEX_TYPE_KEYWORD)
-		).when(
-			expandoBridgeFactory
-		).getExpandoBridge(
-			Mockito.anyLong(), Mockito.eq(_CLASS_NAME_KEYWORD)
-		);
-
-		Mockito.doReturn(
-			createExpandoBridge(
-				_ATTRIBUTE_TEXT, ExpandoColumnConstants.INDEX_TYPE_TEXT)
-		).when(
-			expandoBridgeFactory
-		).getExpandoBridge(
-			Mockito.anyLong(), Mockito.eq(_CLASS_NAME_TEXT)
-		);
-
-		return expandoBridgeFactory;
 	}
 
 	protected ExpandoColumn createExpandoColumn(int indexType) {
@@ -261,14 +235,12 @@ public abstract class BaseExpandoTestCase extends BaseIndexingTestCase {
 	protected ExpandoQueryContributorHelper
 		createExpandoQueryContributorHelper() {
 
+		_setUpExpandoBridgeFactoryUtil();
 		setUpExpandoBridgeUtil();
 
 		ExpandoQueryContributorHelperImpl expandoQueryContributorHelperImpl =
 			new ExpandoQueryContributorHelperImpl();
 
-		ReflectionTestUtil.setFieldValue(
-			expandoQueryContributorHelperImpl, "_expandoBridgeFactory",
-			createExpandoBridgeFactory());
 		ReflectionTestUtil.setFieldValue(
 			expandoQueryContributorHelperImpl, "_expandoColumnLocalService",
 			createExpandoColumnLocalService());
@@ -291,30 +263,6 @@ public abstract class BaseExpandoTestCase extends BaseIndexingTestCase {
 		return unicodeProperties;
 	}
 
-	protected Void doAssertSearch(String keywords, int expectedCount)
-		throws Exception {
-
-		BooleanQuery booleanQuery = new BooleanQuery();
-
-		SearchContext searchContext = createSearchContext();
-
-		ExpandoQueryContributorHelper expandoQueryContributorHelper =
-			createExpandoQueryContributorHelper();
-
-		expandoQueryContributorHelper.contribute(
-			keywords, booleanQuery,
-			Arrays.asList(_CLASS_NAME_KEYWORD, _CLASS_NAME_TEXT),
-			searchContext);
-
-		Hits hits = search(searchContext, booleanQuery);
-
-		DocumentsAssert.assertCount(
-			(String)searchContext.getAttribute("queryString"), hits.getDocs(),
-			Field.STATUS, expectedCount);
-
-		return null;
-	}
-
 	protected void setUpExpandoBridgeUtil() {
 		_expandoBridgeUtilMockedStatic.when(
 			() -> ExpandoBridgeUtil.encodeFieldName(
@@ -333,6 +281,28 @@ public abstract class BaseExpandoTestCase extends BaseIndexingTestCase {
 			() -> ExpandoBridgeUtil.getNumericSuffix(Mockito.anyInt())
 		).thenReturn(
 			StringPool.BLANK
+		);
+	}
+
+	private void _setUpExpandoBridgeFactoryUtil() {
+		ExpandoBridge keywordExpandoBridge = createExpandoBridge(
+			_ATTRIBUTE_KEYWORD, ExpandoColumnConstants.INDEX_TYPE_KEYWORD);
+
+		_expandoBridgeFactoryUtilMockedStatic.when(
+			() -> ExpandoBridgeFactoryUtil.getExpandoBridge(
+				Mockito.anyLong(), Mockito.eq(_CLASS_NAME_KEYWORD))
+		).thenReturn(
+			keywordExpandoBridge
+		);
+
+		ExpandoBridge textExpandoBridge = createExpandoBridge(
+			_ATTRIBUTE_TEXT, ExpandoColumnConstants.INDEX_TYPE_TEXT);
+
+		_expandoBridgeFactoryUtilMockedStatic.when(
+			() -> ExpandoBridgeFactoryUtil.getExpandoBridge(
+				Mockito.anyLong(), Mockito.eq(_CLASS_NAME_TEXT))
+		).thenReturn(
+			textExpandoBridge
 		);
 	}
 
@@ -358,6 +328,9 @@ public abstract class BaseExpandoTestCase extends BaseIndexingTestCase {
 	private static FieldQueryFactoryImpl _fieldQueryFactoryImpl;
 	private static ServiceRegistration<?> _fieldQueryFactoryServiceRegistration;
 
+	private final MockedStatic<ExpandoBridgeFactoryUtil>
+		_expandoBridgeFactoryUtilMockedStatic = Mockito.mockStatic(
+			ExpandoBridgeFactoryUtil.class);
 	private final MockedStatic<ExpandoBridgeUtil>
 		_expandoBridgeUtilMockedStatic = Mockito.mockStatic(
 			ExpandoBridgeUtil.class);

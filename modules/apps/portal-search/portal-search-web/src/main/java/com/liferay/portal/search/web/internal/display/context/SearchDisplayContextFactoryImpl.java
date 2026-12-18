@@ -8,8 +8,6 @@ package com.liferay.portal.search.web.internal.display.context;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.util.Portal;
-import com.liferay.portal.search.context.SearchContextFactory;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.searcher.Searcher;
 import com.liferay.portal.search.summary.SummaryBuilderFactory;
 
@@ -36,10 +34,8 @@ public class SearchDisplayContextFactoryImpl
 
 		return new SearchDisplayContext(
 			renderRequest, portletPreferences, portal, language, searcher,
-			new IndexSearchPropsValuesImpl(),
 			new ClassicPortletURLFactoryImpl(renderRequest, renderResponse),
-			summaryBuilderFactory, searchContextFactory,
-			searchRequestBuilderFactory, _jsonFactory);
+			summaryBuilderFactory, _jsonFactory);
 	}
 
 	@Reference
@@ -47,12 +43,6 @@ public class SearchDisplayContextFactoryImpl
 
 	@Reference
 	protected Portal portal;
-
-	@Reference
-	protected SearchContextFactory searchContextFactory;
-
-	@Reference
-	protected SearchRequestBuilderFactory searchRequestBuilderFactory;
 
 	@Reference
 	protected Searcher searcher;

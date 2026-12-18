@@ -1,6 +1,7 @@
 import * as API from 'shared/api';
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayModal from '@clayui/modal';
+import ClayIcon from 'shared/components/Icon';
 import ClayLabel from '@clayui/label';
 import ClayLink from '@clayui/link';
 import ClayList from '@clayui/list';
@@ -14,7 +15,6 @@ import getCN from 'classnames';
 import InfoPopover from 'shared/components/InfoPopover';
 import Input from 'shared/components/Input';
 import Label from 'shared/components/form/Label';
-import Modal from 'shared/components/modal';
 import React, {FC, useEffect, useRef, useState} from 'react';
 import Select from 'shared/components/Select';
 import URLConstants from 'shared/util/url-constants';
@@ -26,13 +26,12 @@ import {DataSourceTypes, OrderByDirections} from 'shared/util/constants';
 import {fetchDataSource} from 'shared/actions/data-sources';
 import {get, noop, upperFirst} from 'lodash';
 import {getDefaultChannel} from 'shared/components/channels-menu';
-import {Routes, toRoute} from 'shared/util/router';
 import {sub} from 'shared/util/lang';
 import {Text} from '@clayui/core';
 import {useInterval} from 'shared/hooks/useInterval';
 import {useLazyQuery} from '@apollo/client';
-import {useLDPEnabled} from 'shared/hooks/useLDPEnabled';
-import {withHistory} from 'shared/hoc';
+import {usePageConfig} from 'shared/context/pageConfig';
+import {setUriQueryValues} from 'shared/util/url';
 
 const TIMEOUT_INTERVAL = 5000;
 
@@ -75,9 +74,6 @@ interface IConnectDXPWrapperProps {
 		groupId: string;
 		id: string;
 	}) => DataSource;
-	history: {
-		push: (path: string) => void;
-	};
 	isUpgrading: boolean;
 	onDxpConnected: (dxpConnected: boolean) => void;
 	onPrevious?: () => void;
@@ -92,15 +88,16 @@ const ConnectDXP: React.FC<IConnectDXPWrapperProps & IConnectDXPProps> = ({
 	dxpConnected,
 	fetchDataSource,
 	groupId,
-	history,
 	onClose,
 	onDxpConnected,
 	onNext,
 	onboarding,
 }) => {
+	const {dataSourceURL, dataSourcesURL, ldpEnabled, sitesURL} =
+		usePageConfig();
+
 	const {channelDispatch} = useChannelContext();
 	const [token, setToken] = useState<string>('');
-	const LDPEnabled = useLDPEnabled({groupId});
 
 	const [getDataSources, {data}] = useLazyQuery<DataSourceData>(
 		DataSourceQuery,
@@ -165,7 +162,7 @@ const ConnectDXP: React.FC<IConnectDXPWrapperProps & IConnectDXPProps> = ({
 		API.channels.fetchAll({groupId}).then(({items}) => {
 			const channelId = get(items, [0, 'id']);
 
-			history.push(toRoute(Routes.SITES, {channelId, groupId}));
+			Liferay.Util.navigate(setUriQueryValues({channelId}, sitesURL));
 
 			channelDispatch?.({
 				payload: getDefaultChannel(channelId, items),
@@ -191,44 +188,50 @@ const ConnectDXP: React.FC<IConnectDXPWrapperProps & IConnectDXPProps> = ({
 		const id = get(data, ['dataSources', 0, 'id'], null);
 
 		if (id) {
-			return toRoute(Routes.SETTINGS_DATA_SOURCE, {groupId, id});
+			return setUriQueryValues({id}, dataSourceURL);
 		}
 
-		return toRoute(Routes.SETTINGS_DATA_SOURCE_LIST, {groupId});
+		return dataSourcesURL;
 	};
 
 	return (
 		<>
-			<Modal.Header onClose={onClose} />
+			<ClayModal.Header />
 
-			<Modal.Body>
-				<div className="analytics-to-dxp-container">
+			<ClayModal.Body>
+				<div className="align-items-center d-flex justify-content-around mb-5 w-100">
 					<ClayIcon
 						className="icon-root icon-size-xl"
 						symbol="dxp_icon"
 					/>
 
 					<ClayIcon
-						className={getCN('arrows icon-root icon-size-lg', {
-							connected: dxpConnected,
+						className={getCN('icon-root icon-size-lg', {
+							'text-info': !dxpConnected,
+							'text-success': dxpConnected,
 						})}
 						symbol="ac_horizontal_arrows"
 					/>
 
 					<ClayIcon
-						className={getCN('icon-root icon-size-xl', {
-							'logo-disconnected': !dxpConnected,
-						})}
-						symbol={LDPEnabled ? 'ldp_logo' : 'ac_logo'}
+						className="icon-root icon-size-xl"
+						style={
+							dxpConnected ? undefined : {filter: 'grayscale(1)'}
+						}
+						symbol={ldpEnabled ? 'ldp_logo' : 'ac_logo'}
 					/>
 				</div>
 
 				<div className="text-center mb-4">
-					<Text size={10} weight="bold">
+					<Text size={6} weight="bold">
 						{dxpConnected
-							? Liferay.Language.get(
-									'your-dxp-instance-is-connected-to-analytics-cloud'
-								)
+							? ldpEnabled
+								? Liferay.Language.get(
+										'your-dxp-instance-is-connected-to-liferay-data-platform'
+									)
+								: Liferay.Language.get(
+										'your-dxp-instance-is-connected-to-analytics-cloud'
+									)
 							: Liferay.Language.get(
 									'connect-your-dxp-analytics'
 								)}
@@ -239,41 +242,49 @@ const ConnectDXP: React.FC<IConnectDXPWrapperProps & IConnectDXPProps> = ({
 					<>
 						<TokenInput token={token} />
 
-						<FixPackSelect />
+						<FixPackSelect ldpEnabled={ldpEnabled} />
 					</>
 				)}
 
 				{dxpConnected && <DxpSyncTable />}
-			</Modal.Body>
+			</ClayModal.Body>
 
-			<Modal.Footer>
-				<div>
-					{!(dxpConnected && onboarding) && (
-						<ClayButton
-							className="button-root"
-							disabled={dxpConnected}
-							displayType="secondary"
-							onClick={onboarding ? () => onNext?.() : onClose}
-						>
-							{onboarding
-								? Liferay.Language.get('skip')
-								: Liferay.Language.get('cancel')}
-						</ClayButton>
-					)}
+			<ClayModal.Footer
+				last={
+					<ClayButton.Group spaced>
+						<div>
+							{!(dxpConnected && onboarding) && (
+								<ClayButton
+									className="button-root"
+									disabled={dxpConnected}
+									displayType="secondary"
+									onClick={
+										onboarding ? () => onNext?.() : onClose
+									}
+								>
+									{onboarding
+										? Liferay.Language.get('skip')
+										: Liferay.Language.get('cancel')}
+								</ClayButton>
+							)}
 
-					<ClayLink
-						button
-						className="button-root ml-2"
-						displayType="primary"
-						href={getNavHref()}
-						onClick={() => (onboarding ? onNext?.() : onClose())}
-					>
-						{onboarding
-							? Liferay.Language.get('next')
-							: Liferay.Language.get('done')}
-					</ClayLink>
-				</div>
-			</Modal.Footer>
+							<ClayLink
+								button
+								className="button-root ml-2"
+								displayType="primary"
+								href={getNavHref()}
+								onClick={() =>
+									onboarding ? onNext?.() : onClose()
+								}
+							>
+								{onboarding
+									? Liferay.Language.get('next')
+									: Liferay.Language.get('done')}
+							</ClayLink>
+						</div>
+					</ClayButton.Group>
+				}
+			/>
 		</>
 	);
 };
@@ -324,16 +335,16 @@ const DxpSyncTable: FC<React.HTMLAttributes<HTMLElement>> = () => {
 			<ClayList>
 				<ClayList.Item flex>
 					<ClayList.ItemField expand>
-						<Text size={3} weight="bold">
+						<Text size={4} weight="bold">
 							{Liferay.Language.get('sites')}
 						</Text>
 					</ClayList.ItemField>
 
 					<ClayList.ItemField>
 						<ClayLabel
-							className="text-uppercase"
 							displayType={sitesDisplay as any}
-							large
+							inverse
+							size="lg"
 						>
 							{sitesLabel}
 						</ClayLabel>
@@ -342,16 +353,16 @@ const DxpSyncTable: FC<React.HTMLAttributes<HTMLElement>> = () => {
 
 				<ClayList.Item flex>
 					<ClayList.ItemField expand>
-						<Text size={3} weight="bold">
+						<Text size={4} weight="bold">
 							{Liferay.Language.get('contacts')}
 						</Text>
 					</ClayList.ItemField>
 
 					<ClayList.ItemField>
 						<ClayLabel
-							className="text-uppercase"
 							displayType={contactsDisplay as any}
-							large
+							inverse
+							size="lg"
 						>
 							{contactslabel}
 						</ClayLabel>
@@ -360,7 +371,7 @@ const DxpSyncTable: FC<React.HTMLAttributes<HTMLElement>> = () => {
 			</ClayList>
 
 			<div className="mt-2">
-				<Text color="secondary" size={3}>
+				<Text color="secondary" size={4}>
 					{Liferay.Language.get(
 						'you-can-check-your-data-source-syncing-status-under-settings-in-data-sources,-or-continue-configuring-your-data-source-on-your-dxp-instance'
 					)}
@@ -370,18 +381,22 @@ const DxpSyncTable: FC<React.HTMLAttributes<HTMLElement>> = () => {
 	);
 };
 
-const FixPackSelect: FC<React.HTMLAttributes<HTMLElement>> = () => {
+const FixPackSelect: FC<{ldpEnabled: boolean}> = ({ldpEnabled}) => {
 	const dxpVersionsList = Object.keys(DXP_VERSIONS);
 	const [dxpVersion, setDxpVersion] = useState<string>(dxpVersionsList[0]);
 
 	return (
 		<>
 			<div className="mt-1">
-				<Text color="secondary" size={3}>
+				<Text color="secondary" size={4}>
 					{sub(
-						Liferay.Language.get(
-							'x-to-learn-how-to-connect-liferay-dxp-to-analytics-cloud'
-						),
+						ldpEnabled
+							? Liferay.Language.get(
+									'x-to-learn-how-to-connect-liferay-dxp-to-liferay-data-platform'
+								)
+							: Liferay.Language.get(
+									'x-to-learn-how-to-connect-liferay-dxp-to-analytics-cloud'
+								),
 						[
 							<ClayLink
 								href={URLConstants.HelpConnectDxp}
@@ -457,9 +472,7 @@ const FixPackSelect: FC<React.HTMLAttributes<HTMLElement>> = () => {
 
 const TokenInput: FC<ITokenInputProps> = ({token}) => {
 	const [tokenCopied, setTokenCopied] = useState(false);
-	const copyButtonClassName = getCN('copy-button', {
-		'input-success': tokenCopied,
-	});
+	const copyButtonClassName = 'copy-button';
 
 	const _inputRef = useRef<any>();
 
@@ -481,11 +494,12 @@ const TokenInput: FC<ITokenInputProps> = ({token}) => {
 			</div>
 
 			<Input.Group>
-				<Input.GroupItem position="prepend">
+				<Input.GroupItem
+					className={getCN({'has-success': tokenCopied})}
+					position="prepend"
+				>
 					<Input
-						className={getCN('text-truncate', {
-							'input-success': tokenCopied,
-						})}
+						className="text-truncate"
 						inset="after"
 						onChange={noop}
 						onClick={selectAll}
@@ -513,7 +527,6 @@ const TokenInput: FC<ITokenInputProps> = ({token}) => {
 };
 
 export default compose<any>(
-	withHistory,
 	connect(null, {
 		fetchDataSource,
 	})

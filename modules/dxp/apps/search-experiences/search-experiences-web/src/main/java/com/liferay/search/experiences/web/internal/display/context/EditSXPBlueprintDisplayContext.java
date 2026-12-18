@@ -18,6 +18,7 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
+import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.site.item.selector.SiteItemSelectorCriterion;
@@ -87,18 +88,19 @@ public class EditSXPBlueprintDisplayContext {
 		).put(
 			"selectScopeURL",
 			() -> {
-				ItemSelectorCriterion itemSelectorCriterion =
+				GroupItemSelectorCriterion groupItemSelectorCriterion =
 					new GroupItemSelectorCriterion();
 
-				itemSelectorCriterion.setDesiredItemSelectorReturnTypes(
+				groupItemSelectorCriterion.setDesiredItemSelectorReturnTypes(
 					new GroupItemSelectorReturnType());
+				groupItemSelectorCriterion.setIncludeAllVisibleGroups(true);
 
 				return PortletURLBuilder.create(
 					_itemSelector.getItemSelectorURL(
 						RequestBackedPortletURLFactoryUtil.create(
 							_renderRequest),
 						_renderResponse.getNamespace() + "selectSite",
-						itemSelectorCriterion)
+						groupItemSelectorCriterion)
 				).buildString();
 			}
 		).put(
@@ -129,7 +131,8 @@ public class EditSXPBlueprintDisplayContext {
 			return _redirect;
 		}
 
-		String redirect = ParamUtil.getString(_renderRequest, "redirect");
+		String redirect = PortalUtil.escapeRedirect(
+			ParamUtil.getString(_renderRequest, "redirect"));
 
 		if (Validator.isNull(redirect)) {
 			redirect = PortletURLBuilder.createRenderURL(

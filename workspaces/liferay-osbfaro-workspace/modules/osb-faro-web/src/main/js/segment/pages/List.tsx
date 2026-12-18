@@ -4,13 +4,16 @@ import BasePage from 'shared/components/base-page';
 import Card from 'shared/components/Card';
 import ClayButton from '@clayui/button';
 import ClayDropDown, {Align} from '@clayui/drop-down';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import CrossPageSelect from 'shared/hoc/CrossPageSelect';
+import DataValue from 'shared/components/DataValue';
 import LinkCell from 'shared/components/table/cell-components/LinkCell';
 import getCN from 'classnames';
 import Nav from 'shared/components/Nav';
 import NoResultsDisplay from 'shared/components/NoResultsDisplay';
+import ManageSegmentNotificationsModal from 'shared/components/modals/ManageSegmentNotificationsModal';
+import UnassignedSegmentsModal from 'shared/components/modals/unassigned-segments-modal';
 import React, {useContext, useEffect, useRef, useState} from 'react';
 import RowActions from 'shared/components/RowActions';
 import SearchableEntityTable from 'shared/components/SearchableEntityTable';
@@ -27,24 +30,8 @@ import {
 	withSelectionProvider,
 } from 'shared/context/selection';
 import {ALERT_CONFIG_MAP, AlertTypes} from 'shared/components/Alert';
-import {close, modalTypes, open} from 'shared/actions/modals';
-import {FilterByType} from 'shared/types';
-import {compose} from 'shared/hoc';
-import {connect, ConnectedProps} from 'react-redux';
 import {createOrderIOMap} from 'shared/util/pagination';
-import {
-	DATE_MODIFIED,
-	INDIVIDUAL_COUNT,
-	LAST_MEMBERSHIP_UPDATE_DATE,
-	Routes,
-	SEGMENT_CATEGORY,
-	SEGMENT_STATE,
-	SEGMENT_TYPE,
-	SEGMENTS,
-	setUriQueryValue,
-	toRoute,
-	USER_NAME,
-} from 'shared/util/router';
+import {setUriQueryValue, setUriQueryValues} from 'shared/util/url';
 import {DateCell} from 'shared/components/table/cell-components';
 import {
 	formatDateToTimeZone,
@@ -57,34 +44,29 @@ import {
 	paginationDefaults,
 } from 'shared/util/pagination';
 import {isNil} from 'lodash';
-import {Link} from 'react-router-dom';
 import {OrderedMap} from 'immutable';
 import {OrderParams} from 'shared/util/records';
 import {
+	DATE_MODIFIED,
+	INDIVIDUAL_COUNT,
+	LAST_MEMBERSHIP_UPDATE_DATE,
+	SEGMENT_CATEGORY,
+	SEGMENT_STATE,
+	SEGMENT_TYPE,
 	SegmentCategories,
 	SegmentStates,
 	SegmentTypes,
 	Sizes,
+	USER_NAME,
 } from 'shared/util/constants';
-import {setUriQueryValues} from 'shared/util/router';
 import {sub} from 'shared/util/lang';
 import {toThousands} from 'shared/util/numbers';
+import {useModal} from '@clayui/modal';
 import {useChannelContext} from 'shared/context/channel';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
 import {useDeleteSegments} from 'segment/hooks/useDeleteSegments';
-import {useLDPEnabled} from 'shared/hooks/useLDPEnabled';
 import {useQueryPagination} from 'shared/hooks/useQueryPagination';
 import {useRequest} from 'shared/hooks/useRequest';
-
-export interface FetchSegmentsParams {
-	channelId: string;
-	delta?: number;
-	filterBy: FilterByType;
-	groupId: string;
-	orderIOMap: OrderedMap<string, OrderParams>;
-	page: number;
-	query: string;
-}
+import {usePageConfig} from 'shared/context/pageConfig';
 
 function fetchDisabledSegments(
 	channelId: string,
@@ -100,14 +82,9 @@ function fetchDisabledSegments(
 	});
 }
 
-const connector = connect(null, {close, open});
-
-type PropsFromRedux = ConnectedProps<typeof connector>;
-
-interface IListProps extends PropsFromRedux {
+interface IListProps {
 	channelId: string;
 	groupId: string;
-	history: any;
 }
 
 const SEGMENT_CATEGORIES_LABEL_MAP = {
@@ -130,16 +107,25 @@ const SEGMENT_TYPES_LABEL_MAP = {
 const isMembershipProcessing = (lastMembershipUpdateDate: number | null) =>
 	isNil(lastMembershipUpdateDate);
 
-const getMembershipLabel = (count: number, accountSegment: boolean) => {
-	if (!count) {
-		return '-';
-	}
-
+const getMembershipLabel = (
+	count: number,
+	accountSegment: boolean,
+	processing: boolean
+) => {
 	const membershipLabel = accountSegment
 		? Liferay.Language.get('x-accounts')
 		: Liferay.Language.get('x-individuals');
 
-	return sub(membershipLabel.toLowerCase(), [toThousands(count)]);
+	return (
+		<DataValue
+			format={(value) =>
+				sub(membershipLabel.toLowerCase(), [toThousands(value)])
+			}
+			processing={processing}
+			type="count"
+			value={count}
+		/>
+	);
 };
 
 const FILTER_BY_OPTIONS = [
@@ -206,17 +192,16 @@ const ORDER_BY_OPTIONS = [
 	},
 ];
 
-export const List: React.FC<IListProps> = ({
-	channelId,
-	close,
-	groupId,
-	history,
-	open,
-}) => {
-	const currentUser = useCurrentUser();
-	const LDPEnabled = useLDPEnabled({groupId});
+export const List: React.FC<IListProps> = ({channelId, groupId}) => {
+	const config = usePageConfig();
+
+	const {currentUser, editSegmentURL, ldpEnabled, segmentURL} = config;
 	const {selectedChannel} = useChannelContext();
-	const deleteSegments = useDeleteSegments(groupId);
+	const {deleteSegments, deleteSegmentsModal} = useDeleteSegments(groupId);
+	const notificationsModal = useModal();
+	const unassignedModal = useModal();
+
+	const [notificationsSegmentId, setNotificationsSegmentId] = useState('');
 	const _tableRef = useRef<HTMLDivElement & SearchableEntityTable>();
 
 	const {selectedItems, selectionDispatch} = useSelectionContext();
@@ -299,16 +284,16 @@ export const List: React.FC<IListProps> = ({
 					'some-of-your-segments-are-disabled-because-a-data-source-has-been-removed-x'
 				),
 				[
-					<Link
-						key="DISABLED_SEGMENTS"
-						to={setUriQueryValue(
+					<a
+						href={setUriQueryValue(
 							window.location.href,
 							SEGMENT_STATE,
 							SegmentStates.Disabled
 						)}
+						key="DISABLED_SEGMENTS"
 					>
 						{Liferay.Language.get('view-disabled-segments')}
-					</Link>,
+					</a>,
 				],
 				false
 			),
@@ -318,16 +303,7 @@ export const List: React.FC<IListProps> = ({
 	];
 
 	const handleUnassignedSegmentsAlert = () => {
-		const openModal = () => {
-			open(
-				modalTypes.UNASSIGNED_SEGMENTS_MODAL,
-				{
-					groupId,
-					onClose: close,
-				},
-				{closeOnBlur: false}
-			);
-		};
+		const openModal = () => unassignedModal.onOpenChange(true);
 
 		return {
 			message: sub(
@@ -371,7 +347,7 @@ export const List: React.FC<IListProps> = ({
 				_tableRef?.current?.reload();
 
 				if (items.length === 1 && page !== 1) {
-					history.push(
+					Liferay.Util.navigate(
 						setUriQueryValue(
 							window.location.href,
 							'page',
@@ -395,34 +371,23 @@ export const List: React.FC<IListProps> = ({
 	}) => {
 		const commonActions = [
 			{
-				href: toRoute(Routes.CONTACTS_SEGMENT, {
-					channelId,
-					groupId,
-					id,
-					type: SEGMENTS,
-				}),
+				href: setUriQueryValues({id}, segmentURL),
 				iconSymbol: 'view',
 				label: Liferay.Language.get('view'),
 			},
 			{
-				href: toRoute(Routes.CONTACTS_SEGMENT_EDIT, {
-					channelId,
-					groupId,
-					id,
-					type: SEGMENTS,
-				}),
+				href: setUriQueryValues({id}, editSegmentURL),
 				iconSymbol: 'pencil',
 				label: Liferay.Language.get('edit'),
 			},
 			{
 				iconSymbol: 'bell-on',
 				label: Liferay.Language.get('manage-notifications'),
-				onClick: () =>
-					open(modalTypes.MANAGE_SEGMENT_NOTIFICATIONS_MODAL, {
-						groupId,
-						onClose: close,
-						segmentId: id,
-					}),
+				onClick: () => {
+					setNotificationsSegmentId(id);
+
+					notificationsModal.onOpenChange(true);
+				},
 			},
 			{
 				className: 'text-danger',
@@ -452,7 +417,7 @@ export const List: React.FC<IListProps> = ({
 				<Nav>
 					<Nav.Item>
 						<div className="d-flex align-items-center">
-							{!LDPEnabled && (
+							{!ldpEnabled && (
 								<ClayLink
 									aria-disabled={error || loading}
 									button
@@ -464,10 +429,7 @@ export const List: React.FC<IListProps> = ({
 									displayType="primary"
 									href={setUriQueryValues(
 										{type: SegmentTypes.Batch},
-										toRoute(
-											Routes.CONTACTS_SEGMENT_CREATE,
-											{channelId, groupId}
-										)
+										editSegmentURL
 									)}
 									small
 								>
@@ -475,15 +437,11 @@ export const List: React.FC<IListProps> = ({
 								</ClayLink>
 							)}
 
-							{LDPEnabled && (
+							{ldpEnabled && (
 								<ClayDropDown
 									alignmentPosition={Align.BottomRight}
 									trigger={
 										<ClayButton
-											aria-label={
-												pageActionsLabel &&
-												Liferay.Language.get('menu')
-											}
 											className="button-root p-2 rounded-lg"
 											disabled={error || loading}
 											displayType="primary"
@@ -510,10 +468,7 @@ export const List: React.FC<IListProps> = ({
 														SegmentCategories.Account,
 													type: SegmentTypes.Batch,
 												},
-												toRoute(
-													Routes.CONTACTS_SEGMENT_CREATE,
-													{channelId, groupId}
-												)
+												editSegmentURL
 											)}
 										>
 											{Liferay.Language.get(
@@ -531,10 +486,7 @@ export const List: React.FC<IListProps> = ({
 											data-testid="batch-segment-dropdown-item"
 											href={setUriQueryValues(
 												{type: SegmentTypes.Batch},
-												toRoute(
-													Routes.CONTACTS_SEGMENT_CREATE,
-													{channelId, groupId}
-												)
+												editSegmentURL
 											)}
 										>
 											{Liferay.Language.get(
@@ -546,10 +498,7 @@ export const List: React.FC<IListProps> = ({
 											data-testid="real-time-segment-dropdown-item"
 											href={setUriQueryValues(
 												{type: SegmentTypes.RealTime},
-												toRoute(
-													Routes.CONTACTS_SEGMENT_CREATE,
-													{channelId, groupId}
-												)
+												editSegmentURL
 											)}
 										>
 											{Liferay.Language.get(
@@ -596,11 +545,14 @@ export const List: React.FC<IListProps> = ({
 		>
 			<BasePage.Header
 				breadcrumbs={[
-					breadcrumbs.getHome({
-						channelId,
-						groupId,
-						label: selectedChannel && selectedChannel.name,
-					}),
+					breadcrumbs.getHome(
+						{
+							channelId,
+							groupId,
+							label: selectedChannel && selectedChannel.name,
+						},
+						config
+					),
 				]}
 				groupId={groupId}
 			>
@@ -628,12 +580,12 @@ export const List: React.FC<IListProps> = ({
 									cellRenderer: LinkCell,
 									cellRendererProps: {
 										hrefFormatter: (data: {id: string}) =>
-											toRoute(Routes.CONTACTS_SEGMENT, {
-												channelId,
-												groupId,
-												id: data.id,
-												type: SEGMENTS,
-											}),
+											setUriQueryValues(
+												{
+													id: data.id,
+												},
+												segmentURL
+											),
 									},
 									className: 'table-cell-expand',
 									label: Liferay.Language.get('segment-name'),
@@ -720,18 +672,15 @@ export const List: React.FC<IListProps> = ({
 										return (
 											<td className="table-cell-expand">
 												<div className="text-truncate text-right">
-													{isMembershipProcessing(
-														lastMembershipUpdateDate
-													)
-														? Liferay.Language.get(
-																'processing'
-															)
-														: getMembershipLabel(
-																accountSegment
-																	? accountsCount
-																	: individualCount,
-																accountSegment
-															)}
+													{getMembershipLabel(
+														accountSegment
+															? accountsCount
+															: individualCount,
+														accountSegment,
+														isMembershipProcessing(
+															lastMembershipUpdateDate
+														)
+													)}
 												</div>
 											</td>
 										);
@@ -747,19 +696,10 @@ export const List: React.FC<IListProps> = ({
 												| number
 												| null;
 										};
-									}) =>
-										isMembershipProcessing(
-											item.data.lastMembershipUpdateDate
-										) ? (
-											<td className={item.className}>
-												{Liferay.Language.get(
-													'processing'
-												)}
-											</td>
-										) : (
-											<DateCell
-												{...item}
-												dateFormatter={(
+									}) => (
+										<td className={item.className}>
+											<DataValue
+												format={(
 													date: string | number
 												) =>
 													formatDateToTimeZone(
@@ -767,9 +707,17 @@ export const List: React.FC<IListProps> = ({
 														getCustomDateTimeFormat()
 													)
 												}
-												datePath="lastMembershipUpdateDate"
+												processing={isMembershipProcessing(
+													item.data
+														.lastMembershipUpdateDate
+												)}
+												value={
+													item.data
+														.lastMembershipUpdateDate
+												}
 											/>
-										),
+										</td>
+									),
 									className: 'table-column-text-start',
 									label: Liferay.Language.get(
 										'last-membership-update'
@@ -854,7 +802,26 @@ export const List: React.FC<IListProps> = ({
 					</Card.Body>
 				</Card>
 			</BasePage.Body>
+
+			{deleteSegmentsModal}
+
+			{unassignedModal.open && (
+				<UnassignedSegmentsModal
+					groupId={groupId}
+					observer={unassignedModal.observer}
+					onClose={() => unassignedModal.onOpenChange(false)}
+				/>
+			)}
+
+			{notificationsModal.open && (
+				<ManageSegmentNotificationsModal
+					groupId={groupId}
+					observer={notificationsModal.observer}
+					onClose={() => notificationsModal.onOpenChange(false)}
+					segmentId={notificationsSegmentId}
+				/>
+			)}
 		</BasePage>
 	);
 };
-export default compose(connector, withSelectionProvider)(List);
+export default withSelectionProvider(List);

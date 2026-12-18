@@ -1,6 +1,6 @@
 import AttributeFilterSection from './components/AttributeFilterSection';
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import DateFilterConjunctionInput from './components/DateFilterConjunctionInput';
 import Form from 'shared/components/form';
 import OccurenceConjunctionInput from './components/OccurenceConjunctionInput';
@@ -17,6 +17,7 @@ import {
 	RelationalOperators,
 } from '../utils/constants';
 import {SegmentCategories, SegmentTypes} from 'shared/util/constants';
+import {getSegmentCategoryLabel} from 'segment/utils/labels';
 import {
 	AttributeConjunctionChangeParams,
 	Criterion,
@@ -30,6 +31,7 @@ import {
 import {fromJS, List, Map} from 'immutable';
 import {
 	getActivityKeysFromValue,
+	getApplicationIdFromValue,
 	getFilterCriterionIMapByPropertyName,
 	getFilterCriterionIMapByPropertyNamePrefix,
 	getFilterValueByPropertyName,
@@ -39,8 +41,7 @@ import {
 	removeItemsByIndex,
 } from '../utils/custom-inputs';
 import {isBoolean, isNil, isNull} from 'lodash';
-import {Modal} from 'shared/types/Modal';
-import {parseActivityKey, parseReferencedEntityId} from '../utils/utils';
+import {getReferencedEntityName, parseActivityKey} from '../utils/utils';
 
 type Touched = {
 	asset: boolean;
@@ -60,8 +61,6 @@ type Valid = {
 
 interface IBehaviorInputProps extends ISegmentEditorCustomInputBase {
 	channelId: string;
-	close: Modal.close;
-	open: Modal.open;
 	segmentCategory: SegmentCategories;
 	segmentType: SegmentTypes;
 	touched: Touched;
@@ -77,6 +76,8 @@ export class BehaviorInput extends React.Component<
 	IBehaviorInputState
 > {
 	static contextType = ReferencedObjectsContext;
+
+	declare context: React.ContextType<typeof ReferencedObjectsContext>;
 
 	constructor(props: IBehaviorInputProps) {
 		super(props);
@@ -100,8 +101,6 @@ export class BehaviorInput extends React.Component<
 		};
 	}
 
-	declare context: React.ContextType<typeof ReferencedObjectsContext>;
-
 	getAttributeCriterionIMap(value: CustomValue) {
 		return getFilterCriterionIMapByPropertyNamePrefix(
 			value,
@@ -122,15 +121,7 @@ export class BehaviorInput extends React.Component<
 	// otherwise the stored applicationId.
 
 	getApplicationId(): string | undefined {
-		const {value} = this.props;
-
-		const [activityKey] = getActivityKeysFromValue(value);
-
-		if (activityKey) {
-			return parseActivityKey(activityKey).objectType;
-		}
-
-		return getFilterValueByPropertyName(value, 'applicationId');
+		return getApplicationIdFromValue(this.props.value);
 	}
 
 	getObjectDefinitionName(): string | undefined {
@@ -162,16 +153,14 @@ export class BehaviorInput extends React.Component<
 		return getActivityKeysFromValue(value).map((activityKey) => {
 			const {id} = parseActivityKey(activityKey);
 
-			const entity = referencedEntities.getIn([
-				EntityType.Assets,
-				parseReferencedEntityId(
+			const name =
+				getReferencedEntityName(
 					id,
 					referencedEntities,
 					EntityType.Assets
-				),
-			]);
+				) ?? id;
 
-			return {activityKey, id, name: entity ? entity.get('name') : id};
+			return {activityKey, id, name};
 		});
 	}
 
@@ -461,14 +450,16 @@ export class BehaviorInput extends React.Component<
 			<div className="criteria-statement">
 				<Form.Group autoFit className="page-asset-criteria">
 					<Form.GroupItem className="entity-name" label shrink>
-						{property.entityName}
+						{getSegmentCategoryLabel(segmentCategory)}
 					</Form.GroupItem>
 
 					<OperatorDropdown />
 
 					{isAccountSegment ? (
 						<Form.GroupItem className="entity-name" label shrink>
-							{Liferay.Language.get('individual-who-triggered')}
+							{Liferay.Language.get(
+								'at-least-one-individual-who-triggered'
+							)}
 						</Form.GroupItem>
 					) : (
 						<Form.GroupItem className="entity-name" label shrink>
@@ -512,31 +503,34 @@ export class BehaviorInput extends React.Component<
 					</Form.Group>
 				)}
 
-				{this.state.showAttributeFilter && eventId ? (
-					<AttributeFilterSection
-						conjunctionCriterion={attributeConjunctionCriterion}
-						eventId={eventId}
-						onChange={this.handleAttributeConjunctionChange}
-						onClear={this.handleClearAttributeFilter}
-						touched={touched}
-						valid={valid}
-					/>
-				) : (
-					<Form.Group autoFit>
-						<ClayButton
-							className="button-root"
-							disabled={!eventId}
-							displayType="secondary"
-							onClick={this.handleShowAttributeFilterClick}
-						>
-							<ClayIcon symbol="plus" />
+				{segmentType === SegmentTypes.Batch &&
+					(this.state.showAttributeFilter && eventId ? (
+						<AttributeFilterSection
+							conjunctionCriterion={attributeConjunctionCriterion}
+							eventId={eventId}
+							onChange={this.handleAttributeConjunctionChange}
+							onClear={this.handleClearAttributeFilter}
+							touched={touched}
+							valid={valid}
+						/>
+					) : (
+						<Form.Group autoFit>
+							<ClayButton
+								className="button-root"
+								disabled={!eventId}
+								displayType="secondary"
+								onClick={this.handleShowAttributeFilterClick}
+							>
+								<ClayIcon symbol="plus" />
 
-							<span className="ml-2">
-								{Liferay.Language.get('add-event-attribute')}
-							</span>
-						</ClayButton>
-					</Form.Group>
-				)}
+								<span className="ml-2">
+									{Liferay.Language.get(
+										'add-event-attribute'
+									)}
+								</span>
+							</ClayButton>
+						</Form.Group>
+					))}
 			</div>
 		);
 	}

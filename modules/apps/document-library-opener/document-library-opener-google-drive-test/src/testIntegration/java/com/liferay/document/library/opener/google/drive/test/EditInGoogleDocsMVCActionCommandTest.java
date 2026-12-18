@@ -29,7 +29,6 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.Sync;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.CompanyTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -39,6 +38,8 @@ import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.PropsUtil;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -67,8 +68,7 @@ public class EditInGoogleDocsMVCActionCommandTest {
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@BeforeClass
 	public static void setUpClass() throws Exception {
@@ -136,10 +136,17 @@ public class EditInGoogleDocsMVCActionCommandTest {
 				_dlAppService.checkOutFileEntry(
 					fileEntry.getFileEntryId(), serviceContext);
 
-				ReflectionTestUtil.invoke(
-					_mvcActionCommand, "_checkOutGoogleDriveFileEntry",
-					new Class<?>[] {long.class, ServiceContext.class},
-					fileEntry.getFileEntryId(), serviceContext);
+				try (LogCapture logCapture =
+						LoggerTestUtil.configureLog4JLogger(
+							"com.liferay.portal.background.task.internal." +
+								"messaging.BackgroundTaskMessageListener",
+							LoggerTestUtil.ERROR)) {
+
+					ReflectionTestUtil.invoke(
+						_mvcActionCommand, "_checkOutGoogleDriveFileEntry",
+						new Class<?>[] {long.class, ServiceContext.class},
+						fileEntry.getFileEntryId(), serviceContext);
+				}
 
 				FileVersion fileVersion = fileEntry.getLatestFileVersion();
 

@@ -20,7 +20,6 @@ import com.liferay.headless.admin.site.client.pagination.Pagination;
 import com.liferay.headless.admin.site.client.resource.v1_0.StyleBookResource;
 import com.liferay.headless.admin.site.client.serdes.v1_0.StyleBookSerDes;
 import com.liferay.headless.batch.engine.client.dto.v1_0.ImportTask;
-import com.liferay.headless.batch.engine.client.http.HttpInvoker.HttpResponse;
 import com.liferay.headless.batch.engine.client.resource.v1_0.ImportTaskResource;
 import com.liferay.petra.function.UnsafeTriConsumer;
 import com.liferay.petra.function.transform.TransformUtil;
@@ -190,10 +189,10 @@ public abstract class BaseStyleBookResourceTestCase {
 		StyleBook styleBook = randomStyleBook();
 
 		styleBook.setExternalReferenceCode(regex);
+		styleBook.setFrontendTokenDefinition(regex);
 		styleBook.setFrontendTokensValues(regex);
 		styleBook.setKey(regex);
 		styleBook.setName(regex);
-		styleBook.setPreviewFileEntryExternalReferenceCode(regex);
 		styleBook.setThemeId(regex);
 
 		String json = StyleBookSerDes.toJSON(styleBook);
@@ -203,11 +202,10 @@ public abstract class BaseStyleBookResourceTestCase {
 		styleBook = StyleBookSerDes.toDTO(json);
 
 		Assert.assertEquals(regex, styleBook.getExternalReferenceCode());
+		Assert.assertEquals(regex, styleBook.getFrontendTokenDefinition());
 		Assert.assertEquals(regex, styleBook.getFrontendTokensValues());
 		Assert.assertEquals(regex, styleBook.getKey());
 		Assert.assertEquals(regex, styleBook.getName());
-		Assert.assertEquals(
-			regex, styleBook.getPreviewFileEntryExternalReferenceCode());
 		Assert.assertEquals(regex, styleBook.getThemeId());
 	}
 
@@ -1575,24 +1573,29 @@ public abstract class BaseStyleBookResourceTestCase {
 			String... parameters)
 		throws Exception {
 
-		ImportTaskResource importTaskResource = ImportTaskResource.builder(
-		).authentication(
-			_testCompanyAdminUser.getEmailAddress(),
-			PropsValues.DEFAULT_ADMIN_PASSWORD
-		).endpoint(
-			testCompany.getVirtualHostname(),
-			PortalUtil.getPortalServerPort(false), "http"
-		).parameters(
-			parameters
-		).build();
+		HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
 
-		HttpResponse httpResponse =
-			importTaskResource.deleteImportTaskHttpResponse(
-				"com.liferay.headless.admin.site.dto.v1_0.StyleBook", null,
-				null, null, null,
-				JSONUtil.putAll(
-					JSONUtil.put(
-						"externalReferenceCode", () -> externalReferenceCode)));
+		httpInvoker.body(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"externalReferenceCode", () -> externalReferenceCode)
+			).toString(),
+			"application/json");
+		httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
+		for (int i = 0; i < parameters.length; i += 2) {
+			httpInvoker.parameter(parameters[i], parameters[i + 1]);
+		}
+
+		httpInvoker.path(
+			"http://" + testCompany.getVirtualHostname() + ":" +
+				PortalUtil.getPortalServerPort(false) +
+					"/o/headless-batch-engine/v1.0/import-task/com.liferay.headless.admin.site.dto.v1_0.StyleBook");
+		httpInvoker.userNameAndPassword(
+			_testCompanyAdminUser.getEmailAddress() + ":" +
+				PropsValues.DEFAULT_ADMIN_PASSWORD);
+
+		HttpInvoker.HttpResponse httpResponse = httpInvoker.invoke();
 
 		Assert.assertEquals(expectedStatusCode, httpResponse.getStatusCode());
 
@@ -1731,6 +1734,16 @@ public abstract class BaseStyleBookResourceTestCase {
 			}
 
 			if (Objects.equals(
+					"frontendTokenDefinition", additionalAssertFieldName)) {
+
+				if (styleBook.getFrontendTokenDefinition() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
 					"frontendTokensValues", additionalAssertFieldName)) {
 
 				if (styleBook.getFrontendTokensValues() == null) {
@@ -1756,19 +1769,6 @@ public abstract class BaseStyleBookResourceTestCase {
 				continue;
 			}
 
-			if (Objects.equals(
-					"previewFileEntryExternalReferenceCode",
-					additionalAssertFieldName)) {
-
-				if (styleBook.getPreviewFileEntryExternalReferenceCode() ==
-						null) {
-
-					valid = false;
-				}
-
-				continue;
-			}
-
 			if (Objects.equals("scope", additionalAssertFieldName)) {
 				if (styleBook.getScope() == null) {
 					valid = false;
@@ -1779,6 +1779,16 @@ public abstract class BaseStyleBookResourceTestCase {
 
 			if (Objects.equals("themeId", additionalAssertFieldName)) {
 				if (styleBook.getThemeId() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
+					"thumbnailURLReference", additionalAssertFieldName)) {
+
+				if (styleBook.getThumbnailURLReference() == null) {
 					valid = false;
 				}
 
@@ -1973,6 +1983,19 @@ public abstract class BaseStyleBookResourceTestCase {
 			}
 
 			if (Objects.equals(
+					"frontendTokenDefinition", additionalAssertFieldName)) {
+
+				if (!Objects.deepEquals(
+						styleBook1.getFrontendTokenDefinition(),
+						styleBook2.getFrontendTokenDefinition())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
 					"frontendTokensValues", additionalAssertFieldName)) {
 
 				if (!Objects.deepEquals(
@@ -2015,21 +2038,6 @@ public abstract class BaseStyleBookResourceTestCase {
 				continue;
 			}
 
-			if (Objects.equals(
-					"previewFileEntryExternalReferenceCode",
-					additionalAssertFieldName)) {
-
-				if (!Objects.deepEquals(
-						styleBook1.getPreviewFileEntryExternalReferenceCode(),
-						styleBook2.
-							getPreviewFileEntryExternalReferenceCode())) {
-
-					return false;
-				}
-
-				continue;
-			}
-
 			if (Objects.equals("scope", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
 						styleBook1.getScope(), styleBook2.getScope())) {
@@ -2043,6 +2051,19 @@ public abstract class BaseStyleBookResourceTestCase {
 			if (Objects.equals("themeId", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
 						styleBook1.getThemeId(), styleBook2.getThemeId())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
+					"thumbnailURLReference", additionalAssertFieldName)) {
+
+				if (!Objects.deepEquals(
+						styleBook1.getThumbnailURLReference(),
+						styleBook2.getThumbnailURLReference())) {
 
 					return false;
 				}
@@ -2276,6 +2297,52 @@ public abstract class BaseStyleBookResourceTestCase {
 			return sb.toString();
 		}
 
+		if (entityFieldName.equals("frontendTokenDefinition")) {
+			Object object = styleBook.getFrontendTokenDefinition();
+
+			String value = String.valueOf(object);
+
+			if (operator.equals("contains")) {
+				sb = new StringBundler();
+
+				sb.append("contains(");
+				sb.append(entityFieldName);
+				sb.append(",'");
+
+				if ((object != null) && (value.length() > 2)) {
+					sb.append(value.substring(1, value.length() - 1));
+				}
+				else {
+					sb.append(value);
+				}
+
+				sb.append("')");
+			}
+			else if (operator.equals("startswith")) {
+				sb = new StringBundler();
+
+				sb.append("startswith(");
+				sb.append(entityFieldName);
+				sb.append(",'");
+
+				if ((object != null) && (value.length() > 1)) {
+					sb.append(value.substring(0, value.length() - 1));
+				}
+				else {
+					sb.append(value);
+				}
+
+				sb.append("')");
+			}
+			else {
+				sb.append("'");
+				sb.append(value);
+				sb.append("'");
+			}
+
+			return sb.toString();
+		}
+
 		if (entityFieldName.equals("frontendTokensValues")) {
 			Object object = styleBook.getFrontendTokensValues();
 
@@ -2419,53 +2486,6 @@ public abstract class BaseStyleBookResourceTestCase {
 			return sb.toString();
 		}
 
-		if (entityFieldName.equals("previewFileEntryExternalReferenceCode")) {
-			Object object =
-				styleBook.getPreviewFileEntryExternalReferenceCode();
-
-			String value = String.valueOf(object);
-
-			if (operator.equals("contains")) {
-				sb = new StringBundler();
-
-				sb.append("contains(");
-				sb.append(entityFieldName);
-				sb.append(",'");
-
-				if ((object != null) && (value.length() > 2)) {
-					sb.append(value.substring(1, value.length() - 1));
-				}
-				else {
-					sb.append(value);
-				}
-
-				sb.append("')");
-			}
-			else if (operator.equals("startswith")) {
-				sb = new StringBundler();
-
-				sb.append("startswith(");
-				sb.append(entityFieldName);
-				sb.append(",'");
-
-				if ((object != null) && (value.length() > 1)) {
-					sb.append(value.substring(0, value.length() - 1));
-				}
-				else {
-					sb.append(value);
-				}
-
-				sb.append("')");
-			}
-			else {
-				sb.append("'");
-				sb.append(value);
-				sb.append("'");
-			}
-
-			return sb.toString();
-		}
-
 		if (entityFieldName.equals("scope")) {
 			throw new IllegalArgumentException(
 				"Invalid entity field " + entityFieldName);
@@ -2515,6 +2535,11 @@ public abstract class BaseStyleBookResourceTestCase {
 			}
 
 			return sb.toString();
+		}
+
+		if (entityFieldName.equals("thumbnailURLReference")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
 		}
 
 		throw new IllegalArgumentException(
@@ -2569,13 +2594,13 @@ public abstract class BaseStyleBookResourceTestCase {
 				defaultStyleBook = RandomTestUtil.randomBoolean();
 				externalReferenceCode = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
+				frontendTokenDefinition = StringUtil.toLowerCase(
+					RandomTestUtil.randomString());
 				frontendTokensValues = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
 				id = RandomTestUtil.randomLong();
 				key = StringUtil.toLowerCase(RandomTestUtil.randomString());
 				name = StringUtil.toLowerCase(RandomTestUtil.randomString());
-				previewFileEntryExternalReferenceCode = StringUtil.toLowerCase(
-					RandomTestUtil.randomString());
 				themeId = StringUtil.toLowerCase(RandomTestUtil.randomString());
 			}
 		};
@@ -2824,4 +2849,4 @@ public abstract class BaseStyleBookResourceTestCase {
 		_styleBookResource;
 
 }
-// LIFERAY-REST-BUILDER-HASH:-1912454625
+// LIFERAY-REST-BUILDER-HASH:174248576

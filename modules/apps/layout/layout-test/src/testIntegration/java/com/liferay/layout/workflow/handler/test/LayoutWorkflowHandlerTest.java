@@ -11,7 +11,6 @@ import com.liferay.fragment.entry.processor.constants.FragmentEntryProcessorCons
 import com.liferay.fragment.model.FragmentEntry;
 import com.liferay.fragment.model.FragmentEntryLink;
 import com.liferay.fragment.service.FragmentEntryLinkLocalService;
-import com.liferay.fragment.util.configuration.FragmentEntryConfigurationParser;
 import com.liferay.layout.page.template.model.LayoutPageTemplateStructure;
 import com.liferay.layout.page.template.service.LayoutPageTemplateStructureLocalService;
 import com.liferay.layout.test.util.ContentLayoutTestUtil;
@@ -578,16 +577,17 @@ public class LayoutWorkflowHandlerTest {
 			HttpComponentsUtil.getParameterMap(
 				HttpComponentsUtil.getQueryString(url));
 
-		Assert.assertEquals(
-			currentParameterMap.toString(), parameterMap.size(),
-			currentParameterMap.size());
-
 		for (Map.Entry<String, String> entry : parameterMap.entrySet()) {
 			String[] values = currentParameterMap.get(entry.getKey());
 
-			Assert.assertEquals(values.toString(), 1, values.length);
 			Assert.assertEquals(entry.getValue(), values[0]);
+
+			Assert.assertEquals(values.toString(), 1, values.length);
 		}
+
+		Assert.assertEquals(
+			currentParameterMap.toString(), parameterMap.size(),
+			currentParameterMap.size());
 	}
 
 	private void _assertSegmentExperienceFragmentEntryLink(
@@ -662,9 +662,6 @@ public class LayoutWorkflowHandlerTest {
 	@Inject
 	private FragmentCollectionContributorRegistry
 		_fragmentCollectionContributorRegistry;
-
-	@Inject
-	private FragmentEntryConfigurationParser _fragmentEntryConfigurationParser;
 
 	@Inject
 	private FragmentEntryLinkLocalService _fragmentEntryLinkLocalService;

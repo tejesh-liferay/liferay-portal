@@ -8,7 +8,6 @@ package com.liferay.portal.tools.java.parser;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.tools.ToolsUtil;
@@ -421,22 +420,24 @@ public abstract class BaseJavaTerm implements JavaTerm {
 			sb.append("\n");
 			sb.append(indent);
 
-			if (!appendSingleLine(
+			if (appendSingleLine(
 					sb, javaTerm, prefix, delimiter, maxLineLength)) {
 
-				if (breakJavaTerms) {
-					appendNewLine(
-						sb, javaTerm, indent, prefix,
-						StringUtil.trimTrailing(delimiter), maxLineLength);
-				}
-				else {
-					appendNewLine(
-						sb, javaTerm, indent, prefix,
-						StringUtil.trimTrailing(delimiter), _FORCE_SINGLE_LINE);
-				}
-
-				sb.append("\n");
+				continue;
 			}
+
+			if (breakJavaTerms) {
+				appendNewLine(
+					sb, javaTerm, indent, prefix,
+					StringUtil.trimTrailing(delimiter), maxLineLength);
+			}
+			else {
+				appendNewLine(
+					sb, javaTerm, indent, prefix,
+					StringUtil.trimTrailing(delimiter), _FORCE_SINGLE_LINE);
+			}
+
+			sb.append("\n");
 		}
 	}
 
@@ -485,8 +486,8 @@ public abstract class BaseJavaTerm implements JavaTerm {
 		String prefix, String suffix, int maxLineLength) {
 
 		return _appendSingleLine(
-			sb, ListUtil.toString(list, StringPool.BLANK, delimiter), prefix,
-			suffix, maxLineLength);
+			sb, StringUtil.merge(list, delimiter), prefix, suffix,
+			maxLineLength);
 	}
 
 	protected String appendWithLineBreak(
@@ -727,12 +728,11 @@ public abstract class BaseJavaTerm implements JavaTerm {
 		StringBundler sb = new StringBundler();
 
 		for (char c : s.toCharArray()) {
-			if (Character.isWhitespace(c)) {
-				sb.append(c);
-			}
-			else {
+			if (!Character.isWhitespace(c)) {
 				return sb.toString();
 			}
+
+			sb.append(c);
 		}
 
 		return s;

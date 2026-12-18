@@ -76,6 +76,7 @@ create table OSBFaro_FaroProject (
 	incidentReportEmailAddresses STRING null,
 	lastAccessTime LONG,
 	recommendationsEnabled BOOLEAN,
+	salesforceAccountId VARCHAR(75) null,
 	serverLocation VARCHAR(75) null,
 	services STRING null,
 	state_ VARCHAR(75) null,
@@ -101,10 +102,18 @@ create table OSBFaro_FaroProjectUsage (
 	userId LONG,
 	createTime LONG,
 	modifiedTime LONG,
+	activeLogicalBytes LONG,
+	anonymousIndividualsCount LONG,
+	billableEventsCount LONG,
+	eventsCount LONG,
+	experimentEventsCount LONG,
 	faroProjectId LONG,
 	knownIndividualsCount LONG,
+	longTermLogicalBytes LONG,
 	monthDateKey VARCHAR(75) null,
+	onDemandBytesBilled LONG,
 	pageViewsCount LONG,
+	reservationSlotMs LONG,
 	usageTime LONG
 );
 

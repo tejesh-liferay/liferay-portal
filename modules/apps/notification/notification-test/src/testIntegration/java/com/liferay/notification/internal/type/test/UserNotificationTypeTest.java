@@ -16,6 +16,7 @@ import com.liferay.notification.model.NotificationQueueEntry;
 import com.liferay.notification.model.NotificationRecipient;
 import com.liferay.notification.model.NotificationRecipientSetting;
 import com.liferay.notification.model.NotificationTemplate;
+import com.liferay.notification.test.util.NotificationRecipientSettingTestUtil;
 import com.liferay.notification.util.NotificationRecipientSettingUtil;
 import com.liferay.object.constants.ObjectActionExecutorConstants;
 import com.liferay.object.constants.ObjectActionKeys;
@@ -61,6 +62,7 @@ import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
@@ -246,7 +248,7 @@ public class UserNotificationTypeTest extends BaseNotificationTypeTest {
 			notificationTemplate.getNotificationRecipient();
 
 		NotificationRecipientSetting notificationRecipientSetting =
-			notificationRecipientSettingLocalService.
+			NotificationRecipientSettingTestUtil.
 				fetchNotificationRecipientSetting(
 					notificationRecipient.getNotificationRecipientId(),
 					NotificationRecipientSettingConstants.NAME_TERM);
@@ -662,10 +664,6 @@ public class UserNotificationTypeTest extends BaseNotificationTypeTest {
 			notificationQueueEntryLocalService.getNotificationQueueEntries(
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			notificationQueueEntries.toString(), 1,
-			notificationQueueEntries.size());
-
 		NotificationQueueEntry notificationQueueEntry =
 			notificationQueueEntries.get(0);
 
@@ -675,14 +673,19 @@ public class UserNotificationTypeTest extends BaseNotificationTypeTest {
 		List<NotificationRecipientSetting> notificationRecipientSettings =
 			notificationRecipient.getNotificationRecipientSettings();
 
-		Assert.assertEquals(
-			notificationRecipientSettings.toString(), 1,
-			notificationRecipientSettings.size());
 		_assertNotificationRecipientSetting(
 			notificationRecipientSettings.get(0), expectedUserFullName);
 
+		Assert.assertEquals(
+			notificationRecipientSettings.toString(), 1,
+			notificationRecipientSettings.size());
+
 		notificationQueueEntryLocalService.deleteNotificationQueueEntry(
 			notificationQueueEntry);
+
+		Assert.assertEquals(
+			notificationQueueEntries.toString(), 1,
+			notificationQueueEntries.size());
 	}
 
 	private void _assertNotificationRecipientSetting(
@@ -749,8 +752,7 @@ public class UserNotificationTypeTest extends BaseNotificationTypeTest {
 		notificationTemplate.setName(RandomTestUtil.randomString());
 		notificationTemplate.setRecipientType(recipientType);
 		notificationTemplate.setSubject(
-			ListUtil.toString(
-				getTermNames(), StringPool.BLANK, StringPool.SEMICOLON));
+			StringUtil.merge(getTermNames(), StringPool.SEMICOLON));
 		notificationTemplate.setType(
 			NotificationConstants.TYPE_USER_NOTIFICATION);
 
@@ -842,16 +844,16 @@ public class UserNotificationTypeTest extends BaseNotificationTypeTest {
 			notificationQueueEntryLocalService.getNotificationQueueEntries(
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			notificationQueueEntries.toString(), 1,
-			notificationQueueEntries.size());
-
 		notificationQueueEntry = notificationQueueEntries.get(0);
 
 		assertTermValues(
 			getTermValues(),
 			ListUtil.fromString(
 				notificationQueueEntry.getSubject(), StringPool.SEMICOLON));
+
+		Assert.assertEquals(
+			notificationQueueEntries.toString(), 1,
+			notificationQueueEntries.size());
 
 		_assertNotificationRecipientSettings(user1, user2);
 	}
@@ -893,16 +895,16 @@ public class UserNotificationTypeTest extends BaseNotificationTypeTest {
 			notificationQueueEntryLocalService.getNotificationQueueEntries(
 				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
-		Assert.assertEquals(
-			notificationQueueEntries.toString(), 1,
-			notificationQueueEntries.size());
-
 		notificationQueueEntry = notificationQueueEntries.get(0);
 
 		assertTermValues(
 			getTermValues(),
 			ListUtil.fromString(
 				notificationQueueEntry.getSubject(), StringPool.SEMICOLON));
+
+		Assert.assertEquals(
+			notificationQueueEntries.toString(), 1,
+			notificationQueueEntries.size());
 
 		_assertNotificationRecipientSettings(users);
 	}

@@ -1,15 +1,15 @@
 import Alert from '@clayui/alert';
-import ClayIcon from '@clayui/icon';
-import Conjunction from './Conjunction';
+import ClayIcon from 'shared/components/Icon';
+import Conjunction, {getConjunctionLabel} from './Conjunction';
 import CriteriaRow from './CriteriaRow';
 import DropZone from './DropZone';
 import EmptyDropZone from './EmptyDropZone';
 import getCN from 'classnames';
+import GroupOperator, {getGroupOperatorLabel} from './GroupOperator';
 import React, {Fragment} from 'react';
 import {
 	NESTED_OR_LIMIT_ALERT,
 	SEQUENTIAL_LIMIT_ALERT,
-	SUPPORTED_CONJUNCTION_OPTIONS,
 } from '../utils/constants';
 import {
 	ConnectDragPreview,
@@ -99,6 +99,10 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 		root: false,
 	};
 
+	declare context: React.ContextType<typeof KeyboardMovementContext>;
+
+	private NestedCriteriaGroupWithDrag: React.ComponentType<any>;
+
 	constructor(props: ICriteriaGroupProps) {
 		super(props);
 
@@ -106,32 +110,17 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 			CriteriaGroup
 		) as React.ComponentType<any>;
 
-		this.handleConjunctionClick = this.handleConjunctionClick.bind(this);
 		this.handleCriterionAdd = this.handleCriterionAdd.bind(this);
 		this.handleCriterionDelete = this.handleCriterionDelete.bind(this);
+		this.handleOperatorChange = this.handleOperatorChange.bind(this);
 	}
 
-	declare context: React.ContextType<typeof KeyboardMovementContext>;
-
-	private NestedCriteriaGroupWithDrag: React.ComponentType<any>;
-
-	handleConjunctionClick(event: React.MouseEvent) {
-		event.preventDefault();
-
+	handleOperatorChange(conjunctionName: string) {
 		const {criteria, onChange} = this.props;
-
-		const index = SUPPORTED_CONJUNCTION_OPTIONS.findIndex(
-			({name}) => name === criteria.conjunctionName
-		);
-
-		const conjunctionSelected =
-			index === SUPPORTED_CONJUNCTION_OPTIONS.length - 1
-				? SUPPORTED_CONJUNCTION_OPTIONS[0].name
-				: SUPPORTED_CONJUNCTION_OPTIONS[index + 1].name;
 
 		onChange({
 			...criteria,
-			conjunctionName: conjunctionSelected,
+			conjunctionName,
 		});
 	}
 
@@ -182,6 +171,20 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 		});
 	}
 
+	getListLabel(singleRow: boolean) {
+		const {criteria, root, sequential} = this.props;
+
+		if (sequential) {
+			return undefined;
+		}
+
+		if (!singleRow) {
+			return getGroupOperatorLabel(criteria.conjunctionName);
+		}
+
+		return root ? Liferay.Language.get('segment-criteria') : undefined;
+	}
+
 	isCriteriaEmpty() {
 		const {criteria} = this.props;
 
@@ -205,8 +208,6 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 
 				<Conjunction
 					conjunctionName={criteria.conjunctionName}
-					disabled={!!sequential}
-					onClick={this.handleConjunctionClick}
 					sequential={sequential}
 				/>
 
@@ -229,6 +230,7 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 	) {
 		const {
 			channelId,
+			criteria,
 			criteriaGroupId,
 			groupId,
 			id,
@@ -240,12 +242,16 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 		} = this.props;
 
 		const criterionGroup = isCriterionGroup(criterion);
-		const hasMultipleTopLevel =
-			(this.props.criteria?.items?.length ?? 0) > 1;
+		const hasMultipleTopLevel = (criteria?.items?.length ?? 0) > 1;
 		const stepNumber =
 			root && sequential && hasMultipleTopLevel
 				? index + 1
 				: this.props.stepNumber;
+
+		const precedingConjunction =
+			!sequential && index > 0
+				? getConjunctionLabel(criteria.conjunctionName)
+				: undefined;
 
 		const classes = getCN('criterion', {
 			'criterion-group': criterionGroup,
@@ -254,7 +260,11 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 		const NestedCriteriaGroupWithDrag = this.NestedCriteriaGroupWithDrag;
 
 		return (
-			<div className={classes}>
+			<div className={classes} role={sequential ? undefined : 'listitem'}>
+				{!sequential &&
+					index > 0 &&
+					this.renderConjunction(index, disabled)}
+
 				{criterionGroup ? (
 					<NestedCriteriaGroupWithDrag
 						channelId={channelId}
@@ -290,6 +300,7 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 						onChange={this.handleCriterionChange(index)}
 						onDelete={this.handleCriterionDelete}
 						onMove={onMove}
+						precedingConjunction={precedingConjunction}
 						segmentCategory={segmentCategory}
 						segmentType={segmentType}
 						sequential={sequential}
@@ -334,19 +345,20 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 				: null;
 		const atLimit = !!alertConfig;
 
+		const singleRow =
+			criteria && criteria.items && criteria.items.length === 1;
+
 		const classes = getCN(
 			'sheet',
 			{
 				'criteria-group-root': criteria,
+				'criteria-group-with-operator': !sequential && !singleRow,
 			},
 			`criteria-group-item${root ? '-root' : ''}`,
 			{
 				'dnd-drag': dragging,
 			}
 		);
-		const singleRow =
-			criteria && criteria.items && criteria.items.length === 1;
-
 		if (this.isCriteriaEmpty()) {
 			return (
 				<EmptyDropZone
@@ -355,6 +367,8 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 				/>
 			);
 		}
+
+		const hasOperator = !sequential && !singleRow;
 
 		return connectDragPreview(
 			<div className={classes}>
@@ -372,30 +386,45 @@ class CriteriaGroup extends React.Component<ICriteriaGroupProps> {
 					{singleRow &&
 						!root &&
 						connectDragSource(
-							<div className="criteria-group-drag-icon drag-icon">
+							<div className="align-items-center criteria-group-drag-icon d-flex drag-icon h-100 position-absolute">
 								<ClayIcon className="icon-root" symbol="drag" />
 							</div>
 						)}
 
-					{isCriterionGroup(criteria) &&
-						criteria.items.map((criterion, index) => (
-							<Fragment
-								key={`${criteriaGroupId}-${
-									isCriterionGroup(criterion)
-										? criterion.criteriaGroupId
-										: criterion.rowId
-								}`}
-							>
-								{index !== 0 &&
-									this.renderConjunction(index, atLimit)}
+					{hasOperator && (
+						<GroupOperator
+							conjunctionName={criteria.conjunctionName}
+							id={`${criteriaGroupId}-operator`}
+							onChange={this.handleOperatorChange}
+						/>
+					)}
 
-								{this.renderCriterion(
-									criterion,
-									index,
-									atLimit
-								)}
-							</Fragment>
-						))}
+					<div
+						aria-label={this.getListLabel(singleRow)}
+						className="criteria-group-items"
+						role={sequential ? undefined : 'list'}
+					>
+						{isCriterionGroup(criteria) &&
+							criteria.items.map((criterion, index) => (
+								<Fragment
+									key={`${criteriaGroupId}-${
+										isCriterionGroup(criterion)
+											? criterion.criteriaGroupId
+											: criterion.rowId
+									}`}
+								>
+									{sequential &&
+										index !== 0 &&
+										this.renderConjunction(index, atLimit)}
+
+									{this.renderCriterion(
+										criterion,
+										index,
+										atLimit
+									)}
+								</Fragment>
+							))}
+					</div>
 
 					{alertConfig && (
 						<Alert

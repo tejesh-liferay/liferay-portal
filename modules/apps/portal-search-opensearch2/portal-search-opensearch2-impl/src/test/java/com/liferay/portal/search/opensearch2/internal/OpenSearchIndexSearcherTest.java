@@ -18,13 +18,11 @@ import com.liferay.portal.search.engine.adapter.SearchEngineAdapter;
 import com.liferay.portal.search.engine.adapter.search.SearchSearchRequest;
 import com.liferay.portal.search.engine.adapter.search.SearchSearchResponse;
 import com.liferay.portal.search.index.IndexNameBuilder;
-import com.liferay.portal.search.internal.legacy.searcher.SearchRequestBuilderFactoryImpl;
-import com.liferay.portal.search.internal.legacy.searcher.SearchResponseBuilderFactoryImpl;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.opensearch2.constants.OpenSearchSearchContextAttributes;
 import com.liferay.portal.search.opensearch2.internal.configuration.OpenSearchConfigurationWrapper;
 import com.liferay.portal.search.opensearch2.internal.configuration.OpenSearchConfigurationWrapperImpl;
 import com.liferay.portal.search.searcher.SearchRequest;
+import com.liferay.portal.search.searcher.SearchRequestBuilder;
 import com.liferay.portal.search.test.util.indexing.DocumentFixture;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
@@ -56,20 +54,22 @@ public class OpenSearchIndexSearcherTest {
 	public void setUp() {
 		_documentFixture.setUp();
 
-		SearchRequestBuilderFactory searchRequestBuilderFactory =
-			new SearchRequestBuilderFactoryImpl();
-
 		_indexNameBuilder = _createIndexNameBuilder();
 
 		_openSearchIndexSearcher = _createOpenSearchIndexSearcher(
-			_indexNameBuilder, searchRequestBuilderFactory);
-
-		_searchRequestBuilderFactory = searchRequestBuilderFactory;
+			_indexNameBuilder);
 	}
 
 	@After
 	public void tearDown() {
 		_documentFixture.tearDown();
+	}
+
+	@Test
+	public void testFacetSampleSize() {
+		_assertFacetSampleSize(1000, 1000);
+		_assertFacetSampleSize(50000, 50000);
+		_assertFacetSampleSize(null, null);
 	}
 
 	@Test
@@ -86,7 +86,7 @@ public class OpenSearchIndexSearcherTest {
 		searchContext.setAttribute(
 			SearchContextAttributes.ATTRIBUTE_KEY_LUCENE_SYNTAX, Boolean.TRUE);
 
-		SearchRequest searchRequest = _searchRequestBuilderFactory.builder(
+		SearchRequest searchRequest = new SearchRequestBuilder(
 			searchContext
 		).build();
 
@@ -132,6 +132,31 @@ public class OpenSearchIndexSearcherTest {
 	@Test
 	public void testTrackTotalHitsLimitZero() {
 		_assertTrackTotalHitsLimit(0, 0);
+	}
+
+	private void _assertFacetSampleSize(
+		Integer expectedFacetSampleSize, Integer facetSampleSize) {
+
+		Mockito.when(
+			_openSearchConfigurationWrapper.trackTotalHitsLimit()
+		).thenReturn(
+			11000
+		);
+
+		SearchContext searchContext = new SearchContext();
+
+		SearchRequest searchRequest = new SearchRequestBuilder(
+			searchContext
+		).facetSampleSize(
+			facetSampleSize
+		).build();
+
+		SearchSearchRequest searchSearchRequest =
+			_openSearchIndexSearcher.createSearchSearchRequest(
+				Mockito.mock(Query.class), searchContext, searchRequest);
+
+		Assert.assertEquals(
+			expectedFacetSampleSize, searchSearchRequest.getFacetSampleSize());
 	}
 
 	private void _assertSearchPastLastPage(
@@ -211,7 +236,7 @@ public class OpenSearchIndexSearcherTest {
 
 		SearchContext searchContext = new SearchContext();
 
-		SearchRequest searchRequest = _searchRequestBuilderFactory.builder(
+		SearchRequest searchRequest = new SearchRequestBuilder(
 			searchContext
 		).trackTotalHitsLimit(
 			trackTotalHitsLimit
@@ -240,8 +265,7 @@ public class OpenSearchIndexSearcherTest {
 	}
 
 	private OpenSearchIndexSearcher _createOpenSearchIndexSearcher(
-		IndexNameBuilder indexNameBuilder,
-		SearchRequestBuilderFactory searchRequestBuilderFactory) {
+		IndexNameBuilder indexNameBuilder) {
 
 		OpenSearchIndexSearcher openSearchIndexSearcher =
 			new OpenSearchIndexSearcher();
@@ -254,12 +278,6 @@ public class OpenSearchIndexSearcherTest {
 		ReflectionTestUtil.setFieldValue(
 			openSearchIndexSearcher, "_searchEngineAdapter",
 			_searchEngineAdapter);
-		ReflectionTestUtil.setFieldValue(
-			openSearchIndexSearcher, "_searchRequestBuilderFactory",
-			searchRequestBuilderFactory);
-		ReflectionTestUtil.setFieldValue(
-			openSearchIndexSearcher, "_searchResponseBuilderFactory",
-			new SearchResponseBuilderFactoryImpl());
 
 		return openSearchIndexSearcher;
 	}
@@ -295,6 +313,5 @@ public class OpenSearchIndexSearcherTest {
 	private OpenSearchIndexSearcher _openSearchIndexSearcher;
 	private final SearchEngineAdapter _searchEngineAdapter = Mockito.mock(
 		SearchEngineAdapter.class);
-	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
 
 }

@@ -35,7 +35,7 @@ import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.MimeTypesUtil;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
+import com.liferay.portal.search.searcher.SearchRequestBuilder;
 import com.liferay.portal.search.searcher.SearchResponse;
 import com.liferay.portal.search.searcher.Searcher;
 import com.liferay.portal.test.rule.Inject;
@@ -110,8 +110,6 @@ public class FileSizeContentDashboardItemFilterProviderTest {
 		List<Document> documents = _getDocuments(
 			_getMockHttpServletRequest(fileSize));
 
-		Assert.assertEquals(documents.toString(), 1, documents.size());
-
 		Document document = documents.get(0);
 
 		Assert.assertEquals(
@@ -119,6 +117,8 @@ public class FileSizeContentDashboardItemFilterProviderTest {
 		Assert.assertEquals(
 			String.valueOf(fileEntry.getFileEntryId()),
 			document.get(Field.ENTRY_CLASS_PK));
+
+		Assert.assertEquals(documents.toString(), 1, documents.size());
 	}
 
 	private List<Document> _getDocuments(HttpServletRequest httpServletRequest)
@@ -183,7 +183,7 @@ public class FileSizeContentDashboardItemFilterProviderTest {
 
 	private SearchResponse _getSearchResponse(SearchContext searchContext) {
 		return _searcher.search(
-			_searchRequestBuilderFactory.builder(
+			new SearchRequestBuilder(
 				searchContext
 			).emptySearchEnabled(
 				true
@@ -228,9 +228,6 @@ public class FileSizeContentDashboardItemFilterProviderTest {
 
 	@DeleteAfterTestRun
 	private Group _group;
-
-	@Inject
-	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
 
 	@Inject
 	private Searcher _searcher;

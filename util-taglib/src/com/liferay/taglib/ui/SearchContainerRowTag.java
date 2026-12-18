@@ -6,7 +6,6 @@
 package com.liferay.taglib.ui;
 
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.bean.BeanPropertiesUtil;
 import com.liferay.portal.kernel.dao.search.ResultRow;
 import com.liferay.portal.kernel.dao.search.SearchContainer;
 import com.liferay.portal.kernel.model.BaseModel;
@@ -14,6 +13,7 @@ import com.liferay.portal.kernel.repository.model.RepositoryModel;
 import com.liferay.portal.kernel.util.FriendlyURLNormalizerUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.taglib.util.BeanGetterUtil;
 import com.liferay.taglib.util.ParamAndPropertyAncestorTagImpl;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -101,7 +101,7 @@ public class SearchContainerRowTag<R>
 		_escapedModel = false;
 		_helpMessages = null;
 		_indexVar = DEFAULT_INDEX_VAR;
-		_keyProperty = null;
+		_keyPropertyName = null;
 		_modelVar = DEFAULT_MODEL_VAR;
 		_orderableHeaders = null;
 		_rowIdProperty = null;
@@ -181,8 +181,8 @@ public class SearchContainerRowTag<R>
 		return _indexVar;
 	}
 
-	public String getKeyProperty() {
-		return _keyProperty;
+	public String getKeyPropertyName() {
+		return _keyPropertyName;
 	}
 
 	public String getModelVar() {
@@ -265,8 +265,8 @@ public class SearchContainerRowTag<R>
 		_indexVar = indexVar;
 	}
 
-	public void setKeyProperty(String keyProperty) {
-		_keyProperty = keyProperty;
+	public void setKeyPropertyName(String keyPropertyName) {
+		_keyPropertyName = keyPropertyName;
 	}
 
 	public void setModelVar(String var) {
@@ -319,16 +319,16 @@ public class SearchContainerRowTag<R>
 
 		String primaryKey = null;
 
-		if (Validator.isNull(_keyProperty)) {
+		if (Validator.isNull(_keyPropertyName)) {
 			primaryKey = String.valueOf(model);
 		}
 		else if (isStringKey()) {
-			primaryKey = BeanPropertiesUtil.getStringSilent(
-				model, _keyProperty);
+			primaryKey = BeanGetterUtil.getStringSilent(
+				model, _keyPropertyName);
 		}
 		else {
-			Object primaryKeyObject = BeanPropertiesUtil.getObjectSilent(
-				model, _keyProperty);
+			Object primaryKeyObject = BeanGetterUtil.getObjectSilent(
+				model, _keyPropertyName);
 
 			primaryKey = String.valueOf(primaryKeyObject);
 		}
@@ -339,7 +339,7 @@ public class SearchContainerRowTag<R>
 			rowId = String.valueOf(_rowIndex + 1);
 		}
 		else {
-			Object rowIdObject = BeanPropertiesUtil.getObjectSilent(
+			Object rowIdObject = BeanGetterUtil.getObjectSilent(
 				model, _rowIdProperty);
 
 			if (Validator.isNull(rowIdObject)) {
@@ -370,7 +370,7 @@ public class SearchContainerRowTag<R>
 	private boolean _headerNamesAssigned;
 	private Map<String, String> _helpMessages;
 	private String _indexVar = DEFAULT_INDEX_VAR;
-	private String _keyProperty;
+	private String _keyPropertyName;
 	private String _modelVar = DEFAULT_MODEL_VAR;
 	private Map<String, String> _orderableHeaders;
 	private ResultRow _resultRow;

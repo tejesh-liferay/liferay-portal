@@ -14,7 +14,6 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.util.ISO8601DateFormat;
 
 import com.liferay.headless.batch.engine.client.dto.v1_0.ImportTask;
-import com.liferay.headless.batch.engine.client.http.HttpInvoker.HttpResponse;
 import com.liferay.headless.batch.engine.client.resource.v1_0.ImportTaskResource;
 import com.liferay.headless.commerce.admin.inventory.client.dto.v1_0.WarehouseItem;
 import com.liferay.headless.commerce.admin.inventory.client.http.HttpInvoker;
@@ -36,7 +35,6 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ResourceActionLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.JAXRSWhiteboardTestUtil;
@@ -56,7 +54,7 @@ import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.vulcan.accept.language.AcceptLanguage;
-import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegate;
+import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilder.VulcanCRUDItemDelegateSafeCloseable;
 import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilderRegistry;
 import com.liferay.portal.vulcan.resource.EntityModelResource;
 
@@ -215,6 +213,7 @@ public abstract class BaseWarehouseItemResourceTestCase {
 
 		warehouseItem.setExternalReferenceCode(regex);
 		warehouseItem.setSku(regex);
+		warehouseItem.setSkuExternalReferenceCode(regex);
 		warehouseItem.setUnitOfMeasureKey(regex);
 		warehouseItem.setWarehouseExternalReferenceCode(regex);
 
@@ -226,6 +225,7 @@ public abstract class BaseWarehouseItemResourceTestCase {
 
 		Assert.assertEquals(regex, warehouseItem.getExternalReferenceCode());
 		Assert.assertEquals(regex, warehouseItem.getSku());
+		Assert.assertEquals(regex, warehouseItem.getSkuExternalReferenceCode());
 		Assert.assertEquals(regex, warehouseItem.getUnitOfMeasureKey());
 		Assert.assertEquals(
 			regex, warehouseItem.getWarehouseExternalReferenceCode());
@@ -959,53 +959,57 @@ public abstract class BaseWarehouseItemResourceTestCase {
 		WarehouseItem getWarehouseItem = warehouseItemResource.getWarehouseItem(
 			postWarehouseItem.getId());
 
-		VulcanCRUDItemDelegate vulcanCRUDItemDelegate =
-			_vulcanCRUDItemDelegateBuilderRegistry.builder(
-				testCompany,
-				"com.liferay.headless.commerce.admin.inventory.dto.v1_0.WarehouseItem"
-			).acceptLanguage(
-				new AcceptLanguage() {
+		try (VulcanCRUDItemDelegateSafeCloseable<?>
+				vulcanCRUDItemDelegateSafeCloseable =
+					_vulcanCRUDItemDelegateBuilderRegistry.builder(
+						testCompany,
+						"com.liferay.headless.commerce.admin.inventory.dto.v1_0.WarehouseItem"
+					).acceptLanguage(
+						new AcceptLanguage() {
 
-					@Override
-					public List<Locale> getLocales() {
-						return Arrays.asList(LocaleUtil.getDefault());
-					}
+							@Override
+							public List<Locale> getLocales() {
+								return Arrays.asList(LocaleUtil.getDefault());
+							}
 
-					@Override
-					public String getPreferredLanguageId() {
-						return LocaleUtil.toLanguageId(LocaleUtil.getDefault());
-					}
+							@Override
+							public String getPreferredLanguageId() {
+								return LocaleUtil.toLanguageId(
+									LocaleUtil.getDefault());
+							}
 
-					@Override
-					public Locale getPreferredLocale() {
-						return LocaleUtil.getDefault();
-					}
+							@Override
+							public Locale getPreferredLocale() {
+								return LocaleUtil.getDefault();
+							}
 
-				}
-			).groupLocalService(
-				_groupLocalService
-			).httpServletRequest(
-				testVulcanCRUDItemDelegate_getHttpServletRequest()
-			).httpServletResponse(
-				new MockHttpServletResponse()
-			).resourceActionLocalService(
-				_resourceActionLocalService
-			).resourcePermissionLocalService(
-				_resourcePermissionLocalService
-			).roleLocalService(
-				_roleLocalService
-			).scopeChecker(
-				_scopeChecker
-			).uriInfo(
-				testVulcanCRUDItemDelegate_getUriInfo()
-			).user(
-				testVulcanCRUDItemDelegate_getUser()
-			).build();
+						}
+					).groupLocalService(
+						_groupLocalService
+					).httpServletRequest(
+						testVulcanCRUDItemDelegate_getHttpServletRequest()
+					).httpServletResponse(
+						new MockHttpServletResponse()
+					).resourceActionLocalService(
+						_resourceActionLocalService
+					).resourcePermissionLocalService(
+						_resourcePermissionLocalService
+					).roleLocalService(
+						_roleLocalService
+					).scopeChecker(
+						_scopeChecker
+					).uriInfo(
+						testVulcanCRUDItemDelegate_getUriInfo()
+					).user(
+						testVulcanCRUDItemDelegate_getUser()
+					).buildWithSafeCloseable()) {
 
-		Object item = vulcanCRUDItemDelegate.getItem(postWarehouseItem.getId());
+			Object item = vulcanCRUDItemDelegateSafeCloseable.getItem(
+				postWarehouseItem.getId());
 
-		assertEquals(
-			getWarehouseItem, WarehouseItemSerDes.toDTO(item.toString()));
+			assertEquals(
+				getWarehouseItem, WarehouseItemSerDes.toDTO(item.toString()));
+		}
 	}
 
 	protected HttpServletRequest
@@ -1726,27 +1730,32 @@ public abstract class BaseWarehouseItemResourceTestCase {
 			String... parameters)
 		throws Exception {
 
-		ImportTaskResource importTaskResource = ImportTaskResource.builder(
-		).authentication(
-			_testCompanyAdminUser.getEmailAddress(),
-			PropsValues.DEFAULT_ADMIN_PASSWORD
-		).endpoint(
-			testCompany.getVirtualHostname(),
-			PortalUtil.getPortalServerPort(false), "http"
-		).parameters(
-			parameters
-		).build();
+		HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
 
-		HttpResponse httpResponse =
-			importTaskResource.deleteImportTaskHttpResponse(
-				"com.liferay.headless.commerce.admin.inventory.dto.v1_0.WarehouseItem",
-				null, null, null, null,
-				JSONUtil.putAll(
-					JSONUtil.put(
-						"externalReferenceCode", () -> externalReferenceCode
-					).put(
-						"id", () -> id
-					)));
+		httpInvoker.body(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"externalReferenceCode", () -> externalReferenceCode
+				).put(
+					"id", () -> id
+				)
+			).toString(),
+			"application/json");
+		httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
+		for (int i = 0; i < parameters.length; i += 2) {
+			httpInvoker.parameter(parameters[i], parameters[i + 1]);
+		}
+
+		httpInvoker.path(
+			"http://" + testCompany.getVirtualHostname() + ":" +
+				PortalUtil.getPortalServerPort(false) +
+					"/o/headless-batch-engine/v1.0/import-task/com.liferay.headless.commerce.admin.inventory.dto.v1_0.WarehouseItem");
+		httpInvoker.userNameAndPassword(
+			_testCompanyAdminUser.getEmailAddress() + ":" +
+				PropsValues.DEFAULT_ADMIN_PASSWORD);
+
+		HttpInvoker.HttpResponse httpResponse = httpInvoker.invoke();
 
 		Assert.assertEquals(expectedStatusCode, httpResponse.getStatusCode());
 
@@ -1880,6 +1889,16 @@ public abstract class BaseWarehouseItemResourceTestCase {
 
 			if (Objects.equals("sku", additionalAssertFieldName)) {
 				if (warehouseItem.getSku() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
+					"skuExternalReferenceCode", additionalAssertFieldName)) {
+
+				if (warehouseItem.getSkuExternalReferenceCode() == null) {
 					valid = false;
 				}
 
@@ -2095,6 +2114,19 @@ public abstract class BaseWarehouseItemResourceTestCase {
 			if (Objects.equals("sku", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
 						warehouseItem1.getSku(), warehouseItem2.getSku())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
+					"skuExternalReferenceCode", additionalAssertFieldName)) {
+
+				if (!Objects.deepEquals(
+						warehouseItem1.getSkuExternalReferenceCode(),
+						warehouseItem2.getSkuExternalReferenceCode())) {
 
 					return false;
 				}
@@ -2381,6 +2413,52 @@ public abstract class BaseWarehouseItemResourceTestCase {
 			return sb.toString();
 		}
 
+		if (entityFieldName.equals("skuExternalReferenceCode")) {
+			Object object = warehouseItem.getSkuExternalReferenceCode();
+
+			String value = String.valueOf(object);
+
+			if (operator.equals("contains")) {
+				sb = new StringBundler();
+
+				sb.append("contains(");
+				sb.append(entityFieldName);
+				sb.append(",'");
+
+				if ((object != null) && (value.length() > 2)) {
+					sb.append(value.substring(1, value.length() - 1));
+				}
+				else {
+					sb.append(value);
+				}
+
+				sb.append("')");
+			}
+			else if (operator.equals("startswith")) {
+				sb = new StringBundler();
+
+				sb.append("startswith(");
+				sb.append(entityFieldName);
+				sb.append(",'");
+
+				if ((object != null) && (value.length() > 1)) {
+					sb.append(value.substring(0, value.length() - 1));
+				}
+				else {
+					sb.append(value);
+				}
+
+				sb.append("')");
+			}
+			else {
+				sb.append("'");
+				sb.append(value);
+				sb.append("'");
+			}
+
+			return sb.toString();
+		}
+
 		if (entityFieldName.equals("unitOfMeasureKey")) {
 			Object object = warehouseItem.getUnitOfMeasureKey();
 
@@ -2530,6 +2608,8 @@ public abstract class BaseWarehouseItemResourceTestCase {
 				id = RandomTestUtil.randomLong();
 				modifiedDate = RandomTestUtil.nextDate();
 				sku = StringUtil.toLowerCase(RandomTestUtil.randomString());
+				skuExternalReferenceCode = StringUtil.toLowerCase(
+					RandomTestUtil.randomString());
 				unitOfMeasureKey = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
 				warehouseExternalReferenceCode = StringUtil.toLowerCase(
@@ -2797,11 +2877,8 @@ public abstract class BaseWarehouseItemResourceTestCase {
 	private ScopeChecker _scopeChecker;
 
 	@Inject
-	private UserLocalService _userLocalService;
-
-	@Inject
 	private VulcanCRUDItemDelegateBuilderRegistry
 		_vulcanCRUDItemDelegateBuilderRegistry;
 
 }
-// LIFERAY-REST-BUILDER-HASH:1443494140
+// LIFERAY-REST-BUILDER-HASH:2117817367

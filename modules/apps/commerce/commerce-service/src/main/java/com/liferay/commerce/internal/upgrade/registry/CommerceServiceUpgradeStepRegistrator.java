@@ -16,14 +16,17 @@ import com.liferay.commerce.constants.CommercePortletKeys;
 import com.liferay.commerce.helper.CommerceAccountHelper;
 import com.liferay.commerce.internal.upgrade.v11_5_1.SupplierRoleUpgradeProcess;
 import com.liferay.commerce.internal.upgrade.v11_5_2.CommerceChannelRepositoryUpgradeProcess;
+import com.liferay.commerce.internal.upgrade.v13_0_10.CPDefinitionInventoryUpgradeProcess;
 import com.liferay.commerce.internal.upgrade.v13_0_3.CPConfigurationUpgradeProcess;
-import com.liferay.commerce.internal.upgrade.v13_0_5.CommerceReturnReasonConfigurationUpgradeProcess;
-import com.liferay.commerce.internal.upgrade.v13_0_8.CPDefinitionInventoryUpgradeProcess;
+import com.liferay.commerce.internal.upgrade.v13_0_9.CommerceReturnReasonConfigurationUpgradeProcess;
 import com.liferay.commerce.internal.upgrade.v14_0_0.ObjectDefinitionUpgradeProcess;
-import com.liferay.commerce.internal.upgrade.v15_0_3.OrderAdministratorRoleUpgradeProcess;
+import com.liferay.commerce.internal.upgrade.v15_0_6.OrderAdministratorRoleUpgradeProcess;
 import com.liferay.commerce.internal.upgrade.v15_1_0.util.CommerceOrderAttachmentTable;
 import com.liferay.commerce.internal.upgrade.v15_1_4.CommerceAvailabilityEstimateExternalReferenceCodeUpgradeProcess;
 import com.liferay.commerce.internal.upgrade.v15_1_5.CommerceOrderAttachmentUpgradeProcess;
+import com.liferay.commerce.internal.upgrade.v15_1_6.CPConfigurationEntryUpgradeProcess;
+import com.liferay.commerce.internal.upgrade.v15_1_7.CommerceReturnRoleUpgradeProcess;
+import com.liferay.commerce.internal.upgrade.v15_1_8.CommerceStatusExternalReferenceCodeUpgradeProcess;
 import com.liferay.commerce.internal.upgrade.v1_2_0.CommerceSubscriptionUpgradeProcess;
 import com.liferay.commerce.internal.upgrade.v2_0_0.CommercePaymentMethodUpgradeProcess;
 import com.liferay.commerce.internal.upgrade.v2_1_0.CPDAvailabilityEstimateUpgradeProcess;
@@ -56,6 +59,7 @@ import com.liferay.commerce.model.impl.CommerceOrderModelImpl;
 import com.liferay.commerce.model.impl.CommerceShipmentItemModelImpl;
 import com.liferay.commerce.model.impl.CommerceShippingMethodModelImpl;
 import com.liferay.commerce.product.service.CPConfigurationEntryLocalService;
+import com.liferay.commerce.product.service.CPConfigurationEntrySettingLocalService;
 import com.liferay.commerce.product.service.CPConfigurationListLocalService;
 import com.liferay.commerce.product.service.CPDefinitionLocalService;
 import com.liferay.commerce.product.service.CPInstanceLocalService;
@@ -198,7 +202,7 @@ public class CommerceServiceUpgradeStepRegistrator
 				"CommerceOrderItem", "bookedQuantityId LONG"),
 			UpgradeProcessFactory.alterColumnName(
 				"CommerceShipmentItem", "commerceWarehouseId",
-				"commerceInventoryWarehouseId LONG"));
+				"commerceInventoryWarehouseId"));
 
 		registry.register(
 			"4.0.0", "4.0.1",
@@ -325,12 +329,12 @@ public class CommerceServiceUpgradeStepRegistrator
 		registry.register(
 			"4.10.0", "5.0.0",
 			UpgradeProcessFactory.alterColumnName(
-				"CommerceAddress", "commerceCountryId", "countryId LONG"),
+				"CommerceAddress", "commerceCountryId", "countryId"),
 			UpgradeProcessFactory.alterColumnName(
-				"CommerceAddress", "commerceRegionId", "regionId LONG"),
+				"CommerceAddress", "commerceRegionId", "regionId"),
 			UpgradeProcessFactory.alterColumnName(
 				"CommerceAddressRestriction", "commerceCountryId",
-				"countryId LONG"));
+				"countryId"));
 
 		registry.register(
 			"5.0.0", "5.0.1",
@@ -707,7 +711,7 @@ public class CommerceServiceUpgradeStepRegistrator
 			"10.2.0", "11.0.0",
 			UpgradeProcessFactory.alterColumnName(
 				CommerceOrderItemModelImpl.TABLE_NAME, "bookedQuantityId",
-				"CIBookedQuantityId LONG"));
+				"CIBookedQuantityId"));
 
 		registry.register(
 			"11.0.0", "11.1.0",
@@ -789,7 +793,7 @@ public class CommerceServiceUpgradeStepRegistrator
 			"11.5.3", "12.0.0",
 			UpgradeProcessFactory.alterColumnName(
 				CommerceOrderItemModelImpl.TABLE_NAME, "deliveryGroup",
-				"deliveryGroupName VARCHAR(75) null"));
+				"deliveryGroupName"));
 
 		registry.register(
 			"12.0.0", "13.0.0",
@@ -847,20 +851,24 @@ public class CommerceServiceUpgradeStepRegistrator
 
 		registry.register("13.0.3", "13.0.4", new DummyUpgradeProcess());
 
-		registry.register(
-			"13.0.4", "13.0.5",
-			new CommerceReturnReasonConfigurationUpgradeProcess(
-				_configurationAdmin));
+		registry.register("13.0.4", "13.0.5", new DummyUpgradeProcess());
 
 		registry.register("13.0.5", "13.0.6", new DummyUpgradeProcess());
 
 		registry.register("13.0.6", "13.0.7", new DummyUpgradeProcess());
 
-		registry.register(
-			"13.0.7", "13.0.8", new CPDefinitionInventoryUpgradeProcess());
+		registry.register("13.0.7", "13.0.8", new DummyUpgradeProcess());
 
 		registry.register(
-			"13.0.8", "14.0.0",
+			"13.0.8", "13.0.9",
+			new CommerceReturnReasonConfigurationUpgradeProcess(
+				_configurationAdmin));
+
+		registry.register(
+			"13.0.9", "13.0.10", new CPDefinitionInventoryUpgradeProcess());
+
+		registry.register(
+			"13.0.10", "14.0.0",
 			new ObjectDefinitionUpgradeProcess(
 				_companyLocalService, _objectDefinitionLocalService,
 				_objectFieldLocalService, _objectRelationshipLocalService));
@@ -881,21 +889,27 @@ public class CommerceServiceUpgradeStepRegistrator
 					_resourceActionLocalService,
 					_resourcePermissionLocalService));
 
+		registry.register("15.0.2", "15.0.3", new DummyUpgradeProcess());
+
+		registry.register("15.0.3", "15.0.4", new DummyUpgradeProcess());
+
+		registry.register("15.0.4", "15.0.5", new DummyUpgradeProcess());
+
 		registry.register(
-			"15.0.2", "15.0.3",
+			"15.0.5", "15.0.6",
 			new OrderAdministratorRoleUpgradeProcess(
 				_companyLocalService, _resourcePermissionLocalService,
 				_roleLocalService));
 
 		registry.register(
-			"15.0.3", "15.0.4",
-			new com.liferay.commerce.internal.upgrade.v15_0_4.
+			"15.0.6", "15.0.7",
+			new com.liferay.commerce.internal.upgrade.v15_0_7.
 				CommerceOrderAttachmentRoleUpgradeProcess(
 					_companyLocalService, _resourcePermissionLocalService,
 					_roleLocalService));
 
 		registry.register(
-			"15.0.4", "15.1.0", CommerceOrderAttachmentTable.create());
+			"15.0.7", "15.1.0", CommerceOrderAttachmentTable.create());
 
 		registry.register(
 			"15.1.0", "15.1.1",
@@ -908,7 +922,7 @@ public class CommerceServiceUpgradeStepRegistrator
 			"15.1.1", "15.1.2",
 			UpgradeProcessFactory.alterColumnName(
 				"CommerceSubscriptionEntry", "CPInstanceUUID",
-				"CPInstanceUuid VARCHAR(75)"));
+				"CPInstanceUuid"));
 
 		registry.register(
 			"15.1.2", "15.1.3",
@@ -925,6 +939,25 @@ public class CommerceServiceUpgradeStepRegistrator
 			"15.1.4", "15.1.5",
 			new CommerceOrderAttachmentUpgradeProcess(
 				_classNameLocalService, _resourceLocalService));
+
+		registry.register(
+			"15.1.5", "15.1.6",
+			new CPConfigurationEntryUpgradeProcess(
+				_classNameLocalService, _cpConfigurationEntryLocalService,
+				_cpConfigurationEntrySettingLocalService,
+				_cpConfigurationListLocalService, _cpInstanceLocalService,
+				_ctCollectionLocalService, _userLocalService));
+
+		registry.register(
+			"15.1.6", "15.1.7",
+			new CommerceReturnRoleUpgradeProcess(
+				_companyLocalService, _objectDefinitionLocalService,
+				_resourceActionLocalService, _resourcePermissionLocalService,
+				_roleLocalService));
+
+		registry.register(
+			"15.1.7", "15.1.8",
+			new CommerceStatusExternalReferenceCodeUpgradeProcess());
 
 		if (_log.isInfoEnabled()) {
 			_log.info("Commerce upgrade step registrator finished");
@@ -986,6 +1019,10 @@ public class CommerceServiceUpgradeStepRegistrator
 
 	@Reference
 	private CPConfigurationEntryLocalService _cpConfigurationEntryLocalService;
+
+	@Reference
+	private CPConfigurationEntrySettingLocalService
+		_cpConfigurationEntrySettingLocalService;
 
 	@Reference
 	private CPConfigurationListLocalService _cpConfigurationListLocalService;

@@ -522,14 +522,16 @@ public class JournalArticleInfoItemFieldValuesUpdaterTest {
 				String xliffFileName)
 		throws Exception {
 
+		String xliff = StringUtil.replace(
+			TranslationTestUtil.readFileToString(xliffFileName),
+			"[$JOURNAL_ARTICLE_ID$]",
+			String.valueOf(journalArticle.getResourcePrimKey()));
+
 		_translationEntryLocalService.addOrUpdateTranslationEntry(
 			_group.getGroupId(), JournalArticle.class.getName(),
 			journalArticle.getResourcePrimKey(),
-			StringUtil.replace(
-				TranslationTestUtil.readFileToString(xliffFileName),
-				"[$JOURNAL_ARTICLE_ID$]",
-				String.valueOf(journalArticle.getResourcePrimKey())),
-			"application/xliff+xml", LocaleUtil.toLanguageId(LocaleUtil.SPAIN),
+			xliff.replaceAll(">\\s+<", "><"), "application/xliff+xml",
+			LocaleUtil.toLanguageId(LocaleUtil.SPAIN),
 			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
 
 		journalArticle = _journalArticleLocalService.fetchLatestArticle(
@@ -542,9 +544,6 @@ public class JournalArticleInfoItemFieldValuesUpdaterTest {
 
 		List<DDMFormFieldValue> ddmFormFieldValues = ddmFormFieldValuesMap.get(
 			ddmFormFieldName);
-
-		Assert.assertEquals(
-			ddmFormFieldValues.toString(), 3, ddmFormFieldValues.size());
 
 		DDMFormFieldValue ddmFormFieldValue0 = ddmFormFieldValues.get(0);
 
@@ -564,6 +563,9 @@ public class JournalArticleInfoItemFieldValuesUpdaterTest {
 		Value value2 = ddmFormFieldValue2.getValue();
 
 		Assert.assertEquals("Valor C", value2.getString(LocaleUtil.SPAIN));
+
+		Assert.assertEquals(
+			ddmFormFieldValues.toString(), 3, ddmFormFieldValues.size());
 	}
 
 	private static String _originalName;

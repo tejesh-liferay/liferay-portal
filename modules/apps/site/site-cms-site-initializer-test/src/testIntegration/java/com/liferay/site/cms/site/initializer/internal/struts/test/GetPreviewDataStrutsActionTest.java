@@ -50,7 +50,6 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
-import com.liferay.segments.service.SegmentsExperienceLocalService;
 
 import java.util.Collections;
 
@@ -93,7 +92,7 @@ public class GetPreviewDataStrutsActionTest {
 	}
 
 	@Test
-	@TestInfo("LPD-84613")
+	@TestInfo({"LPD-84613", "LPD-118269"})
 	public void testExecute() throws Exception {
 		DepotEntry depotEntry = _depotEntryLocalService.addDepotEntry(
 			HashMapBuilder.put(
@@ -108,6 +107,18 @@ public class GetPreviewDataStrutsActionTest {
 			});
 
 		Group group1 = GroupTestUtil.addGroupToCompany(_company.getCompanyId());
+
+		String name = RandomTestUtil.randomString();
+
+		group1.setNameMap(
+			HashMapBuilder.put(
+				LocaleUtil.getDefault(), RandomTestUtil.randomString()
+			).put(
+				LocaleUtil.SPAIN, name
+			).build());
+
+		group1 = _groupLocalService.updateGroup(group1);
+
 		Group group2 = GroupTestUtil.addGroupToCompany(_company.getCompanyId());
 
 		_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
@@ -155,6 +166,7 @@ public class GetPreviewDataStrutsActionTest {
 
 		themeDisplay.setCompany(
 			_companyLocalService.getCompany(_company.getCompanyId()));
+		themeDisplay.setLocale(LocaleUtil.SPAIN);
 
 		MockHttpServletRequest mockHttpServletRequest =
 			new MockHttpServletRequest();
@@ -177,17 +189,14 @@ public class GetPreviewDataStrutsActionTest {
 		JSONArray jsonArray = _jsonFactory.createJSONArray(
 			mockHttpServletResponse.getContentAsString());
 
-		Assert.assertEquals(2, jsonArray.length());
-
 		JSONObject groupJSONObject = jsonArray.getJSONObject(0);
 
 		Assert.assertEquals(
 			group1.getGroupId(), groupJSONObject.getLong("groupId"));
+		Assert.assertEquals(name, groupJSONObject.getString("name"));
 
 		JSONArray displayPageTemplatesJSONArray = groupJSONObject.getJSONArray(
 			"displayPageTemplates");
-
-		Assert.assertEquals(1, displayPageTemplatesJSONArray.length());
 
 		JSONObject displayPageTemplateJSONObject =
 			displayPageTemplatesJSONArray.getJSONObject(0);
@@ -195,6 +204,8 @@ public class GetPreviewDataStrutsActionTest {
 		Assert.assertEquals(
 			layoutPageTemplateEntry1.getPlid(),
 			displayPageTemplateJSONObject.getLong("plid"));
+
+		Assert.assertEquals(1, displayPageTemplatesJSONArray.length());
 
 		groupJSONObject = jsonArray.getJSONObject(1);
 
@@ -204,12 +215,14 @@ public class GetPreviewDataStrutsActionTest {
 		displayPageTemplatesJSONArray = groupJSONObject.getJSONArray(
 			"displayPageTemplates");
 
-		Assert.assertEquals(1, displayPageTemplatesJSONArray.length());
-
 		JSONObject jsonObject = displayPageTemplatesJSONArray.getJSONObject(0);
 
 		Assert.assertEquals(
 			layoutPageTemplateEntry2.getPlid(), jsonObject.getLong("plid"));
+
+		Assert.assertEquals(1, displayPageTemplatesJSONArray.length());
+
+		Assert.assertEquals(2, jsonArray.length());
 	}
 
 	private static Company _company;
@@ -243,8 +256,5 @@ public class GetPreviewDataStrutsActionTest {
 
 	@Inject
 	private Portal _portal;
-
-	@Inject
-	private SegmentsExperienceLocalService _segmentsExperienceLocalService;
 
 }

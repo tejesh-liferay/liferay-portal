@@ -13,7 +13,10 @@ jest.mock('shared/components/download-report/DownloadPDFReport', () => ({
 
 jest.mock('shared/components/NavigationWarning', () => () => null);
 
-import * as modalActions from 'shared/actions/modals';
+jest.mock('shared/components/modals/LoadingModal', () => ({title}) => (
+	<div data-testid='loading-modal'>{title}</div>
+));
+
 import BaseEventAnalysisPage from '../BaseEventAnalysisPage';
 import DataSourcesProvider from 'shared/context/dataSources';
 import EventAnalysisEditor from '../event-analysis-editor';
@@ -21,11 +24,9 @@ import mockStore, {mockStoreData} from 'test/mock-store';
 import React from 'react';
 import {CreateEventAnalysisMutation} from 'event-analysis/queries/EventAnalysisQuery';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
-import {MemoryRouter, Route, Routes as RouterRoutes} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {Provider} from 'react-redux';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 const EVENT = {displayName: 'Page Viewed', id: '1', name: 'pageViewed'};
 
@@ -42,25 +43,15 @@ const renderPage = () =>
 					}
 				]}
 			>
-				<MemoryRouter
-					initialEntries={['/workspace/23/1/event-analysis/create']}
+				<WorkspacePage
+					channelId="1"
+					friendlyURL="/edit-event-analysis"
+					groupId="23"
 				>
-					<RouterRoutes>
-						<Route
-							element={
-								<DataSourcesProvider groupId="23">
-									<BaseEventAnalysisPage event={EVENT} />
-								</DataSourcesProvider>
-							}
-							path="workspace/:groupId/:channelId/event-analysis/create"
-						/>
-
-						<Route
-							element={<p>{'event analysis list'}</p>}
-							path="workspace/:groupId/:channelId/event-analysis"
-						/>
-					</RouterRoutes>
-				</MemoryRouter>
+					<DataSourcesProvider groupId="23">
+						<BaseEventAnalysisPage event={EVENT} />
+					</DataSourcesProvider>
+				</WorkspacePage>
 			</MockedProvider>
 		</Provider>
 	);
@@ -72,28 +63,22 @@ describe('BaseEventAnalysisPage', () => {
 		EventAnalysisEditor.mockImplementation(() => 'event analysis editor');
 	});
 
-	it('shows the creating title while saving a new analysis', async () => {
-		const openSpy = jest.spyOn(modalActions, 'open');
-
+	it('shows the creating title while saving a new analysis and then goes to the list', async () => {
 		renderPage();
 
 		fireEvent.change(screen.getByLabelText(/^title/i), {
 			target: {value: 'My Analysis'}
 		});
 
-		fireEvent.click(screen.getByText('Save Analysis'));
+		fireEvent.click(screen.getByText(/^save analysis$/i));
 
-		await waitFor(() =>
-			expect(openSpy).toHaveBeenCalledWith(
-				modalActions.modalTypes.LOADING_MODAL,
-				expect.objectContaining({title: 'Creating...'}),
-				{closeOnBlur: false}
-			)
+		expect(await screen.findByTestId('loading-modal')).toHaveTextContent(
+			/creating\.\.\./i
 		);
 
-		expect(
-			await screen.findByText('event analysis list')
-		).toBeInTheDocument();
+		await waitFor(() =>
+			expect(Liferay.Util.navigate).toHaveBeenCalledWith('/events')
+		);
 	});
 
 	it('does not rerender the editor while typing the title', async () => {
@@ -121,5 +106,15 @@ describe('BaseEventAnalysisPage', () => {
 		expect(
 			document.querySelector('.page-container .loading-animation')
 		).toBeInTheDocument();
+	});
+
+	it('places the title and the editor in the BaseEditPage main content region', () => {
+		renderPage();
+
+		const main = screen
+			.getByText('event analysis editor')
+			.closest('.base-edit-page-main');
+
+		expect(main).toContainElement(screen.getByLabelText(/^title/i));
 	});
 });

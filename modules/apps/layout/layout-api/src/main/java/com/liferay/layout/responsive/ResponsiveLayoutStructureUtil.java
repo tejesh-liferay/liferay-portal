@@ -10,7 +10,6 @@ import com.liferay.layout.util.structure.CollectionStyledLayoutStructureItem;
 import com.liferay.layout.util.structure.ColumnLayoutStructureItem;
 import com.liferay.layout.util.structure.RowStyledLayoutStructureItem;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.util.GetterUtil;
 
@@ -125,24 +124,28 @@ public class ResponsiveLayoutStructureUtil {
 		String propertyName, Object defaultValue) {
 
 		JSONObject viewportConfigurationJSONObject =
-			viewportConfigurationJSONObjects.getOrDefault(
-				currentViewportSize.getViewportSizeId(),
-				JSONFactoryUtil.createJSONObject());
+			viewportConfigurationJSONObjects.get(
+				currentViewportSize.getViewportSizeId());
 
-		if (viewportConfigurationJSONObject.has(propertyName)) {
+		if ((viewportConfigurationJSONObject != null) &&
+			viewportConfigurationJSONObject.has(propertyName)) {
+
 			return viewportConfigurationJSONObject.get(propertyName);
 		}
 
 		for (ViewportSize viewportSize : _sortedViewportSizes) {
-			if (viewportSize.getOrder() < currentViewportSize.getOrder()) {
-				viewportConfigurationJSONObject =
-					viewportConfigurationJSONObjects.getOrDefault(
-						viewportSize.getViewportSizeId(),
-						JSONFactoryUtil.createJSONObject());
+			if (viewportSize.getOrder() >= currentViewportSize.getOrder()) {
+				continue;
+			}
 
-				if (viewportConfigurationJSONObject.has(propertyName)) {
-					return viewportConfigurationJSONObject.get(propertyName);
-				}
+			viewportConfigurationJSONObject =
+				viewportConfigurationJSONObjects.get(
+					viewportSize.getViewportSizeId());
+
+			if ((viewportConfigurationJSONObject != null) &&
+				viewportConfigurationJSONObject.has(propertyName)) {
+
+				return viewportConfigurationJSONObject.get(propertyName);
 			}
 		}
 

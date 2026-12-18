@@ -133,8 +133,7 @@ public class CompanyThreadLocal {
 
 		if (companyId == currentCompanyId) {
 			if (isLocked()) {
-				return () -> {
-				};
+				return SafeCloseable.EMPTY;
 			}
 
 			_locked.set(true);
@@ -288,6 +287,16 @@ public class CompanyThreadLocal {
 
 		return _upgradingPortalInstance.setWithSafeCloseable(
 			upgradingPortalInstance);
+	}
+
+	public static SafeCloseable unlock() {
+		if (!isLocked()) {
+			return SafeCloseable.EMPTY;
+		}
+
+		_locked.set(false);
+
+		return () -> _locked.set(true);
 	}
 
 	private static void _syncLastDBPartitionSessionState() {

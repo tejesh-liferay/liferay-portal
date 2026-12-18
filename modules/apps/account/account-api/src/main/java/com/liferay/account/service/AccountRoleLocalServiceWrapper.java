@@ -138,13 +138,6 @@ public class AccountRoleLocalServiceWrapper
 		return _accountRoleLocalService.deleteAccountRole(accountRoleId);
 	}
 
-	@Override
-	public void deleteAccountRolesByCompanyId(long companyId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_accountRoleLocalService.deleteAccountRolesByCompanyId(companyId);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -470,6 +463,17 @@ public class AccountRoleLocalServiceWrapper
 	}
 
 	@Override
+	public com.liferay.account.model.AccountRole updateAccountRole(
+			long accountRoleId, String name,
+			java.util.Map<java.util.Locale, String> titleMap,
+			java.util.Map<java.util.Locale, String> descriptionMap)
+		throws com.liferay.portal.kernel.exception.PortalException {
+
+		return _accountRoleLocalService.updateAccountRole(
+			accountRoleId, name, titleMap, descriptionMap);
+	}
+
+	@Override
 	public BasePersistence<?> getBasePersistence() {
 		return _accountRoleLocalService.getBasePersistence();
 	}
@@ -489,4 +493,4 @@ public class AccountRoleLocalServiceWrapper
 	private AccountRoleLocalService _accountRoleLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-521910250
+// LIFERAY-SERVICE-BUILDER-HASH:1644151268

@@ -5,13 +5,11 @@
 
 package com.liferay.commerce.shipment.web.internal.portlet;
 
-import com.liferay.commerce.address.CommerceAddressFormatter;
 import com.liferay.commerce.constants.CommercePortletKeys;
 import com.liferay.commerce.model.CommerceShipment;
 import com.liferay.commerce.product.service.CommerceChannelService;
 import com.liferay.commerce.service.CommerceAddressLocalService;
 import com.liferay.commerce.service.CommerceOrderItemService;
-import com.liferay.commerce.service.CommerceOrderLocalService;
 import com.liferay.commerce.service.CommerceShipmentItemService;
 import com.liferay.commerce.service.CommerceShippingMethodService;
 import com.liferay.commerce.shipment.web.internal.display.context.CommerceShipmentDisplayContext;
@@ -67,9 +65,8 @@ public class CommerceShipmentPortlet extends MVCPortlet {
 
 		CommerceShipmentDisplayContext commerceShipmentDisplayContext =
 			new CommerceShipmentDisplayContext(
-				_actionHelper, _commerceAddressFormatter,
-				_commerceAddressLocalService, _commerceChannelService,
-				_commerceOrderItemService, _commerceOrderLocalService,
+				_actionHelper, _commerceAddressLocalService,
+				_commerceChannelService, _commerceOrderItemService,
 				_commerceShipmentItemService,
 				_commerceShipmentModelResourcePermission,
 				_commerceShippingMethodService, _countryService,
@@ -85,9 +82,6 @@ public class CommerceShipmentPortlet extends MVCPortlet {
 	private ActionHelper _actionHelper;
 
 	@Reference
-	private CommerceAddressFormatter _commerceAddressFormatter;
-
-	@Reference
 	private CommerceAddressLocalService _commerceAddressLocalService;
 
 	@Reference
@@ -95,9 +89,6 @@ public class CommerceShipmentPortlet extends MVCPortlet {
 
 	@Reference
 	private CommerceOrderItemService _commerceOrderItemService;
-
-	@Reference
-	private CommerceOrderLocalService _commerceOrderLocalService;
 
 	@Reference
 	private CommerceShipmentItemService _commerceShipmentItemService;

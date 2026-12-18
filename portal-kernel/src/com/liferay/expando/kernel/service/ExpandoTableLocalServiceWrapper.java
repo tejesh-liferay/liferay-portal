@@ -167,24 +167,10 @@ public class ExpandoTableLocalServiceWrapper
 	}
 
 	@Override
-	public void deleteTable(long companyId, String className, String name)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_expandoTableLocalService.deleteTable(companyId, className, name);
-	}
-
-	@Override
 	public void deleteTables(long companyId, long classNameId)
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		_expandoTableLocalService.deleteTables(companyId, classNameId);
-	}
-
-	@Override
-	public void deleteTables(long companyId, String className)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_expandoTableLocalService.deleteTables(companyId, className);
 	}
 
 	@Override
@@ -455,13 +441,6 @@ public class ExpandoTableLocalServiceWrapper
 	}
 
 	@Override
-	public ExpandoTable updateTable(long tableId, String name)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _expandoTableLocalService.updateTable(tableId, name);
-	}
-
-	@Override
 	public BasePersistence<?> getBasePersistence() {
 		return _expandoTableLocalService.getBasePersistence();
 	}
@@ -501,4 +480,4 @@ public class ExpandoTableLocalServiceWrapper
 	private ExpandoTableLocalService _expandoTableLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:867980182
+// LIFERAY-SERVICE-BUILDER-HASH:1270564748

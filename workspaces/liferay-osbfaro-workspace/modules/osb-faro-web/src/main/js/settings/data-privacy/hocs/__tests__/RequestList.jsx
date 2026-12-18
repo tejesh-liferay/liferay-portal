@@ -4,13 +4,11 @@ import RequestList from '../RequestList';
 import RequestListQuery from '../../queries/RequestListQuery';
 import {cleanup, render} from '@testing-library/react';
 import {GDPRRequestStatuses, GDPRRequestTypes} from 'shared/util/constants';
-import {MemoryRouter, Route, Routes as RouterRoutes} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {Provider} from 'react-redux';
 import {User} from 'shared/util/records';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 const mockItems = [
 	{
@@ -103,22 +101,11 @@ const mocks = [
 
 const Wrapper = ({children, store = mockStore()}) => (
 	<Provider store={store}>
-		<MemoryRouter
-			initialEntries={[
-				'/workspace/23/settings/data-privacy/request-log/?delta=10'
-			]}
-		>
-			<RouterRoutes>
-				<Route
-					element={
-						<MockedProvider addTypename={false} mocks={mocks}>
-							{children}
-						</MockedProvider>
-					}
-					path='/workspace/:groupId/settings/data-privacy/request-log/*'
-				/>
-			</RouterRoutes>
-		</MemoryRouter>
+		<WorkspacePage params={{delta: '10'}}>
+			<MockedProvider addTypename={false} mocks={mocks}>
+				{children}
+			</MockedProvider>
+		</WorkspacePage>
 	</Provider>
 );
 
@@ -156,7 +143,7 @@ describe('RequestList', () => {
 
 		expect(row4.querySelector('input[type="checkbox"]')).not.toBeDisabled();
 		expect(row4.querySelector('.btn-secondary')).toHaveTextContent(
-			'Download'
+			/download/i
 		);
 	});
 
@@ -195,6 +182,6 @@ describe('RequestList', () => {
 		const row3 = container.querySelector('tbody tr:nth-child(3)');
 
 		expect(row3.querySelector('input[type="checkbox"]')).toBeDisabled();
-		expect(row3).toHaveTextContent('Download Expired');
+		expect(row3).toHaveTextContent(/download expired/i);
 	});
 });

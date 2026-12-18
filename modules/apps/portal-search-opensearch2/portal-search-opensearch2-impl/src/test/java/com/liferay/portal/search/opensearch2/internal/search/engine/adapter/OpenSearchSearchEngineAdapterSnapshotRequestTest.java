@@ -27,7 +27,6 @@ import com.liferay.portal.search.engine.adapter.snapshot.SnapshotState;
 import com.liferay.portal.search.opensearch2.internal.BaseOpenSearchTestCase;
 import com.liferay.portal.search.opensearch2.internal.OpenSearchTestRule;
 import com.liferay.portal.search.opensearch2.internal.connection.OpenSearchConnectionManager;
-import com.liferay.portal.search.test.util.IdempotentRetryAssert;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
 import java.io.IOException;
@@ -37,7 +36,6 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -123,8 +121,6 @@ public class OpenSearchSearchEngineAdapterSnapshotRequestTest
 
 		List<SnapshotInfo> snapshotInfos = _getSnapshotInfo(snapshotName);
 
-		Assert.assertEquals("Expected 1 SnapshotInfo", 1, snapshotInfos.size());
-
 		SnapshotInfo snapshotInfo = snapshotInfos.get(0);
 
 		List<String> indices = snapshotInfo.indices();
@@ -133,6 +129,8 @@ public class OpenSearchSearchEngineAdapterSnapshotRequestTest
 			snapshotName, createSnapshotRequest.getSnapshotName());
 		Assert.assertArrayEquals(
 			createSnapshotRequest.getIndexNames(), indices.toArray());
+
+		Assert.assertEquals(snapshotInfos.toString(), 1, snapshotInfos.size());
 
 		_deleteSnapshot(_REPOSITORY_NAME, snapshotName);
 	}
@@ -178,29 +176,21 @@ public class OpenSearchSearchEngineAdapterSnapshotRequestTest
 
 		_createSnapshot(_REPOSITORY_NAME, snapshotName, true, TEST_INDEX_NAME);
 
-		IdempotentRetryAssert.retryAssert(
-			10, TimeUnit.SECONDS,
-			() -> {
-				List<SnapshotInfo> snapshotInfos = _getSnapshotInfo(
-					snapshotName);
+		List<SnapshotInfo> snapshotInfos = _getSnapshotInfo(snapshotName);
 
-				Assert.assertEquals(
-					"Expected 1 SnapshotInfo", 1, snapshotInfos.size());
+		Assert.assertEquals(snapshotInfos.toString(), 1, snapshotInfos.size());
 
-				DeleteSnapshotRequest deleteSnapshotRequest =
-					new DeleteSnapshotRequest(_REPOSITORY_NAME, snapshotName);
+		DeleteSnapshotRequest deleteSnapshotRequest = new DeleteSnapshotRequest(
+			_REPOSITORY_NAME, snapshotName);
 
-				DeleteSnapshotResponse deleteSnapshotResponse =
-					_searchEngineAdapter.execute(deleteSnapshotRequest);
+		DeleteSnapshotResponse deleteSnapshotResponse =
+			_searchEngineAdapter.execute(deleteSnapshotRequest);
 
-				Assert.assertTrue(deleteSnapshotResponse.isAcknowledged());
+		Assert.assertTrue(deleteSnapshotResponse.isAcknowledged());
 
-				snapshotInfos = _getSnapshotInfo(snapshotName);
+		snapshotInfos = _getSnapshotInfo(snapshotName);
 
-				Assert.assertTrue(snapshotInfos.isEmpty());
-
-				return null;
-			});
+		Assert.assertTrue(snapshotInfos.isEmpty());
 	}
 
 	@Test
@@ -214,10 +204,6 @@ public class OpenSearchSearchEngineAdapterSnapshotRequestTest
 		List<SnapshotRepositoryDetails> snapshotRepositoryDetailsList =
 			getSnapshotRepositoriesResponse.getSnapshotRepositoryDetails();
 
-		Assert.assertEquals(
-			"Expected 1 SnapshotRepositoryDetails", 1,
-			snapshotRepositoryDetailsList.size());
-
 		SnapshotRepositoryDetails snapshotRepositoryDetails =
 			snapshotRepositoryDetailsList.get(0);
 
@@ -226,6 +212,10 @@ public class OpenSearchSearchEngineAdapterSnapshotRequestTest
 		Assert.assertEquals(
 			SnapshotRepositoryDetails.FS_REPOSITORY_TYPE,
 			snapshotRepositoryDetails.getType());
+
+		Assert.assertEquals(
+			"Expected 1 SnapshotRepositoryDetails", 1,
+			snapshotRepositoryDetailsList.size());
 	}
 
 	@Test
@@ -246,15 +236,15 @@ public class OpenSearchSearchEngineAdapterSnapshotRequestTest
 		List<SnapshotDetails> snapshotDetailsList =
 			getSnapshotsResponse.getSnapshotDetails();
 
-		Assert.assertEquals(
-			"Expected 1 SnapshotDetails", 1, snapshotDetailsList.size());
-
 		SnapshotDetails snapshotDetails = snapshotDetailsList.get(0);
 
 		Assert.assertArrayEquals(
 			new String[] {TEST_INDEX_NAME}, snapshotDetails.getIndexNames());
 		Assert.assertEquals(
 			SnapshotState.SUCCESS, snapshotDetails.getSnapshotState());
+
+		Assert.assertEquals(
+			"Expected 1 SnapshotDetails", 1, snapshotDetailsList.size());
 
 		_deleteSnapshot(_REPOSITORY_NAME, snapshotName);
 	}

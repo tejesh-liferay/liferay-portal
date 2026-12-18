@@ -22,7 +22,6 @@ import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.layout.util.structure.LayoutStructure;
 import com.liferay.layout.util.structure.LayoutStructureItem;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.LanguageUtil;
@@ -32,7 +31,6 @@ import com.liferay.portal.kernel.model.LayoutTypePortlet;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
-import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.servlet.HttpMethods;
@@ -205,10 +203,10 @@ public class LayoutAdaptiveMediaProcessorTest {
 
 		ViewportSize viewportSize = ViewportSize.TABLET;
 
-		sb.append("(min-width:");
-		sb.append(viewportSize.getMinWidth());
-		sb.append("px) and (max-width:");
+		sb.append("(max-width:");
 		sb.append(viewportSize.getMaxWidth());
+		sb.append("px) and (min-width:");
+		sb.append(viewportSize.getMinWidth());
 		sb.append("px)");
 
 		Assert.assertThat(content, CoreMatchers.containsString(sb.toString()));
@@ -246,13 +244,10 @@ public class LayoutAdaptiveMediaProcessorTest {
 					))));
 
 		_fragmentEntryLink = _fragmentEntryLinkService.addFragmentEntryLink(
-			null, _group.getGroupId(), null,
-			fragmentEntry.getExternalReferenceCode(), null,
-			defaultSegmentsExperienceId, layout.getPlid(),
-			fragmentEntry.getCss(), fragmentEntry.getHtml(),
-			fragmentEntry.getJs(), fragmentEntry.getConfiguration(),
-			editableValuesJSONObject.toString(), StringPool.BLANK, 0, null,
-			fragmentEntry.getType(), _serviceContext);
+			null, _group.getGroupId(), fragmentEntry.getExternalReferenceCode(),
+			null, defaultSegmentsExperienceId, layout.getPlid(),
+			editableValuesJSONObject.toString(),
+			fragmentEntry.getFragmentEntryKey(), _serviceContext);
 
 		LayoutStructure layoutStructure = new LayoutStructure();
 
@@ -304,9 +299,6 @@ public class LayoutAdaptiveMediaProcessorTest {
 
 	@DeleteAfterTestRun
 	private Group _group;
-
-	@Inject
-	private LayoutLocalService _layoutLocalService;
 
 	@Inject
 	private LayoutPageTemplateStructureLocalService

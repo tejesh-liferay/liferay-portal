@@ -156,9 +156,11 @@ public class DLBreadcrumbUtil {
 			for (int i = 0; i < ancestorFolders.size(); i++) {
 				Folder ancestorFolder = ancestorFolders.get(i);
 
-				if (rootFolderId == ancestorFolder.getFolderId()) {
-					indexOfRootFolder = i;
+				if (rootFolderId != ancestorFolder.getFolderId()) {
+					continue;
 				}
+
+				indexOfRootFolder = i;
 			}
 
 			if (indexOfRootFolder > -1) {
@@ -166,9 +168,7 @@ public class DLBreadcrumbUtil {
 			}
 		}
 
-		Collections.reverse(ancestorFolders);
-
-		for (Folder ancestorFolder : ancestorFolders) {
+		for (Folder ancestorFolder : ancestorFolders.reversed()) {
 			portletURL.setParameter(
 				"folderId", String.valueOf(ancestorFolder.getFolderId()));
 

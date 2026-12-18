@@ -99,6 +99,10 @@ export interface IBulkActionType {
 	AddObjectToProjectBulkSelectionAction: {
 		projectScopeKeys?: string[];
 	};
+	ApplyDefaultValuesObjectBulkSelectionAction: {
+		overrideAll?: boolean;
+		previousDefaultValues?: string;
+	};
 	AssignStructureDefaultWorkflowBulkSelectionAction: {
 		workflow?: string;
 	};
@@ -143,6 +147,9 @@ export interface IBulkActionType {
 		targetLanguageIds: string[];
 		xliffMimeType: string;
 	};
+	GeneratePIMProductVariantsBulkSelectionAction: {
+		objectFieldNames: string[];
+	};
 	MoveObjectBulkSelectionAction: {
 		objectEntryFolderId: number;
 	};
@@ -168,6 +175,7 @@ export interface IBulkActionType {
 
 export interface IBulkActionTaskType {
 	AddObjectToProjectBulkSelectionAction: string;
+	ApplyDefaultValuesObjectBulkSelectionAction: string;
 	AssignStructureDefaultWorkflowBulkSelectionAction: string;
 	AssignToObjectBulkSelectionAction: string;
 	CopyObjectBulkSelectionAction: string;
@@ -182,6 +190,7 @@ export interface IBulkActionTaskType {
 	EditObjectTagsBulkSelectionAction: string;
 	ExpireObjectBulkSelectionAction: string;
 	ExportTranslationBulkAction: string;
+	GeneratePIMProductVariantsBulkSelectionAction: string;
 	MoveObjectBulkSelectionAction: string;
 	PermissionObjectBulkSelectionAction: string;
 	ResetPermissionObjectBulkSelectionAction: string;

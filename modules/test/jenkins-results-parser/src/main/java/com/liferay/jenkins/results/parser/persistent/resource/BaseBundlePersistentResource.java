@@ -8,6 +8,8 @@ package com.liferay.jenkins.results.parser.persistent.resource;
 import com.liferay.jenkins.results.parser.Build;
 import com.liferay.jenkins.results.parser.BuildDatabase;
 import com.liferay.jenkins.results.parser.BuildFactory;
+import com.liferay.jenkins.results.parser.BuildReportFactory;
+import com.liferay.jenkins.results.parser.DownstreamBuildReport;
 import com.liferay.jenkins.results.parser.Environment;
 import com.liferay.jenkins.results.parser.JenkinsAPIUtil;
 import com.liferay.jenkins.results.parser.JenkinsCohort;
@@ -193,6 +195,8 @@ public abstract class BaseBundlePersistentResource
 	@Override
 	protected void populateDataJSONObject(JSONObject dataJSONObject) {
 		dataJSONObject.put(
+			"producer_build_report", _producerBuildReportJSONObject
+		).put(
 			"redispatch_attempts", _redispatchAttempts
 		).put(
 			"redispatch_history", _redispatchHistoryJSONArray
@@ -209,6 +213,7 @@ public abstract class BaseBundlePersistentResource
 	}
 
 	protected void start() {
+		_producerBuildReportJSONObject = null;
 		_queueItemWhy = null;
 
 		_invokeBuild();
@@ -237,7 +242,22 @@ public abstract class BaseBundlePersistentResource
 
 			setProducerBuildURL(producerBuildURL);
 
-			if (JenkinsResultsParserUtil.isURL(producerBuildURL)) {
+			_producerBuildReportJSONObject = dataJSONObject.optJSONObject(
+				"producer_build_report");
+
+			if ((_producerBuildReportJSONObject != null) &&
+				JenkinsResultsParserUtil.isNullOrEmpty(
+					_producerBuildReportJSONObject.optString("result"))) {
+
+				_producerBuildReportJSONObject = null;
+			}
+
+			if (_producerBuildReportJSONObject != null) {
+				_updateCachedBuild();
+			}
+			else if (JenkinsResultsParserUtil.isURL(producerBuildURL) &&
+					 !_isSkipProducerBuild(producerBuildURL)) {
+
 				_updateBuild(producerBuildURL);
 			}
 
@@ -532,7 +552,7 @@ public abstract class BaseBundlePersistentResource
 		String producerBuildURL = getProducerBuildURL();
 
 		if (!JenkinsResultsParserUtil.isURL(producerBuildURL)) {
-			print("WARNING: Unable to find producer build url");
+			print("WARNING: Unable to find producer build URL");
 
 			return;
 		}
@@ -550,6 +570,9 @@ public abstract class BaseBundlePersistentResource
 			_updateBuild(producerBuildURL);
 
 			if (Objects.equals(result, "SUCCESS")) {
+				_producerBuildReportJSONObject =
+					_getProducerBuildReportJSONObject(producerBuildURL);
+
 				setStatus(Status.SUCCESS);
 			}
 			else {
@@ -622,6 +645,41 @@ public abstract class BaseBundlePersistentResource
 		}
 
 		return JenkinsCohort.getInstance(matcher.group("cohortName"));
+	}
+
+	private JSONObject _getProducerBuildReportJSONObject(
+		String producerBuildURL) {
+
+		if (_build == null) {
+			return null;
+		}
+
+		try {
+			Build producerBuild = BuildFactory.newBuild(
+				producerBuildURL, _topLevelBuild);
+
+			JSONObject buildReportJSONObject =
+				producerBuild.getBuildReportJSONObject();
+
+			if (buildReportJSONObject == null) {
+				return null;
+			}
+
+			buildReportJSONObject = new JSONObject(
+				String.valueOf(buildReportJSONObject));
+
+			buildReportJSONObject.put("buildCached", true);
+			buildReportJSONObject.remove("testrayCaseResultURL");
+
+			return buildReportJSONObject;
+		}
+		catch (RuntimeException runtimeException) {
+			print(
+				"WARNING: Unable to get the producer build report: " +
+					runtimeException.getMessage());
+
+			return null;
+		}
 	}
 
 	private String _getProducerJobURL() {
@@ -754,11 +812,40 @@ public abstract class BaseBundlePersistentResource
 			return false;
 		}
 
-		JSONObject apiJSONObject = JenkinsAPIUtil.getAPIJSONObject(
-			controllerBuildURL, "result");
+		JSONObject apiJSONObject;
+
+		try {
+			apiJSONObject = JenkinsAPIUtil.getAPIJSONObject(
+				controllerBuildURL, "result");
+		}
+		catch (RuntimeException runtimeException) {
+			if (isBuildDiscarded(controllerBuildURL)) {
+				return true;
+			}
+
+			throw runtimeException;
+		}
 
 		return !JenkinsResultsParserUtil.isNullOrEmpty(
 			apiJSONObject.optString("result"));
+	}
+
+	private boolean _isSkipProducerBuild(String producerBuildURL) {
+		if (Objects.equals(producerBuildURL, _discardedProducerBuildURL)) {
+			return true;
+		}
+
+		if ((_build != null) || (_topLevelBuild == null) ||
+			!isBuildDiscarded(producerBuildURL)) {
+
+			return false;
+		}
+
+		print("WARNING: Producer build " + producerBuildURL + " was discarded");
+
+		_discardedProducerBuildURL = producerBuildURL;
+
+		return true;
 	}
 
 	private boolean _isTransientFailure(Build build) {
@@ -827,6 +914,8 @@ public abstract class BaseBundlePersistentResource
 		String currentTopLevelBuildURL = getCurrentTopLevelBuildURL();
 
 		setControllerBuildURL(currentTopLevelBuildURL);
+
+		_producerBuildReportJSONObject = null;
 
 		setProducerBuildURL(null);
 		setProducerJenkinsMaster(null);
@@ -1007,10 +1096,39 @@ public abstract class BaseBundlePersistentResource
 			_build.reset();
 		}
 
+		_build.setBuildCached(!isController());
 		_build.setBuildURL(producerBuildURL);
 
 		_build.saveBuildURLInBuildDatabase();
 
+		_updateTopLevelBuild();
+	}
+
+	private void _updateCachedBuild() {
+		if ((_build != null) || (_producerBuildReportJSONObject == null) ||
+			(_topLevelBuild == null)) {
+
+			return;
+		}
+
+		DownstreamBuildReport downstreamBuildReport =
+			BuildReportFactory.newDownstreamBuildReport(
+				_JOB_VARIANT, _producerBuildReportJSONObject, null);
+
+		if (downstreamBuildReport == null) {
+			return;
+		}
+
+		downstreamBuildReport.setS3ObjectPath(getDataS3ObjectPath());
+
+		_build = BuildFactory.newBuild(downstreamBuildReport, _topLevelBuild);
+
+		_topLevelBuild.addCachedDownstreamBuild(_build);
+
+		_updateTopLevelBuild();
+	}
+
+	private void _updateTopLevelBuild() {
 		_topLevelBuild.update();
 
 		BuildDatabase buildDatabase = getBuildDatabase();
@@ -1060,11 +1178,13 @@ public abstract class BaseBundlePersistentResource
 
 	private Build _build;
 	private int _cancelledReinvocationsCount;
+	private String _discardedProducerBuildURL;
 	private int _failCount;
 	private int _failedInvocationsCount;
 	private int _lookupFailuresCount;
 	private int _missingArtifactsCount;
 	private int _missingCount;
+	private JSONObject _producerBuildReportJSONObject;
 	private String _queueItemWhy;
 	private int _queueReinvocationsCount;
 	private int _redispatchAttempts;

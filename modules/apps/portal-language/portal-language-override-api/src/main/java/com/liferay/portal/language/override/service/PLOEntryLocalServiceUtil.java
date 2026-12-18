@@ -300,17 +300,20 @@ public class PLOEntryLocalServiceUtil {
 	}
 
 	public static List<PLOEntry> getPLOEntries(
-		long companyId, String languageId) {
-
-		return getService().getPLOEntries(companyId, languageId);
-	}
-
-	public static List<PLOEntry> getPLOEntries(
 		long companyId, String keywords, int start, int end,
 		OrderByComparator<PLOEntry> orderByComparator) {
 
 		return getService().getPLOEntries(
 			companyId, keywords, start, end, orderByComparator);
+	}
+
+	public static List<PLOEntry> getPLOEntries(
+		long companyId, String keywords,
+		com.liferay.petra.sql.dsl.expression.Predicate predicate, int start,
+		int end, OrderByComparator<PLOEntry> orderByComparator) {
+
+		return getService().getPLOEntries(
+			companyId, keywords, predicate, start, end, orderByComparator);
 	}
 
 	/**
@@ -322,12 +325,15 @@ public class PLOEntryLocalServiceUtil {
 		return getService().getPLOEntriesCount();
 	}
 
-	public static int getPLOEntriesCount(long companyId) {
-		return getService().getPLOEntriesCount(companyId);
-	}
-
 	public static int getPLOEntriesCount(long companyId, String keywords) {
 		return getService().getPLOEntriesCount(companyId, keywords);
+	}
+
+	public static int getPLOEntriesCount(
+		long companyId, String keywords,
+		com.liferay.petra.sql.dsl.expression.Predicate predicate) {
+
+		return getService().getPLOEntriesCount(companyId, keywords, predicate);
 	}
 
 	/**
@@ -389,4 +395,4 @@ public class PLOEntryLocalServiceUtil {
 			PLOEntryLocalServiceUtil.class, PLOEntryLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-2017307110
+// LIFERAY-SERVICE-BUILDER-HASH:-922470253

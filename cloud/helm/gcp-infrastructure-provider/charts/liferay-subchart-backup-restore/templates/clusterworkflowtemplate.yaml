@@ -30,7 +30,7 @@ spec:
             resource:
                 action: patch
                 manifest: |-
-                    apiVersion: gcp.liferay.com/v1alpha1
+                    apiVersion: liferay.com/v1alpha1
                     kind: LiferayInfrastructure
                     metadata:
                         name: {{ "{{" }}inputs.parameters.liferay-infrastructure-name}}
@@ -83,9 +83,6 @@ spec:
                     -   name: liferay-workload-name
                         valueFrom:
                             path: /tmp/liferay-workload-name.txt
-                    -   name: root-password-secret-name
-                        valueFrom:
-                            path: /tmp/root-password-secret-name.txt
                     -   name: vault-bucket
                         valueFrom:
                             path: /tmp/vault-bucket.txt
@@ -93,12 +90,13 @@ spec:
                         valueFrom:
                             path: /tmp/vault-path.txt
             script:
-                command: [sh]
+                command:
+                    -   sh
                 image: "{{ .Values.images.helmKubectl.repository }}:{{ .Values.images.helmKubectl.tag }}"
                 resources:
                     {{- .Values.resources.default | toYaml | nindent 20 }}
                 source: |-
-                    {{- tpl (.Files.Get "scripts/get-current-infrastructure-state.sh") . | nindent 20 }}
+                    {{- tpl (.Files.Get "scripts/get_current_infrastructure_state.sh") . | nindent 20 }}
         -   container:
                 args:
                     -   get
@@ -107,7 +105,8 @@ spec:
                     -   jsonpath={{ "{{" }}inputs.parameters.jsonpath}}
                     -   --selector
                     -   dataPlane={{ "{{" }}inputs.parameters.data-inactive}}
-                command: [kubectl]
+                command:
+                    -   kubectl
                 image: "{{ .Values.images.helmKubectl.repository }}:{{ .Values.images.helmKubectl.tag }}"
                 resources:
                     {{- .Values.resources.default | toYaml | nindent 20 }}
@@ -124,7 +123,8 @@ spec:
                     -   restart
                     -   statefulset
                     -   "{{ "{{" }}inputs.parameters.liferay-workload-name}}"
-                command: [kubectl]
+                command:
+                    -   kubectl
                 image: "{{ .Values.images.helmKubectl.repository }}:{{ .Values.images.helmKubectl.tag }}"
                 resources:
                     {{- .Values.resources.default | toYaml | nindent 20 }}
@@ -139,7 +139,8 @@ spec:
                     -   statefulset
                     -   "{{ "{{" }}inputs.parameters.liferay-workload-name}}"
                     -   --timeout={{ .Values.liferayWorkload.rolloutTimeout }}
-                command: [kubectl]
+                command:
+                    -   kubectl
                 image: "{{ .Values.images.helmKubectl.repository }}:{{ .Values.images.helmKubectl.tag }}"
                 resources:
                     {{- .Values.resources.default | toYaml | nindent 20 }}
@@ -185,8 +186,6 @@ spec:
                                     value: "{{ "{{" }}tasks.get-current-infrastructure-state.outputs.parameters.data-inactive}}"
                                 -   name: liferay-infrastructure-name
                                     value: "{{ "{{" }}tasks.get-current-infrastructure-state.outputs.parameters.liferay-infrastructure-name}}"
-                                -   name: root-password-secret-name
-                                    value: "{{ "{{" }}tasks.get-current-infrastructure-state.outputs.parameters.root-password-secret-name}}"
                                 -   name: vault-bucket
                                     value: "{{ "{{" }}tasks.get-current-infrastructure-state.outputs.parameters.vault-bucket}}"
                                 -   name: vault-path
@@ -263,7 +262,7 @@ spec:
                                     value: provisioning-database-user
                                 -   name: target-active-data-plane
                                     value: "{{ "{{" }}inputs.parameters.data-inactive}}"
-                        depends: reset-postgres-password && restore-dl-bucket
+                        depends: restore-cloudsql-backup && restore-dl-bucket
                         name: provision-database-user
                         template: apply-wait-infrastructure
                     -   arguments:
@@ -276,15 +275,6 @@ spec:
                                     value: "{{ "{{" }}inputs.parameters.data-inactive}}"
                         name: provision-target-data-plane
                         template: apply-wait-infrastructure
-                    -   arguments:
-                            parameters:
-                                -   name: restore-instance
-                                    value: "{{ "{{" }}tasks.get-inactive-cloudsql-instance.outputs.result}}"
-                                -   name: root-password-secret-name
-                                    value: "{{ "{{" }}inputs.parameters.root-password-secret-name}}"
-                        depends: restore-cloudsql-backup
-                        name: reset-postgres-password
-                        template: reset-postgres-password
                     -   arguments:
                             parameters:
                                 -   name: database-snapshot-uuid
@@ -317,45 +307,18 @@ spec:
                     -   name: database-snapshot-uuid
                     -   name: data-inactive
                     -   name: liferay-infrastructure-name
-                    -   name: root-password-secret-name
                     -   name: vault-bucket
                     -   name: vault-path
             name: prepare-target-data-plane
-        -   container:
-                args:
-                    -   sql
-                    -   users
-                    -   set-password
-                    -   postgres
-                    -   --instance={{ "{{" }}inputs.parameters.restore-instance}}
-                    -   --password=$(PGPASSWORD)
-                    -   --project={{ .Values.global.gcp.projectId }}
-                    -   --quiet
-                command: [gcloud]
-                env:
-                    -   name: CLOUDSDK_CONFIG
-                        value: /tmp/gcloud
-                    -   name: PGPASSWORD
-                        valueFrom:
-                            secretKeyRef:
-                                key: password
-                                name: "{{ "{{" }}inputs.parameters.root-password-secret-name}}"
-                image: "{{ .Values.images.gcloud.repository }}:{{ .Values.images.gcloud.tag }}"
-                resources:
-                    {{- .Values.resources.default | toYaml | nindent 20 }}
-            inputs:
-                parameters:
-                    -   name: restore-instance
-                    -   name: root-password-secret-name
-            name: reset-postgres-password
         -   name: reset-restore-phase
             script:
-                command: [sh]
+                command:
+                    -   sh
                 image: "{{ .Values.images.helmKubectl.repository }}:{{ .Values.images.helmKubectl.tag }}"
                 resources:
                     {{- .Values.resources.default | toYaml | nindent 20 }}
                 source: |-
-                    {{- tpl (.Files.Get "scripts/reset-restore-phase.sh") . | nindent 20 }}
+                    {{- tpl (.Files.Get "scripts/reset_restore_phase.sh") . | nindent 20 }}
         -   inputs:
                 parameters:
                     -   name: liferay-workload-name
@@ -379,11 +342,11 @@ spec:
                     -   backups
                     -   restore
                     -   "{{ "{{" }}inputs.parameters.database-snapshot-uuid}}"
-                    -   --project={{ .Values.global.gcp.projectId }}
                     -   --quiet
                     -   --restore-instance
                     -   "{{ "{{" }}inputs.parameters.restore-instance}}"
-                command: [gcloud]
+                command:
+                    -   gcloud
                 env:
                     -   name: CLOUDSDK_CONFIG
                         value: /tmp/gcloud
@@ -405,7 +368,8 @@ spec:
                     -   --delete-from=destination-if-unique
                     -   --no-async
                     -   --overwrite-when=always
-                command: [gcloud]
+                command:
+                    -   gcloud
                 env:
                     -   name: CLOUDSDK_CONFIG
                         value: /tmp/gcloud
@@ -458,7 +422,6 @@ spec:
                 -   args:
                         -   "{{ "{{" }}inputs.parameters.restore-instance-connection-name}}"
                         -   --auto-iam-authn
-                        -   --port=$(DATABASE_PORT)
                         -   --private-ip
                         -   --structured-logs
                     env:
@@ -468,9 +431,6 @@ spec:
                             value: 0.0.0.0
                         -   name: CSQL_PROXY_HTTP_PORT
                             value: "9801"
-                    envFrom:
-                        -   secretRef:
-                                name: managed-service-details
                     image: "{{ .Values.images.cloudSQLProxy.repository }}:{{ .Values.images.cloudSQLProxy.tag }}"
                     name: cloud-sql-proxy
                     resources:
@@ -492,15 +452,16 @@ spec:
                     -   name: restore-instance-connection-name
             name: sanitize-database
             script:
-                command: [sh]
+                command:
+                    -   sh
                 envFrom:
-                    -   secretRef:
-                            name: managed-service-details
-                image: "{{ .Values.images.postgres.repository }}:{{ .Values.images.postgres.tag }}"
+                    -   configMapRef:
+                            name: database-server-details
+                image: {{ include "backupRestore.databaseClientImage" . | quote }}
                 resources:
                     {{- .Values.resources.default | toYaml | nindent 20 }}
                 source: |-
-                    {{- tpl (.Files.Get "scripts/sanitize-database.sh") . | nindent 20 }}
+                    {{- tpl (.Files.Get "scripts/sanitize_database.sh") . | nindent 20 }}
                 volumeMounts:
                     -   mountPath: /restore-sanitization
                         name: restore-sanitization
@@ -516,11 +477,12 @@ spec:
                     -   name: expected-generation
             name: wait-for-infrastructure
             script:
-                command: [sh]
+                command:
+                    -   sh
                 image: "{{ .Values.images.helmKubectl.repository }}:{{ .Values.images.helmKubectl.tag }}"
                 resources:
                     {{- .Values.resources.default | toYaml | nindent 20 }}
                 source: |-
-                    {{- tpl (.Files.Get "scripts/wait-for-infrastructure.sh") . | nindent 20 }}
+                    {{- tpl (.Files.Get "scripts/wait_for_infrastructure.sh") . | nindent 20 }}
     ttlStrategy:
         {{- .Values.argo.workflowSpec.ttlStrategy | toYaml | nindent 8 }}

@@ -236,6 +236,7 @@ public class PriceListResourceTest extends BasePriceListResourceTestCase {
 	public void testPatchPriceList() throws Exception {
 		super.testPatchPriceList();
 
+		_testPatchPriceListWithParentPriceListExternalReferenceCode();
 		_testPatchPriceListWithSameAccount();
 	}
 
@@ -251,6 +252,7 @@ public class PriceListResourceTest extends BasePriceListResourceTestCase {
 		_testPostPriceListWithLazyReferencedRels();
 		_testPostPriceListWithLazyReferencingDisabled();
 		_testPostPriceListWithLazyReferencingEnabled();
+		_testPostPriceListWithParentPriceListExternalReferenceCode();
 		_testPostPriceListWithPriceModifierWhenLazyReferencingEnabled();
 		_testPostPriceListWithSamePriceListAccount();
 		_testPostPriceListWithSamePriceListChannel();
@@ -474,13 +476,13 @@ public class PriceListResourceTest extends BasePriceListResourceTestCase {
 				_classNameLocalService.getClassNameId(CommercePriceList.class),
 				priceList.getId(), SystemEventConstants.TYPE_DELETE);
 
-		Assert.assertEquals(systemEvents.toString(), 1, systemEvents.size());
-
 		SystemEvent systemEvent = systemEvents.get(0);
 
 		Assert.assertEquals(
 			priceList.getExternalReferenceCode(),
 			systemEvent.getClassExternalReferenceCode());
+
+		Assert.assertEquals(systemEvents.toString(), 1, systemEvents.size());
 	}
 
 	private void _testGetPriceListsPageWithChannelFilter() throws Exception {
@@ -516,6 +518,43 @@ public class PriceListResourceTest extends BasePriceListResourceTestCase {
 				priceListResource.getPriceList(
 					commercePriceList1.getCommercePriceListId())),
 			(List<PriceList>)page.getItems());
+	}
+
+	private void _testPatchPriceListWithParentPriceListExternalReferenceCode()
+		throws Exception {
+
+		PriceList postPriceList = priceListResource.postPriceList(
+			randomPriceList());
+
+		assertHttpResponseStatusCode(
+			404,
+			priceListResource.patchPriceListHttpResponse(
+				postPriceList.getId(),
+				new PriceList() {
+					{
+						parentPriceListExternalReferenceCode =
+							RandomTestUtil.randomString();
+					}
+				}));
+
+		PriceList parentPriceList = priceListResource.postPriceList(
+			randomPriceList());
+
+		PriceList patchPriceList = priceListResource.patchPriceList(
+			postPriceList.getId(),
+			new PriceList() {
+				{
+					parentPriceListExternalReferenceCode =
+						parentPriceList.getExternalReferenceCode();
+					parentPriceListId = RandomTestUtil.randomLong();
+				}
+			});
+
+		Assert.assertEquals(
+			parentPriceList.getExternalReferenceCode(),
+			patchPriceList.getParentPriceListExternalReferenceCode());
+		Assert.assertEquals(
+			parentPriceList.getId(), patchPriceList.getParentPriceListId());
 	}
 
 	private void _testPatchPriceListWithSameAccount() throws Exception {
@@ -986,6 +1025,35 @@ public class PriceListResourceTest extends BasePriceListResourceTestCase {
 					emptyCommerceOrderType.getCommerceOrderTypeId()));
 	}
 
+	private void _testPostPriceListWithParentPriceListExternalReferenceCode()
+		throws Exception {
+
+		PriceList randomPriceList = randomPriceList();
+
+		randomPriceList.setParentPriceListExternalReferenceCode(
+			RandomTestUtil.randomString());
+
+		assertHttpResponseStatusCode(
+			404, priceListResource.postPriceListHttpResponse(randomPriceList));
+
+		PriceList parentPriceList = priceListResource.postPriceList(
+			randomPriceList());
+
+		randomPriceList.setParentPriceListExternalReferenceCode(
+			parentPriceList.getExternalReferenceCode());
+
+		randomPriceList.setParentPriceListId(RandomTestUtil.randomLong());
+
+		PriceList postPriceList = priceListResource.postPriceList(
+			randomPriceList);
+
+		Assert.assertEquals(
+			parentPriceList.getExternalReferenceCode(),
+			postPriceList.getParentPriceListExternalReferenceCode());
+		Assert.assertEquals(
+			parentPriceList.getId(), postPriceList.getParentPriceListId());
+	}
+
 	private void _testPostPriceListWithPriceModifierWhenLazyReferencingEnabled()
 		throws Exception {
 
@@ -1115,10 +1183,6 @@ public class PriceListResourceTest extends BasePriceListResourceTestCase {
 			_commercePriceListChannelRelLocalService.
 				getCommercePriceListChannelRels(putPriceList.getId());
 
-		Assert.assertEquals(
-			commercePriceListChannelRels.toString(), 1,
-			commercePriceListChannelRels.size());
-
 		CommercePriceListChannelRel commercePriceListChannelRel =
 			commercePriceListChannelRels.get(0);
 
@@ -1126,6 +1190,10 @@ public class PriceListResourceTest extends BasePriceListResourceTestCase {
 			commerceChannel.getCommerceChannelId(),
 			commercePriceListChannelRel.getCommerceChannelId());
 		Assert.assertEquals(2, commercePriceListChannelRel.getOrder());
+
+		Assert.assertEquals(
+			commercePriceListChannelRels.toString(), 1,
+			commercePriceListChannelRels.size());
 	}
 
 	private void _testPutPriceListByExternalReferenceCodeWithLazyReferencedPriceListDiscount()
@@ -1165,16 +1233,16 @@ public class PriceListResourceTest extends BasePriceListResourceTestCase {
 			_commercePriceListDiscountRelLocalService.
 				getCommercePriceListDiscountRels(putPriceList.getId());
 
-		Assert.assertEquals(
-			commercePriceListDiscountRels.toString(), 1,
-			commercePriceListDiscountRels.size());
-
 		CommercePriceListDiscountRel commercePriceListDiscountRel =
 			commercePriceListDiscountRels.get(0);
 
 		Assert.assertEquals(
 			GetterUtil.getInteger(priceListDiscount.getOrder()),
 			commercePriceListDiscountRel.getOrder());
+
+		Assert.assertEquals(
+			commercePriceListDiscountRels.toString(), 1,
+			commercePriceListDiscountRels.size());
 	}
 
 	private AccountEntry _accountEntry;

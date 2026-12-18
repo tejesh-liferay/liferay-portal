@@ -318,18 +318,15 @@ public class StyleBookEntryLocalServiceUtil {
 			externalReferenceCode, groupId, head);
 	}
 
-	public static StyleBookEntry fetchStyleBookEntryByUuidAndGroupId(
-		String uuid, long groupId) {
-
-		return getService().fetchStyleBookEntryByUuidAndGroupId(uuid, groupId);
-	}
-
 	public static String generateStyleBookEntryKey(long groupId, String name) {
 		return getService().generateStyleBookEntryKey(groupId, name);
 	}
 
-	public static String generateStyleBookEntryName(long groupId, String name) {
-		return getService().generateStyleBookEntryName(groupId, name);
+	public static String generateStyleBookEntryName(
+		long groupId, String name, long styleBookEntryId) {
+
+		return getService().generateStyleBookEntryName(
+			groupId, name, styleBookEntryId);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery
@@ -448,13 +445,6 @@ public class StyleBookEntryLocalServiceUtil {
 
 		return getService().getStyleBookEntries(
 			groupIds, name, themeId, start, end, orderByComparator);
-	}
-
-	public static List<StyleBookEntry> getStyleBookEntriesByUuidAndCompanyId(
-		String uuid, long companyId) {
-
-		return getService().getStyleBookEntriesByUuidAndCompanyId(
-			uuid, companyId);
 	}
 
 	/**
@@ -620,24 +610,14 @@ public class StyleBookEntryLocalServiceUtil {
 			long userId, long styleBookEntryId, boolean defaultStyleBookEntry,
 			String frontendTokenDefinition, String frontendTokensValues,
 			String name, String styleBookEntryKey, long previewFileEntryId,
+			String themeId,
 			com.liferay.portal.kernel.service.ServiceContext serviceContext)
 		throws PortalException {
 
 		return getService().updateStyleBookEntry(
 			userId, styleBookEntryId, defaultStyleBookEntry,
 			frontendTokenDefinition, frontendTokensValues, name,
-			styleBookEntryKey, previewFileEntryId, serviceContext);
-	}
-
-	public static StyleBookEntry updateStyleBookEntry(
-			long styleBookEntryId, String frontendTokenDefinition,
-			String frontendTokensValues, String name,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws PortalException {
-
-		return getService().updateStyleBookEntry(
-			styleBookEntryId, frontendTokenDefinition, frontendTokensValues,
-			name, serviceContext);
+			styleBookEntryKey, previewFileEntryId, themeId, serviceContext);
 	}
 
 	/**
@@ -667,4 +647,4 @@ public class StyleBookEntryLocalServiceUtil {
 			StyleBookEntryLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-981150488
+// LIFERAY-SERVICE-BUILDER-HASH:802845427

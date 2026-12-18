@@ -11,8 +11,7 @@ import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.TimeZoneUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.search.asset.AssetSubtypeIdentifier;
-import com.liferay.portal.search.asset.AssetSubtypeIdentifierBuilder;
-import com.liferay.portal.search.filter.ComplexQueryPartBuilderFactory;
+import com.liferay.portal.search.filter.ComplexQueryPart;
 import com.liferay.portal.search.query.QueriesUtil;
 import com.liferay.portal.search.query.TermsQuery;
 import com.liferay.portal.search.searcher.SearchRequestBuilder;
@@ -31,14 +30,6 @@ import java.util.Set;
  */
 public class GeneralSXPSearchRequestBodyContributor
 	implements SXPSearchRequestBodyContributor {
-
-	public GeneralSXPSearchRequestBodyContributor(
-		AssetSubtypeIdentifierBuilder assetSubtypeIdentifierBuilder,
-		ComplexQueryPartBuilderFactory complexQueryPartBuilderFactory) {
-
-		_assetSubtypeIdentifierBuilder = assetSubtypeIdentifierBuilder;
-		_complexQueryPartBuilderFactory = complexQueryPartBuilderFactory;
-	}
 
 	@Override
 	public void contribute(
@@ -104,9 +95,7 @@ public class GeneralSXPSearchRequestBodyContributor
 
 			for (String searchableAssetType : searchableAssetTypes) {
 				AssetSubtypeIdentifier assetSubtypeIdentifier =
-					_assetSubtypeIdentifierBuilder.searchableAssetType(
-						searchableAssetType
-					).build();
+					new AssetSubtypeIdentifier(searchableAssetType);
 
 				String className = assetSubtypeIdentifier.getClassName();
 
@@ -148,7 +137,7 @@ public class GeneralSXPSearchRequestBodyContributor
 			termsQuery.addValues((Object[])generalConfiguration.getScope());
 
 			searchRequestBuilder.addComplexQueryPart(
-				_complexQueryPartBuilderFactory.builder(
+				new ComplexQueryPart.Builder(
 				).query(
 					termsQuery
 				).build());
@@ -172,9 +161,5 @@ public class GeneralSXPSearchRequestBodyContributor
 	public String getName() {
 		return "generalConfiguration";
 	}
-
-	private final AssetSubtypeIdentifierBuilder _assetSubtypeIdentifierBuilder;
-	private final ComplexQueryPartBuilderFactory
-		_complexQueryPartBuilderFactory;
 
 }

@@ -46,7 +46,7 @@ import com.liferay.segments.criteria.contributor.SegmentsCriteriaContributor;
 import com.liferay.segments.criteria.contributor.SegmentsCriteriaContributorRegistry;
 import com.liferay.segments.internal.checker.UserSegmentsEntryMembershipChecker;
 import com.liferay.segments.internal.odata.entity.BaseExpandoEntityModel;
-import com.liferay.segments.internal.odata.entity.EntityModelFieldMapper;
+import com.liferay.segments.internal.odata.entity.EntityModelFieldMapperUtil;
 import com.liferay.segments.internal.odata.entity.UserEntityModel;
 import com.liferay.segments.model.SegmentsEntry;
 import com.liferay.segments.model.SegmentsEntryRel;
@@ -151,9 +151,7 @@ public abstract class BaseSegmentsEntryProvider
 		long groupId, String className, long classPK, Context context,
 		long[] filterSegmentsEntryIds, long[] segmentsEntryIds) {
 
-		if (!FeatureFlagManagerUtil.isEnabled(
-				CompanyConstants.SYSTEM, "LPD-78863")) {
-
+		if (!isEnabled()) {
 			return new long[0];
 		}
 
@@ -265,6 +263,11 @@ public abstract class BaseSegmentsEntryProvider
 	}
 
 	protected abstract String getSource();
+
+	protected boolean isEnabled() {
+		return FeatureFlagManagerUtil.isEnabled(
+			CompanyConstants.SYSTEM, "LPD-78863");
+	}
 
 	protected boolean isMember(
 		String className, long classPK, Context context,
@@ -385,9 +388,6 @@ public abstract class BaseSegmentsEntryProvider
 	protected ClassNameLocalService classNameLocalService;
 
 	@Reference
-	protected EntityModelFieldMapper entityModelFieldMapper;
-
-	@Reference
 	protected ExpandoColumnLocalService expandoColumnLocalService;
 
 	@Reference
@@ -453,7 +453,7 @@ public abstract class BaseSegmentsEntryProvider
 					user.getUserId());
 
 				String encodedName =
-					entityModelFieldMapper.getExpandoColumnEntityFieldName(
+					EntityModelFieldMapperUtil.getExpandoColumnEntityFieldName(
 						expandoColumn);
 
 				String key = "customField/" + encodedName;

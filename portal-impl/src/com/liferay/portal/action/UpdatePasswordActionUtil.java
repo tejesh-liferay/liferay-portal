@@ -18,6 +18,7 @@ import com.liferay.portal.kernel.model.Ticket;
 import com.liferay.portal.kernel.model.TicketConstants;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.security.auth.AuthTokenUtil;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.pwd.PasswordEncryptorUtil;
 import com.liferay.portal.kernel.service.CompanyLocalServiceUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -25,6 +26,7 @@ import com.liferay.portal.kernel.service.TicketLocalServiceUtil;
 import com.liferay.portal.kernel.service.UserLocalServiceUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.HttpComponentsUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -80,9 +82,7 @@ public class UpdatePasswordActionUtil {
 		return sb.toString();
 	}
 
-	public static Ticket getTicket(String ticketId, String ticketKey)
-		throws PortalException {
-
+	public static Ticket getTicket(String ticketId, String ticketKey) {
 		if (Validator.isNull(ticketId) || Validator.isNull(ticketKey)) {
 			return null;
 		}
@@ -131,16 +131,23 @@ public class UpdatePasswordActionUtil {
 
 		AuthTokenUtil.checkCSRFToken(httpServletRequest, csrfOrigin);
 
-		HttpSession httpSession = httpServletRequest.getSession();
-
 		long userId = 0;
 
 		if (ticket != null) {
 			userId = ticket.getClassPK();
 		}
 		else {
-			userId = themeDisplay.getUserId();
+			User user = themeDisplay.getUser();
+
+			if (user.isGuestUser() || !user.isPasswordReset()) {
+				throw new PrincipalException(
+					"Password reset ticket is invalid");
+			}
+
+			userId = user.getUserId();
 		}
+
+		HttpSession httpSession = httpServletRequest.getSession();
 
 		boolean passwordReset = false;
 
@@ -175,6 +182,10 @@ public class UpdatePasswordActionUtil {
 			PwdToolkitUtilThreadLocal.setValidate(previousValidate);
 		}
 
+		if (!themeDisplay.isSignedIn()) {
+			httpSession.removeAttribute(WebKeys.LAST_PATH);
+		}
+
 		User user = UserLocalServiceUtil.getUser(userId);
 
 		Company company = CompanyLocalServiceUtil.getCompanyById(
@@ -199,6 +210,11 @@ public class UpdatePasswordActionUtil {
 
 		if (GetterUtil.getBoolean(
 				httpSession.getAttribute(WebKeys.MFA_ENABLED))) {
+
+			redirectUnsafeConsumer.accept(
+				HttpComponentsUtil.addParameter(
+					themeDisplay.getURLSignIn(), "redirect",
+					themeDisplay.getPathMain()));
 
 			return;
 		}

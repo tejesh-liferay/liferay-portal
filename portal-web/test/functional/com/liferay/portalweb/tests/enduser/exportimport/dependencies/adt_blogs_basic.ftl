@@ -14,7 +14,7 @@
 
 		<div class="entry-body">
 			<div class="entry-author icon-user">
-				<@liferay.language key="by" /> ${htmlUtil.escape(portalUtil.getUserName(entry.getUserId(), entry.getUserName()))}
+				<@liferay.language key="by" /> ${htmlUtil.escape(entry.getUserName())}
 			</div>
 
 			<#assign summary = entry.getDescription() />
@@ -25,7 +25,7 @@
 
 			${stringUtil.shorten(htmlUtil.stripHtml(summary), 100)}
 
-			<a href="${viewURL}"><@liferay.language key="read-more" /> <span class="hide-accessible"><@liferay.language key="about"/>${htmlUtil.escape(entry.getTitle())}</span> &raquo;</a>
+			<a href="${viewURL}"><@liferay.language key="read-more" /> <span class="hide-accessible"><@liferay.language key="about[preposition]"/>${htmlUtil.escape(entry.getTitle())}</span> &raquo;</a>
 		</div>
 
 		<div class="entry-footer">

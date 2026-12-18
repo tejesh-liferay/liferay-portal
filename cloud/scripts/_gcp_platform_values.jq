@@ -1,0 +1,150 @@
+include "_platform_values" {search: "./"};
+
+$configuration[0] as $configuration
+| . as $outputs
+| $outputs.deployment_context.value as $deployment_context
+| ($outputs.keda_service_account_namespace.value // "") as $keda_service_account_namespace
+| $outputs.marketplace_filestore_ip.value as $marketplace_filestore_ip
+| $outputs.marketplace_volume_handle.value as $marketplace_volume_handle
+| ($configuration.terraform.platform.observability_config.enabled // false) as $observability_enabled
+| "https://monitoring.googleapis.com/v1/projects/\($deployment_context.projectId)/location/global/prometheus" as $prometheus_query_endpoint
+| {
+	platformBaseConfig: {
+		clusterSecretStore: {
+			provider: $outputs.cluster_secret_store_provider.value
+		},
+		platformComponents: {
+			values: {
+				database: {
+					engine: $configuration.setup.database.engine
+				},
+				deploymentContext: $deployment_context,
+				dxpOperator: {
+					values: {
+						marketplace: {
+							claimName: "dxp-operator-marketplace",
+							csi: {
+								driver: "filestore.csi.storage.gke.io",
+								volumeAttributes: {
+									ip: $marketplace_filestore_ip,
+									volume: "marketplace"
+								},
+								volumeHandle: $marketplace_volume_handle
+							},
+							enabled: true
+						},
+						podSecurityContext: {
+							fsGroup: 1000,
+							fsGroupChangePolicy: "OnRootMismatch"
+						}
+					}
+				},
+				envoyProxyDefaults: {
+					serviceAnnotations: {
+						"networking.gke.io/load-balancer-type": "External"
+					}
+				},
+				infrastructure: {
+					parameters: [
+						{
+							name: "databaseAppPassword.enabled",
+							value: "false"
+						}
+					]
+				},
+				keda: (
+					if $keda_service_account_namespace == "" then
+						{}
+					else
+						{
+							enabled: true,
+							namespace: $keda_service_account_namespace
+						}
+					end),
+				liferay: {
+					parameters: [
+						{
+							name: "liferay-default.marketplace.csi.volumeAttributes.ip",
+							value: $marketplace_filestore_ip
+						},
+						{
+							name: "liferay-default.marketplace.csi.volumeHandle",
+							value: $marketplace_volume_handle
+						}
+					]
+					+ (
+						if $keda_service_account_namespace == "" then
+							[]
+						else
+							[
+								{
+									name: "liferay-default.autoscaling.keda.prometheusTriggerMetadata.serverAddress",
+									value: $prometheus_query_endpoint
+								}
+							]
+						end)
+				},
+				networkPolicy: {
+					apiServerSources: {
+						"konnectivity-agent": [
+							{
+								namespaceSelector: {
+									matchLabels: {
+										"kubernetes.io/metadata.name": "kube-system"
+									}
+								},
+								podSelector: {
+									matchLabels: {
+										"k8s-app": "konnectivity-agent"
+									}
+								}
+							}
+						],
+						"kubernetes-endpoints": [
+							$outputs.kubernetes_endpoint_cidrs.value[]
+							| {
+								ipBlock: {
+									cidr: .
+								}
+							}
+						]
+					},
+					metricsSources: {
+						"managed-prometheus": [
+							{
+								namespaceSelector: {
+									matchLabels: {
+										"kubernetes.io/metadata.name": "gmp-system"
+									}
+								}
+							}
+						]
+					}
+				},
+				observability: (
+					if $observability_enabled | not then
+						{}
+					else
+						{
+							enabled: true,
+							parameters: [
+								{
+									name: "cloudProvider",
+									value: "gcp"
+								},
+								{
+									name: "gcp.clusterName",
+									value: $cluster_name
+								},
+								{
+									name: "gcp.projectId",
+									value: $deployment_context.projectId
+								}
+							]
+						}
+					end)
+			}
+		}
+	}
+}
+| bootstrap_values($configuration; "liferay-gcp-infrastructure-provider"; "liferay-gcp")

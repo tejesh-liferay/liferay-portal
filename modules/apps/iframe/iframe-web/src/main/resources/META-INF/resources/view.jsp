@@ -161,25 +161,3 @@
 		});
 	}
 </aui:script>
-
-<c:if test='<%= iFramePortletInstanceConfiguration.auth() && StringUtil.equals(iFramePortletInstanceConfiguration.authType(), "basic") %>'>
-	<aui:script>
-		var headers = new Headers();
-
-		headers.append(
-			'Authorization',
-			'Basic ' +
-				btoa(
-					'<%= iFramePortletInstanceConfiguration.basicUserName() %>:<%= iFramePortletInstanceConfiguration.basicPassword() %>'
-				)
-		);
-
-		Liferay.Util.fetch(
-			'<%= HtmlUtil.escapeJS(iFrameDisplayContext.getIframeSrc()) %>',
-			{
-				headers: headers,
-				mode: 'no-cors',
-			}
-		);
-	</aui:script>
-</c:if>

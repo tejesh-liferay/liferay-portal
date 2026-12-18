@@ -1,9 +1,7 @@
 import InterestPagesList from '../InterestPagesList';
 import React from 'react';
 import {render, waitFor} from '@testing-library/react';
-import {MemoryRouter} from 'react-router';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 /**
  * For ActivePagesList (active: true) validation, It's possible to order by
@@ -14,15 +12,13 @@ jest.unmock('react-dom');
 describe('InterestPagesList', () => {
 	it('should render', async () => {
 		const {container} = render(
-			<MemoryRouter>
-				<InterestPagesList dataSourceParams={{active: true}} />
-			</MemoryRouter>
+			<WorkspacePage><InterestPagesList dataSourceParams={{active: true}} /></WorkspacePage>
 		);
 
-		await waitFor(() => {});
-
-		expect(
-			container.querySelector('.searchable-table-root')
-		).toBeInTheDocument();
+		await waitFor(() =>
+			expect(
+				container.querySelector('.searchable-table-root')
+			).toBeInTheDocument()
+		);
 	});
 });

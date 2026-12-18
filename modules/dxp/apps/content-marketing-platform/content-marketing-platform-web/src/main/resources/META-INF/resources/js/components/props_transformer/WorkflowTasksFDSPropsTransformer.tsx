@@ -10,14 +10,13 @@ import {
 	IView,
 	getItemActionURL,
 } from '@liferay/frontend-data-set-web';
-import {addOnClickToCreationMenuItems} from '@liferay/site-cms-site-initializer';
+import {
+	WorkflowStateRenderer,
+	addOnClickToCreationMenuItems,
+} from '@liferay/site-cms-site-initializer';
 import React from 'react';
 
 import {styleActions} from '../../utils/actionStyles';
-import {
-	installCMPTabPersistence,
-	registerTabFDS,
-} from '../../utils/cmpTabPersistence';
 import {WORKFLOW_TASK_ACTION_LINK_ID} from '../../utils/constants';
 import {openCMPModal} from '../../utils/openCMPModal';
 import {transformFDSBulkActions} from '../../utils/transformFDSBulkActions';
@@ -28,7 +27,6 @@ import BulkEditWorkflowDueDateModalContent from '../modal/BulkEditWorkflowDueDat
 import BulkUpdateWorkflowStateModalContent from '../modal/BulkUpdateWorkflowStateModalContent';
 import ACTIONS from './actions/creationMenuActions';
 import {cmpWorkflowTasksFDSAtom} from './atoms';
-import WorkflowStateRenderer from './cell_renderers/WorkflowStateRenderer';
 import WorkflowTaskActionLinkRenderer from './cell_renderers/WorkflowTaskActionLinkRenderer';
 
 type BulkModalProps = {
@@ -76,9 +74,6 @@ export default function WorkflowTasksFDSPropsTransformer({
 			default: false,
 			initialPaginationDelta: 20,
 		}));
-
-	registerTabFDS(id, 2);
-	installCMPTabPersistence();
 
 	return {
 		...otherProps,
@@ -150,9 +145,7 @@ export default function WorkflowTasksFDSPropsTransformer({
 					type: 'internal',
 				} as IInternalRenderer,
 				{
-					component: ({itemData}) => (
-						<WorkflowStateRenderer embedded={itemData.embedded} />
-					),
+					component: WorkflowStateRenderer,
 					name: 'workflowStateTableCellRenderer',
 					type: 'internal',
 				} as IInternalRenderer,

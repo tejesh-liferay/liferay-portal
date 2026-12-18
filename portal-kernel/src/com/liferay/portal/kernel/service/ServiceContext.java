@@ -671,6 +671,18 @@ public class ServiceContext implements Cloneable, Serializable {
 	}
 
 	public Group getScopeGroup() throws PortalException {
+		ThemeDisplay themeDisplay = getThemeDisplay();
+
+		if (themeDisplay != null) {
+			Group scopeGroup = themeDisplay.getScopeGroup();
+
+			if ((scopeGroup != null) &&
+				(scopeGroup.getGroupId() == _scopeGroupId)) {
+
+				return scopeGroup;
+			}
+		}
+
 		return GroupLocalServiceUtil.getGroup(_scopeGroupId);
 	}
 
@@ -1528,13 +1540,10 @@ public class ServiceContext implements Cloneable, Serializable {
 
 		if (value > 0) {
 			try {
-				throw clazz.newInstance();
+				throw ReflectionUtil.newInstance(clazz);
 			}
-			catch (IllegalAccessException illegalAccessException) {
-				throw new RuntimeException(illegalAccessException);
-			}
-			catch (InstantiationException instantiationException) {
-				throw new RuntimeException(instantiationException);
+			catch (ReflectiveOperationException reflectiveOperationException) {
+				throw new RuntimeException(reflectiveOperationException);
 			}
 		}
 	}

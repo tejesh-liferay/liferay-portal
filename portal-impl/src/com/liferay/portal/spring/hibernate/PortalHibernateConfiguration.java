@@ -13,8 +13,6 @@ import com.liferay.petra.reflect.ReflectionUtil;
 import com.liferay.petra.string.CharPool;
 import com.liferay.portal.dao.orm.common.SQLTransformer;
 import com.liferay.portal.internal.change.tracking.hibernate.CTSQLInterceptor;
-import com.liferay.portal.kernel.dao.db.DBManagerUtil;
-import com.liferay.portal.kernel.dao.db.DBType;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.module.util.SystemBundleUtil;
@@ -25,13 +23,11 @@ import com.liferay.portal.kernel.util.PropsUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.StringUtil;
-import com.liferay.portal.kernel.util.Validator;
 
 import jakarta.persistence.PersistenceException;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 
@@ -42,7 +38,6 @@ import java.net.URLConnection;
 
 import java.nio.ByteBuffer;
 
-import java.util.Collections;
 import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.Map;
@@ -74,7 +69,6 @@ import org.osgi.framework.BundleContext;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.support.PersistenceExceptionTranslator;
-import org.springframework.util.ClassUtils;
 
 /**
  * @author Brian Wing Shun Chan
@@ -85,42 +79,7 @@ import org.springframework.util.ClassUtils;
 public class PortalHibernateConfiguration
 	implements FactoryBean<SessionFactory>, PersistenceExceptionTranslator {
 
-	public void afterPropertiesSet() throws IOException {
-		Dialect dialect = DialectDetector.getDialect(_dataSource);
-
-		if (DBManagerUtil.getDBType(dialect) == DBType.ORACLE) {
-
-			// This must be done before the instantiating Configuration to
-			// ensure that org.hibernate.cfg.Environment's static init block can
-			// see it
-
-			System.setProperty(
-				PropsKeys.HIBERNATE_JDBC_USE_STREAMS_FOR_BINARY, "true");
-		}
-
-		Properties properties = PropsUtil.getProperties();
-
-		properties.remove("hibernate.cache.region.factory_class");
-
-		properties.setProperty(
-			"hibernate.allow_update_outside_transaction", "true");
-		properties.setProperty("hibernate.cache.use_query_cache", "false");
-		properties.setProperty(
-			"hibernate.cache.use_second_level_cache", "false");
-		properties.setProperty(
-			"hibernate.current_session_context_class",
-			PortalCurrentSessionContext.class.getName());
-		properties.setProperty(
-			"hibernate.id.sequence.increment_size_mismatch_strategy", "FIX");
-
-		if (Validator.isNull(PropsValues.HIBERNATE_DIALECT)) {
-			Class<?> clazz = dialect.getClass();
-
-			properties.setProperty("hibernate.dialect", clazz.getName());
-		}
-
-		properties.setProperty("jakarta.persistence.validation.mode", "none");
-
+	public void afterPropertiesSet() {
 		BootstrapServiceRegistryBuilder bootstrapServiceRegistryBuilder =
 			new BootstrapServiceRegistryBuilder();
 
@@ -146,21 +105,20 @@ public class PortalHibernateConfiguration
 			configuration.setInterceptor(new CTSQLInterceptor());
 		}
 
-		configuration.addProperties(properties);
+		configuration.addProperties(PropsUtil.getProperties());
 
-		properties = configuration.getProperties();
+		Properties properties = configuration.getProperties();
 
-		properties.put(
-			"hibernate.classLoaders",
-			Collections.singleton(ClassUtils.getDefaultClassLoader()));
-
-		if (_dataSource != null) {
-			properties.put("hibernate.connection.datasource", _dataSource);
-		}
-
+		properties.put("hibernate.connection.datasource", _dataSource);
 		properties.put(
 			"hibernate.connection.handling_mode",
 			PhysicalConnectionHandlingMode.DELAYED_ACQUISITION_AND_HOLD);
+
+		Dialect dialect = DialectUtil.getDialect(_dataSource);
+
+		Class<?> clazz = dialect.getClass();
+
+		properties.setProperty("hibernate.dialect", clazz.getName());
 
 		_sessionFactory = _buildSessionFactory(configuration);
 	}
@@ -424,6 +382,18 @@ public class PortalHibernateConfiguration
 
 	static {
 		_bundleContext = SystemBundleUtil.getBundleContext();
+
+		PropsUtil.set("hibernate.allow_update_outside_transaction", "true");
+		PropsUtil.set("hibernate.auto_quote_keyword", "false");
+		PropsUtil.set("hibernate.cache.use_query_cache", "false");
+		PropsUtil.set("hibernate.cache.use_second_level_cache", "false");
+		PropsUtil.set(
+			"hibernate.current_session_context_class",
+			PortalCurrentSessionContext.class.getName());
+		PropsUtil.set("hibernate.globally_quoted_identifiers", "false");
+		PropsUtil.set(
+			"hibernate.id.sequence.increment_size_mismatch_strategy", "FIX");
+		PropsUtil.set("jakarta.persistence.validation.mode", "none");
 
 		try {
 			_META_MODEL_FIELD = ReflectionUtil.getDeclaredField(

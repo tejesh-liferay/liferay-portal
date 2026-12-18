@@ -173,6 +173,78 @@ public class FaroProjectUtil {
 	}
 
 	/**
+	 * Returns an ordered range of all the faro projects where companyId = &#63;.
+	 *
+	 * <p>
+	 * Useful when paginating results. Returns a maximum of <code>end - start</code> instances. <code>start</code> and <code>end</code> are not primary keys, they are indexes in the result set. Thus, <code>0</code> refers to the first result in the set. Setting both <code>start</code> and <code>end</code> to <code>com.liferay.portal.kernel.dao.orm.QueryUtil#ALL_POS</code> will return the full result set. If <code>orderByComparator</code> is specified, then the query will include the given ORDER BY logic. If <code>orderByComparator</code> is absent, then the query will include the default ORDER BY logic from <code>com.liferay.osb.faro.model.impl.FaroProjectModelImpl</code>.
+	 * </p>
+	 *
+	 * @param companyId the company ID
+	 * @param start the lower bound of the range of faro projects
+	 * @param end the upper bound of the range of faro projects (not inclusive)
+	 * @param orderByComparator the comparator to order the results by (optionally <code>null</code>)
+	 * @param useFinderCache whether to use the finder cache
+	 * @return the ordered range of matching faro projects
+	 */
+	public static List<FaroProject> findByCompanyId(
+		long companyId, int start, int end,
+		OrderByComparator<FaroProject> orderByComparator,
+		boolean useFinderCache) {
+
+		return getPersistence().findByCompanyId(
+			companyId, start, end, orderByComparator, useFinderCache);
+	}
+
+	/**
+	 * Returns the first faro project in the ordered set where companyId = &#63;.
+	 *
+	 * @param companyId the company ID
+	 * @param orderByComparator the comparator to order the set by (optionally <code>null</code>)
+	 * @return the first matching faro project
+	 * @throws NoSuchFaroProjectException if a matching faro project could not be found
+	 */
+	public static FaroProject findByCompanyId_First(
+			long companyId, OrderByComparator<FaroProject> orderByComparator)
+		throws com.liferay.osb.faro.exception.NoSuchFaroProjectException {
+
+		return getPersistence().findByCompanyId_First(
+			companyId, orderByComparator);
+	}
+
+	/**
+	 * Returns the first faro project in the ordered set where companyId = &#63;.
+	 *
+	 * @param companyId the company ID
+	 * @param orderByComparator the comparator to order the set by (optionally <code>null</code>)
+	 * @return the first matching faro project, or <code>null</code> if a matching faro project could not be found
+	 */
+	public static FaroProject fetchByCompanyId_First(
+		long companyId, OrderByComparator<FaroProject> orderByComparator) {
+
+		return getPersistence().fetchByCompanyId_First(
+			companyId, orderByComparator);
+	}
+
+	/**
+	 * Removes all the faro projects where companyId = &#63; from the database.
+	 *
+	 * @param companyId the company ID
+	 */
+	public static void removeByCompanyId(long companyId) {
+		getPersistence().removeByCompanyId(companyId);
+	}
+
+	/**
+	 * Returns the number of faro projects where companyId = &#63;.
+	 *
+	 * @param companyId the company ID
+	 * @return the number of matching faro projects
+	 */
+	public static int countByCompanyId(long companyId) {
+		return getPersistence().countByCompanyId(companyId);
+	}
+
+	/**
 	 * Returns an ordered range of all the faro projects where userId = &#63;.
 	 *
 	 * <p>
@@ -289,6 +361,80 @@ public class FaroProjectUtil {
 	 */
 	public static int countByCorpProjectUuid(String corpProjectUuid) {
 		return getPersistence().countByCorpProjectUuid(corpProjectUuid);
+	}
+
+	/**
+	 * Returns an ordered range of all the faro projects where salesforceAccountId = &#63;.
+	 *
+	 * <p>
+	 * Useful when paginating results. Returns a maximum of <code>end - start</code> instances. <code>start</code> and <code>end</code> are not primary keys, they are indexes in the result set. Thus, <code>0</code> refers to the first result in the set. Setting both <code>start</code> and <code>end</code> to <code>com.liferay.portal.kernel.dao.orm.QueryUtil#ALL_POS</code> will return the full result set. If <code>orderByComparator</code> is specified, then the query will include the given ORDER BY logic. If <code>orderByComparator</code> is absent, then the query will include the default ORDER BY logic from <code>com.liferay.osb.faro.model.impl.FaroProjectModelImpl</code>.
+	 * </p>
+	 *
+	 * @param salesforceAccountId the salesforce account ID
+	 * @param start the lower bound of the range of faro projects
+	 * @param end the upper bound of the range of faro projects (not inclusive)
+	 * @param orderByComparator the comparator to order the results by (optionally <code>null</code>)
+	 * @param useFinderCache whether to use the finder cache
+	 * @return the ordered range of matching faro projects
+	 */
+	public static List<FaroProject> findBySalesforceAccountId(
+		String salesforceAccountId, int start, int end,
+		OrderByComparator<FaroProject> orderByComparator,
+		boolean useFinderCache) {
+
+		return getPersistence().findBySalesforceAccountId(
+			salesforceAccountId, start, end, orderByComparator, useFinderCache);
+	}
+
+	/**
+	 * Returns the first faro project in the ordered set where salesforceAccountId = &#63;.
+	 *
+	 * @param salesforceAccountId the salesforce account ID
+	 * @param orderByComparator the comparator to order the set by (optionally <code>null</code>)
+	 * @return the first matching faro project
+	 * @throws NoSuchFaroProjectException if a matching faro project could not be found
+	 */
+	public static FaroProject findBySalesforceAccountId_First(
+			String salesforceAccountId,
+			OrderByComparator<FaroProject> orderByComparator)
+		throws com.liferay.osb.faro.exception.NoSuchFaroProjectException {
+
+		return getPersistence().findBySalesforceAccountId_First(
+			salesforceAccountId, orderByComparator);
+	}
+
+	/**
+	 * Returns the first faro project in the ordered set where salesforceAccountId = &#63;.
+	 *
+	 * @param salesforceAccountId the salesforce account ID
+	 * @param orderByComparator the comparator to order the set by (optionally <code>null</code>)
+	 * @return the first matching faro project, or <code>null</code> if a matching faro project could not be found
+	 */
+	public static FaroProject fetchBySalesforceAccountId_First(
+		String salesforceAccountId,
+		OrderByComparator<FaroProject> orderByComparator) {
+
+		return getPersistence().fetchBySalesforceAccountId_First(
+			salesforceAccountId, orderByComparator);
+	}
+
+	/**
+	 * Removes all the faro projects where salesforceAccountId = &#63; from the database.
+	 *
+	 * @param salesforceAccountId the salesforce account ID
+	 */
+	public static void removeBySalesforceAccountId(String salesforceAccountId) {
+		getPersistence().removeBySalesforceAccountId(salesforceAccountId);
+	}
+
+	/**
+	 * Returns the number of faro projects where salesforceAccountId = &#63;.
+	 *
+	 * @param salesforceAccountId the salesforce account ID
+	 * @return the number of matching faro projects
+	 */
+	public static int countBySalesforceAccountId(String salesforceAccountId) {
+		return getPersistence().countBySalesforceAccountId(salesforceAccountId);
 	}
 
 	/**
@@ -494,6 +640,55 @@ public class FaroProjectUtil {
 	}
 
 	/**
+	 * Returns all the faro projects where companyId = &#63;.
+	 *
+	 * @param companyId the company ID
+	 * @return the matching faro projects
+	 */
+	public static List<FaroProject> findByCompanyId(long companyId) {
+		return getPersistence().findByCompanyId(companyId);
+	}
+
+	/**
+	 * Returns a range of all the faro projects where companyId = &#63;.
+	 *
+	 * <p>
+	 * Useful when paginating results. Returns a maximum of <code>end - start</code> instances. <code>start</code> and <code>end</code> are not primary keys, they are indexes in the result set. Thus, <code>0</code> refers to the first result in the set. Setting both <code>start</code> and <code>end</code> to <code>com.liferay.portal.kernel.dao.orm.QueryUtil#ALL_POS</code> will return the full result set. If <code>orderByComparator</code> is specified, then the query will include the given ORDER BY logic. If <code>orderByComparator</code> is absent, then the query will include the default ORDER BY logic from <code>com.liferay.osb.faro.model.impl.FaroProjectModelImpl</code>.
+	 * </p>
+	 *
+	 * @param companyId the company ID
+	 * @param start the lower bound of the range of faro projects
+	 * @param end the upper bound of the range of faro projects (not inclusive)
+	 * @return the range of matching faro projects
+	 */
+	public static List<FaroProject> findByCompanyId(
+		long companyId, int start, int end) {
+
+		return getPersistence().findByCompanyId(companyId, start, end);
+	}
+
+	/**
+	 * Returns an ordered range of all the faro projects where companyId = &#63;.
+	 *
+	 * <p>
+	 * Useful when paginating results. Returns a maximum of <code>end - start</code> instances. <code>start</code> and <code>end</code> are not primary keys, they are indexes in the result set. Thus, <code>0</code> refers to the first result in the set. Setting both <code>start</code> and <code>end</code> to <code>com.liferay.portal.kernel.dao.orm.QueryUtil#ALL_POS</code> will return the full result set. If <code>orderByComparator</code> is specified, then the query will include the given ORDER BY logic. If <code>orderByComparator</code> is absent, then the query will include the default ORDER BY logic from <code>com.liferay.osb.faro.model.impl.FaroProjectModelImpl</code>.
+	 * </p>
+	 *
+	 * @param companyId the company ID
+	 * @param start the lower bound of the range of faro projects
+	 * @param end the upper bound of the range of faro projects (not inclusive)
+	 * @param orderByComparator the comparator to order the results by (optionally <code>null</code>)
+	 * @return the ordered range of matching faro projects
+	 */
+	public static List<FaroProject> findByCompanyId(
+		long companyId, int start, int end,
+		OrderByComparator<FaroProject> orderByComparator) {
+
+		return getPersistence().findByCompanyId(
+			companyId, start, end, orderByComparator);
+	}
+
+	/**
 	 * Returns all the faro projects where userId = &#63;.
 	 *
 	 * @param userId the user ID
@@ -540,6 +735,58 @@ public class FaroProjectUtil {
 
 		return getPersistence().findByUserId(
 			userId, start, end, orderByComparator);
+	}
+
+	/**
+	 * Returns all the faro projects where salesforceAccountId = &#63;.
+	 *
+	 * @param salesforceAccountId the salesforce account ID
+	 * @return the matching faro projects
+	 */
+	public static List<FaroProject> findBySalesforceAccountId(
+		String salesforceAccountId) {
+
+		return getPersistence().findBySalesforceAccountId(salesforceAccountId);
+	}
+
+	/**
+	 * Returns a range of all the faro projects where salesforceAccountId = &#63;.
+	 *
+	 * <p>
+	 * Useful when paginating results. Returns a maximum of <code>end - start</code> instances. <code>start</code> and <code>end</code> are not primary keys, they are indexes in the result set. Thus, <code>0</code> refers to the first result in the set. Setting both <code>start</code> and <code>end</code> to <code>com.liferay.portal.kernel.dao.orm.QueryUtil#ALL_POS</code> will return the full result set. If <code>orderByComparator</code> is specified, then the query will include the given ORDER BY logic. If <code>orderByComparator</code> is absent, then the query will include the default ORDER BY logic from <code>com.liferay.osb.faro.model.impl.FaroProjectModelImpl</code>.
+	 * </p>
+	 *
+	 * @param salesforceAccountId the salesforce account ID
+	 * @param start the lower bound of the range of faro projects
+	 * @param end the upper bound of the range of faro projects (not inclusive)
+	 * @return the range of matching faro projects
+	 */
+	public static List<FaroProject> findBySalesforceAccountId(
+		String salesforceAccountId, int start, int end) {
+
+		return getPersistence().findBySalesforceAccountId(
+			salesforceAccountId, start, end);
+	}
+
+	/**
+	 * Returns an ordered range of all the faro projects where salesforceAccountId = &#63;.
+	 *
+	 * <p>
+	 * Useful when paginating results. Returns a maximum of <code>end - start</code> instances. <code>start</code> and <code>end</code> are not primary keys, they are indexes in the result set. Thus, <code>0</code> refers to the first result in the set. Setting both <code>start</code> and <code>end</code> to <code>com.liferay.portal.kernel.dao.orm.QueryUtil#ALL_POS</code> will return the full result set. If <code>orderByComparator</code> is specified, then the query will include the given ORDER BY logic. If <code>orderByComparator</code> is absent, then the query will include the default ORDER BY logic from <code>com.liferay.osb.faro.model.impl.FaroProjectModelImpl</code>.
+	 * </p>
+	 *
+	 * @param salesforceAccountId the salesforce account ID
+	 * @param start the lower bound of the range of faro projects
+	 * @param end the upper bound of the range of faro projects (not inclusive)
+	 * @param orderByComparator the comparator to order the results by (optionally <code>null</code>)
+	 * @return the ordered range of matching faro projects
+	 */
+	public static List<FaroProject> findBySalesforceAccountId(
+		String salesforceAccountId, int start, int end,
+		OrderByComparator<FaroProject> orderByComparator) {
+
+		return getPersistence().findBySalesforceAccountId(
+			salesforceAccountId, start, end, orderByComparator);
 	}
 
 	/**
@@ -605,4 +852,4 @@ public class FaroProjectUtil {
 	private static volatile FaroProjectPersistence _persistence;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1585587381
+// LIFERAY-SERVICE-BUILDER-HASH:-49134905

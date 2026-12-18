@@ -4,25 +4,16 @@ import Overview from '../Overview';
 import React from 'react';
 import {AccountIndividualMetricType} from '../utils/types';
 import {cleanup, render, screen} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {mockPreferenceReq, mockTimeRangeReq} from 'test/graphql-data';
 import {Provider} from 'react-redux';
-import {useParams} from 'react-router-dom';
 import {useRequest} from 'shared/hooks/useRequest';
-
-jest.unmock('react-dom');
-
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useParams: jest.fn(),
-}));
+import {WorkspacePage} from 'test/mock-page-context';
 
 jest.mock('shared/hooks/useRequest', () => ({
 	useRequest: jest.fn(),
 }));
 
-const mockedUseParams = useParams as jest.Mock;
 const mockedUseRequest = useRequest as jest.Mock;
 
 const mockAccountIndividualMetrics = [
@@ -65,10 +56,26 @@ const mockUseRequest = ({
 	loading = false,
 }: {data?: unknown; error?: boolean; loading?: boolean} = {}) =>
 	mockedUseRequest.mockImplementation(
-		({dataSourceFn}: {dataSourceFn?: unknown}) =>
-			dataSourceFn === API.accounts.fetchAccountIndividualMetrics
-				? {data, error, loading, refetch: mockRefetch}
-				: {data: {items: []}, error: false, loading: false}
+		({dataSourceFn}: {dataSourceFn?: unknown}) => {
+			if (dataSourceFn === API.accounts.fetchAccountIndividualMetrics) {
+				return {data, error, loading, refetch: mockRefetch};
+			}
+
+			if (dataSourceFn === API.lifecycle.fetchChannelLifecycles) {
+				return {
+					data: [
+						{
+							defaultAccountLifecycle: true,
+							id: 'al-1',
+							name: 'Customer',
+						},
+					],
+					loading: false,
+				};
+			}
+
+			return {data: {items: []}, error: false, loading: false};
+		}
 	);
 
 const getMetricsCard = (title: string) =>
@@ -81,20 +88,30 @@ const mockAccount = {
 	country: 'United States',
 	id: 'acc-1',
 	industry: 'Business Services',
-	lifecycleStage: 'ENGAGED',
+	lifecycleStages: [
+		{
+			lifecycleId: 'al-1',
+			lifecycleName: 'Customer',
+			name: 'Engaged',
+			stageExternalReferenceCode: 'erc-engaged',
+		},
+	],
 };
 
-const renderOverview = (props = {}) =>
+const renderOverview = (
+	props = {},
+	params: {[name: string]: string} = {id: 'acc-1'}
+) =>
 	render(
 		<Provider store={mockStore()}>
-			<MemoryRouter>
+			<WorkspacePage channelId="123" groupId="456" params={params}>
 				<MockedProvider
 					addTypename={false}
 					mocks={[mockTimeRangeReq(), mockPreferenceReq()]}
 				>
 					<Overview {...props} />
 				</MockedProvider>
-			</MemoryRouter>
+			</WorkspacePage>
 		</Provider>
 	);
 
@@ -104,12 +121,6 @@ describe('Overview', () => {
 	beforeEach(() => {
 		mockRefetch.mockClear();
 
-		mockedUseParams.mockReturnValue({
-			channelId: '123',
-			groupId: '456',
-			id: 'acc-1',
-		});
-
 		mockUseRequest();
 	});
 
@@ -117,18 +128,18 @@ describe('Overview', () => {
 		renderOverview({account: mockAccount});
 
 		expect(screen.getByText('IQVIA')).toBeInTheDocument();
-		expect(screen.getByText('United States')).toBeInTheDocument();
+		expect(screen.getByText(/^united states$/i)).toBeInTheDocument();
 		expect(screen.getByText('11.3B Revenue')).toBeInTheDocument();
 		expect(screen.getByText('Business Services')).toBeInTheDocument();
-		expect(screen.getByText('Lifecycle: Engaged')).toBeInTheDocument();
+		expect(screen.getByText(/^engaged$/i)).toBeInTheDocument();
 		expect(screen.getByText('Type: Prospect')).toBeInTheDocument();
 	});
 
-	it('should render no lifecycle label when the account has none', () => {
-		renderOverview({account: {...mockAccount, lifecycleStage: null}});
+	it('should render no lifecycle stage label when the account has none', () => {
+		renderOverview({account: {...mockAccount, lifecycleStages: []}});
 
 		expect(screen.getByText('IQVIA')).toBeInTheDocument();
-		expect(screen.queryByText(/Lifecycle/)).not.toBeInTheDocument();
+		expect(screen.queryByText(/^engaged$/i)).not.toBeInTheDocument();
 	});
 
 	it('should render no account type label when the account has none', () => {
@@ -225,12 +236,7 @@ describe('Overview', () => {
 		});
 
 		it('should skip the request while the account id is missing', () => {
-			mockedUseParams.mockReturnValue({
-				channelId: '123',
-				groupId: '456',
-			});
-
-			renderOverview({account: mockAccount});
+			renderOverview({account: mockAccount}, {});
 
 			expect(mockedUseRequest).toHaveBeenCalledWith(
 				expect.objectContaining({
@@ -302,7 +308,7 @@ describe('Overview', () => {
 			);
 		});
 
-		it('should render zero for a metric missing from the response', () => {
+		it('should render no data for a metric missing from the response', () => {
 			mockUseRequest({
 				data: [
 					{
@@ -319,17 +325,17 @@ describe('Overview', () => {
 				'1.2K Individuals'
 			);
 			expect(getMetricsCard('IDENTITY BREAKDOWN')).toHaveTextContent(
-				'0 Known'
+				'– Known'
 			);
 		});
 
-		it('should render zero when the metrics have not been fetched yet', () => {
+		it('should render no data when the metrics have not been fetched yet', () => {
 			mockUseRequest({data: null, loading: false});
 
 			renderOverview({account: mockAccount});
 
 			expect(getMetricsCard('TOTAL INDIVIDUALS')).toHaveTextContent(
-				'0 Individuals'
+				'– Individuals'
 			);
 		});
 
@@ -339,7 +345,7 @@ describe('Overview', () => {
 			renderOverview({account: mockAccount});
 
 			expect(
-				screen.getAllByText('An unexpected error occurred.')
+				screen.getAllByText(/^an unexpected error occurred\.$/i)
 			).toHaveLength(4);
 			expect(screen.queryByText('1.2K')).not.toBeInTheDocument();
 		});

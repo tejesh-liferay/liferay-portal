@@ -979,9 +979,7 @@ definition {
 		task ("Enable OTP") {
 			MultiFactorAuthentication.openToConfigInInstanceSettings();
 
-			AssertTextEquals(
-				locator1 = "MultiFactorAuthentication#EMAIL_OTP_SENDER_NAME_FIELD",
-				value1 = "Joe Bloggs");
+			MultiFactorAuthentication.waitForOTPEmailSenderName(emailSenderName = "Joe Bloggs");
 
 			MultiFactorAuthentication.configureOTP(enableOtp = "true");
 		}
@@ -1040,9 +1038,7 @@ definition {
 		task ("Enable OTP") {
 			MultiFactorAuthentication.openToConfigInInstanceSettings();
 
-			AssertTextEquals(
-				locator1 = "MultiFactorAuthentication#EMAIL_OTP_SENDER_NAME_FIELD",
-				value1 = "Joe Bloggs Web Id");
+			MultiFactorAuthentication.waitForOTPEmailSenderName(emailSenderName = "Joe Bloggs Web Id");
 
 			MultiFactorAuthentication.configureOTP(enableOtp = "true");
 		}
@@ -1298,29 +1294,6 @@ definition {
 			SignOut.signOut();
 
 			MultiFactorAuthentication.verifyCustomOTP(verificationText = "test_text");
-		}
-	}
-
-	@description = "This is a use case for LPS-110309 and LPS-112805. As an Instance Administrator, I want to see description texts for the MFA configuration entries."
-	@priority = 4
-	test ViewDescriptionTextsForMFAConfigurationEntries {
-		property test.liferay.virtual.instance = "false";
-		property test.run.type = "single";
-
-		task ("Assert Disable multi-factor authentication system-wide message is present in Multi-Factor Authentication System configuration") {
-			MultiFactorAuthentication.openToConfigInSystemSettings();
-
-			AssertNotChecked.assertNotCheckedNotVisible(
-				key_settingFieldName = "Disable Multi-Factor Authentication",
-				locator1 = "SystemSettings#SETTING_FIELD_NAME_CHECKBOX");
-
-			SystemSettings.viewSettingsText(settingsText = "Disable multi-factor authentication system-wide.");
-		}
-
-		task ("Assert default descriptions at multi-factor authentication") {
-			MultiFactorAuthentication.openToConfigInInstanceSettings();
-
-			MultiFactorAuthentication.assertDescriptions();
 		}
 	}
 

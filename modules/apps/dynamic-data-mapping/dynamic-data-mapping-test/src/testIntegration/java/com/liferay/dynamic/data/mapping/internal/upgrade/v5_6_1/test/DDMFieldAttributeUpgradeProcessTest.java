@@ -13,7 +13,6 @@ import com.liferay.document.library.kernel.service.DLFileEntryLocalService;
 import com.liferay.document.library.util.DLURLHelperUtil;
 import com.liferay.dynamic.data.mapping.model.DDMFieldAttribute;
 import com.liferay.dynamic.data.mapping.service.DDMFieldLocalService;
-import com.liferay.dynamic.data.mapping.service.DDMStructureLocalService;
 import com.liferay.dynamic.data.mapping.test.util.DDMStructureTestUtil;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.journal.model.JournalArticle;
@@ -100,8 +99,6 @@ public class DDMFieldAttributeUpgradeProcessTest {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertEquals(LoggerTestUtil.WARN, logEntry.getPriority());
@@ -110,6 +107,8 @@ public class DDMFieldAttributeUpgradeProcessTest {
 
 			Assert.assertEquals(
 				NoSuchUserException.class, throwable.getClass());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 
 		_assertDDMFieldAttribute(
@@ -319,9 +318,6 @@ public class DDMFieldAttributeUpgradeProcessTest {
 
 	@Inject
 	private DDMFieldLocalService _ddmFieldLocalService;
-
-	@Inject
-	private DDMStructureLocalService _ddmStructureLocalService;
 
 	@DeleteAfterTestRun
 	private DLFileEntry _dlFileEntry;

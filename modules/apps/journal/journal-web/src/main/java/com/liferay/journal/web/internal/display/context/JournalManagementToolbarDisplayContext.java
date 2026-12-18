@@ -465,7 +465,7 @@ public class JournalManagementToolbarDisplayContext
 					).buildString());
 				labelItem.setCloseable(true);
 				labelItem.setLabel(
-					LanguageUtil.get(httpServletRequest, "recent"));
+					LanguageUtil.get(httpServletRequest, "recent[items]"));
 			}
 		).add(
 			_journalDisplayContext::isNavigationStructure,
@@ -594,6 +594,7 @@ public class JournalManagementToolbarDisplayContext
 	@Override
 	public Boolean isDisabled() {
 		if ((getItemsTotal() > 0) || _journalDisplayContext.hasAssetFilter() ||
+			_journalDisplayContext.isNavigationStructure() ||
 			_journalDisplayContext.isSearch() ||
 			!_journalDisplayContext.isNavigationHome() ||
 			(_journalDisplayContext.getStatus() !=
@@ -655,7 +656,8 @@ public class JournalManagementToolbarDisplayContext
 		filterNavigationDropdownItems.add(
 			DropdownItemBuilder.setActive(
 				!_journalDisplayContext.hasAssetFilter() &&
-				_journalDisplayContext.isNavigationHome()
+				_journalDisplayContext.isNavigationHome() &&
+				!_journalDisplayContext.isNavigationStructure()
 			).setHref(
 				PortletURLBuilder.create(
 					getPortletURL()
@@ -711,7 +713,7 @@ public class JournalManagementToolbarDisplayContext
 					"navigationRecent", Boolean.TRUE
 				).buildPortletURL()
 			).setLabel(
-				LanguageUtil.get(httpServletRequest, "recent")
+				LanguageUtil.get(httpServletRequest, "recent[items]")
 			).build());
 
 		if (!_journalDisplayContext.isHighlightedDDMStructure()) {

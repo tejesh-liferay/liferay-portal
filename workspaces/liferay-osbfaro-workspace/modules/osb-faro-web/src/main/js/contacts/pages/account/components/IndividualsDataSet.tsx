@@ -1,32 +1,19 @@
+import DataValue from 'shared/components/DataValue';
 import React from 'react';
 import {
 	columns,
 	FrontendDataSet,
 	pagination,
 } from 'shared/components/FrontendDataSet';
-import {formatTime} from 'shared/util/time';
-import {omit, pickBy} from 'lodash';
-import {RangeKeyTimeRanges} from 'shared/util/constants';
-import {Routes, setUriQueryValues} from 'shared/util/router';
-import {toThousands} from 'shared/util/numbers';
-import {useParams} from 'react-router-dom';
-import {useQueryRangeSelectors} from 'shared/hooks/useQueryRangeSelectors';
+import {setUriQueryValues} from 'shared/util/url';
+import {useRangeQueryValues} from 'shared/hooks/useRangeQueryValues';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 const FDS_ID = 'account-individuals-dataset';
 
 const PREVIEW_FDS_ID = 'most-engaged-individuals-dataset';
 
 const PREVIEW_DELTA = 5;
-
-const SORTS = [
-	{
-		active: true,
-		default: true,
-		direction: 'desc' as const,
-		key: 'activitiesCount',
-		label: Liferay.Language.get('total-events'),
-	},
-];
 
 interface IIndividualItemData {
 	id: string | number;
@@ -70,43 +57,22 @@ const IndividualsDataSet: React.FC<IIndividualsDataSetProps> = ({
 	const {
 		channelId = '',
 		groupId = '',
-		id = '',
-	} = useParams<{
-		channelId: string;
-		groupId: string;
-		id: string;
-	}>();
+		individualURL,
+		params: {id = ''},
+	} = usePageConfig();
 
-	const rangeSelectors = useQueryRangeSelectors();
-
-	/**
-	 * `rangeEnd` and `rangeStart` are only set for a custom range, so drop the
-	 * empty ones rather than sending them as `null`. The individual profile
-	 * link carries the same range so the selection survives the redirect.
-	 */
-
-	const rangeQueryValues = pickBy(rangeSelectors);
-
-	/**
-	 * `CUSTOM` is a client side sentinel that keeps the dropdown showing the
-	 * picked dates. The API takes an integer range key and answers anything
-	 * else with a 500, so a custom range travels as its bounds alone.
-	 */
-
-	const apiRangeQueryValues =
-		rangeQueryValues.rangeKey === RangeKeyTimeRanges.CustomRange
-			? omit(rangeQueryValues, 'rangeKey')
-			: rangeQueryValues;
+	const {apiRangeParams, routeRangeParams} = useRangeQueryValues();
 
 	return (
 		<FrontendDataSet
 			apiURL={setUriQueryValues(
-				{channelId, ...apiRangeQueryValues},
+				{channelId, ...apiRangeParams},
 				`/o/faro/contacts/${groupId}/account/${id}/individuals`
 			)}
 			customDataRenderers={{
-				avgSessionDurationRenderer: ({value}: {value?: number}) =>
-					value ? formatTime(value) : '',
+				avgSessionDurationRenderer: ({value}: {value?: number}) => (
+					<DataValue type="duration" value={value} />
+				),
 				individualNameRenderer: ({
 					itemData,
 					value,
@@ -115,27 +81,37 @@ const IndividualsDataSet: React.FC<IIndividualsDataSetProps> = ({
 					value: string;
 				}) =>
 					columns.nameAndLinkRenderer({
-						channelId,
-						groupId,
 						itemData,
-						queryValues: rangeQueryValues,
-						route: Routes.CONTACTS_INDIVIDUAL,
+						queryValues: routeRangeParams,
+						url: individualURL,
 						value,
 					}),
 				jobTitleRenderer: ({
 					itemData,
 				}: {
 					itemData: IIndividualItemData;
-				}) => itemData.properties?.jobTitle ?? '',
+				}) =>
+					columns.textRenderer({
+						itemData: {},
+						value: itemData.properties?.jobTitle,
+					}),
 				lastActiveRenderer: ({value}: {value: string}) =>
 					columns.dateRenderer({itemData: {}, value}),
-				totalEventsRenderer: ({value}: {value?: number}) =>
-					typeof value === 'number' ? toThousands(value) : '',
-				visitorTypeRenderer: ({value}: {value?: number}) =>
-					typeof value === 'number'
-						? columns.cmsLabelRenderer(getVisitorType(value))
-						: '',
+				totalEventsRenderer: ({value}: {value?: number}) => (
+					<DataValue type="count" value={value} />
+				),
+				visitorTypeRenderer: ({value}: {value?: number}) => (
+					<DataValue
+						format={(visitorType: number) =>
+							columns.cmsLabelRenderer(
+								getVisitorType(visitorType)
+							)
+						}
+						value={value}
+					/>
+				),
 			}}
+			defaultSort={{key: 'activitiesCount'}}
 			emptyState={{
 				description: Liferay.Language.get(
 					'no-activities-were-found-on-the-selected-period'
@@ -147,7 +123,6 @@ const IndividualsDataSet: React.FC<IIndividualsDataSetProps> = ({
 			showManagementBar={!preview}
 			showPagination={!preview}
 			showSearch={!preview}
-			sorts={SORTS}
 			views={[
 				{
 					contentRenderer: 'table',

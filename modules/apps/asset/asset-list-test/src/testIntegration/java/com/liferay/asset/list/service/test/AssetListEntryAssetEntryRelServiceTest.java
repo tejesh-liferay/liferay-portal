@@ -7,14 +7,17 @@ package com.liferay.asset.list.service.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.asset.kernel.model.AssetEntry;
+import com.liferay.asset.list.exception.AssetListEntryAssetEntryRelAudienceEntryERCAndSegmentsEntryIdException;
 import com.liferay.asset.list.exception.AssetListEntryAssetEntryRelPostionException;
 import com.liferay.asset.list.model.AssetListEntry;
 import com.liferay.asset.list.model.AssetListEntryAssetEntryRel;
 import com.liferay.asset.list.service.AssetListEntryAssetEntryRelLocalService;
 import com.liferay.asset.list.service.persistence.AssetListEntryAssetEntryRelUtil;
+import com.liferay.asset.list.test.util.AssetListEntryAssetEntryRelTestUtil;
 import com.liferay.asset.list.test.util.AssetListTestUtil;
 import com.liferay.asset.test.util.AssetTestUtil;
 import com.liferay.asset.test.util.asset.renderer.factory.TestAssetRendererFactory;
+import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -109,8 +112,9 @@ public class AssetListEntryAssetEntryRelServiceTest {
 				segmentsEntryId, 1);
 
 		AssetListEntryAssetEntryRel persistedAssetListEntryRel =
-			AssetListEntryAssetEntryRelUtil.findByA_S_P(
-				assetListEntryRel.getAssetListEntryId(), segmentsEntryId, 1);
+			AssetListEntryAssetEntryRelUtil.findByA_AEERC_S_P(
+				assetListEntryRel.getAssetListEntryId(), StringPool.BLANK,
+				segmentsEntryId, 1);
 
 		_assertSameAssetListEntryAssetEntryRel(
 			assetListEntryRel, persistedAssetListEntryRel);
@@ -121,6 +125,94 @@ public class AssetListEntryAssetEntryRelServiceTest {
 
 		Assert.assertEquals(
 			assetEntry.getEntryId(), assetListEntryRel.getAssetEntryId());
+	}
+
+	@Test
+	public void testAddAssetListEntryAssetEntryRelWithAudienceEntryERC()
+		throws Exception {
+
+		AssetEntry assetEntry1 = AssetTestUtil.addAssetEntry(
+			_group.getGroupId(), null,
+			TestAssetRendererFactory.class.getName());
+
+		AssetListEntry assetListEntry = AssetListTestUtil.addAssetListEntry(
+			_group.getGroupId());
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), TestPropsValues.getUserId());
+
+		_assetListEntryAssetEntryRelLocalService.addAssetListEntryAssetEntryRel(
+			assetListEntry.getAssetListEntryId(), assetEntry1.getEntryId(), 0,
+			serviceContext);
+
+		AssetEntry assetEntry2 = AssetTestUtil.addAssetEntry(
+			_group.getGroupId(), null,
+			TestAssetRendererFactory.class.getName());
+
+		String audienceEntryERC = RandomTestUtil.randomString();
+
+		AssetListEntryAssetEntryRel assetListEntryAssetEntryRel =
+			_assetListEntryAssetEntryRelLocalService.
+				addAssetListEntryAssetEntryRel(
+					assetListEntry.getAssetListEntryId(),
+					assetEntry2.getEntryId(), audienceEntryERC, 0,
+					serviceContext);
+
+		Assert.assertEquals(
+			audienceEntryERC,
+			assetListEntryAssetEntryRel.getAudienceEntryERC());
+		Assert.assertEquals(0, assetListEntryAssetEntryRel.getPosition());
+
+		List<AssetListEntryAssetEntryRel> assetListEntryAssetEntryRels =
+			_assetListEntryAssetEntryRelLocalService.
+				getAssetListEntryAssetEntryRels(
+					assetListEntry.getAssetListEntryId(), 0, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS);
+
+		assetListEntryAssetEntryRel = assetListEntryAssetEntryRels.get(0);
+
+		Assert.assertEquals(
+			assetEntry1.getEntryId(),
+			assetListEntryAssetEntryRel.getAssetEntryId());
+
+		Assert.assertEquals(
+			assetListEntryAssetEntryRels.toString(), 1,
+			assetListEntryAssetEntryRels.size());
+
+		assetListEntryAssetEntryRels =
+			_assetListEntryAssetEntryRelLocalService.
+				getAssetListEntryAssetEntryRels(
+					assetListEntry.getAssetListEntryId(), audienceEntryERC, 0,
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS);
+
+		assetListEntryAssetEntryRel = assetListEntryAssetEntryRels.get(0);
+
+		Assert.assertEquals(
+			assetEntry2.getEntryId(),
+			assetListEntryAssetEntryRel.getAssetEntryId());
+
+		Assert.assertEquals(
+			assetListEntryAssetEntryRels.toString(), 1,
+			assetListEntryAssetEntryRels.size());
+	}
+
+	@Test(
+		expected = AssetListEntryAssetEntryRelAudienceEntryERCAndSegmentsEntryIdException.class
+	)
+	public void testAddAssetListEntryAssetEntryRelWithAudienceEntryERCAndSegmentsEntryId()
+		throws Exception {
+
+		AssetEntry assetEntry = AssetTestUtil.addAssetEntry(
+			_group.getGroupId());
+		AssetListEntry assetListEntry = AssetListTestUtil.addAssetListEntry(
+			_group.getGroupId());
+
+		_assetListEntryAssetEntryRelLocalService.addAssetListEntryAssetEntryRel(
+			assetListEntry.getAssetListEntryId(), assetEntry.getEntryId(),
+			RandomTestUtil.randomString(), RandomTestUtil.randomLong(),
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), TestPropsValues.getUserId()));
 	}
 
 	@Test(expected = AssetListEntryAssetEntryRelPostionException.class)
@@ -158,7 +250,7 @@ public class AssetListEntryAssetEntryRelServiceTest {
 			_group.getGroupId());
 
 		int originalAssetListEntryAssetEntryRelsCount =
-			_assetListEntryAssetEntryRelLocalService.
+			AssetListEntryAssetEntryRelTestUtil.
 				getAssetListEntryAssetEntryRelsCount(
 					assetListEntry.getAssetListEntryId());
 
@@ -169,7 +261,7 @@ public class AssetListEntryAssetEntryRelServiceTest {
 			RandomTestUtil.nextLong());
 
 		int actualAssetListEntryAssetEntryRelsCount =
-			_assetListEntryAssetEntryRelLocalService.
+			AssetListEntryAssetEntryRelTestUtil.
 				getAssetListEntryAssetEntryRelsCount(
 					assetListEntry.getAssetListEntryId());
 
@@ -222,11 +314,54 @@ public class AssetListEntryAssetEntryRelServiceTest {
 
 		_assetListEntryAssetEntryRelLocalService.
 			deleteAssetListEntryAssetEntryRel(
-				assetListEntry.getAssetListEntryId(), segmentsEntryId, 1);
+				assetListEntry.getAssetListEntryId(), StringPool.BLANK,
+				segmentsEntryId, 1);
 
 		Assert.assertNull(
 			AssetListEntryAssetEntryRelUtil.fetchByUUID_G(
 				assetListEntryRel.getUuid(), assetListEntryRel.getGroupId()));
+	}
+
+	@Test
+	public void testDeleteAssetListEntryAssetEntryRelWithAudienceEntryERC()
+		throws Exception {
+
+		AssetListEntry assetListEntry = AssetListTestUtil.addAssetListEntry(
+			_group.getGroupId());
+
+		AssetListEntryAssetEntryRel assetListEntryAssetEntryRel1 =
+			_addAssetListEntryAssetEntryRel(assetListEntry, StringPool.BLANK);
+
+		String audienceEntryERC = RandomTestUtil.randomString();
+
+		_addAssetListEntryAssetEntryRel(assetListEntry, audienceEntryERC);
+
+		AssetListEntryAssetEntryRel assetListEntryAssetEntryRel2 =
+			_addAssetListEntryAssetEntryRel(assetListEntry, audienceEntryERC);
+
+		_assetListEntryAssetEntryRelLocalService.
+			deleteAssetListEntryAssetEntryRel(
+				assetListEntry.getAssetListEntryId(), audienceEntryERC, 0, 0);
+
+		assetListEntryAssetEntryRel1 =
+			AssetListEntryAssetEntryRelUtil.findByPrimaryKey(
+				assetListEntryAssetEntryRel1.
+					getAssetListEntryAssetEntryRelId());
+
+		Assert.assertEquals(0, assetListEntryAssetEntryRel1.getPosition());
+
+		assetListEntryAssetEntryRel2 =
+			AssetListEntryAssetEntryRelUtil.findByPrimaryKey(
+				assetListEntryAssetEntryRel2.
+					getAssetListEntryAssetEntryRelId());
+
+		Assert.assertEquals(0, assetListEntryAssetEntryRel2.getPosition());
+
+		Assert.assertEquals(
+			1,
+			_assetListEntryAssetEntryRelLocalService.
+				getAssetListEntryAssetEntryRelsCount(
+					assetListEntry.getAssetListEntryId(), audienceEntryERC, 0));
 	}
 
 	@Test
@@ -293,8 +428,8 @@ public class AssetListEntryAssetEntryRelServiceTest {
 		AssetListEntryAssetEntryRel assetListEntryRelNegativePosition =
 			_assetListEntryAssetEntryRelLocalService.
 				moveAssetListEntryAssetEntryRel(
-					assetListEntry.getAssetListEntryId(), segmentsEntryId,
-					currentPosition, -1);
+					assetListEntry.getAssetListEntryId(), StringPool.BLANK,
+					segmentsEntryId, currentPosition, -1);
 
 		Assert.assertEquals(
 			assetListEntryRel.getPosition(),
@@ -306,12 +441,56 @@ public class AssetListEntryAssetEntryRelServiceTest {
 		AssetListEntryAssetEntryRel assetListEntryRelHighIndexPosition =
 			_assetListEntryAssetEntryRelLocalService.
 				moveAssetListEntryAssetEntryRel(
-					assetListEntry.getAssetListEntryId(), segmentsEntryId,
-					currentPosition, highIndex);
+					assetListEntry.getAssetListEntryId(), StringPool.BLANK,
+					segmentsEntryId, currentPosition, highIndex);
 
 		Assert.assertEquals(
 			assetListEntryRel.getPosition(),
 			assetListEntryRelHighIndexPosition.getPosition());
+	}
+
+	@Test
+	public void testMoveAssetListEntryAssetEntryRelWithAudienceEntryERC()
+		throws Exception {
+
+		AssetListEntry assetListEntry = AssetListTestUtil.addAssetListEntry(
+			_group.getGroupId());
+
+		AssetListEntryAssetEntryRel assetListEntryAssetEntryRel1 =
+			_addAssetListEntryAssetEntryRel(assetListEntry, StringPool.BLANK);
+
+		String audienceEntryERC = RandomTestUtil.randomString();
+
+		AssetListEntryAssetEntryRel assetListEntryAssetEntryRel2 =
+			_addAssetListEntryAssetEntryRel(assetListEntry, audienceEntryERC);
+		AssetListEntryAssetEntryRel assetListEntryAssetEntryRel3 =
+			_addAssetListEntryAssetEntryRel(assetListEntry, audienceEntryERC);
+
+		_assetListEntryAssetEntryRelLocalService.
+			moveAssetListEntryAssetEntryRel(
+				assetListEntry.getAssetListEntryId(), audienceEntryERC, 0, 0,
+				1);
+
+		assetListEntryAssetEntryRel1 =
+			AssetListEntryAssetEntryRelUtil.findByPrimaryKey(
+				assetListEntryAssetEntryRel1.
+					getAssetListEntryAssetEntryRelId());
+
+		Assert.assertEquals(0, assetListEntryAssetEntryRel1.getPosition());
+
+		assetListEntryAssetEntryRel2 =
+			AssetListEntryAssetEntryRelUtil.findByPrimaryKey(
+				assetListEntryAssetEntryRel2.
+					getAssetListEntryAssetEntryRelId());
+
+		Assert.assertEquals(1, assetListEntryAssetEntryRel2.getPosition());
+
+		assetListEntryAssetEntryRel3 =
+			AssetListEntryAssetEntryRelUtil.findByPrimaryKey(
+				assetListEntryAssetEntryRel3.
+					getAssetListEntryAssetEntryRelId());
+
+		Assert.assertEquals(0, assetListEntryAssetEntryRel3.getPosition());
 	}
 
 	@Test
@@ -343,7 +522,7 @@ public class AssetListEntryAssetEntryRelServiceTest {
 			updateAssetListEntryAssetEntryRel(
 				assetListEntryRel.getAssetListEntryAssetEntryRelId(),
 				assetListEntry2.getAssetListEntryId(), assetEntry2.getEntryId(),
-				segmentsEntryId, position + 1);
+				StringPool.BLANK, segmentsEntryId, position + 1);
 
 		assetListEntryRel = AssetListEntryAssetEntryRelUtil.findByPrimaryKey(
 			assetListEntryRel.getAssetListEntryAssetEntryRelId());
@@ -354,6 +533,46 @@ public class AssetListEntryAssetEntryRelServiceTest {
 		Assert.assertEquals(
 			assetEntry2.getEntryId(), assetListEntryRel.getAssetEntryId());
 		Assert.assertEquals(assetListEntryRel.getPosition(), position + 1);
+	}
+
+	@Test(
+		expected = AssetListEntryAssetEntryRelAudienceEntryERCAndSegmentsEntryIdException.class
+	)
+	public void testUpdateAssetListEntryAssetEntryRelWithAudienceEntryERCAndSegmentsEntryId()
+		throws Exception {
+
+		AssetEntry assetEntry = AssetTestUtil.addAssetEntry(
+			_group.getGroupId(), null,
+			TestAssetRendererFactory.class.getName());
+		AssetListEntry assetListEntry = AssetListTestUtil.addAssetListEntry(
+			_group.getGroupId());
+
+		AssetListEntryAssetEntryRel assetListEntryAssetEntryRel =
+			AssetListTestUtil.addAssetListEntryAssetEntryRel(
+				_group.getGroupId(), assetEntry, assetListEntry, 0);
+
+		_assetListEntryAssetEntryRelLocalService.
+			updateAssetListEntryAssetEntryRel(
+				assetListEntryAssetEntryRel.getAssetListEntryAssetEntryRelId(),
+				assetListEntry.getAssetListEntryId(), assetEntry.getEntryId(),
+				RandomTestUtil.randomString(), RandomTestUtil.randomLong(),
+				assetListEntryAssetEntryRel.getPosition());
+	}
+
+	private AssetListEntryAssetEntryRel _addAssetListEntryAssetEntryRel(
+			AssetListEntry assetListEntry, String audienceEntryERC)
+		throws Exception {
+
+		AssetEntry assetEntry = AssetTestUtil.addAssetEntry(
+			_group.getGroupId(), null,
+			TestAssetRendererFactory.class.getName());
+
+		return _assetListEntryAssetEntryRelLocalService.
+			addAssetListEntryAssetEntryRel(
+				assetListEntry.getAssetListEntryId(), assetEntry.getEntryId(),
+				audienceEntryERC, 0,
+				ServiceContextTestUtil.getServiceContext(
+					_group.getGroupId(), TestPropsValues.getUserId()));
 	}
 
 	private void _assertSameAssetListEntryAssetEntryRel(

@@ -11,6 +11,9 @@ import com.liferay.document.library.repository.authorization.oauth2.OAuth2Author
 import com.liferay.document.library.repository.authorization.oauth2.Token;
 import com.liferay.document.library.repository.authorization.oauth2.TokenStore;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.log.Log;
+import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.repository.DocumentRepository;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.Validator;
@@ -18,6 +21,8 @@ import com.liferay.sharepoint.rest.repository.internal.configuration.SharepointR
 import com.liferay.sharepoint.rest.repository.internal.document.library.repository.authorization.oauth2.SharepointRepositoryAuthenticationResult;
 import com.liferay.sharepoint.rest.repository.internal.document.library.repository.authorization.oauth2.SharepointRepositoryRequestState;
 import com.liferay.sharepoint.rest.repository.internal.document.library.repository.authorization.oauth2.SharepointRepositoryTokenBroker;
+
+import com.microsoft.aad.msal4j.MsalInteractionRequiredException;
 
 import jakarta.portlet.PortletRequest;
 import jakarta.portlet.PortletResponse;
@@ -30,6 +35,7 @@ import java.io.IOException;
 import java.net.MalformedURLException;
 import java.net.URISyntaxException;
 
+import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.concurrent.ExecutionException;
 
@@ -40,10 +46,11 @@ public class SharepointRepositoryAuthorizationCapability
 	implements AuthorizationCapability {
 
 	public SharepointRepositoryAuthorizationCapability(
-		TokenStore tokenStore,
+		DocumentRepository documentRepository, TokenStore tokenStore,
 		SharepointRepositoryConfiguration sharepointRepositoryConfiguration,
 		SharepointRepositoryTokenBroker sharepointOAuth2AuthorizationServer) {
 
+		_documentRepository = documentRepository;
 		_tokenStore = tokenStore;
 		_sharepointRepositoryConfiguration = sharepointRepositoryConfiguration;
 		_sharepointOAuth2AuthorizationServer =
@@ -76,16 +83,16 @@ public class SharepointRepositoryAuthorizationCapability
 			PortletRequest portletRequest, PortletResponse portletResponse)
 		throws PortalException {
 
-		if (_hasAuthorizationGrant(
-				PortalUtil.getHttpServletRequest(portletRequest))) {
+		HttpServletRequest httpServletRequest =
+			PortalUtil.getHttpServletRequest(portletRequest);
 
+		if (_hasAuthorizationGrant(httpServletRequest)) {
 			return true;
 		}
 
 		Token token = _tokenStore.get(
 			_sharepointRepositoryConfiguration.name(),
-			PortalUtil.getUserId(
-				PortalUtil.getHttpServletRequest(portletRequest)));
+			PortalUtil.getUserId(httpServletRequest));
 
 		if (token == null) {
 			return true;
@@ -95,7 +102,7 @@ public class SharepointRepositoryAuthorizationCapability
 			return Validator.isNull(token.getRefreshToken());
 		}
 
-		return false;
+		return !_isTokenRefreshed(httpServletRequest, token);
 	}
 
 	private void _authorize(
@@ -113,10 +120,9 @@ public class SharepointRepositoryAuthorizationCapability
 				_sharepointRepositoryConfiguration.name(),
 				PortalUtil.getUserId(httpServletRequest));
 
-			if (token != null) {
-				_requestAccessToken(httpServletRequest, token);
-			}
-			else {
+			if ((token == null) ||
+				!_isTokenRefreshed(httpServletRequest, token)) {
+
 				_requestAuthorizationGrant(
 					httpServletRequest, httpServletResponse);
 			}
@@ -135,6 +141,52 @@ public class SharepointRepositoryAuthorizationCapability
 		String code = ParamUtil.getString(httpServletRequest, "code");
 
 		return Validator.isNotNull(code);
+	}
+
+	private boolean _isTokenRefreshed(
+			HttpServletRequest httpServletRequest, Token token)
+		throws PortalException {
+
+		try {
+			SharepointRepositoryAuthenticationResult
+				sharepointRepositoryAuthenticationResult =
+					_sharepointOAuth2AuthorizationServer.
+						requestAccessTokenSilently(token);
+
+			if (sharepointRepositoryAuthenticationResult != null) {
+				_tokenStore.save(
+					_sharepointRepositoryConfiguration.name(),
+					PortalUtil.getUserId(httpServletRequest),
+					sharepointRepositoryAuthenticationResult.getToken());
+
+				return true;
+			}
+		}
+		catch (ExecutionException executionException) {
+			if (!(executionException.getCause() instanceof
+					MsalInteractionRequiredException)) {
+
+				throw new PortalException(executionException);
+			}
+
+			if (_log.isDebugEnabled()) {
+				_log.debug(executionException);
+			}
+		}
+		catch (InterruptedException | MalformedURLException exception) {
+			throw new PortalException(exception);
+		}
+		catch (NoSuchElementException noSuchElementException) {
+			if (_log.isDebugEnabled()) {
+				_log.debug(noSuchElementException);
+			}
+		}
+
+		_tokenStore.delete(
+			_sharepointRepositoryConfiguration.name(),
+			PortalUtil.getUserId(httpServletRequest));
+
+		return false;
 	}
 
 	private void _requestAccessToken(
@@ -173,28 +225,6 @@ public class SharepointRepositoryAuthorizationCapability
 		}
 	}
 
-	private void _requestAccessToken(
-			HttpServletRequest httpServletRequest, Token token)
-		throws PortalException {
-
-		try {
-			SharepointRepositoryAuthenticationResult
-				sharepointRepositoryAuthenticationResult =
-					_sharepointOAuth2AuthorizationServer.
-						requestAccessTokenSilently(token);
-
-			_tokenStore.save(
-				_sharepointRepositoryConfiguration.name(),
-				PortalUtil.getUserId(httpServletRequest),
-				sharepointRepositoryAuthenticationResult.getToken());
-		}
-		catch (ExecutionException | InterruptedException | MalformedURLException
-					exception) {
-
-			throw new PortalException(exception);
-		}
-	}
-
 	private void _requestAuthorizationGrant(
 			HttpServletRequest httpServletRequest,
 			HttpServletResponse httpServletResponse)
@@ -203,7 +233,9 @@ public class SharepointRepositoryAuthorizationCapability
 		String nonce = String.valueOf(UUID.randomUUID());
 		String state = String.valueOf(UUID.randomUUID());
 
-		SharepointRepositoryRequestState.save(httpServletRequest, nonce, state);
+		SharepointRepositoryRequestState.save(
+			httpServletRequest, nonce, _documentRepository.getRepositoryId(),
+			state);
 
 		try {
 			httpServletResponse.sendRedirect(
@@ -233,6 +265,10 @@ public class SharepointRepositoryAuthorizationCapability
 		}
 	}
 
+	private static final Log _log = LogFactoryUtil.getLog(
+		SharepointRepositoryAuthorizationCapability.class);
+
+	private final DocumentRepository _documentRepository;
 	private final SharepointRepositoryTokenBroker
 		_sharepointOAuth2AuthorizationServer;
 	private final SharepointRepositoryConfiguration

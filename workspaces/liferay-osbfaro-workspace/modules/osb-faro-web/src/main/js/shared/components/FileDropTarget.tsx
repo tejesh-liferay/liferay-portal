@@ -1,14 +1,13 @@
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import DropTarget, {TYPES} from 'shared/components/DropTarget';
 import FileUploader, {ERROR_TYPES} from '../util/FileUploader';
 import getCN from 'classnames';
 import Loading from 'shared/components/Loading';
 import React from 'react';
 import TextTruncate from 'shared/components/TextTruncate';
-import {addAlert} from 'shared/actions/alerts';
+import {addAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
-import {connect, ConnectedProps} from 'react-redux';
 import {getLocale} from 'shared/util/locale';
 import {round} from 'lodash';
 import {sub} from 'shared/util/lang';
@@ -98,7 +97,7 @@ export const FileItem: React.FC<IFileItemProps> = ({file, onCancel}) => {
 							{file.name}
 						</TextTruncate>
 
-						<div className="status-wrapper">
+						<div className="ml-2 status-wrapper">
 							{getFileStatusIcon(file)}
 						</div>
 					</div>
@@ -114,7 +113,7 @@ export const FileItem: React.FC<IFileItemProps> = ({file, onCancel}) => {
 
 				<div className="d-flex align-items-center">
 					{file && file.completed && !error && !!file.size && (
-						<div className="file-size">
+						<div className="file-size mr-2">
 							{getFileSizeLabel(file.size)}
 						</div>
 					)}
@@ -133,11 +132,7 @@ export const FileItem: React.FC<IFileItemProps> = ({file, onCancel}) => {
 	);
 };
 
-const connector = connect(null, {addAlert});
-
-type PropsFromRedux = ConnectedProps<typeof connector>;
-
-interface IFileDropTargetProps extends PropsFromRedux {
+interface IFileDropTargetProps {
 	className?: string;
 	fileTypes: string[];
 	onChange: (file: File | null) => void;
@@ -149,6 +144,8 @@ export class FileDropTarget extends React.Component<IFileDropTargetProps> {
 	state: {file: File | null} = {
 		file: null,
 	};
+
+	private _uploader: any;
 
 	constructor(props: IFileDropTargetProps) {
 		super(props);
@@ -170,8 +167,6 @@ export class FileDropTarget extends React.Component<IFileDropTargetProps> {
 			useJaxRS,
 		}).render();
 	}
-
-	private _uploader: any;
 
 	handleCancel() {
 		const {onChange} = this.props;
@@ -212,8 +207,6 @@ export class FileDropTarget extends React.Component<IFileDropTargetProps> {
 	}
 
 	handleUploadError(error: any) {
-		const {addAlert} = this.props;
-
 		addAlert({
 			alertType: Alert.Types.Warning,
 			message: ERROR_LANG_MAP[error as keyof typeof ERROR_LANG_MAP],
@@ -255,4 +248,4 @@ export class FileDropTarget extends React.Component<IFileDropTargetProps> {
 	}
 }
 
-export default connector(FileDropTarget);
+export default FileDropTarget;

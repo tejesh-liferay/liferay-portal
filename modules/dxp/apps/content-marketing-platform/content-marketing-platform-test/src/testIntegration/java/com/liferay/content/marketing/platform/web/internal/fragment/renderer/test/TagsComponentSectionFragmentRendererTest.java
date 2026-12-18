@@ -21,7 +21,9 @@ import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 
 import java.util.Collections;
+import java.util.Map;
 
+import org.junit.Assert;
 import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
@@ -68,6 +70,8 @@ public class TagsComponentSectionFragmentRendererTest
 				"hasUpdatePermission", true
 			).put(
 				"objectEntryKeywords", new String[] {keyword1, keyword2}
+			).put(
+				"projectGroupId", cmpProjectObjectEntry.getGroupId()
 			).build(),
 			getProps());
 
@@ -82,8 +86,21 @@ public class TagsComponentSectionFragmentRendererTest
 				"hasUpdatePermission", false
 			).put(
 				"objectEntryKeywords", new String[] {keyword1, keyword2}
+			).put(
+				"projectGroupId", cmpProjectObjectEntry.getGroupId()
 			).build(),
 			getProps());
+	}
+
+	@Test
+	public void testGetPropsWithCMPProjectObjectEntry() throws Exception {
+		Map<String, Object> props = getProps();
+
+		Assert.assertEquals(
+			cmpProjectObjectEntry.getGroupId(), props.get("projectGroupId"));
+
+		testGetPropsWithCMPTaskObjectEntry();
+		testGetPropsWithCMSObjectEntry();
 	}
 
 	@Override

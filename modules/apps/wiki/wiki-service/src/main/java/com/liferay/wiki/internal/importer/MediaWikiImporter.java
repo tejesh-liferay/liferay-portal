@@ -14,17 +14,20 @@ import com.liferay.petra.io.unsync.UnsyncBufferedReader;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.module.configuration.ConfigurationException;
 import com.liferay.portal.kernel.portletfilerepository.PortletFileRepository;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.util.GroupThreadLocal;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.MapUtil;
@@ -41,17 +44,16 @@ import com.liferay.portal.kernel.xml.DocumentException;
 import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.SAXReaderUtil;
 import com.liferay.portal.kernel.zip.ZipReader;
-import com.liferay.portal.kernel.zip.ZipReaderFactory;
 import com.liferay.wiki.configuration.WikiGroupServiceConfiguration;
+import com.liferay.wiki.constants.WikiConstants;
 import com.liferay.wiki.constants.WikiPageConstants;
 import com.liferay.wiki.constants.WikiWebKeys;
 import com.liferay.wiki.exception.ImportFilesException;
-import com.liferay.wiki.exception.NoSuchPageException;
 import com.liferay.wiki.internal.translator.MediaWikiToCreoleTranslator;
 import com.liferay.wiki.model.WikiNode;
 import com.liferay.wiki.model.WikiPage;
 import com.liferay.wiki.service.WikiPageLocalService;
-import com.liferay.wiki.validator.WikiPageTitleValidator;
+import com.liferay.wiki.util.WikiPageTitleValidatorUtil;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -75,21 +77,17 @@ public class MediaWikiImporter {
 	public MediaWikiImporter(
 		AssetTagLocalService assetTagLocalService,
 		CompanyLocalService companyLocalService,
+		ConfigurationProvider configurationProvider,
 		PortletFileRepository portletFileRepository,
 		UserLocalService userLocalService,
-		WikiGroupServiceConfiguration wikiGroupServiceConfiguration,
-		WikiPageLocalService wikiPageLocalService,
-		WikiPageTitleValidator wikiPageTitleValidator,
-		ZipReaderFactory zipReaderFactory) {
+		WikiPageLocalService wikiPageLocalService) {
 
 		_assetTagLocalService = assetTagLocalService;
 		_companyLocalService = companyLocalService;
+		_configurationProvider = configurationProvider;
 		_portletFileRepository = portletFileRepository;
 		_userLocalService = userLocalService;
-		_wikiGroupServiceConfiguration = wikiGroupServiceConfiguration;
 		_wikiPageLocalService = wikiPageLocalService;
-		_wikiPageTitleValidator = wikiPageTitleValidator;
-		_zipReaderFactory = zipReaderFactory;
 	}
 
 	public void importPages(
@@ -208,16 +206,10 @@ public class MediaWikiImporter {
 			serviceContext.setAssetTagNames(
 				_readAssetTagNames(userId, node, content));
 
-			WikiPage page = null;
+			WikiPage page = _wikiPageLocalService.fetchPage(
+				node.getNodeId(), title);
 
-			try {
-				page = _wikiPageLocalService.getPage(node.getNodeId(), title);
-			}
-			catch (NoSuchPageException noSuchPageException) {
-				if (_log.isDebugEnabled()) {
-					_log.debug(noSuchPageException);
-				}
-
+			if (page == null) {
 				page = _wikiPageLocalService.addPage(
 					authorUserId, node.getNodeId(), title,
 					WikiPageConstants.NEW, null, true, serviceContext);
@@ -279,7 +271,8 @@ public class MediaWikiImporter {
 	}
 
 	private void _moveFrontPage(
-		long userId, WikiNode node, Map<String, String[]> options) {
+			long userId, WikiNode node, Map<String, String[]> options)
+		throws ConfigurationException {
 
 		String frontPageTitle = MapUtil.getString(
 			options, WikiWebKeys.OPTIONS_FRONT_PAGE);
@@ -288,7 +281,13 @@ public class MediaWikiImporter {
 			return;
 		}
 
-		frontPageTitle = _wikiPageTitleValidator.normalize(frontPageTitle);
+		frontPageTitle = WikiPageTitleValidatorUtil.normalize(frontPageTitle);
+
+		WikiGroupServiceConfiguration wikiGroupServiceConfiguration =
+			_configurationProvider.getConfiguration(
+				WikiGroupServiceConfiguration.class,
+				new GroupServiceSettingsLocator(
+					node.getGroupId(), WikiConstants.SERVICE_NAME));
 
 		try {
 			int count = _wikiPageLocalService.getPagesCount(
@@ -302,7 +301,7 @@ public class MediaWikiImporter {
 
 				_wikiPageLocalService.renamePage(
 					userId, node.getNodeId(), frontPageTitle,
-					_wikiGroupServiceConfiguration.frontPageName(), false,
+					wikiGroupServiceConfiguration.frontPageName(), false,
 					serviceContext);
 			}
 		}
@@ -311,7 +310,7 @@ public class MediaWikiImporter {
 				_log.warn(
 					StringBundler.concat(
 						"Could not move ",
-						_wikiGroupServiceConfiguration.frontPageName(),
+						wikiGroupServiceConfiguration.frontPageName(),
 						" to the title provided: ", frontPageTitle),
 					exception);
 			}
@@ -332,9 +331,7 @@ public class MediaWikiImporter {
 			return;
 		}
 
-		try (ZipReader zipReader = _zipReaderFactory.getZipReader(
-				imagesInputStream)) {
-
+		try (ZipReader zipReader = new ZipReader(imagesInputStream)) {
 			List<String> entries = zipReader.getEntries();
 
 			if (entries == null) {
@@ -349,16 +346,10 @@ public class MediaWikiImporter {
 			int total = entries.size();
 
 			if (total > 0) {
-				try {
-					_wikiPageLocalService.getPage(
-						node.getNodeId(),
-						WikiPageConstants.SHARED_IMAGES_TITLE);
-				}
-				catch (NoSuchPageException noSuchPageException) {
-					if (_log.isDebugEnabled()) {
-						_log.debug(noSuchPageException);
-					}
+				WikiPage sharedImagesPage = _wikiPageLocalService.fetchPage(
+					node.getNodeId(), WikiPageConstants.SHARED_IMAGES_TITLE);
 
+				if (sharedImagesPage == null) {
 					ServiceContext serviceContext = new ServiceContext();
 
 					serviceContext.setAddGroupPermissions(true);
@@ -405,20 +396,23 @@ public class MediaWikiImporter {
 
 					count++;
 
-					if ((i % 5) == 0) {
-						_wikiPageLocalService.addPageAttachments(
-							userId, node.getNodeId(),
-							WikiPageConstants.SHARED_IMAGES_TITLE,
-							inputStreamOVPs);
-
-						inputStreamOVPs.clear();
-
-						if (progressTracker != null) {
-							percentage = Math.min(50 + ((i * 50) / total), 99);
-
-							progressTracker.setPercent(percentage);
-						}
+					if ((i % 5) != 0) {
+						continue;
 					}
+
+					_wikiPageLocalService.addPageAttachments(
+						userId, node.getNodeId(),
+						WikiPageConstants.SHARED_IMAGES_TITLE, inputStreamOVPs);
+
+					inputStreamOVPs.clear();
+
+					if (progressTracker == null) {
+						continue;
+					}
+
+					percentage = Math.min(50 + ((i * 50) / total), 99);
+
+					progressTracker.setPercent(percentage);
 				}
 
 				if (!inputStreamOVPs.isEmpty()) {
@@ -483,7 +477,7 @@ public class MediaWikiImporter {
 				continue;
 			}
 
-			title = _wikiPageTitleValidator.normalize(title);
+			title = WikiPageTitleValidatorUtil.normalize(title);
 
 			percentage = Math.min(
 				10 + ((i * (maxPercentage - percentage)) / pageElements.size()),
@@ -494,8 +488,7 @@ public class MediaWikiImporter {
 			List<Element> revisionElements = pageElement.elements("revision");
 
 			if (importLatestVersion) {
-				Element lastRevisionElement = revisionElements.get(
-					revisionElements.size() - 1);
+				Element lastRevisionElement = revisionElements.getLast();
 
 				revisionElements = new ArrayList<>();
 
@@ -566,9 +559,11 @@ public class MediaWikiImporter {
 			_assetTagLocalService.checkTags(
 				userId, node.getGroupId(), new String[] {categoryName});
 
-			if ((i % 5) == 0) {
-				progressTracker.setPercent((i * 10) / pageElements.size());
+			if ((i % 5) != 0) {
+				continue;
 			}
+
+			progressTracker.setPercent((i * 10) / pageElements.size());
 		}
 	}
 
@@ -607,7 +602,7 @@ public class MediaWikiImporter {
 		if (matcher.find()) {
 			redirectTitle = matcher.group(1);
 
-			redirectTitle = _wikiPageTitleValidator.normalize(redirectTitle);
+			redirectTitle = WikiPageTitleValidatorUtil.normalize(redirectTitle);
 
 			redirectTitle += " (disambiguation)";
 		}
@@ -623,7 +618,7 @@ public class MediaWikiImporter {
 		if (matcher.find()) {
 			redirectTitle = matcher.group(1);
 
-			redirectTitle = _wikiPageTitleValidator.normalize(redirectTitle);
+			redirectTitle = WikiPageTitleValidatorUtil.normalize(redirectTitle);
 		}
 
 		return redirectTitle;
@@ -715,8 +710,6 @@ public class MediaWikiImporter {
 
 	private String _translateMediaLinks(WikiNode node, String content) {
 		try {
-			StringBuffer sb = new StringBuffer();
-
 			WikiPage sharedImagesPage = _wikiPageLocalService.getPage(
 				node.getNodeId(), WikiPageConstants.SHARED_IMAGES_TITLE);
 
@@ -727,39 +720,33 @@ public class MediaWikiImporter {
 
 			Matcher matcher = _mediaLinkPattern.matcher(content);
 
-			while (matcher.find()) {
-				String fileName = matcher.group(2);
+			return matcher.replaceAll(
+				matchResult -> {
+					String fileName = matchResult.group(2);
 
-				FileEntry fileEntry =
-					_portletFileRepository.fetchPortletFileEntry(
-						node.getGroupId(),
-						sharedImagesPage.getAttachmentsFolderId(), fileName);
+					FileEntry fileEntry =
+						_portletFileRepository.fetchPortletFileEntry(
+							node.getGroupId(),
+							sharedImagesPage.getAttachmentsFolderId(),
+							fileName);
 
-				if (fileEntry == null) {
-					matcher.appendReplacement(sb, matcher.group());
+					if (fileEntry == null) {
+						return matchResult.group();
+					}
 
-					continue;
-				}
+					String fileEntryURL =
+						_portletFileRepository.getPortletFileEntryURL(
+							null, fileEntry, StringPool.BLANK);
 
-				String fileEntryURL =
-					_portletFileRepository.getPortletFileEntryURL(
-						null, fileEntry, StringPool.BLANK);
+					String linkLabel = matchResult.group(3);
 
-				String linkLabel = matcher.group(3);
+					if (linkLabel == null) {
+						linkLabel = StringPool.PIPE + fileName;
+					}
 
-				if (linkLabel == null) {
-					linkLabel = StringPool.PIPE + fileName;
-				}
-
-				matcher.appendReplacement(
-					sb,
-					StringBundler.concat(
-						"[[", portalURL, fileEntryURL, linkLabel, "]]"));
-			}
-
-			matcher.appendTail(sb);
-
-			return sb.toString();
+					return StringBundler.concat(
+						"[[", portalURL, fileEntryURL, linkLabel, "]]");
+				});
 		}
 		catch (PortalException portalException) {
 			if (_log.isWarnEnabled()) {
@@ -798,14 +785,11 @@ public class MediaWikiImporter {
 
 	private final AssetTagLocalService _assetTagLocalService;
 	private final CompanyLocalService _companyLocalService;
+	private final ConfigurationProvider _configurationProvider;
 	private final PortletFileRepository _portletFileRepository;
 	private final MediaWikiToCreoleTranslator _translator =
 		new MediaWikiToCreoleTranslator();
 	private final UserLocalService _userLocalService;
-	private volatile WikiGroupServiceConfiguration
-		_wikiGroupServiceConfiguration;
 	private final WikiPageLocalService _wikiPageLocalService;
-	private final WikiPageTitleValidator _wikiPageTitleValidator;
-	private final ZipReaderFactory _zipReaderFactory;
 
 }

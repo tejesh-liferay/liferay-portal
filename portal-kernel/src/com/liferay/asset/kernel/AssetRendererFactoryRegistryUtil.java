@@ -144,11 +144,13 @@ public class AssetRendererFactoryRegistryUtil {
 				_classNameAssetRenderFactoriesServiceTrackerMap.getService(
 					key));
 
-			if (assetRendererFactory.isActive(companyId) &&
-				(!filterSelectable || assetRendererFactory.isSelectable())) {
+			if (!assetRendererFactory.isActive(companyId) ||
+				(filterSelectable && !assetRendererFactory.isSelectable())) {
 
-				filteredAssetRendererFactories.add(assetRendererFactory);
+				continue;
 			}
+
+			filteredAssetRendererFactories.add(assetRendererFactory);
 		}
 
 		return filteredAssetRendererFactories;
@@ -167,10 +169,7 @@ public class AssetRendererFactoryRegistryUtil {
 	private static final ServiceTrackerMap<String, AssetRendererFactory<?>>
 		_classNameAssetRenderFactoriesServiceTrackerMap =
 			ServiceTrackerMapFactory.openSingleValueMap(
-				_bundleContext,
-				(Class<AssetRendererFactory<?>>)
-					(Class<?>)AssetRendererFactory.class,
-				null,
+				_bundleContext, AssetRendererFactory.class, null,
 				(serviceReference, emitter) -> {
 					AssetRendererFactory<?> assetRendererFactory =
 						_bundleContext.getService(serviceReference);
@@ -181,10 +180,7 @@ public class AssetRendererFactoryRegistryUtil {
 	private static final ServiceTrackerMap<String, AssetRendererFactory<?>>
 		_typeAssetRenderFactoriesServiceTrackerMap =
 			ServiceTrackerMapFactory.openSingleValueMap(
-				_bundleContext,
-				(Class<AssetRendererFactory<?>>)
-					(Class<?>)AssetRendererFactory.class,
-				null,
+				_bundleContext, AssetRendererFactory.class, null,
 				(serviceReference, emitter) -> {
 					AssetRendererFactory<?> assetRendererFactory =
 						_bundleContext.getService(serviceReference);

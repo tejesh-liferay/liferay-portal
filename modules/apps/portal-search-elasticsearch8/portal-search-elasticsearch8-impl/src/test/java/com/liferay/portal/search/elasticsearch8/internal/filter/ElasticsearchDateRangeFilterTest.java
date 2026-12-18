@@ -7,6 +7,7 @@ package com.liferay.portal.search.elasticsearch8.internal.filter;
 
 import co.elastic.clients.elasticsearch._types.ElasticsearchException;
 
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.search.elasticsearch8.internal.indexing.LiferayElasticsearchIndexingFixtureFactory;
 import com.liferay.portal.search.test.util.filter.BaseDateRangeFilterTestCase;
 import com.liferay.portal.search.test.util.indexing.IndexingFixture;
@@ -32,9 +33,9 @@ public class ElasticsearchDateRangeFilterTest
 	public void testDateFormat() throws Exception {
 		addDocument(getDate(2000, 11, 22));
 
-		dateRangeFilterBuilder.setFormat("MMddyyyyHHmmss");
-		dateRangeFilterBuilder.setFrom("11212000000000");
-		dateRangeFilterBuilder.setTo("11232000000000");
+		builder.format("MMddyyyyHHmmss");
+		builder.from("11212000000000");
+		builder.to("11232000000000");
 
 		assertHits("20001122000000");
 	}
@@ -43,9 +44,9 @@ public class ElasticsearchDateRangeFilterTest
 	public void testDateFormatWithMultiplePatterns() throws Exception {
 		addDocument(getDate(2000, 11, 22));
 
-		dateRangeFilterBuilder.setFormat("MMddyyyyHHmmss || yyyy");
-		dateRangeFilterBuilder.setFrom("2000");
-		dateRangeFilterBuilder.setTo("11232000000000");
+		builder.format("MMddyyyyHHmmss || yyyy");
+		builder.from("2000");
+		builder.to("11232000000000");
 
 		assertHits("20001122000000");
 	}
@@ -54,37 +55,37 @@ public class ElasticsearchDateRangeFilterTest
 	public void testMalformed() throws Exception {
 		addDocument(getDate(2000, 11, 22));
 
-		dateRangeFilterBuilder.setFrom("11212000000000");
-		dateRangeFilterBuilder.setTo("11232000000000");
+		builder.from("11212000000000");
+		builder.to("11232000000000");
 
-		assertElasticsearchException();
+		assertElasticsearchException("11212000000000");
 	}
 
 	@Test
 	public void testMalformedMultiple() throws Exception {
 		addDocument(getDate(2000, 11, 22));
 
-		dateRangeFilterBuilder.setFrom("2000");
-		dateRangeFilterBuilder.setTo("11232000000000");
+		builder.from("2000");
+		builder.to("11232000000000");
 
-		assertElasticsearchException();
+		assertElasticsearchException("2000");
 	}
 
 	@Test
 	public void testTimeZone() throws Exception {
 		addDocument(getDate(2000, 11, 22));
 
-		dateRangeFilterBuilder.setFrom("20001122010000");
-		dateRangeFilterBuilder.setTimeZoneId("Etc/GMT-2");
-		dateRangeFilterBuilder.setTo("20001122030000");
+		builder.from("20001122010000");
+		builder.timeZoneId("Etc/GMT-2");
+		builder.to("20001122030000");
 
 		assertHits("20001122000000");
 	}
 
-	protected void assertElasticsearchException() {
+	protected void assertElasticsearchException(String date) {
 		assertSearch(
 			indexingTestHelper -> {
-				indexingTestHelper.setFilter(dateRangeFilterBuilder.build());
+				indexingTestHelper.setFilter(builder.build());
 
 				try {
 					indexingTestHelper.search();
@@ -93,9 +94,14 @@ public class ElasticsearchDateRangeFilterTest
 				}
 				catch (ElasticsearchException elasticsearchException) {
 					Assert.assertEquals(
-						"[es/search] failed: " +
-							"[search_phase_execution_exception] all shards " +
-								"failed",
+						StringBundler.concat(
+							"[es/search] failed: ",
+							"[search_phase_execution_exception] all shards ",
+							"failed; root cause: [parse_exception] failed to ",
+							"parse date field [", date,
+							"] with format [yyyyMMddHHmmss]: [failed to parse ",
+							"date field [", date,
+							"] with format [yyyyMMddHHmmss]]"),
 						elasticsearchException.getMessage());
 				}
 			});

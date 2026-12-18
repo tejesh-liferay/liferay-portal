@@ -28,8 +28,10 @@ export interface LiferayEditorConfig extends EditorConfig {
 	editorType?: EEditorType;
 	editorVariant?: EEditorVariant;
 	editorVersion?: string;
+	filebrowserBrowseUrl?: string;
 	filebrowserImageBrowseUrl?: string;
 	filebrowserVideoBrowseUrl?: string;
+	itemSelectorAskForGroupId?: boolean;
 	itemSelectorEventName?: string;
 	itemSelectorRememberSelectionFolder?: boolean;
 	preset?: EEditorConfigPreset;

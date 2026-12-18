@@ -34,7 +34,6 @@ import java.lang.reflect.InvocationTargetException;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -149,9 +148,7 @@ public class UADHierarchyDisplay {
 					parentContainerUADDisplay.get(parentContainerId)));
 		}
 
-		Collections.reverse(parentBreadcrumbs);
-
-		for (KeyValuePair keyValuePair : parentBreadcrumbs) {
+		for (KeyValuePair keyValuePair : parentBreadcrumbs.reversed()) {
 			PortalUtil.addPortletBreadcrumbEntry(
 				httpServletRequest, keyValuePair.getKey(),
 				keyValuePair.getValue());
@@ -441,14 +438,16 @@ public class UADHierarchyDisplay {
 					_uadHierarchyDeclaration.getNoncontainerUADDisplays()) {
 
 			for (Object userItem : allUserItems) {
-				if ((userItem != null) &&
-					noncontainerUADDisplay.isTypeEntity(userItem) &&
-					parentContainerId.equals(
+				if ((userItem == null) ||
+					!noncontainerUADDisplay.isTypeEntity(userItem) ||
+					!parentContainerId.equals(
 						noncontainerUADDisplay.getParentContainerId(
 							userItem))) {
 
-					searchResults.add(userItem);
+					continue;
 				}
+
+				searchResults.add(userItem);
 			}
 		}
 
@@ -569,9 +568,11 @@ public class UADHierarchyDisplay {
 							parentContainerUADDisplay.getTypeClass(),
 							parentContainerId, searchItem);
 
-					if (topLevelContainer != null) {
-						containerItem = true;
+					if (topLevelContainer == null) {
+						continue;
 					}
+
+					containerItem = true;
 				}
 
 				if (containerItem) {

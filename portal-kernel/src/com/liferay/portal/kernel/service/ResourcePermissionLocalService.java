@@ -82,6 +82,11 @@ public interface ResourcePermissionLocalService
 			String primKey, ModelPermissions modelPermissions)
 		throws PortalException;
 
+	public void addModelResourcePermissions(
+			long companyId, long groupId, long userId, String name,
+			String primKey, ServiceContext serviceContext)
+		throws PortalException;
+
 	/**
 	 * Adds resources for the model with the name and primary key string, always
 	 * creating a resource at the individual scope and only creating resources
@@ -216,8 +221,7 @@ public interface ResourcePermissionLocalService
 		long resourceActionBitwiseValue);
 
 	public void copyModelResourcePermissions(
-			long companyId, String name, long sourcePrimKey, long targetPrimKey)
-		throws PortalException;
+		long companyId, String name, long sourcePrimKey, long targetPrimKey);
 
 	/**
 	 * @throws PortalException
@@ -273,8 +277,7 @@ public interface ResourcePermissionLocalService
 		ResourcePermission resourcePermission);
 
 	public void deleteResourcePermissions(
-			long companyId, String name, int scope)
-		throws PortalException;
+		long companyId, String name, int scope);
 
 	/**
 	 * Deletes all resource permissions at the scope to resources of the type.
@@ -546,20 +549,6 @@ public interface ResourcePermissionLocalService
 		long companyId, String name, int scope, String primKey);
 
 	/**
-	 * Returns the resource permissions that apply to the resource.
-	 *
-	 * @param companyId the primary key of the resource's company
-	 * @param groupId the primary key of the resource's group
-	 * @param name the resource's name, which can be either a class name or a
-	 portlet ID
-	 * @param primKey the primary key of the resource
-	 * @return the resource permissions associated with the resource
-	 */
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<ResourcePermission> getResourceResourcePermissions(
-		long companyId, long groupId, String name, String primKey);
-
-	/**
 	 * Returns all the resource permissions for the role.
 	 *
 	 * @param roleId the primary key of the role
@@ -594,9 +583,8 @@ public interface ResourcePermissionLocalService
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public List<Role> getRoles(
-			long companyId, String name, int scope, String primKey,
-			String actionId)
-		throws PortalException;
+		long companyId, String name, int scope, String primKey,
+		String actionId);
 
 	/**
 	 * Returns all the resource permissions where scope = any &#63;.
@@ -991,4 +979,4 @@ public interface ResourcePermissionLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1739565303
+// LIFERAY-SERVICE-BUILDER-HASH:-2098958545

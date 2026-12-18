@@ -6,6 +6,7 @@
 package com.liferay.portal.json.jabsorb.serializer;
 
 import com.liferay.petra.lang.ClassLoaderPool;
+import com.liferay.petra.reflect.ReflectionUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -331,7 +332,7 @@ public class LiferaySerializer extends AbstractSerializer {
 				javaClass = Class.forName(javaClassName);
 			}
 
-			javaClassInstance = javaClass.newInstance();
+			javaClassInstance = ReflectionUtil.newInstance(javaClass);
 		}
 		catch (Exception exception) {
 			throw new UnmarshallException(
@@ -407,13 +408,15 @@ public class LiferaySerializer extends AbstractSerializer {
 						}
 					}
 
-					if (value != null) {
-						try {
-							field.set(javaClassInstance, value);
-						}
-						catch (Exception exception) {
-							_log.error(exception);
-						}
+					if (value == null) {
+						continue;
+					}
+
+					try {
+						field.set(javaClassInstance, value);
+					}
+					catch (Exception exception) {
+						_log.error(exception);
 					}
 				}
 

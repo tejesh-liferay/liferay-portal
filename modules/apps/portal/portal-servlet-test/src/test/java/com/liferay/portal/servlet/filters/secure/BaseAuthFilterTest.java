@@ -6,6 +6,7 @@
 package com.liferay.portal.servlet.filters.secure;
 
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.UserConstants;
 import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.security.access.control.AccessControl;
 import com.liferay.portal.kernel.security.access.control.AccessControlUtil;
@@ -217,12 +218,15 @@ public class BaseAuthFilterTest {
 
 	@Test
 	public void testHttpsRequiredWithHttpRequestAndXForwardedHostAndXForwardedPort() {
+		String[] virtualHostsValidHosts = PropsValues.VIRTUAL_HOSTS_VALID_HOSTS;
 		boolean webServerForwardedHostEnabled =
 			PropsValues.WEB_SERVER_FORWARDED_HOST_ENABLED;
 		boolean webServerForwardedPortEnabled =
 			PropsValues.WEB_SERVER_FORWARDED_PORT_ENABLED;
 
 		try {
+			_setPortalProperty(
+				"VIRTUAL_HOSTS_VALID_HOSTS", new String[] {"test.liferay.com"});
 			_setPortalProperty(
 				"WEB_SERVER_FORWARDED_HOST_ENABLED", Boolean.TRUE);
 			_setPortalProperty(
@@ -237,6 +241,8 @@ public class BaseAuthFilterTest {
 			_processFilter();
 		}
 		finally {
+			_setPortalProperty(
+				"VIRTUAL_HOSTS_VALID_HOSTS", virtualHostsValidHosts);
 			_setPortalProperty(
 				"WEB_SERVER_FORWARDED_HOST_ENABLED",
 				webServerForwardedHostEnabled);
@@ -290,6 +296,37 @@ public class BaseAuthFilterTest {
 		String redirectURL = _mockHttpServletResponse.getRedirectedUrl();
 
 		Assert.assertNull(redirectURL);
+	}
+
+	@Test
+	public void testProcessFilter() {
+		try {
+			_portalUtil.setPortal(new TestUserPortalImpl());
+
+			_processFilter();
+
+			HttpServletRequest httpServletRequest =
+				(HttpServletRequest)_mockFilterChain.getRequest();
+
+			Assert.assertEquals(
+				HttpServletRequest.FORM_AUTH, httpServletRequest.getAuthType());
+
+			setUp();
+
+			_mockHttpServletRequest.setParameter(
+				"authType", HttpServletRequest.BASIC_AUTH);
+
+			_processFilter();
+
+			httpServletRequest =
+				(HttpServletRequest)_mockFilterChain.getRequest();
+
+			Assert.assertEquals(
+				HttpServletRequest.FORM_AUTH, httpServletRequest.getAuthType());
+		}
+		finally {
+			_portalUtil.setPortal(_testPortalImpl);
+		}
 	}
 
 	private void _processFilter() {
@@ -414,6 +451,19 @@ public class BaseAuthFilterTest {
 		@Override
 		public User initUser(HttpServletRequest httpServletRequest) {
 			return new UserImpl();
+		}
+
+	}
+
+	private static class TestUserPortalImpl extends PortalImpl {
+
+		@Override
+		public User initUser(HttpServletRequest httpServletRequest) {
+			User user = new UserImpl();
+
+			user.setType(UserConstants.TYPE_REGULAR);
+
+			return user;
 		}
 
 	}

@@ -1,11 +1,3 @@
-.alert-feed {
-	max-width: 600px;
-	position: fixed;
-	right: 1rem;
-	top: 1rem;
-	width: 100%;
-}
-
 .circle {
 	align-items: center;
 	border-radius: 50%;
@@ -21,11 +13,6 @@
 .description-secondary {
 	color: $secondary;
 	line-height: 1.6rem;
-}
-
-.subnav-tbar-info {
-	background: $infoLighten53;
-	color: $info;
 }
 
 .text-l-secondary {
@@ -46,30 +33,6 @@
 
 .font-size-sm {
 	font-size: $fontSizeSmall;
-}
-
-.font-size-sm-1x {
-	font-size: $font-size-sm-1x;
-}
-
-.font-size-sm-2x {
-	font-size: $font-size-sm-2x;
-}
-
-.font-size-md {
-	font-size: $font-size-md;
-}
-
-.font-size-md-2x {
-	font-size: $font-size-md-2x;
-}
-
-.font-size-lg {
-	font-size: $font-size-lg;
-}
-
-.font-size-lg-3x {
-	font-size: $font-size-lg-3x;
 }
 
 /**
@@ -100,20 +63,12 @@
  * Opacity Utility
  */
 
-.opacity-0 {
-	opacity: 0%;
-}
-
 .opacity-25 {
 	opacity: 25%;
 }
 
 .opacity-50 {
 	opacity: 50%;
-}
-
-.opacity-100 {
-	opacity: 100%;
 }
 
 /**

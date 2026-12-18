@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import {ObjectDefinitionAPI} from '@liferay/object-admin-rest-client-js';
+import {ObjectDefinitionAPI} from '@liferay/object-admin-rest-client-js/v1_0';
 import {expect, mergeTests} from '@playwright/test';
 
 import {dataApiHelpersTest} from '../../../fixtures/dataApiHelpersTest';
@@ -72,7 +72,7 @@ const studentSubjectsApplicationData = {
 	title: 'Student-Subject manager',
 };
 
-test('can create post endpoint and can not disassociate request api schema', async ({
+test('Can create post endpoint and can not disassociate request api schema', async ({
 	apiHelpers,
 	applicationPage,
 	headlessBuilderPage,
@@ -106,7 +106,7 @@ test('can create post endpoint and can not disassociate request api schema', asy
 	).toBeVisible();
 });
 
-test('can create post endpoint and can not edit http method', async ({
+test('Can create post endpoint and can not edit http method', async ({
 	apiHelpers,
 	applicationPage,
 	headlessBuilderPage,
@@ -132,7 +132,7 @@ test('can create post endpoint and can not edit http method', async ({
 	await expect(isDisabled).toBeTruthy();
 });
 
-test('can create post endpoint with different request and response schema', async ({
+test('Can create post endpoint with different request and response schema', async ({
 	apiExplorerPage,
 	apiHelpers,
 	applicationPage,
@@ -313,6 +313,11 @@ test('can create post endpoint with different request and response schema', asyn
 
 	await applicationPage.publishButton.click();
 
+	await expect(page.getByText('API application was published')).toBeVisible();
+	await expect(
+		page.getByText('API endpoint changes were saved')
+	).toBeVisible();
+
 	await apiExplorerPage.goToApplication(
 		`c/${studentSubjectsApplicationData.baseURL}`
 	);
@@ -320,11 +325,12 @@ test('can create post endpoint with different request and response schema', asyn
 	await expect(apiExplorerPage.getEndpointLocator('/student')).toBeVisible();
 });
 
-test('can create post method endpoint with company scope', async ({
+test('Can create post method endpoint with company scope', async ({
 	apiExplorerPage,
 	apiHelpers,
 	applicationPage,
 	headlessBuilderPage,
+	page,
 }) => {
 	const application = await apiHelpers.objectEntry.postObjectEntry(
 		applicationData,
@@ -347,6 +353,11 @@ test('can create post method endpoint with company scope', async ({
 		applicationData.apiApplicationToAPISchemas[0].name
 	);
 	await applicationPage.publishButton.click();
+
+	await expect(page.getByText('API application was published')).toBeVisible();
+	await expect(
+		page.getByText('API endpoint changes were saved')
+	).toBeVisible();
 
 	await apiExplorerPage.goToApplication(`c/${applicationData.baseURL}`);
 

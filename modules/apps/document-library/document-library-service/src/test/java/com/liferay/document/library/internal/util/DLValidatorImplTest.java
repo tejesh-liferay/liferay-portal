@@ -7,15 +7,15 @@ package com.liferay.document.library.internal.util;
 
 import com.liferay.document.library.configuration.DLConfiguration;
 import com.liferay.document.library.configuration.DLFileEntryMimeTypeConfiguration;
-import com.liferay.document.library.internal.configuration.helper.DLSizeLimitConfigurationHelper;
+import com.liferay.document.library.configuration.DLSizeLimitConfigurationProvider;
 import com.liferay.document.library.kernel.exception.FileExtensionException;
 import com.liferay.document.library.kernel.exception.FileMimeTypeException;
 import com.liferay.document.library.kernel.exception.FileSizeException;
 import com.liferay.document.library.kernel.util.DLValidator;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
-import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.upload.configuration.UploadServletRequestConfigurationProvider;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
@@ -51,8 +51,8 @@ public class DLValidatorImplTest {
 		_dlValidator = dlValidatorImpl;
 
 		ReflectionTestUtil.setFieldValue(
-			dlValidatorImpl, "_dlSizeLimitConfigurationHelper",
-			_dlSizeLimitConfigurationHelper);
+			dlValidatorImpl, "_dlSizeLimitConfigurationProvider",
+			_dlSizeLimitConfigurationProvider);
 	}
 
 	@Test
@@ -60,17 +60,17 @@ public class DLValidatorImplTest {
 		throws Exception {
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getCompanyMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			10L
+			Map.of("image/png", 10L)
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getGroupMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getGroupMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			15L
+			Map.of("image/png", 15L)
 		);
 
 		Assert.assertEquals(
@@ -84,17 +84,16 @@ public class DLValidatorImplTest {
 		throws Exception {
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getCompanyMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			5L
+			Map.of("image/png", 5L)
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getSystemMimeTypeSizeLimit(
-				Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getSystemMimeTypeSizeLimit()
 		).thenReturn(
-			10L
+			Map.of("image/png", 10L)
 		);
 
 		Assert.assertEquals(
@@ -106,21 +105,21 @@ public class DLValidatorImplTest {
 	@Test
 	public void testGetMimeTypeSizeLimit() {
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyMimeTypeSizeLimit(
+			_dlSizeLimitConfigurationProvider.getCompanyMimeTypeSizeLimit(
 				Mockito.anyLong())
 		).thenReturn(
 			Map.of("image/png", 10L, "text/plain", 50L)
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getGroupMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyLong())
+			_dlSizeLimitConfigurationProvider.getGroupMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
 			Map.of("image/png", 15L)
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getSystemMimeTypeSizeLimit()
+			_dlSizeLimitConfigurationProvider.getSystemMimeTypeSizeLimit()
 		).thenReturn(
 			Map.of("application/pdf", 100L, "image/png", 5L)
 		);
@@ -141,17 +140,17 @@ public class DLValidatorImplTest {
 		throws Exception {
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getCompanyMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			10L
+			Map.of("image/png", 10L)
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getGroupMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getGroupMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			5L
+			Map.of("image/png", 5L)
 		);
 
 		Assert.assertEquals(
@@ -165,17 +164,16 @@ public class DLValidatorImplTest {
 		throws Exception {
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getGroupMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getGroupMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			5L
+			Map.of("image/png", 5L)
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getSystemMimeTypeSizeLimit(
-				Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getSystemMimeTypeSizeLimit()
 		).thenReturn(
-			10L
+			Map.of("image/png", 10L)
 		);
 
 		Assert.assertEquals(
@@ -194,17 +192,17 @@ public class DLValidatorImplTest {
 		throws Exception {
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyFileMaxSize(
+			_dlSizeLimitConfigurationProvider.getCompanyFileMaxSize(
 				Mockito.anyLong())
 		).thenReturn(
 			10L
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getCompanyMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			15L
+			Map.of("image/png", 15L)
 		);
 
 		Assert.assertEquals(
@@ -216,10 +214,10 @@ public class DLValidatorImplTest {
 	@Test
 	public void testMaxAllowableSizeGroupMimeTypeSizeLimit() throws Exception {
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getGroupMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getGroupMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			5L
+			Map.of("image/png", 5L)
 		);
 
 		Assert.assertEquals(
@@ -237,17 +235,17 @@ public class DLValidatorImplTest {
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyFileMaxSize(
+			_dlSizeLimitConfigurationProvider.getCompanyFileMaxSize(
 				Mockito.anyLong())
 		).thenReturn(
 			10L
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getCompanyMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			5L
+			Map.of("image/png", 5L)
 		);
 
 		Assert.assertEquals(
@@ -259,10 +257,9 @@ public class DLValidatorImplTest {
 	@Test
 	public void testMaxAllowableSizeSystemMimeTypeSizeLimit() throws Exception {
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getSystemMimeTypeSizeLimit(
-				Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getSystemMimeTypeSizeLimit()
 		).thenReturn(
-			5L
+			Map.of("image/png", 5L)
 		);
 
 		Assert.assertEquals(
@@ -282,7 +279,7 @@ public class DLValidatorImplTest {
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyFileMaxSize(
+			_dlSizeLimitConfigurationProvider.getCompanyFileMaxSize(
 				Mockito.anyLong())
 		).thenReturn(
 			15L
@@ -299,21 +296,21 @@ public class DLValidatorImplTest {
 		throws Exception {
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyFileMaxSize(
+			_dlSizeLimitConfigurationProvider.getCompanyFileMaxSize(
 				Mockito.anyLong())
 		).thenReturn(
 			10L
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getGroupFileMaxSize(
-				Mockito.anyLong(), Mockito.anyLong())
+			_dlSizeLimitConfigurationProvider.getGroupFileMaxSize(
+				Mockito.anyLong())
 		).thenReturn(
 			15L
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getSystemFileMaxSize()
+			_dlSizeLimitConfigurationProvider.getSystemFileMaxSize()
 		).thenReturn(
 			5L
 		);
@@ -329,24 +326,23 @@ public class DLValidatorImplTest {
 		throws Exception {
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getCompanyMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getCompanyMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			10L
+			Map.of("image/png", 10L)
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getGroupMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getGroupMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			15L
+			Map.of("image/png", 15L)
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getSystemMimeTypeSizeLimit(
-				Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getSystemMimeTypeSizeLimit()
 		).thenReturn(
-			5L
+			Map.of("image/png", 5L)
 		);
 
 		Assert.assertEquals(
@@ -360,17 +356,16 @@ public class DLValidatorImplTest {
 		throws Exception {
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getGroupMimeTypeSizeLimit(
-				Mockito.anyLong(), Mockito.anyLong(), Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getGroupMimeTypeSizeLimit(
+				Mockito.anyLong())
 		).thenReturn(
-			10L
+			Map.of("image/png", 10L)
 		);
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getSystemMimeTypeSizeLimit(
-				Mockito.anyString())
+			_dlSizeLimitConfigurationProvider.getSystemMimeTypeSizeLimit()
 		).thenReturn(
-			5L
+			Map.of("image/png", 5L)
 		);
 
 		Assert.assertEquals(
@@ -394,6 +389,19 @@ public class DLValidatorImplTest {
 		_validateFileExtension("test.GIF");
 	}
 
+	@Test
+	@TestInfo("LPS-94829")
+	public void testValidWildcardExtension() throws Exception {
+		Mockito.when(
+			_dlConfiguration.fileExtensions()
+		).thenReturn(
+			new String[] {"*", ".doc"}
+		);
+
+		_dlValidator.validateFileExtension("test.doc");
+		_dlValidator.validateFileExtension("test.jpg");
+	}
+
 	@Test(expected = FileMimeTypeException.class)
 	public void testValidateFileMimeType() throws Exception {
 		_validateFileMimeType(new String[] {"*"}, "text/plain");
@@ -412,10 +420,9 @@ public class DLValidatorImplTest {
 		long groupId = RandomTestUtil.randomLong();
 
 		Mockito.when(
-			_dlSizeLimitConfigurationHelper.getGroupMimeTypeSizeLimit(
-				CompanyThreadLocal.getCompanyId(), groupId, "image/png")
+			_dlSizeLimitConfigurationProvider.getGroupMimeTypeSizeLimit(groupId)
 		).thenReturn(
-			10L
+			Map.of("image/png", 10L)
 		);
 
 		String fileName = RandomTestUtil.randomString();
@@ -500,9 +507,9 @@ public class DLValidatorImplTest {
 		ConfigurationProvider.class);
 	private final DLConfiguration _dlConfiguration = Mockito.mock(
 		DLConfiguration.class);
-	private final DLSizeLimitConfigurationHelper
-		_dlSizeLimitConfigurationHelper = Mockito.mock(
-			DLSizeLimitConfigurationHelper.class);
+	private final DLSizeLimitConfigurationProvider
+		_dlSizeLimitConfigurationProvider = Mockito.mock(
+			DLSizeLimitConfigurationProvider.class);
 	private DLValidator _dlValidator;
 	private final GroupLocalService _groupLocalService = Mockito.mock(
 		GroupLocalService.class);

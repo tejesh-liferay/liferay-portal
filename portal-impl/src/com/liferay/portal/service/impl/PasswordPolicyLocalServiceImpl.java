@@ -9,7 +9,6 @@ import com.liferay.petra.string.CharPool;
 import com.liferay.portal.kernel.bean.BeanReference;
 import com.liferay.portal.kernel.cache.thread.local.ThreadLocalCachable;
 import com.liferay.portal.kernel.exception.DuplicatePasswordPolicyException;
-import com.liferay.portal.kernel.exception.NoSuchPasswordPolicyException;
 import com.liferay.portal.kernel.exception.PasswordPolicyNameException;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.RequiredPasswordPolicyException;
@@ -29,7 +28,6 @@ import com.liferay.portal.kernel.service.persistence.PasswordPolicyRelPersistenc
 import com.liferay.portal.kernel.service.persistence.UserPersistence;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.ArrayUtil;
-import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.service.base.PasswordPolicyLocalServiceBaseImpl;
@@ -169,9 +167,11 @@ public class PasswordPolicyLocalServiceImpl
 			passwordPolicyPersistence.findByCompanyId(companyId);
 
 		for (PasswordPolicy passwordPolicy : passwordPolicies) {
-			if (!passwordPolicy.isDefaultPolicy()) {
-				passwordPolicyLocalService.deletePasswordPolicy(passwordPolicy);
+			if (passwordPolicy.isDefaultPolicy()) {
+				continue;
 			}
+
+			passwordPolicyLocalService.deletePasswordPolicy(passwordPolicy);
 		}
 	}
 
@@ -312,43 +312,6 @@ public class PasswordPolicyLocalServiceImpl
 		}
 
 		return getDefaultPasswordPolicy(companyId);
-	}
-
-	@Override
-	public PasswordPolicy getPasswordPolicyByUser(User user)
-		throws PortalException {
-
-		PasswordPolicy passwordPolicy = fetchPasswordPolicyByUser(user);
-
-		if (passwordPolicy == null) {
-			throw new NoSuchPasswordPolicyException(
-				"No password policy exists for user " + user.getUserId());
-		}
-
-		return passwordPolicy;
-	}
-
-	@Override
-	@ThreadLocalCachable
-	public PasswordPolicy getPasswordPolicyByUserId(long userId)
-		throws PortalException {
-
-		return getPasswordPolicyByUser(
-			_userPersistence.findByPrimaryKey(userId));
-	}
-
-	@Override
-	public List<PasswordPolicy> search(
-		long companyId, String name, int start, int end,
-		OrderByComparator<PasswordPolicy> orderByComparator) {
-
-		return passwordPolicyFinder.findByC_N(
-			companyId, name, start, end, orderByComparator);
-	}
-
-	@Override
-	public int searchCount(long companyId, String name) {
-		return passwordPolicyFinder.countByC_N(companyId, name);
 	}
 
 	@Override

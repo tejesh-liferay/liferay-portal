@@ -207,6 +207,11 @@ public interface CommerceInventoryAuditLocalService
 		long commerceInventoryAuditId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+	public CommerceInventoryAudit
+		fetchCommerceInventoryAuditByExternalReferenceCode(
+			String externalReferenceCode, long companyId);
+
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ActionableDynamicQuery getActionableDynamicQuery();
 
 	/**
@@ -219,6 +224,12 @@ public interface CommerceInventoryAuditLocalService
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public CommerceInventoryAudit getCommerceInventoryAudit(
 			long commerceInventoryAuditId)
+		throws PortalException;
+
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+	public CommerceInventoryAudit
+			getCommerceInventoryAuditByExternalReferenceCode(
+				String externalReferenceCode, long companyId)
 		throws PortalException;
 
 	/**
@@ -236,11 +247,6 @@ public interface CommerceInventoryAuditLocalService
 	public List<CommerceInventoryAudit> getCommerceInventoryAudits(
 		int start, int end);
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<CommerceInventoryAudit> getCommerceInventoryAudits(
-		long companyId, String sku, String unitOfMeasureKey, int start,
-		int end);
-
 	/**
 	 * Returns the number of commerce inventory audits.
 	 *
@@ -248,10 +254,6 @@ public interface CommerceInventoryAuditLocalService
 	 */
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getCommerceInventoryAuditsCount();
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getCommerceInventoryAuditsCount(
-		long companyId, String sku, String unitOfMeasureKey);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public IndexableActionableDynamicQuery getIndexableActionableDynamicQuery();
@@ -286,4 +288,4 @@ public interface CommerceInventoryAuditLocalService
 		CommerceInventoryAudit commerceInventoryAudit);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1523623665
+// LIFERAY-SERVICE-BUILDER-HASH:-896826250

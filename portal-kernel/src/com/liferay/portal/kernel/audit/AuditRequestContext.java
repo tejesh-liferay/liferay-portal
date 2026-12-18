@@ -8,7 +8,17 @@ package com.liferay.portal.kernel.audit;
 /**
  * @author Rafael Praxedes
  */
-public class AuditRequestContext {
+public class AuditRequestContext implements Cloneable {
+
+	@Override
+	public AuditRequestContext clone() {
+		try {
+			return (AuditRequestContext)super.clone();
+		}
+		catch (CloneNotSupportedException cloneNotSupportedException) {
+			throw new RuntimeException(cloneNotSupportedException);
+		}
+	}
 
 	public String getClientHost() {
 		return _clientHost;
@@ -20,6 +30,10 @@ public class AuditRequestContext {
 
 	public String getCorrelationId() {
 		return _correlationId;
+	}
+
+	public String getHttpMethod() {
+		return _httpMethod;
 	}
 
 	public String getQueryString() {
@@ -58,6 +72,10 @@ public class AuditRequestContext {
 		return _sessionID;
 	}
 
+	public String getUserAgent() {
+		return _userAgent;
+	}
+
 	public boolean isRequestIdGenerated() {
 		return _requestIdGenerated;
 	}
@@ -72,6 +90,10 @@ public class AuditRequestContext {
 
 	public void setCorrelationId(String correlationId) {
 		_correlationId = correlationId;
+	}
+
+	public void setHttpMethod(String httpMethod) {
+		_httpMethod = httpMethod;
 	}
 
 	public void setQueryString(String queryString) {
@@ -114,9 +136,14 @@ public class AuditRequestContext {
 		_sessionID = sessionID;
 	}
 
+	public void setUserAgent(String userAgent) {
+		_userAgent = userAgent;
+	}
+
 	private String _clientHost;
 	private String _clientIP;
 	private String _correlationId;
+	private String _httpMethod;
 	private String _queryString;
 	private String _realUserEmailAddress;
 	private long _realUserId;
@@ -127,5 +154,6 @@ public class AuditRequestContext {
 	private String _serverName;
 	private int _serverPort;
 	private String _sessionID;
+	private String _userAgent;
 
 }

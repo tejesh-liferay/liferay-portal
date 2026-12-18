@@ -9,7 +9,10 @@ import com.liferay.asset.link.model.adapter.StagedAssetLink;
 import com.liferay.exportimport.configuration.ExportImportServiceConfiguration;
 import com.liferay.exportimport.constants.ExportImportConstants;
 import com.liferay.exportimport.controller.PortletImportController;
+import com.liferay.exportimport.internal.lar.DeletionSystemEventImporter;
 import com.liferay.exportimport.internal.lar.GroupImporter;
+import com.liferay.exportimport.internal.lar.PortletLayoutListenerHelper;
+import com.liferay.exportimport.internal.util.GroupExportImportParameterUtil;
 import com.liferay.exportimport.internal.util.ManifestXMLFilePathUtil;
 import com.liferay.exportimport.kernel.controller.ExportImportController;
 import com.liferay.exportimport.kernel.controller.ImportController;
@@ -34,18 +37,17 @@ import com.liferay.exportimport.kernel.lifecycle.ExportImportLifecycleManager;
 import com.liferay.exportimport.kernel.lifecycle.constants.ExportImportLifecycleConstants;
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.exportimport.kernel.staging.Staging;
-import com.liferay.exportimport.lar.DeletionSystemEventImporter;
 import com.liferay.exportimport.lar.PermissionImporter;
 import com.liferay.exportimport.portlet.data.handler.provider.PortletDataHandlerProvider;
 import com.liferay.exportimport.portlet.element.handler.PortletElementHandler;
 import com.liferay.exportimport.portlet.element.handler.PortletElementHandlerFactory;
 import com.liferay.exportimport.report.service.ExportImportReportEntryLocalService;
-import com.liferay.layout.admin.kernel.visibility.LayoutVisibilityManager;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.kernel.exception.LayoutPrototypeException;
 import com.liferay.portal.kernel.exception.LocaleException;
 import com.liferay.portal.kernel.exception.NoSuchLayoutSetPrototypeException;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.log.Log;
@@ -62,10 +64,12 @@ import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.GroupService;
+import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.LayoutPrototypeLocalService;
 import com.liferay.portal.kernel.service.LayoutSetLocalService;
 import com.liferay.portal.kernel.service.LayoutSetPrototypeLocalService;
 import com.liferay.portal.kernel.service.PortletLocalService;
+import com.liferay.portal.kernel.service.PortletPreferencesLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.util.ArrayUtil;
@@ -83,7 +87,6 @@ import com.liferay.portal.kernel.xml.Node;
 import com.liferay.portal.kernel.xml.SAXReaderUtil;
 import com.liferay.portal.kernel.xml.XPath;
 import com.liferay.portal.kernel.zip.ZipReader;
-import com.liferay.portal.kernel.zip.ZipReaderFactory;
 import com.liferay.segments.model.SegmentsExperience;
 import com.liferay.site.model.adapter.StagedGroup;
 import com.liferay.staging.StagingGroupHelper;
@@ -148,7 +151,7 @@ public class LayoutImportController implements ImportController {
 			LayoutSet layoutSet = _layoutSetLocalService.getLayoutSet(
 				targetGroupId, privateLayout);
 
-			try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+			try (ZipReader zipReader = new ZipReader(file)) {
 				validateFile(
 					layoutSet.getCompanyId(), targetGroupId,
 					ManifestXMLFilePathUtil.MANIFEST_XML_FILE_PATH,
@@ -174,7 +177,12 @@ public class LayoutImportController implements ImportController {
 
 				populateDeletionStagedModelTypes(portletDataContext);
 
-				_deletionSystemEventImporter.importDeletionSystemEvents(
+				DeletionSystemEventImporter deletionSystemEventImporter =
+					new DeletionSystemEventImporter(
+						_portletDataHandlerProvider,
+						_portletElementHandlerFactory);
+
+				deletionSystemEventImporter.importDeletionSystemEvents(
 					portletDataContext);
 			}
 		}
@@ -196,7 +204,7 @@ public class LayoutImportController implements ImportController {
 				exportImportConfiguration.getExportImportConfigurationId());
 			ExportImportThreadLocal.setLayoutImportInProcess(true);
 
-			try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+			try (ZipReader zipReader = new ZipReader(file)) {
 				portletDataContext = getPortletDataContext(
 					exportImportConfiguration, zipReader);
 
@@ -281,7 +289,7 @@ public class LayoutImportController implements ImportController {
 
 			MissingReferences missingReferences = null;
 
-			try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+			try (ZipReader zipReader = new ZipReader(file)) {
 				validateFile(
 					layoutSet.getCompanyId(), targetGroupId,
 					ManifestXMLFilePathUtil.MANIFEST_XML_FILE_PATH,
@@ -881,56 +889,21 @@ public class LayoutImportController implements ImportController {
 			layoutSetPrototypeUuid = GetterUtil.getString(
 				headerElement.attributeValue("type-uuid"));
 
-			if (!_layoutVisibilityManager.isPrivateLayoutsEnabled(
-					group.getCompanyId())) {
+			if (headerElement.attribute("theme-id") != null) {
+				if (!FeatureFlagManagerUtil.isEnabled(
+						group.getCompanyId(), "LPD-38869")) {
 
-				LayoutSet publicLayoutSet =
-					_layoutSetLocalService.fetchLayoutSet(
-						group.getGroupId(), false);
-
-				if (publicLayoutSet != null) {
-					publicLayoutSet.setThemeId(
-						GetterUtil.getString(
-							headerElement.attributeValue("theme-id")));
-					publicLayoutSet.setColorSchemeId(
-						GetterUtil.getString(
-							headerElement.attributeValue("color-scheme-id")));
-
-					_layoutSetLocalService.updateLayoutSet(publicLayoutSet);
+					_updateLayoutSetTheme(
+						group.getGroupId(), headerElement, false);
+					_updateLayoutSetTheme(
+						group.getGroupId(), headerElement, true);
 				}
-
-				LayoutSet privateLayoutSet =
-					_layoutSetLocalService.fetchLayoutSet(
-						group.getGroupId(), true);
-
-				if (privateLayoutSet != null) {
-					privateLayoutSet.setThemeId(
-						GetterUtil.getString(
-							headerElement.attributeValue("theme-id")));
-					privateLayoutSet.setColorSchemeId(
-						GetterUtil.getString(
-							headerElement.attributeValue("color-scheme-id")));
-
-					_layoutSetLocalService.updateLayoutSet(privateLayoutSet);
-				}
-			}
-			else {
-				boolean privateLayout = MapUtil.getBoolean(
-					portletDataContext.getParameterMap(),
-					PortletDataHandlerKeys.LAYOUT_SET_PRIVATE_LAYOUT);
-
-				LayoutSet layoutSet = _layoutSetLocalService.fetchLayoutSet(
-					group.getGroupId(), privateLayout);
-
-				if (layoutSet != null) {
-					layoutSet.setThemeId(
-						GetterUtil.getString(
-							headerElement.attributeValue("theme-id")));
-					layoutSet.setColorSchemeId(
-						GetterUtil.getString(
-							headerElement.attributeValue("color-scheme-id")));
-
-					_layoutSetLocalService.updateLayoutSet(layoutSet);
+				else {
+					_updateLayoutSetTheme(
+						group.getGroupId(), headerElement,
+						MapUtil.getBoolean(
+							portletDataContext.getParameterMap(),
+							PortletDataHandlerKeys.LAYOUT_SET_PRIVATE_LAYOUT));
 				}
 			}
 		}
@@ -976,6 +949,25 @@ public class LayoutImportController implements ImportController {
 				portletDataContext, groupElement);
 		}
 
+		if (permissions &&
+			GroupExportImportParameterUtil.isGroupScoped(portletDataContext)) {
+
+			portletDataContext.importPermissions(
+				Group.class, portletDataContext.getSourceGroupId(),
+				portletDataContext.getGroupId());
+		}
+
+		// Portlet layout listeners
+
+		PortletLayoutListenerHelper portletLayoutListenerHelper =
+			new PortletLayoutListenerHelper(
+				_layoutLocalService, _portletLocalService,
+				_portletPreferencesLocalService);
+
+		portletLayoutListenerHelper.setUpPortlets(
+			companyId, portletDataContext.getGroupId(),
+			portletDataContext.isPrivateLayout(), userId);
+
 		// Asset links
 
 		_portletImportController.importAssetLinks(portletDataContext);
@@ -995,6 +987,25 @@ public class LayoutImportController implements ImportController {
 
 		groupImporter.importGroups(
 			portletDataContext, this::_importFile, userId);
+	}
+
+	private void _updateLayoutSetTheme(
+		long groupId, Element headerElement, boolean privateLayout) {
+
+		LayoutSet layoutSet = _layoutSetLocalService.fetchLayoutSet(
+			groupId, privateLayout);
+
+		if (layoutSet == null) {
+			return;
+		}
+
+		layoutSet.setThemeId(
+			GetterUtil.getString(headerElement.attributeValue("theme-id")));
+		layoutSet.setColorSchemeId(
+			GetterUtil.getString(
+				headerElement.attributeValue("color-scheme-id")));
+
+		_layoutSetLocalService.updateLayoutSet(layoutSet);
 	}
 
 	private void _validateLayoutPrototypes(
@@ -1103,9 +1114,6 @@ public class LayoutImportController implements ImportController {
 	private ConfigurationProvider _configurationProvider;
 
 	@Reference
-	private DeletionSystemEventImporter _deletionSystemEventImporter;
-
-	@Reference
 	private ExportImportHelper _exportImportHelper;
 
 	@Reference
@@ -1125,6 +1133,9 @@ public class LayoutImportController implements ImportController {
 	private Language _language;
 
 	@Reference
+	private LayoutLocalService _layoutLocalService;
+
+	@Reference
 	private LayoutPrototypeLocalService _layoutPrototypeLocalService;
 
 	@Reference
@@ -1132,9 +1143,6 @@ public class LayoutImportController implements ImportController {
 
 	@Reference
 	private LayoutSetPrototypeLocalService _layoutSetPrototypeLocalService;
-
-	@Reference
-	private LayoutVisibilityManager _layoutVisibilityManager;
 
 	@Reference
 	private PermissionImporter _permissionImporter;
@@ -1155,9 +1163,9 @@ public class LayoutImportController implements ImportController {
 	private PortletLocalService _portletLocalService;
 
 	@Reference
-	private Staging _staging;
+	private PortletPreferencesLocalService _portletPreferencesLocalService;
 
 	@Reference
-	private ZipReaderFactory _zipReaderFactory;
+	private Staging _staging;
 
 }

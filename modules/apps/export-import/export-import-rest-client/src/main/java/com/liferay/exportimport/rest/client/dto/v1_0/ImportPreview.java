@@ -47,6 +47,28 @@ public class ImportPreview implements Cloneable, Serializable {
 
 	protected Long additionCount;
 
+	public AssetLibrary[] getAssetLibraries() {
+		return assetLibraries;
+	}
+
+	public void setAssetLibraries(AssetLibrary[] assetLibraries) {
+		this.assetLibraries = assetLibraries;
+	}
+
+	public void setAssetLibraries(
+		UnsafeSupplier<AssetLibrary[], Exception>
+			assetLibrariesUnsafeSupplier) {
+
+		try {
+			assetLibraries = assetLibrariesUnsafeSupplier.get();
+		}
+		catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	protected AssetLibrary[] assetLibraries;
+
 	public String getAuthor() {
 		return author;
 	}
@@ -152,55 +174,69 @@ public class ImportPreview implements Cloneable, Serializable {
 
 	protected Long fileSize;
 
-	public PreviewPortletDataHandlerSection[]
-		getPreviewPortletDataHandlerSections() {
-
-		return previewPortletDataHandlerSections;
+	public Long getId() {
+		return id;
 	}
 
-	public void setPreviewPortletDataHandlerSections(
-		PreviewPortletDataHandlerSection[] previewPortletDataHandlerSections) {
-
-		this.previewPortletDataHandlerSections =
-			previewPortletDataHandlerSections;
+	public void setId(Long id) {
+		this.id = id;
 	}
 
-	public void setPreviewPortletDataHandlerSections(
-		UnsafeSupplier<PreviewPortletDataHandlerSection[], Exception>
-			previewPortletDataHandlerSectionsUnsafeSupplier) {
-
+	public void setId(UnsafeSupplier<Long, Exception> idUnsafeSupplier) {
 		try {
-			previewPortletDataHandlerSections =
-				previewPortletDataHandlerSectionsUnsafeSupplier.get();
+			id = idUnsafeSupplier.get();
 		}
 		catch (Exception e) {
 			throw new RuntimeException(e);
 		}
 	}
 
-	protected PreviewPortletDataHandlerSection[]
-		previewPortletDataHandlerSections;
+	protected Long id;
 
-	public PreviewSite[] getPreviewSites() {
-		return previewSites;
+	public PortletDataHandler[] getPortletDataHandlers() {
+		return portletDataHandlers;
 	}
 
-	public void setPreviewSites(PreviewSite[] previewSites) {
-		this.previewSites = previewSites;
+	public void setPortletDataHandlers(
+		PortletDataHandler[] portletDataHandlers) {
+
+		this.portletDataHandlers = portletDataHandlers;
 	}
 
-	public void setPreviewSites(
-		UnsafeSupplier<PreviewSite[], Exception> previewSitesUnsafeSupplier) {
+	public void setPortletDataHandlers(
+		UnsafeSupplier<PortletDataHandler[], Exception>
+			portletDataHandlersUnsafeSupplier) {
 
 		try {
-			previewSites = previewSitesUnsafeSupplier.get();
+			portletDataHandlers = portletDataHandlersUnsafeSupplier.get();
 		}
 		catch (Exception e) {
 			throw new RuntimeException(e);
 		}
 	}
 
-	protected PreviewSite[] previewSites;
+	protected PortletDataHandler[] portletDataHandlers;
+
+	public Site[] getSites() {
+		return sites;
+	}
+
+	public void setSites(Site[] sites) {
+		this.sites = sites;
+	}
+
+	public void setSites(
+		UnsafeSupplier<Site[], Exception> sitesUnsafeSupplier) {
+
+		try {
+			sites = sitesUnsafeSupplier.get();
+		}
+		catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	protected Site[] sites;
 
 	@Override
 	public ImportPreview clone() throws CloneNotSupportedException {
@@ -234,4 +270,4 @@ public class ImportPreview implements Cloneable, Serializable {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-831052032
+// LIFERAY-REST-BUILDER-HASH:1308380314

@@ -8,10 +8,14 @@ package com.liferay.exportimport.internal.util;
 import com.liferay.exportimport.kernel.lar.PortletDataContext;
 import com.liferay.exportimport.kernel.lar.PortletDataHandlerKeys;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
+import com.liferay.staging.StagingGroupHelper;
+import com.liferay.staging.StagingGroupHelperUtil;
 
 import java.util.Collections;
 import java.util.Map;
@@ -21,6 +25,7 @@ import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
 
+import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
 /**
@@ -53,10 +58,23 @@ public class GroupExportImportParameterUtilTest {
 	}
 
 	@Test
+	public void testGetGroupExportParameterMapForcesPermissionsEnabled() {
+		Assert.assertTrue(
+			MapUtil.getBoolean(
+				GroupExportImportParameterUtil.getGroupExportParameterMap(
+					RandomTestUtil.randomString(),
+					HashMapBuilder.put(
+						PortletDataHandlerKeys.PERMISSIONS,
+						new String[] {Boolean.FALSE.toString()}
+					).build()),
+				PortletDataHandlerKeys.PERMISSIONS));
+	}
+
+	@Test
 	public void testGetGroupExportParameterMapRemovesGroupExternalReferenceCodes() {
 		String externalReferenceCode = RandomTestUtil.randomString();
 
-		Map<String, String[]> groupParameterMap =
+		Map<String, String[]> groupExportParameterMap =
 			GroupExportImportParameterUtil.getGroupExportParameterMap(
 				externalReferenceCode,
 				HashMapBuilder.put(
@@ -69,18 +87,20 @@ public class GroupExportImportParameterUtilTest {
 		Assert.assertArrayEquals(
 			new String[0],
 			GroupExportImportParameterUtil.
-				getSelectedGroupExternalReferenceCodes(groupParameterMap));
+				getSelectedGroupExternalReferenceCodes(
+					groupExportParameterMap));
 		Assert.assertEquals(
 			externalReferenceCode,
 			GroupExportImportParameterUtil.getCurrentGroupExternalReferenceCode(
-				groupParameterMap));
+				groupExportParameterMap));
 		Assert.assertTrue(
-			GroupExportImportParameterUtil.isGroupScoped(groupParameterMap));
+			GroupExportImportParameterUtil.isGroupScoped(
+				groupExportParameterMap));
 	}
 
 	@Test
 	public void testGetGroupExportParameterMapWithCommentsAndRatings() {
-		Map<String, String[]> groupParameterMap =
+		Map<String, String[]> groupExportParameterMap =
 			GroupExportImportParameterUtil.getGroupExportParameterMap(
 				RandomTestUtil.randomString(),
 				HashMapBuilder.put(
@@ -93,15 +113,15 @@ public class GroupExportImportParameterUtilTest {
 
 		Assert.assertTrue(
 			MapUtil.getBoolean(
-				groupParameterMap, PortletDataHandlerKeys.COMMENTS));
+				groupExportParameterMap, PortletDataHandlerKeys.COMMENTS));
 		Assert.assertTrue(
 			MapUtil.getBoolean(
-				groupParameterMap, PortletDataHandlerKeys.RATINGS));
+				groupExportParameterMap, PortletDataHandlerKeys.RATINGS));
 	}
 
 	@Test
-	public void testGetGroupExportParameterMapWithDeletionsAndPermissionsEnabled() {
-		Map<String, String[]> groupParameterMap =
+	public void testGetGroupExportParameterMapWithDeletionsEnabled() {
+		Map<String, String[]> groupExportParameterMap =
 			GroupExportImportParameterUtil.getGroupExportParameterMap(
 				RandomTestUtil.randomString(),
 				HashMapBuilder.put(
@@ -113,30 +133,24 @@ public class GroupExportImportParameterUtilTest {
 				).put(
 					PortletDataHandlerKeys.LAYOUT_SET_PROTOTYPE_SETTINGS,
 					new String[] {Boolean.TRUE.toString()}
-				).put(
-					PortletDataHandlerKeys.PERMISSIONS,
-					new String[] {Boolean.TRUE.toString()}
 				).build());
 
 		Assert.assertFalse(
 			MapUtil.getBoolean(
-				groupParameterMap, PortletDataHandlerKeys.DELETIONS));
+				groupExportParameterMap, PortletDataHandlerKeys.DELETIONS));
 		Assert.assertFalse(
 			MapUtil.getBoolean(
-				groupParameterMap,
+				groupExportParameterMap,
 				PortletDataHandlerKeys.LAYOUT_SET_PRIVATE_LAYOUT));
 		Assert.assertFalse(
 			MapUtil.getBoolean(
-				groupParameterMap,
+				groupExportParameterMap,
 				PortletDataHandlerKeys.LAYOUT_SET_PROTOTYPE_SETTINGS));
-		Assert.assertFalse(
-			MapUtil.getBoolean(
-				groupParameterMap, PortletDataHandlerKeys.PERMISSIONS));
 	}
 
 	@Test
 	public void testGetGroupExportParameterMapWithDisabledPortletData() {
-		Map<String, String[]> groupParameterMap =
+		Map<String, String[]> groupExportParameterMap =
 			GroupExportImportParameterUtil.getGroupExportParameterMap(
 				RandomTestUtil.randomString(),
 				HashMapBuilder.put(
@@ -152,22 +166,37 @@ public class GroupExportImportParameterUtilTest {
 
 		Assert.assertTrue(
 			MapUtil.getBoolean(
-				groupParameterMap, PortletDataHandlerKeys.PORTLET_DATA));
+				groupExportParameterMap,
+				PortletDataHandlerKeys.LAYOUT_SET_SETTINGS));
 		Assert.assertTrue(
 			MapUtil.getBoolean(
-				groupParameterMap, PortletDataHandlerKeys.PORTLET_DATA_ALL));
+				groupExportParameterMap, PortletDataHandlerKeys.PORTLET_DATA));
 		Assert.assertTrue(
 			MapUtil.getBoolean(
-				groupParameterMap,
+				groupExportParameterMap,
+				PortletDataHandlerKeys.PORTLET_DATA_ALL));
+		Assert.assertTrue(
+			MapUtil.getBoolean(
+				groupExportParameterMap,
 				PortletDataHandlerKeys.PORTLET_DATA_CONTROL_DEFAULT));
+	}
+
+	@Test
+	public void testGetGroupImportParameterMapForcesPermissionsEnabled() {
 		Assert.assertTrue(
 			MapUtil.getBoolean(
-				groupParameterMap, PortletDataHandlerKeys.LAYOUT_SET_SETTINGS));
+				GroupExportImportParameterUtil.getGroupImportParameterMap(
+					RandomTestUtil.randomString(),
+					HashMapBuilder.put(
+						PortletDataHandlerKeys.PERMISSIONS,
+						new String[] {Boolean.FALSE.toString()}
+					).build()),
+				PortletDataHandlerKeys.PERMISSIONS));
 	}
 
 	@Test
 	public void testGetGroupImportParameterMapWithCopyAsNewDataStrategy() {
-		Map<String, String[]> groupParameterMap =
+		Map<String, String[]> groupImportParameterMap =
 			GroupExportImportParameterUtil.getGroupImportParameterMap(
 				RandomTestUtil.randomString(),
 				HashMapBuilder.put(
@@ -185,16 +214,17 @@ public class GroupExportImportParameterUtilTest {
 		Assert.assertEquals(
 			PortletDataHandlerKeys.DATA_STRATEGY_MIRROR,
 			MapUtil.getString(
-				groupParameterMap, PortletDataHandlerKeys.DATA_STRATEGY));
+				groupImportParameterMap, PortletDataHandlerKeys.DATA_STRATEGY));
 		Assert.assertEquals(
 			PortletDataHandlerKeys.LAYOUTS_IMPORT_MODE_MERGE_BY_LAYOUT_UUID,
 			MapUtil.getString(
-				groupParameterMap, PortletDataHandlerKeys.LAYOUTS_IMPORT_MODE));
+				groupImportParameterMap,
+				PortletDataHandlerKeys.LAYOUTS_IMPORT_MODE));
 	}
 
 	@Test
 	public void testGetGroupImportParameterMapWithDeleteFlagsEnabled() {
-		Map<String, String[]> groupParameterMap =
+		Map<String, String[]> groupImportParameterMap =
 			GroupExportImportParameterUtil.getGroupImportParameterMap(
 				RandomTestUtil.randomString(),
 				HashMapBuilder.put(
@@ -207,11 +237,81 @@ public class GroupExportImportParameterUtilTest {
 
 		Assert.assertFalse(
 			MapUtil.getBoolean(
-				groupParameterMap,
+				groupImportParameterMap,
 				PortletDataHandlerKeys.DELETE_MISSING_LAYOUTS));
 		Assert.assertFalse(
 			MapUtil.getBoolean(
-				groupParameterMap, PortletDataHandlerKeys.DELETE_PORTLET_DATA));
+				groupImportParameterMap,
+				PortletDataHandlerKeys.DELETE_PORTLET_DATA));
+	}
+
+	@Test
+	@TestInfo("LPD-109895")
+	public void testGetPhasesCountWhenGroupExportImportIsDisabled() {
+		Assert.assertEquals(
+			1,
+			_getPhasesCount(
+				false,
+				HashMapBuilder.put(
+					PortletDataHandlerKeys.GROUP_EXTERNAL_REFERENCE_CODES,
+					new String[] {RandomTestUtil.randomString()}
+				).build()));
+	}
+
+	@Test
+	@TestInfo("LPD-111134")
+	public void testGetPhasesCountWhenGroupIsNotTheInstanceGroup() {
+		Assert.assertEquals(
+			1,
+			_getPhasesCount(
+				false, true,
+				HashMapBuilder.put(
+					PortletDataHandlerKeys.GROUP_EXTERNAL_REFERENCE_CODES,
+					new String[] {RandomTestUtil.randomString()}
+				).build()));
+	}
+
+	@Test
+	@TestInfo("LPD-109895")
+	public void testGetPhasesCountWhenGroupScoped() {
+		Assert.assertEquals(
+			1,
+			_getPhasesCount(
+				true,
+				GroupExportImportParameterUtil.getGroupExportParameterMap(
+					RandomTestUtil.randomString(),
+					HashMapBuilder.put(
+						PortletDataHandlerKeys.GROUP_EXTERNAL_REFERENCE_CODES,
+						new String[] {RandomTestUtil.randomString()}
+					).build())));
+	}
+
+	@Test
+	@TestInfo("LPD-109895")
+	public void testGetPhasesCountWhenParameterMapIsNull() {
+		Assert.assertEquals(1, _getPhasesCount(true, null));
+	}
+
+	@Test
+	@TestInfo("LPD-109895")
+	public void testGetPhasesCountWithSelectedGroups() {
+		Assert.assertEquals(
+			3,
+			_getPhasesCount(
+				true,
+				HashMapBuilder.put(
+					PortletDataHandlerKeys.GROUP_EXTERNAL_REFERENCE_CODES,
+					new String[] {
+						RandomTestUtil.randomString(),
+						RandomTestUtil.randomString()
+					}
+				).build()));
+	}
+
+	@Test
+	@TestInfo("LPD-109895")
+	public void testGetPhasesCountWithoutSelectedGroups() {
+		Assert.assertEquals(1, _getPhasesCount(true, Collections.emptyMap()));
 	}
 
 	@Test
@@ -239,6 +339,13 @@ public class GroupExportImportParameterUtilTest {
 	}
 
 	@Test
+	public void testIsGroupExportImportEnabled() {
+		Assert.assertFalse(_isGroupExportImportEnabled(false, "LPD-57655"));
+		Assert.assertFalse(_isGroupExportImportEnabled(true));
+		Assert.assertTrue(_isGroupExportImportEnabled(true, "LPD-57655"));
+	}
+
+	@Test
 	public void testIsGroupScopedWithCurrentGroupExternalReferenceCode() {
 		PortletDataContext portletDataContext = Mockito.mock(
 			PortletDataContext.class);
@@ -262,6 +369,92 @@ public class GroupExportImportParameterUtilTest {
 					PortletDataHandlerKeys.GROUP_EXTERNAL_REFERENCE_CODES,
 					new String[] {RandomTestUtil.randomString()}
 				).build()));
+	}
+
+	private int _getPhasesCount(
+		boolean companyGroup, boolean groupExportImportEnabled,
+		Map<String, String[]> parameterMap) {
+
+		long companyId = RandomTestUtil.randomLong();
+		long groupId = RandomTestUtil.randomLong();
+		StagingGroupHelper stagingGroupHelper = Mockito.mock(
+			StagingGroupHelper.class);
+
+		Mockito.when(
+			stagingGroupHelper.isCompanyGroup(companyId, groupId)
+		).thenReturn(
+			companyGroup
+		);
+
+		try (MockedStatic<FeatureFlagManagerUtil>
+				featureFlagManagerUtilMockedStatic = Mockito.mockStatic(
+					FeatureFlagManagerUtil.class);
+			MockedStatic<StagingGroupHelperUtil>
+				stagingGroupHelperUtilMockedStatic = Mockito.mockStatic(
+					StagingGroupHelperUtil.class)) {
+
+			featureFlagManagerUtilMockedStatic.when(
+				() -> FeatureFlagManagerUtil.isEnabled(companyId, "LPD-57655")
+			).thenReturn(
+				groupExportImportEnabled
+			);
+
+			stagingGroupHelperUtilMockedStatic.when(
+				StagingGroupHelperUtil::getStagingGroupHelper
+			).thenReturn(
+				stagingGroupHelper
+			);
+
+			return GroupExportImportParameterUtil.getPhasesCount(
+				companyId, groupId, parameterMap);
+		}
+	}
+
+	private int _getPhasesCount(
+		boolean groupExportImportEnabled, Map<String, String[]> parameterMap) {
+
+		return _getPhasesCount(true, groupExportImportEnabled, parameterMap);
+	}
+
+	private boolean _isGroupExportImportEnabled(
+		boolean companyGroup, String... featureFlagKeys) {
+
+		long companyId = RandomTestUtil.randomLong();
+		long groupId = RandomTestUtil.randomLong();
+		StagingGroupHelper stagingGroupHelper = Mockito.mock(
+			StagingGroupHelper.class);
+
+		Mockito.when(
+			stagingGroupHelper.isCompanyGroup(companyId, groupId)
+		).thenReturn(
+			companyGroup
+		);
+
+		try (MockedStatic<FeatureFlagManagerUtil>
+				featureFlagManagerUtilMockedStatic = Mockito.mockStatic(
+					FeatureFlagManagerUtil.class);
+			MockedStatic<StagingGroupHelperUtil>
+				stagingGroupHelperUtilMockedStatic = Mockito.mockStatic(
+					StagingGroupHelperUtil.class)) {
+
+			for (String featureFlagKey : featureFlagKeys) {
+				featureFlagManagerUtilMockedStatic.when(
+					() -> FeatureFlagManagerUtil.isEnabled(
+						companyId, featureFlagKey)
+				).thenReturn(
+					true
+				);
+			}
+
+			stagingGroupHelperUtilMockedStatic.when(
+				StagingGroupHelperUtil::getStagingGroupHelper
+			).thenReturn(
+				stagingGroupHelper
+			);
+
+			return GroupExportImportParameterUtil.isGroupExportImportEnabled(
+				companyId, groupId);
+		}
 	}
 
 }

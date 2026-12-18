@@ -30,9 +30,11 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.AddressLocalServiceUtil;
 import com.liferay.portal.kernel.service.CountryLocalService;
 import com.liferay.portal.kernel.service.ListTypeServiceUtil;
+import com.liferay.portal.kernel.service.OrganizationLocalService;
 import com.liferay.portal.kernel.service.RegionLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.CountryTestUtil;
 import com.liferay.portal.kernel.test.util.OrganizationTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -90,9 +92,9 @@ public class PostalAddressResourceTest
 			null, AccountConstants.ACCOUNT_ENTRY_TYPE_BUSINESS,
 			WorkflowConstants.STATUS_APPROVED, serviceContext);
 		_country1 = _countryLocalService.addCountry(
-			null, "X" + RandomTestUtil.randomString(1),
-			"X" + RandomTestUtil.randomString(2), true, true,
-			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			null, CountryTestUtil.randomA2(TestPropsValues.getCompanyId()),
+			CountryTestUtil.randomA3(TestPropsValues.getCompanyId()), true,
+			true, RandomTestUtil.randomString(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(), RandomTestUtil.nextLong(), true,
 			false, false, serviceContext);
 
@@ -105,6 +107,14 @@ public class PostalAddressResourceTest
 		super.testDeletePostalAddress();
 
 		_testDeletePrimaryPostalAddress();
+	}
+
+	@Override
+	@Test
+	public void testGetOrganizationPostalAddressesPage() throws Exception {
+		super.testGetOrganizationPostalAddressesPage();
+
+		_testGetOrganizationPostalAddressesPageWithNumericExternalReferenceCode();
 	}
 
 	@Ignore
@@ -427,6 +437,29 @@ public class PostalAddressResourceTest
 		Assert.assertTrue(postalAddress2.getPrimary());
 	}
 
+	private void _testGetOrganizationPostalAddressesPageWithNumericExternalReferenceCode()
+		throws Exception {
+
+		String organizationId =
+			testGetOrganizationPostalAddressesPage_getOrganizationId();
+
+		PostalAddress postalAddress =
+			testGetOrganizationPostalAddressesPage_addPostalAddress(
+				organizationId, randomPostalAddress());
+
+		Organization organization = OrganizationTestUtil.addOrganization();
+
+		organization.setExternalReferenceCode(organizationId);
+
+		_organizationLocalService.updateOrganization(organization);
+
+		Page<PostalAddress> page =
+			postalAddressResource.getOrganizationPostalAddressesPage(
+				organizationId);
+
+		assertContains(postalAddress, (List<PostalAddress>)page.getItems());
+	}
+
 	private void _testPatchPostalAddressNotPrimary() throws Exception {
 		PostalAddress randomPostalAddress = randomPostalAddress();
 
@@ -461,9 +494,9 @@ public class PostalAddressResourceTest
 
 	private void _testPatchPostalAddressWithAddressRegion() throws Exception {
 		_country2 = _countryLocalService.addCountry(
-			null, "X" + RandomTestUtil.randomString(1),
-			"X" + RandomTestUtil.randomString(2), true, true,
-			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			null, CountryTestUtil.randomA2(TestPropsValues.getCompanyId()),
+			CountryTestUtil.randomA3(TestPropsValues.getCompanyId()), true,
+			true, RandomTestUtil.randomString(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString(), RandomTestUtil.nextLong(), true,
 			false, false, ServiceContextTestUtil.getServiceContext());
 
@@ -642,6 +675,9 @@ public class PostalAddressResourceTest
 
 	@DeleteAfterTestRun
 	private Organization _organization;
+
+	@Inject
+	private OrganizationLocalService _organizationLocalService;
 
 	@Inject
 	private RegionLocalService _regionLocalService;

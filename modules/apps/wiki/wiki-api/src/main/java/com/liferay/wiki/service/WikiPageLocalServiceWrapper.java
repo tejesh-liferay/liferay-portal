@@ -113,16 +113,6 @@ public class WikiPageLocalServiceWrapper
 
 	@Override
 	public void addPageResources(
-			long nodeId, String title, boolean addGroupPermissions,
-			boolean addGuestPermissions)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_wikiPageLocalService.addPageResources(
-			nodeId, title, addGroupPermissions, addGuestPermissions);
-	}
-
-	@Override
-	public void addPageResources(
 			WikiPage page, boolean addGroupPermissions,
 			boolean addGuestPermissions)
 		throws com.liferay.portal.kernel.exception.PortalException {
@@ -302,13 +292,6 @@ public class WikiPageLocalServiceWrapper
 	@Override
 	public WikiPage deleteWikiPage(WikiPage wikiPage) {
 		return _wikiPageLocalService.deleteWikiPage(wikiPage);
-	}
-
-	@Override
-	public void discardDraft(long nodeId, String title, double version)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_wikiPageLocalService.discardDraft(nodeId, title, version);
 	}
 
 	@Override
@@ -634,24 +617,6 @@ public class WikiPageLocalServiceWrapper
 			nodeId, title, status, preferApproved);
 	}
 
-	/**
-	 * Returns the latest wiki page matching the group and the external
-	 * reference code
-	 *
-	 * @param groupId the primary key of the group
-	 * @param externalReferenceCode the wiki page's external reference code
-	 * @return the latest matching wiki page
-	 * @throws PortalException if a portal exception occurred
-	 */
-	@Override
-	public WikiPage getLatestPageByExternalReferenceCode(
-			long groupId, String externalReferenceCode)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _wikiPageLocalService.getLatestPageByExternalReferenceCode(
-			groupId, externalReferenceCode);
-	}
-
 	@Override
 	public java.util.List<WikiPage> getOrphans(java.util.List<WikiPage> pages)
 		throws com.liferay.portal.kernel.exception.PortalException {
@@ -829,14 +794,6 @@ public class WikiPageLocalServiceWrapper
 
 	@Override
 	public java.util.List<WikiPage> getPages(
-		long userId, long nodeId, int status, int start, int end) {
-
-		return _wikiPageLocalService.getPages(
-			userId, nodeId, status, start, end);
-	}
-
-	@Override
-	public java.util.List<WikiPage> getPages(
 		long groupId, long nodeId, int status, long statusByUserId) {
 
 		return _wikiPageLocalService.getPages(
@@ -868,11 +825,6 @@ public class WikiPageLocalServiceWrapper
 	}
 
 	@Override
-	public java.util.List<WikiPage> getPages(String format) {
-		return _wikiPageLocalService.getPages(format);
-	}
-
-	@Override
 	public int getPagesCount(long nodeId) {
 		return _wikiPageLocalService.getPagesCount(nodeId);
 	}
@@ -888,16 +840,6 @@ public class WikiPageLocalServiceWrapper
 	}
 
 	@Override
-	public int getPagesCount(long nodeId, int status) {
-		return _wikiPageLocalService.getPagesCount(nodeId, status);
-	}
-
-	@Override
-	public int getPagesCount(long userId, long nodeId, int status) {
-		return _wikiPageLocalService.getPagesCount(userId, nodeId, status);
-	}
-
-	@Override
 	public int getPagesCount(long nodeId, String title) {
 		return _wikiPageLocalService.getPagesCount(nodeId, title);
 	}
@@ -905,11 +847,6 @@ public class WikiPageLocalServiceWrapper
 	@Override
 	public int getPagesCount(long nodeId, String title, boolean head) {
 		return _wikiPageLocalService.getPagesCount(nodeId, title, head);
-	}
-
-	@Override
-	public int getPagesCount(String format) {
-		return _wikiPageLocalService.getPagesCount(format);
 	}
 
 	@Override
@@ -937,19 +874,6 @@ public class WikiPageLocalServiceWrapper
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		return _wikiPageLocalService.getPreviousVersionPage(page);
-	}
-
-	@Override
-	public java.util.List<WikiPage> getRecentChanges(
-		long groupId, long nodeId, int start, int end) {
-
-		return _wikiPageLocalService.getRecentChanges(
-			groupId, nodeId, start, end);
-	}
-
-	@Override
-	public int getRecentChangesCount(long groupId, long nodeId) {
-		return _wikiPageLocalService.getRecentChangesCount(groupId, nodeId);
 	}
 
 	@Override
@@ -1067,11 +991,6 @@ public class WikiPageLocalServiceWrapper
 	}
 
 	@Override
-	public boolean hasDraftPage(long nodeId, String title) {
-		return _wikiPageLocalService.hasDraftPage(nodeId, title);
-	}
-
-	@Override
 	public void moveDependentToTrash(WikiPage page, long trashEntryId)
 		throws com.liferay.portal.kernel.exception.PortalException {
 
@@ -1103,15 +1022,6 @@ public class WikiPageLocalServiceWrapper
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		return _wikiPageLocalService.movePageToTrash(userId, nodeId, title);
-	}
-
-	@Override
-	public WikiPage movePageToTrash(
-			long userId, long nodeId, String title, double version)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _wikiPageLocalService.movePageToTrash(
-			userId, nodeId, title, version);
 	}
 
 	@Override
@@ -1166,20 +1076,6 @@ public class WikiPageLocalServiceWrapper
 
 		return _wikiPageLocalService.revertPage(
 			userId, nodeId, title, version, serviceContext);
-	}
-
-	@Override
-	public void subscribePage(long userId, long nodeId, String title)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_wikiPageLocalService.subscribePage(userId, nodeId, title);
-	}
-
-	@Override
-	public void unsubscribePage(long userId, long nodeId, String title)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_wikiPageLocalService.unsubscribePage(userId, nodeId, title);
 	}
 
 	@Override
@@ -1292,4 +1188,4 @@ public class WikiPageLocalServiceWrapper
 	private WikiPageLocalService _wikiPageLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1709699507
+// LIFERAY-SERVICE-BUILDER-HASH:-2075040644

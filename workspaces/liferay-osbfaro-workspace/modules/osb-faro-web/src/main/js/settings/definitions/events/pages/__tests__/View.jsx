@@ -7,19 +7,9 @@ import {ApolloProvider} from '@apollo/client';
 import {MockedProvider} from '@apollo/client/testing';
 import {mockEventDefinitionReq} from 'test/graphql-data';
 import {Provider} from 'react-redux';
-import {render} from '@testing-library/react';
-import {MemoryRouter} from 'react-router';
+import {fireEvent, render, screen} from '@testing-library/react';
 import {waitForLoading} from 'test/helpers';
-
-jest.unmock('react-dom');
-
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useParams: () => ({
-		eventId: '0',
-		groupId: '23'
-	})
-}));
+import {WorkspacePage} from 'test/mock-page-context';
 
 describe('Event View page', () => {
 	it('should render', async () => {
@@ -44,9 +34,9 @@ describe('Event View page', () => {
 							)
 						]}
 					>
-						<MemoryRouter>
+						<WorkspacePage params={{eventId: '0'}}>
 							<View eventId='0' groupId='23' />
-						</MemoryRouter>
+						</WorkspacePage>
 					</MockedProvider>
 				</Provider>
 			</ApolloProvider>
@@ -57,5 +47,41 @@ describe('Event View page', () => {
 		jest.runAllTimers();
 
 		expect(container).toMatchSnapshot();
+	});
+
+	it('should open the edit modal from the edit page action', async () => {
+		const definition = data.mockEventDefinition(0, {
+			eventAttributeDefinitions: []
+		});
+
+		const {container} = render(
+			<ApolloProvider client={client}>
+				<Provider store={mockStore()}>
+					<MockedProvider
+						mocks={[
+							mockEventDefinitionReq(definition, {id: '0'}),
+							mockEventDefinitionReq(definition, {id: '0'})
+						]}
+					>
+						<WorkspacePage params={{eventId: '0'}}>
+							<View eventId='0' groupId='23' />
+						</WorkspacePage>
+					</MockedProvider>
+				</Provider>
+			</ApolloProvider>
+		);
+
+		await waitForLoading(container);
+
+		expect(screen.queryByRole('dialog')).toBeNull();
+
+		fireEvent.click(screen.getByText(/^edit$/i));
+
+		expect(await screen.findByRole('dialog')).toBeInTheDocument();
+		expect(
+			await screen.findByRole('heading', {
+				name: new RegExp(definition.name)
+			})
+		).toBeInTheDocument();
 	});
 });

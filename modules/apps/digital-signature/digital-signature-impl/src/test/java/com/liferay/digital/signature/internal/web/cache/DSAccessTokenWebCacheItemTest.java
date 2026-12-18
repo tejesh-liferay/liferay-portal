@@ -6,7 +6,9 @@
 package com.liferay.digital.signature.internal.web.cache;
 
 import com.liferay.portal.kernel.model.CompanyConstants;
+import com.liferay.portal.kernel.settings.SystemSettingsLocator;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
+import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
 import org.junit.Assert;
@@ -64,8 +66,10 @@ public class DSAccessTokenWebCacheItemTest {
 	private String _getPEM(String rsaPrivateKey) {
 		DSAccessTokenWebCacheItem dsAccessTokenWebCacheItem =
 			new DSAccessTokenWebCacheItem(
-				"api-username", CompanyConstants.SYSTEM, "sandbox",
-				"integration-key", rsaPrivateKey);
+				"https://" + RandomTestUtil.randomString(), "api-username",
+				CompanyConstants.SYSTEM, "sandbox", "integration-key",
+				rsaPrivateKey,
+				new SystemSettingsLocator(RandomTestUtil.randomString()));
 
 		byte[] rsaPrivateKeyBytes = ReflectionTestUtil.getFieldValue(
 			dsAccessTokenWebCacheItem, "_rsaPrivateKeyBytes");

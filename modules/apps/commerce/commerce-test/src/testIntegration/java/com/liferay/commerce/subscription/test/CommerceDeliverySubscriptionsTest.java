@@ -10,7 +10,6 @@ import com.liferay.commerce.constants.CommerceOrderPaymentConstants;
 import com.liferay.commerce.constants.CommerceSubscriptionEntryConstants;
 import com.liferay.commerce.currency.model.CommerceCurrency;
 import com.liferay.commerce.currency.test.util.CommerceCurrencyTestUtil;
-import com.liferay.commerce.inventory.service.CommerceInventoryWarehouseItemLocalService;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceShipment;
 import com.liferay.commerce.model.CommerceSubscriptionEntry;
@@ -101,10 +100,6 @@ public class CommerceDeliverySubscriptionsTest {
 					_user.getUserId(), QueryUtil.ALL_POS, QueryUtil.ALL_POS,
 					null);
 
-		Assert.assertEquals(
-			commerceSubscriptionEntries.toString(), 1,
-			commerceSubscriptionEntries.size());
-
 		CommerceSubscriptionEntry commerceSubscriptionEntry =
 			commerceSubscriptionEntries.get(0);
 
@@ -175,6 +170,10 @@ public class CommerceDeliverySubscriptionsTest {
 		Assert.assertEquals(
 			CommerceSubscriptionEntryConstants.SUBSCRIPTION_STATUS_CANCELLED,
 			commerceSubscriptionEntry.getDeliverySubscriptionStatus());
+
+		Assert.assertEquals(
+			commerceSubscriptionEntries.toString(), 1,
+			commerceSubscriptionEntries.size());
 	}
 
 	@Test
@@ -198,10 +197,6 @@ public class CommerceDeliverySubscriptionsTest {
 					_user.getUserId(), QueryUtil.ALL_POS, QueryUtil.ALL_POS,
 					null);
 
-		Assert.assertEquals(
-			commerceSubscriptionEntries.toString(), 1,
-			commerceSubscriptionEntries.size());
-
 		CommerceSubscriptionEntry commerceSubscriptionEntry =
 			commerceSubscriptionEntries.get(0);
 
@@ -210,6 +205,10 @@ public class CommerceDeliverySubscriptionsTest {
 				commerceSubscriptionEntry.getCommerceSubscriptionEntryId());
 
 		Assert.assertTrue(activateRecurringDelivery);
+
+		Assert.assertEquals(
+			commerceSubscriptionEntries.toString(), 1,
+			commerceSubscriptionEntries.size());
 
 		// Set subscription entry to be renewable
 
@@ -245,10 +244,6 @@ public class CommerceDeliverySubscriptionsTest {
 
 	@DeleteAfterTestRun
 	private CommerceCurrency _commerceCurrency;
-
-	@Inject
-	private CommerceInventoryWarehouseItemLocalService
-		_commerceInventoryWarehouseItemLocalService;
 
 	@DeleteAfterTestRun
 	private CommerceOrder _commerceOrder;

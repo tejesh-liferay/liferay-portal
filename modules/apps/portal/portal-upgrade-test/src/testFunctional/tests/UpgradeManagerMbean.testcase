@@ -5,7 +5,7 @@ definition {
 	property browser.chrome.version = "139.0";
 	property custom.system.properties = "liferay.mode=test";
 	property database.auto.upgrade.enabled = "true";
-	property database.types = "mysql";
+	property database.types = "mysql,postgresql";
 	property jmxremote.enabled = "true";
 	property portal.release = "true";
 	property portal.upstream = "true";
@@ -50,6 +50,7 @@ definition {
 	@priority = 5
 	test CheckMbeanFailedUpgrade {
 		property custom.mysql.sql.statement = "ALTER TABLE FragmentComposition DROP description;";
+		property custom.postgresql.sql.statement = "ALTER TABLE FragmentComposition DROP description;";
 		property custom.properties = "upgrade.report.enabled=true";
 		property custom.startup.log.message = "Upgrade report generated";
 		property data.archive.type = "data-archive-portal";
@@ -179,6 +180,7 @@ definition {
 	@priority = 5
 	test CheckMbeanWhenUpgradeHaveWarnAndError {
 		property custom.mysql.sql.statement = "ALTER TABLE FragmentComposition DROP description;";
+		property custom.postgresql.sql.statement = "ALTER TABLE FragmentComposition DROP description;";
 		property custom.properties = "upgrade.report.enabled=true";
 		property custom.startup.log.message = "Upgrade report generated";
 		property data.archive.type = "data-archive-portal";

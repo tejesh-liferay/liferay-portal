@@ -20,9 +20,9 @@ import com.liferay.portal.kernel.messaging.DestinationFactory;
 import com.liferay.portal.kernel.messaging.DestinationNames;
 import com.liferay.portal.kernel.messaging.DestinationStatistics;
 import com.liferay.portal.kernel.messaging.Message;
-import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.BundleContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.SubscriptionSender;
@@ -65,7 +65,10 @@ public class CTMessageBusInterceptorTest {
 					DestinationConfiguration.DESTINATION_TYPE_SYNCHRONOUS,
 					DestinationNames.SUBSCRIPTION_SENDER)));
 
-		_serviceRegistration = _bundleContext.registerService(
+		BundleContext bundleContext = BundleContextTestUtil.getBundleContext(
+			CTMessageBusInterceptorTest.class);
+
+		_serviceRegistration = bundleContext.registerService(
 			Destination.class, _testDestination,
 			HashMapDictionaryBuilder.<String, Object>put(
 				"destination.name", DestinationNames.SUBSCRIPTION_SENDER
@@ -102,13 +105,13 @@ public class CTMessageBusInterceptorTest {
 		List<Message> messages = _ctMessageLocalService.getMessages(
 			_ctCollection.getCtCollectionId());
 
-		Assert.assertSame(messages.toString(), 1, messages.size());
-
 		Message deserializedMessage = messages.get(0);
 
 		Assert.assertEquals(
 			DestinationNames.SUBSCRIPTION_SENDER,
 			deserializedMessage.getDestinationName());
+
+		Assert.assertSame(messages.toString(), 1, messages.size());
 	}
 
 	@Test
@@ -143,13 +146,13 @@ public class CTMessageBusInterceptorTest {
 		List<Message> messages = _ctMessageLocalService.getMessages(
 			_ctCollection.getCtCollectionId());
 
-		Assert.assertSame(messages.toString(), 1, messages.size());
-
 		Message deserializedMessage = messages.get(0);
 
 		Assert.assertEquals(
 			DestinationNames.SUBSCRIPTION_SENDER,
 			deserializedMessage.getDestinationName());
+
+		Assert.assertSame(messages.toString(), 1, messages.size());
 
 		_ctCollectionLocalService.deleteCTCollection(_ctCollection);
 
@@ -160,9 +163,6 @@ public class CTMessageBusInterceptorTest {
 
 		_ctCollection = null;
 	}
-
-	private static final BundleContext _bundleContext =
-		SystemBundleUtil.getBundleContext();
 
 	@DeleteAfterTestRun
 	private CTCollection _ctCollection;

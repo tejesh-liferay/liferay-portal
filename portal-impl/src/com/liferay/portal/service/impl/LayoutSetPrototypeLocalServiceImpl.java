@@ -154,17 +154,6 @@ public class LayoutSetPrototypeLocalServiceImpl
 	}
 
 	@Override
-	public void deleteLayoutSetPrototypes() throws PortalException {
-		List<LayoutSetPrototype> layoutSetPrototypes =
-			layoutSetPrototypePersistence.findAll();
-
-		for (LayoutSetPrototype layoutSetPrototype : layoutSetPrototypes) {
-			layoutSetPrototypeLocalService.deleteLayoutSetPrototype(
-				layoutSetPrototype);
-		}
-	}
-
-	@Override
 	public void deleteNondefaultLayoutSetPrototypes(long companyId)
 		throws PortalException {
 
@@ -174,9 +163,11 @@ public class LayoutSetPrototypeLocalServiceImpl
 			layoutSetPrototypePersistence.findByCompanyId(companyId);
 
 		for (LayoutSetPrototype layoutSetPrototype : layoutSetPrototypes) {
-			if (layoutSetPrototype.getUserId() != guestUserId) {
-				deleteLayoutSetPrototype(layoutSetPrototype);
+			if (layoutSetPrototype.getUserId() == guestUserId) {
+				continue;
 			}
+
+			deleteLayoutSetPrototype(layoutSetPrototype);
 		}
 	}
 

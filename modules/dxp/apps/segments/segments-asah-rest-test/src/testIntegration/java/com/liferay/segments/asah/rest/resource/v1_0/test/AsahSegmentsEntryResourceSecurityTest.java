@@ -8,9 +8,12 @@ package com.liferay.segments.asah.rest.resource.v1_0.test;
 import com.liferay.analytics.settings.security.constants.AnalyticsSecurityConstants;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.portal.kernel.model.Company;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.service.CompanyLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
@@ -18,6 +21,9 @@ import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.segments.asah.rest.dto.v1_0.AsahSegmentsEntry;
@@ -30,7 +36,6 @@ import com.liferay.segments.service.SegmentsEntryRelLocalService;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.junit.After;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.ClassRule;
@@ -54,33 +59,20 @@ public class AsahSegmentsEntryResourceSecurityTest {
 		_company = _companyLocalService.getCompany(
 			TestPropsValues.getCompanyId());
 
-		_analyticsAdministratorUser = _userLocalService.fetchUserByScreenName(
-			_company.getCompanyId(),
-			AnalyticsSecurityConstants.SCREEN_NAME_ANALYTICS_ADMIN);
+		_analyticsAdministratorUser = UserTestUtil.addUser();
 
-		if (_analyticsAdministratorUser == null) {
-			_analyticsAdministratorUser = UserTestUtil.addUser(
-				_company.getCompanyId(), TestPropsValues.getUserId(),
-				AnalyticsSecurityConstants.SCREEN_NAME_ANALYTICS_ADMIN,
-				LocaleUtil.getDefault(), RandomTestUtil.randomString(),
-				RandomTestUtil.randomString(), new long[0],
-				ServiceContextTestUtil.getServiceContext());
+		Role role = _roleLocalService.getRole(
+			_company.getCompanyId(), RoleConstants.ANALYTICS_ADMINISTRATOR);
 
-			_addedAnalyticsAdministratorUser = true;
-		}
+		_userLocalService.addRoleUser(
+			role.getRoleId(), _analyticsAdministratorUser);
 
 		_asahSegmentsEntryResource.setContextCompany(_company);
 	}
 
-	@After
-	public void tearDown() throws Exception {
-		if (_addedAnalyticsAdministratorUser) {
-			_userLocalService.deleteUser(_analyticsAdministratorUser);
-		}
-	}
-
 	@Test
 	public void testPostAsahSegmentsEntry() throws Exception {
+		_testPostAsahSegmentsEntryWithAnalyticsAdministratorScreenName();
 		_testPostAsahSegmentsEntryWithAnalyticsAdministratorUser();
 		_testPostAsahSegmentsEntryWithUnauthorizedUser();
 		_testPostAsahSegmentsEntryWithUnknownMembershipUserId();
@@ -116,6 +108,33 @@ public class AsahSegmentsEntryResourceSecurityTest {
 		return segmentsEntry;
 	}
 
+	private void _testPostAsahSegmentsEntryWithAnalyticsAdministratorScreenName()
+		throws Exception {
+
+		User analyticsAdministratorUser =
+			_userLocalService.fetchUserByScreenName(
+				_company.getCompanyId(),
+				AnalyticsSecurityConstants.SCREEN_NAME_ANALYTICS_ADMIN);
+
+		if (analyticsAdministratorUser != null) {
+			return;
+		}
+
+		User user = UserTestUtil.addUser(
+			_company.getCompanyId(), TestPropsValues.getUserId(),
+			AnalyticsSecurityConstants.SCREEN_NAME_ANALYTICS_ADMIN,
+			LocaleUtil.getDefault(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), new long[0],
+			ServiceContextTestUtil.getServiceContext());
+
+		_users.add(user);
+
+		Assert.assertThrows(
+			PrincipalException.class,
+			() -> _postAsahSegmentsEntry(
+				_toMembership(TestPropsValues.getUserId()), user));
+	}
+
 	private void _testPostAsahSegmentsEntryWithAnalyticsAdministratorUser()
 		throws Exception {
 
@@ -142,13 +161,29 @@ public class AsahSegmentsEntryResourceSecurityTest {
 	private void _testPostAsahSegmentsEntryWithUnknownMembershipUserId()
 		throws Exception {
 
-		SegmentsEntry segmentsEntry = _postAsahSegmentsEntry(
-			_toMembership(Long.MAX_VALUE), _analyticsAdministratorUser);
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.segments.asah.rest.internal.resource.v1_0." +
+					"AsahSegmentsEntryResourceImpl",
+				LoggerTestUtil.ERROR)) {
 
-		Assert.assertEquals(
-			0,
-			_segmentsEntryRelLocalService.getSegmentsEntryRelsCount(
-				segmentsEntry.getSegmentsEntryId()));
+			SegmentsEntry segmentsEntry = _postAsahSegmentsEntry(
+				_toMembership(Long.MAX_VALUE), _analyticsAdministratorUser);
+
+			Assert.assertEquals(
+				0,
+				_segmentsEntryRelLocalService.getSegmentsEntryRelsCount(
+					segmentsEntry.getSegmentsEntryId()));
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			LogEntry logEntry = logEntries.get(0);
+
+			Assert.assertEquals(
+				"Unable to process user ID " + Long.MAX_VALUE,
+				logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
+		}
 	}
 
 	private Membership _toMembership(long userId) {
@@ -161,7 +196,7 @@ public class AsahSegmentsEntryResourceSecurityTest {
 		return membership;
 	}
 
-	private boolean _addedAnalyticsAdministratorUser;
+	@DeleteAfterTestRun
 	private User _analyticsAdministratorUser;
 
 	@Inject
@@ -171,6 +206,9 @@ public class AsahSegmentsEntryResourceSecurityTest {
 
 	@Inject
 	private CompanyLocalService _companyLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
 
 	@DeleteAfterTestRun
 	private final List<SegmentsEntry> _segmentsEntries = new ArrayList<>();
@@ -183,5 +221,8 @@ public class AsahSegmentsEntryResourceSecurityTest {
 
 	@Inject
 	private UserLocalService _userLocalService;
+
+	@DeleteAfterTestRun
+	private final List<User> _users = new ArrayList<>();
 
 }

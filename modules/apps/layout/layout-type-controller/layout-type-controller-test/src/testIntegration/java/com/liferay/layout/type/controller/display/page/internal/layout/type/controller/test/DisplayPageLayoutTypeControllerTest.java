@@ -8,7 +8,6 @@ package com.liferay.layout.type.controller.display.page.internal.layout.type.con
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.asset.kernel.model.AssetCategory;
 import com.liferay.asset.kernel.model.AssetVocabulary;
-import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
 import com.liferay.asset.test.util.AssetTestUtil;
 import com.liferay.fragment.constants.FragmentConstants;
@@ -315,7 +314,7 @@ public class DisplayPageLayoutTypeControllerTest {
 	}
 
 	@Test
-	@TestInfo("LPS-136421")
+	@TestInfo({"LPD-119282", "LPS-136421"})
 	public void testDisplayPageTypeControllerWithInfoItemWithoutGuestPermissionsWithPromptDisabled()
 		throws Exception {
 
@@ -353,6 +352,27 @@ public class DisplayPageLayoutTypeControllerTest {
 
 			_assertIncludeLayoutContent(
 				HttpServletResponse.SC_OK, true, layout.getPlid(), _guestUser);
+
+			MockHttpServletRequest mockHttpServletRequest =
+				_getMockHttpServletRequest(layout, _guestUser);
+
+			mockHttpServletRequest.setAttribute(
+				WebKeys.LOGIN_REQUEST, Boolean.TRUE);
+
+			try {
+				LayoutTypeController layoutTypeController =
+					LayoutTypeControllerTracker.getLayoutTypeController(
+						LayoutConstants.TYPE_ASSET_DISPLAY);
+
+				layoutTypeController.includeLayoutContent(
+					mockHttpServletRequest, new MockHttpServletResponse(),
+					layout);
+
+				Assert.fail();
+			}
+			catch (NoSuchLayoutException noSuchLayoutException) {
+				Assert.assertNotNull(noSuchLayoutException);
+			}
 		}
 		finally {
 			ServiceContextThreadLocal.popServiceContext();
@@ -360,7 +380,7 @@ public class DisplayPageLayoutTypeControllerTest {
 	}
 
 	@Test
-	@TestInfo("LPS-136421")
+	@TestInfo({"LPD-119282", "LPS-136421"})
 	public void testDisplayPageTypeControllerWithInfoItemWithoutGuestPermissionsWithPromptEnabled()
 		throws Exception {
 
@@ -416,6 +436,25 @@ public class DisplayPageLayoutTypeControllerTest {
 					mockHttpServletRequest, mockHttpServletResponse, layout);
 
 				String redirectURL = mockHttpServletResponse.getRedirectedUrl();
+
+				Assert.assertTrue(redirectURL.contains("redirect"));
+
+				Assert.assertEquals(
+					HttpServletResponse.SC_FOUND,
+					mockHttpServletResponse.getStatus());
+
+				mockHttpServletRequest = _getMockHttpServletRequest(
+					layout, _guestUser);
+
+				mockHttpServletRequest.setAttribute(
+					WebKeys.LOGIN_REQUEST, Boolean.TRUE);
+
+				mockHttpServletResponse = new MockHttpServletResponse();
+
+				layoutTypeController.includeLayoutContent(
+					mockHttpServletRequest, mockHttpServletResponse, layout);
+
+				redirectURL = mockHttpServletResponse.getRedirectedUrl();
 
 				Assert.assertTrue(redirectURL.contains("redirect"));
 
@@ -884,9 +923,6 @@ public class DisplayPageLayoutTypeControllerTest {
 		"com.liferay.login.web.internal.configuration.AuthLoginConfiguration";
 
 	private AssetCategory _assetCategory;
-
-	@Inject
-	private AssetCategoryLocalService _assetCategoryLocalService;
 
 	@Inject
 	private AssetVocabularyLocalService _assetVocabularyLocalService;

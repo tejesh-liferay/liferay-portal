@@ -27,6 +27,7 @@ import {config as assetTagsAdminWebConfig} from './tests/asset-tags-admin-web/ma
 import {config as audiencesWebConfig} from './tests/audiences-web/main/config';
 import {config as batchPlannerConfig} from './tests/batch-planner/main/config';
 import {config as blogsWebConfig} from './tests/blogs-web/main/config';
+import {config as bookmarksWebConfig} from './tests/bookmarks-web/main/config';
 import {config as calendarWebConfig} from './tests/calendar-web/main/config';
 import {config as captchaWebClientExtensionConfig} from './tests/captcha-web/client-extension/config';
 import {config as captchaWebConfig} from './tests/captcha-web/main/config';
@@ -48,7 +49,8 @@ import {config as commerceAccountWebConfig} from './tests/commerce/commerce-acco
 import {config as commerceCartContentWebConfig} from './tests/commerce/commerce-cart-content-web/main/config';
 import {config as commerceCatalogWebConfig} from './tests/commerce/commerce-catalog-web/main/config';
 import {config as commerceChannelWebConfig} from './tests/commerce/commerce-channel-web/main/config';
-import {config as commerceCheckoutWebClientExtensionConfig} from './tests/commerce/commerce-checkout-web/client-extension/config';
+import {config as commerceCheckoutWebClientExtensionCheckoutStepConfig} from './tests/commerce/commerce-checkout-web/client-extension-checkout-step/config';
+import {config as commerceCheckoutWebClientExtensionShippingEngineConfig} from './tests/commerce/commerce-checkout-web/client-extension-shipping-engine/config';
 import {config as commerceCheckoutWebConfig} from './tests/commerce/commerce-checkout-web/main/config';
 import {config as commerceCurrencyWebConfig} from './tests/commerce/commerce-currency-web/main/config';
 import {config as commerceDiscountContentWebConfig} from './tests/commerce/commerce-discount-content-web/main/config';
@@ -83,8 +85,20 @@ import {config as cookiesBannerWebConfig} from './tests/cookies-banner-web/main/
 import {config as dataCleanupConfig} from './tests/data-cleanup/main/config';
 import {config as depotWebConfig} from './tests/depot-web/main/config';
 import {config as designLibraryWebConfig} from './tests/design-library-web/main/config';
+import {config as digitalSalesRoomWebConfig} from './tests/digital-sales-room-web/main/config';
 import {config as dispatchWebConfig} from './tests/dispatch-web/main/config';
 import {config as documentLibraryWebConfig} from './tests/document-library-web/main/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMedia621015Config} from './tests/document-library-web/upgrade-documents-and-media-621015/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMedia621021Config} from './tests/document-library-web/upgrade-documents-and-media-621021/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMedia625Config} from './tests/document-library-web/upgrade-documents-and-media-625/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMedia701015Config} from './tests/document-library-web/upgrade-documents-and-media-701015/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMedia71105Config} from './tests/document-library-web/upgrade-documents-and-media-71105/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMedia72104Config} from './tests/document-library-web/upgrade-documents-and-media-72104/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMedia73101Config} from './tests/document-library-web/upgrade-documents-and-media-73101/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMediaFileSizeLimit701015Config} from './tests/document-library-web/upgrade-documents-and-media-file-size-limit-701015/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMediaFileSizeLimit71105Config} from './tests/document-library-web/upgrade-documents-and-media-file-size-limit-71105/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMediaFileSizeLimit72104Config} from './tests/document-library-web/upgrade-documents-and-media-file-size-limit-72104/config';
+import {config as documentLibraryWebUpgradeDocumentsAndMediaFileSizeLimit73101Config} from './tests/document-library-web/upgrade-documents-and-media-file-size-limit-73101/config';
 import {config as dynamicDataMappingFormWebConfig} from './tests/dynamic-data-mapping-form-web/main/config';
 import {config as e2eCmsDxpConfig} from './tests/e2e-cms-dxp/main/config';
 import {config as expandoWebConfig} from './tests/expando-web/main/config';
@@ -116,13 +130,16 @@ import {config as frontendTaglibConfig} from './tests/frontend-taglib/main/confi
 import {config as frontendTaglibSpaOffConfig} from './tests/frontend-taglib/spa-off/config';
 import {config as frontendTheme} from './tests/frontend-theme/main/config';
 import {config as headlessBuilderImplConfig} from './tests/headless-builder-impl/main/config';
+import {config as headlessBuilderWebClusterConfig} from './tests/headless-builder-web/cluster/config';
 import {config as headlessBuilderWebConfig} from './tests/headless-builder-web/main/config';
 import {config as headlessDiscoveryWebConfig} from './tests/headless-discovery-web/main/config';
 import {config as iframeWebConfig} from './tests/iframe-web/main/config';
 import {config as ipGeocoderSampleWebConfig} from './tests/ip-geocoder-sample-web/main/config';
 import {config as itemSelectorTaglibConfig} from './tests/item-selector-taglib/main/config';
+import {config as journalContentWebConfig} from './tests/journal-content-web/main/config';
 import {config as journalWebConfig} from './tests/journal-web/main/config';
 import {config as knowledgeBaseWebConfig} from './tests/knowledge-base-web/main/config';
+import {config as launchWebConfig} from './tests/launch-web/main/config';
 import {config as layoutAdminWebConfig} from './tests/layout-admin-web/main/config';
 import {config as layoutContentPageEditorWebFormContainerConfig} from './tests/layout-content-page-editor-web/form-container/config';
 import {config as layoutContentPageEditorWebFragmentsConfig} from './tests/layout-content-page-editor-web/fragments/config';
@@ -140,6 +157,7 @@ import {config as marketplaceAppManagerWebConfig} from './tests/marketplace-app-
 import {config as mcpServerWebConfig} from './tests/mcp-server-web/main/config';
 import {config as messageBoardsWebConfig} from './tests/message-boards-web/main/config';
 import {config as messageBoardsWebPaginationConfig} from './tests/message-boards-web/pagination/config';
+import {config as monitoringWebConfig} from './tests/monitoring-web/main/config';
 import {config as multifactorAuthenticationEmailOTPConfig} from './tests/multi-factor-authentication-email-otp-web/main/config';
 import {config as multifactorAuthenticationConfig} from './tests/multi-factor-authentication-timebased-otp-web/main/config';
 import {config as multifactorAuthenticationWebConfig} from './tests/multi-factor-authentication-web/main/config';
@@ -206,6 +224,7 @@ import {config as portalSearchAdminWebConfig} from './tests/portal-search-admin-
 import {config as portalSearchWebConfig} from './tests/portal-search-web/main/config';
 import {config as portalSecurityAuditWebConfig} from './tests/portal-security-audit-web/main/config';
 import {config as portalSecurityContentSecurityPolicyConfig} from './tests/portal-security-content-security-policy/main/config';
+import {config as portalSecurityKeyImplConfig} from './tests/portal-security-key-impl/main/config';
 import {config as portalSecurityLdapConfig} from './tests/portal-security-ldap/main/config';
 import {config as portalSecurityScriptManagementWebConfig} from './tests/portal-security-script-management-web/main/config';
 import {config as portalSecurityServiceAccessPolicyService} from './tests/portal-security-service-access-policy-service/main/config';
@@ -242,11 +261,12 @@ import {config as pageManagementSiteTeardownConfig} from './tests/setup/page-man
 import {config as siteCmsSiteConfig} from './tests/setup/site-cms-site/main/config';
 import {config as siteCmsSiteTeardownConfig} from './tests/setup/site-cms-site/teardown/config';
 import {config as siteAdminWebConfig} from './tests/site-admin-web/main/config';
+import {config as siteCmsSiteInitializerDefaultValuesConfig} from './tests/site-cms-site-initializer/default-values/config';
 import {config as siteCmsSiteInitializerConfig} from './tests/site-cms-site-initializer/main/config';
 import {config as siteCmsSiteInitializerPermissionsConfig} from './tests/site-cms-site-initializer/permissions/config';
 import {config as siteCmsSiteInitializerStructureBuilderConfig} from './tests/site-cms-site-initializer/structure-builder/config';
 import {config as siteCmsStandaloneSiteInitializerConfig} from './tests/site-cms-standalone-site-initializer/main/config';
-import {config as siteDsrSiteInitializerConfig} from './tests/site-dsr-site-initializer/main/config';
+import {config as siteInitializerTeaserShowcaseConfig} from './tests/site-initializer-teaser-showcase/main/config';
 import {config as siteMySitesWebConfig} from './tests/site-my-sites-web/main/config';
 import {config as siteNavigationAdminWebConfig} from './tests/site-navigation-admin-web/main/config';
 import {config as siteNavigationBreadcrumbWebConfig} from './tests/site-navigation-breadcrumb-web/main/config';
@@ -308,6 +328,7 @@ export default defineConfig({
 		audiencesWebConfig,
 		batchPlannerConfig,
 		blogsWebConfig,
+		bookmarksWebConfig,
 		calendarWebConfig,
 		captchaWebClientExtensionConfig,
 		captchaWebConfig,
@@ -329,7 +350,8 @@ export default defineConfig({
 		commerceCartContentWebConfig,
 		commerceCatalogWebConfig,
 		commerceChannelWebConfig,
-		commerceCheckoutWebClientExtensionConfig,
+		commerceCheckoutWebClientExtensionCheckoutStepConfig,
+		commerceCheckoutWebClientExtensionShippingEngineConfig,
 		commerceCheckoutWebConfig,
 		commerceCurrencyWebConfig,
 		commerceDiscountContentWebConfig,
@@ -365,8 +387,20 @@ export default defineConfig({
 		customerConfig,
 		depotWebConfig,
 		designLibraryWebConfig,
+		digitalSalesRoomWebConfig,
 		dispatchWebConfig,
 		documentLibraryWebConfig,
+		documentLibraryWebUpgradeDocumentsAndMedia621015Config,
+		documentLibraryWebUpgradeDocumentsAndMedia621021Config,
+		documentLibraryWebUpgradeDocumentsAndMedia625Config,
+		documentLibraryWebUpgradeDocumentsAndMedia701015Config,
+		documentLibraryWebUpgradeDocumentsAndMedia71105Config,
+		documentLibraryWebUpgradeDocumentsAndMedia72104Config,
+		documentLibraryWebUpgradeDocumentsAndMedia73101Config,
+		documentLibraryWebUpgradeDocumentsAndMediaFileSizeLimit701015Config,
+		documentLibraryWebUpgradeDocumentsAndMediaFileSizeLimit71105Config,
+		documentLibraryWebUpgradeDocumentsAndMediaFileSizeLimit72104Config,
+		documentLibraryWebUpgradeDocumentsAndMediaFileSizeLimit73101Config,
 		dynamicDataMappingFormWebConfig,
 		e2eCmsDxpConfig,
 		expandoWebConfig,
@@ -398,13 +432,16 @@ export default defineConfig({
 		frontendTaglibSpaOffConfig,
 		frontendTheme,
 		headlessBuilderImplConfig,
+		headlessBuilderWebClusterConfig,
 		headlessBuilderWebConfig,
 		headlessDiscoveryWebConfig,
 		iframeWebConfig,
 		ipGeocoderSampleWebConfig,
 		itemSelectorTaglibConfig,
+		journalContentWebConfig,
 		journalWebConfig,
 		knowledgeBaseWebConfig,
+		launchWebConfig,
 		layoutAdminWebConfig,
 		layoutContentPageEditorWebConfig,
 		layoutContentPageEditorWebFormContainerConfig,
@@ -423,6 +460,7 @@ export default defineConfig({
 		mcpServerWebConfig,
 		messageBoardsWebConfig,
 		messageBoardsWebPaginationConfig,
+		monitoringWebConfig,
 		multifactorAuthenticationConfig,
 		multifactorAuthenticationEmailOTPConfig,
 		multifactorAuthenticationWebConfig,
@@ -489,6 +527,7 @@ export default defineConfig({
 		portalSearchWebConfig,
 		portalSecurityAuditWebConfig,
 		portalSecurityContentSecurityPolicyConfig,
+		portalSecurityKeyImplConfig,
 		portalSecurityLdapConfig,
 		portalSecurityScriptManagementWebConfig,
 		portalSecurityServiceAccessPolicyService,
@@ -523,10 +562,11 @@ export default defineConfig({
 		serverAdminWebDatabaseMigrationConfig,
 		siteAdminWebConfig,
 		siteCmsSiteInitializerConfig,
+		siteCmsSiteInitializerDefaultValuesConfig,
 		siteCmsSiteInitializerPermissionsConfig,
 		siteCmsSiteInitializerStructureBuilderConfig,
 		siteCmsStandaloneSiteInitializerConfig,
-		siteDsrSiteInitializerConfig,
+		siteInitializerTeaserShowcaseConfig,
 		siteMySitesWebConfig,
 		siteNavigationAdminWebConfig,
 		siteNavigationBreadcrumbWebConfig,

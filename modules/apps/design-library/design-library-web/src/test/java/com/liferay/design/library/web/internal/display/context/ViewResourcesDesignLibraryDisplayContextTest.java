@@ -11,7 +11,9 @@ import com.liferay.design.library.resource.type.DesignLibraryResourceTypeContrib
 import com.liferay.design.library.resource.type.DesignLibraryResourceTypeContributorRegistry;
 import com.liferay.design.library.web.internal.constants.DesignLibraryWebKeys;
 import com.liferay.frontend.data.set.model.FDSActionDropdownItem;
+import com.liferay.frontend.js.loader.modules.extender.esm.ESImportUtil;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItem;
+import com.liferay.petra.function.UnsafeSupplier;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.json.JSONFactoryImpl;
 import com.liferay.portal.kernel.json.JSONArray;
@@ -26,6 +28,7 @@ import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.service.permission.GroupPermissionUtil;
+import com.liferay.portal.kernel.servlet.taglib.aui.ESImport;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
@@ -34,6 +37,8 @@ import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
+import com.liferay.portal.url.builder.AbsolutePortalURLBuilder;
+import com.liferay.portal.url.builder.AbsolutePortalURLBuilderFactory;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -169,10 +174,6 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 			_viewResourcesDesignLibraryDisplayContext.
 				getBulkActionDropdownItems();
 
-		Assert.assertEquals(
-			bulkActionDropdownItems.toString(), 1,
-			bulkActionDropdownItems.size());
-
 		DropdownItem dropdownItem = bulkActionDropdownItems.get(0);
 
 		Assert.assertEquals("trash", dropdownItem.get("icon"));
@@ -183,22 +184,25 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 
 		Assert.assertEquals("delete", data.get("id"));
 		Assert.assertNull(data.get("method"));
+
+		Assert.assertEquals(
+			bulkActionDropdownItems.toString(), 1,
+			bulkActionDropdownItems.size());
 	}
 
 	@Test
+	@TestInfo("LPD-114990")
 	public void testGetFDSActionDropdownItems() throws Exception {
 		_setUpPortletURLMocks();
 
 		_setUpRegistry(
-			_mockContributor(false, _CLASS_NAME_1, "fragment", null));
+			_mockContributor(
+				false, _CLASS_NAME_1, "fragment", Collections.emptyMap(),
+				null));
 
 		List<FDSActionDropdownItem> fdsActionDropdownItems =
 			_viewResourcesDesignLibraryDisplayContext.
 				getFDSActionDropdownItems();
-
-		Assert.assertEquals(
-			fdsActionDropdownItems.toString(), 1,
-			fdsActionDropdownItems.size());
 
 		Map<String, Object> visibilityFilters = _getVisibilityFilters(
 			fdsActionDropdownItems.get(0));
@@ -208,6 +212,12 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 		Assert.assertFalse(
 			visibilityFilters.toString(),
 			visibilityFilters.containsKey("type"));
+
+		Assert.assertEquals(
+			fdsActionDropdownItems.toString(), 1,
+			fdsActionDropdownItems.size());
+
+		_testGetFDSActionDropdownItemsWithModule();
 	}
 
 	@Test
@@ -216,7 +226,9 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 
 		_setUpPortletURLMocks();
 
-		_setUpRegistry(_mockContributor(false, _CLASS_NAME_2, "master", "3"));
+		_setUpRegistry(
+			_mockContributor(
+				false, _CLASS_NAME_2, "master", Collections.emptyMap(), "3"));
 
 		List<FDSActionDropdownItem> fdsActionDropdownItems =
 			_viewResourcesDesignLibraryDisplayContext.
@@ -231,52 +243,85 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 	}
 
 	@Test
+	@TestInfo("LPD-108834")
 	public void testGetFDSAdditionalProps() throws Exception {
 		_setUpPortletURLMocks();
 
 		_setUpRegistry(
-			_mockContributor(false, _CLASS_NAME_3, "style-book", null));
+			_mockContributor(
+				false, _CLASS_NAME_3, "style-book", Collections.emptyMap(),
+				null));
 
 		List<Map<String, Object>> resourceTypes = _getResourceTypes();
-
-		Assert.assertEquals(resourceTypes.toString(), 1, resourceTypes.size());
 
 		Map<String, Object> resourceType = resourceTypes.get(0);
 
 		Assert.assertEquals("style-book-color", resourceType.get("color"));
 		Assert.assertNull(resourceType.get("creationItems"));
+		Assert.assertNull(resourceType.get("creationItemsCategoryKey"));
+		Assert.assertNull(resourceType.get("creationItemsSubmenuLabel"));
 		Assert.assertEquals("edit", resourceType.get("defaultActionId"));
 		Assert.assertEquals(_CLASS_NAME_3, resourceType.get("entryClassName"));
 		Assert.assertEquals("style-book", resourceType.get("key"));
 		Assert.assertEquals("style-book-label", resourceType.get("label"));
 		Assert.assertEquals("style-book-icon", resourceType.get("symbol"));
 		Assert.assertNull(resourceType.get("type"));
+
+		Assert.assertEquals(resourceTypes.toString(), 1, resourceTypes.size());
 	}
 
 	@Test
+	@TestInfo({"LPD-108834", "LPD-109440"})
 	public void testGetFDSAdditionalPropsAddsCreationItemsWithAddPermission()
 		throws Exception {
 
 		_setUpPortletURLMocks();
 
-		_setUpRegistry(
-			_mockContributor(true, _CLASS_NAME_3, "style-book", null));
+		String backURL = RandomTestUtil.randomString();
 
-		List<Map<String, Object>> resourceTypes = _getResourceTypes();
+		_setUpRegistry(
+			_mockContributor(
+				true, _CLASS_NAME_3, "style-book",
+				Collections.singletonMap("backURL", backURL), null));
+
+		List<Map<String, Object>> resourceTypes = _executeWithESImport(
+			new ESImport("/o/style-book-web/index.js", "Modal"),
+			"{Modal} from style-book-web", this::_getResourceTypes);
+
+		Map<String, Object> resourceType = resourceTypes.get(0);
 
 		List<Map<String, Object>> creationItems =
-			(List<Map<String, Object>>)resourceTypes.get(
-				0
-			).get(
-				"creationItems"
-			);
+			(List<Map<String, Object>>)resourceType.get("creationItems");
 
-		Assert.assertEquals(creationItems.toString(), 1, creationItems.size());
+		Map<String, Object> creationItem1 = creationItems.get(0);
 
-		Map<String, Object> creationItem = creationItems.get(0);
+		Assert.assertFalse(creationItem1.containsKey("href"));
+		Assert.assertEquals("style-book-add", creationItem1.get("id"));
+		Assert.assertEquals("style-book-add-label", creationItem1.get("label"));
+		Assert.assertEquals(
+			"{Modal} from /o/style-book-web/index.js",
+			creationItem1.get("module"));
+		Assert.assertEquals(
+			Collections.singletonMap("backURL", backURL),
+			creationItem1.get("moduleProps"));
 
-		Assert.assertEquals("style-book-add", creationItem.get("id"));
-		Assert.assertEquals("style-book-add-label", creationItem.get("label"));
+		Map<String, Object> creationItem2 = creationItems.get(1);
+
+		Assert.assertEquals("/style-book", creationItem2.get("href"));
+		Assert.assertEquals("style-book-select", creationItem2.get("id"));
+		Assert.assertEquals(
+			"style-book-select-label", creationItem2.get("label"));
+		Assert.assertFalse(creationItem2.containsKey("module"));
+		Assert.assertFalse(creationItem2.containsKey("moduleProps"));
+
+		Assert.assertEquals(creationItems.toString(), 2, creationItems.size());
+
+		Assert.assertEquals(
+			"style-book-creation-items-category-key",
+			resourceType.get("creationItemsCategoryKey"));
+		Assert.assertEquals(
+			"style-book-creation-items-submenu-label",
+			resourceType.get("creationItemsSubmenuLabel"));
 	}
 
 	@Test
@@ -288,7 +333,9 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 			_viewResourcesDesignLibraryDisplayContext.hasContentAccess());
 
 		_setUpRegistry(
-			_mockContributor(false, _CLASS_NAME_3, "style-book", null));
+			_mockContributor(
+				false, _CLASS_NAME_3, "style-book", Collections.emptyMap(),
+				null));
 
 		Assert.assertTrue(
 			_viewResourcesDesignLibraryDisplayContext.hasContentAccess());
@@ -297,6 +344,62 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 	private FDSActionDropdownItem _createFDSActionDropdownItem(String key) {
 		return new FDSActionDropdownItem(
 			"/" + key, null, "edit", key + "-edit", "get", null, "link");
+	}
+
+	private <T> T _executeWithESImport(
+			ESImport esImport, String module,
+			UnsafeSupplier<T, Exception> unsafeSupplier)
+		throws Exception {
+
+		AbsolutePortalURLBuilderFactory absolutePortalURLBuilderFactory =
+			Mockito.mock(AbsolutePortalURLBuilderFactory.class);
+		AbsolutePortalURLBuilder absolutePortalURLBuilder = Mockito.mock(
+			AbsolutePortalURLBuilder.class);
+
+		Mockito.when(
+			absolutePortalURLBuilderFactory.getAbsolutePortalURLBuilder(
+				_mockHttpServletRequest)
+		).thenReturn(
+			absolutePortalURLBuilder
+		);
+
+		Snapshot<AbsolutePortalURLBuilderFactory>
+			absolutePortalURLBuilderFactorySnapshot =
+				ReflectionTestUtil.getFieldValue(
+					ViewResourcesDesignLibraryDisplayContext.class,
+					"_absolutePortalURLBuilderFactorySnapshot");
+
+		ReflectionTestUtil.setFieldValue(
+			ViewResourcesDesignLibraryDisplayContext.class,
+			"_absolutePortalURLBuilderFactorySnapshot",
+			new Snapshot<AbsolutePortalURLBuilderFactory>(
+				ViewResourcesDesignLibraryDisplayContext.class,
+				AbsolutePortalURLBuilderFactory.class) {
+
+				@Override
+				public AbsolutePortalURLBuilderFactory get() {
+					return absolutePortalURLBuilderFactory;
+				}
+
+			});
+
+		try (MockedStatic<ESImportUtil> esImportUtilMockedStatic =
+				Mockito.mockStatic(ESImportUtil.class)) {
+
+			esImportUtilMockedStatic.when(
+				() -> ESImportUtil.getESImport(absolutePortalURLBuilder, module)
+			).thenReturn(
+				esImport
+			);
+
+			return unsafeSupplier.get();
+		}
+		finally {
+			ReflectionTestUtil.setFieldValue(
+				ViewResourcesDesignLibraryDisplayContext.class,
+				"_absolutePortalURLBuilderFactorySnapshot",
+				absolutePortalURLBuilderFactorySnapshot);
+		}
 	}
 
 	private List<String> _getBreadcrumbPropsActionItemsLabels(
@@ -452,7 +555,7 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 
 	private DesignLibraryResourceTypeContributor _mockContributor(
 			boolean addPermission, String entryClassName, String key,
-			String type)
+			Map<String, Object> moduleProps, String type)
 		throws Exception {
 
 		DesignLibraryResourceTypeContributor
@@ -469,11 +572,25 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 			designLibraryResourceTypeContributor.getCreationItems(
 				Mockito.any(), Mockito.any(), Mockito.any())
 		).thenReturn(
-			Collections.singletonList(
+			Arrays.asList(
 				new DesignLibraryResourceCreationItem(
 					key + "-add", key + "-add-label",
-					"{Modal} from " + key + "-web",
-					Collections.singletonMap("backURL", "backURL")))
+					"{Modal} from " + key + "-web", moduleProps),
+				new DesignLibraryResourceCreationItem(
+					"/" + key, key + "-select", key + "-select-label"))
+		);
+
+		Mockito.when(
+			designLibraryResourceTypeContributor.getCreationItemsCategoryKey()
+		).thenReturn(
+			key + "-creation-items-category-key"
+		);
+
+		Mockito.when(
+			designLibraryResourceTypeContributor.getCreationItemsSubmenuLabel(
+				Mockito.any(Locale.class))
+		).thenReturn(
+			key + "-creation-items-submenu-label"
 		);
 
 		Mockito.when(
@@ -669,8 +786,11 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 
 	private void _testGetAPIURL() throws Exception {
 		_setUpRegistry(
-			_mockContributor(false, _CLASS_NAME_1, "fragment", null),
-			_mockContributor(false, _CLASS_NAME_3, "style-book", null));
+			_mockContributor(
+				false, _CLASS_NAME_1, "fragment", Collections.emptyMap(), null),
+			_mockContributor(
+				false, _CLASS_NAME_3, "style-book", Collections.emptyMap(),
+				null));
 
 		String url = _viewResourcesDesignLibraryDisplayContext.getAPIURL();
 
@@ -688,8 +808,11 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 
 	private void _testGetAPIURLNarrowsByClassNameId() throws Exception {
 		_setUpRegistry(
-			_mockContributor(false, _CLASS_NAME_1, "fragment", null),
-			_mockContributor(false, _CLASS_NAME_3, "style-book", null));
+			_mockContributor(
+				false, _CLASS_NAME_1, "fragment", Collections.emptyMap(), null),
+			_mockContributor(
+				false, _CLASS_NAME_3, "style-book", Collections.emptyMap(),
+				null));
 
 		String url = _viewResourcesDesignLibraryDisplayContext.getAPIURL();
 
@@ -703,8 +826,11 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 
 	private void _testGetAPIURLNarrowsByType() throws Exception {
 		_setUpRegistry(
-			_mockContributor(false, _CLASS_NAME_2, "master", "3"),
-			_mockContributor(false, _CLASS_NAME_2, "display-page", "1"));
+			_mockContributor(
+				false, _CLASS_NAME_2, "master", Collections.emptyMap(), "3"),
+			_mockContributor(
+				false, _CLASS_NAME_2, "display-page", Collections.emptyMap(),
+				"1"));
 
 		String url = _viewResourcesDesignLibraryDisplayContext.getAPIURL();
 
@@ -715,6 +841,46 @@ public class ViewResourcesDesignLibraryDisplayContextTest {
 					"((classNameId eq ", _CLASS_NAME_ID_2,
 					" and type eq '3') or (classNameId eq ", _CLASS_NAME_ID_2,
 					" and type eq '1'))")));
+	}
+
+	private void _testGetFDSActionDropdownItemsWithModule() throws Exception {
+		DesignLibraryResourceTypeContributor
+			designLibraryResourceTypeContributor = _mockContributor(
+				false, _CLASS_NAME_2, "master", Collections.emptyMap(), "3");
+
+		FDSActionDropdownItem renameFDSActionDropdownItem =
+			_createFDSActionDropdownItem("master");
+
+		renameFDSActionDropdownItem.putData(
+			"module", "{RenameModal} from layout-page-template-admin-web");
+
+		Mockito.when(
+			designLibraryResourceTypeContributor.getFDSActionDropdownItems(
+				Mockito.any(), Mockito.any(), Mockito.any())
+		).thenReturn(
+			Collections.singletonList(renameFDSActionDropdownItem)
+		);
+
+		_setUpRegistry(designLibraryResourceTypeContributor);
+
+		List<FDSActionDropdownItem> fdsActionDropdownItems =
+			_executeWithESImport(
+				new ESImport(
+					"/o/layout-page-template-admin-web/index.js",
+					"RenameModal"),
+				"{RenameModal} from layout-page-template-admin-web",
+				_viewResourcesDesignLibraryDisplayContext::
+					getFDSActionDropdownItems);
+
+		FDSActionDropdownItem fdsActionDropdownItem =
+			fdsActionDropdownItems.get(0);
+
+		Map<String, Object> data =
+			(Map<String, Object>)fdsActionDropdownItem.get("data");
+
+		Assert.assertEquals(
+			"{RenameModal} from /o/layout-page-template-admin-web/index.js",
+			data.get("module"));
 	}
 
 	private static final String _CLASS_NAME_1 =

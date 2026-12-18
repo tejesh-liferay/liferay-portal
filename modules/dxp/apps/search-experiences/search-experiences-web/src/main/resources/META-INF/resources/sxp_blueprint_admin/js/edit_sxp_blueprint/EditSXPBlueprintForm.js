@@ -504,10 +504,7 @@ function EditSXPBlueprintForm({
 				}
 			};
 
-			if (
-				initialConfiguration.generalConfiguration.scope &&
-				initialConfiguration.generalConfiguration.scope.length
-			) {
+			if (initialConfiguration.generalConfiguration?.scope?.length) {
 				const responses = await Promise.all(
 					initialConfiguration.generalConfiguration.scope.map(
 						fetchScope
@@ -998,6 +995,7 @@ function EditSXPBlueprintForm({
 						indexConfig={formik.values.indexConfig}
 						parameterConfig={formik.values.parameterConfig}
 						searchIndexes={searchIndexes}
+						searchableTypes={searchableTypes?.items}
 						setFieldTouched={formik.setFieldTouched}
 						setFieldValue={formik.setFieldValue}
 						sortConfig={formik.values.sortConfig}

@@ -376,7 +376,7 @@ test(
 
 test(
 	'The account role is also visible on the user page',
-	{tag: ['@LPD-47225']},
+	{tag: ['@LPD-47225', '@LPD-120071']},
 	async ({
 		accountRoleSelectorPage,
 		accountRolesPage,
@@ -385,9 +385,12 @@ test(
 		apiHelpers,
 		editAccountRolePage,
 		editUserPage,
+		page,
 		usersAndOrganizationsPage,
 	}) => {
-		const roles = ['Account Administrator', getRandomString()];
+		const randomString = getRandomString();
+
+		const roles = ['Account Administrator', `<b>${randomString}</b>`];
 
 		const account = await apiHelpers.headlessAdminUser.postAccount();
 
@@ -449,6 +452,7 @@ test(
 				)
 			).row
 		).toContainText(roles[1]);
+		await expect(page.locator('b', {hasText: randomString})).toHaveCount(0);
 	}
 );
 
@@ -654,10 +658,10 @@ test(
 		await accountRolesPage.rolesTable.newButton.click();
 		await editAccountRolePage.addRole({name: roleName});
 		await editAccountRolePage.defineGroupScopePermissionsLink.click();
-		await roleDefinePermissionsPage
-			.menuItem('Site and Asset Library')
-			.click();
-		await roleDefinePermissionsPage.menuItem('Applications').click();
+		await roleDefinePermissionsPage.expandMenuItem(
+			'Site and Asset Library'
+		);
+		await roleDefinePermissionsPage.expandMenuItem('Applications');
 		await roleDefinePermissionsPage.menuItem('Account Management').click();
 		await roleDefinePermissionsPage
 			.permissionCheckbox('Add to Page')
@@ -742,10 +746,10 @@ test(
 
 		await (await rolesPage.rolesTable.cellLink(role.name)).click();
 		await editAccountRolePage.defineGroupScopePermissionsLink.click();
-		await roleDefinePermissionsPage
-			.menuItem('Site and Asset Library')
-			.click();
-		await roleDefinePermissionsPage.menuItem('Applications').click();
+		await roleDefinePermissionsPage.expandMenuItem(
+			'Site and Asset Library'
+		);
+		await roleDefinePermissionsPage.expandMenuItem('Applications');
 		await roleDefinePermissionsPage.menuItem('Account Management').click();
 		await roleDefinePermissionsPage
 			.permissionCheckbox('Add to Page')
@@ -822,10 +826,10 @@ test(
 		await accountRolesPage.rolesTable.newButton.click();
 		await editAccountRolePage.addRole({name: roleName});
 		await editAccountRolePage.definePermissionsLink.click();
-		await roleDefinePermissionsPage
-			.menuItem('Site and Asset Library')
-			.click();
-		await roleDefinePermissionsPage.menuItem('Applications').click();
+		await roleDefinePermissionsPage.expandMenuItem(
+			'Site and Asset Library'
+		);
+		await roleDefinePermissionsPage.expandMenuItem('Applications');
 		await roleDefinePermissionsPage.menuItem('Account Management').click();
 		await roleDefinePermissionsPage
 			.permissionCheckbox('Add to Page')
@@ -910,10 +914,10 @@ test(
 
 		await (await rolesPage.rolesTable.cellLink(role.name)).click();
 		await editAccountRolePage.definePermissionsLink.click();
-		await roleDefinePermissionsPage
-			.menuItem('Site and Asset Library')
-			.click();
-		await roleDefinePermissionsPage.menuItem('Applications').click();
+		await roleDefinePermissionsPage.expandMenuItem(
+			'Site and Asset Library'
+		);
+		await roleDefinePermissionsPage.expandMenuItem('Applications');
 		await roleDefinePermissionsPage.menuItem('Account Management').click();
 		await roleDefinePermissionsPage
 			.permissionCheckbox('Add to Page')

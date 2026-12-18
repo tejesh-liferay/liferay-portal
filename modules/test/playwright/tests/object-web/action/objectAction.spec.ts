@@ -7,7 +7,7 @@ import {
 	ObjectAction,
 	ObjectActionAPI,
 	ObjectDefinition,
-} from '@liferay/object-admin-rest-client-js';
+} from '@liferay/object-admin-rest-client-js/v1_0';
 import {expect, mergeTests} from '@playwright/test';
 import path from 'node:path';
 
@@ -350,7 +350,7 @@ test('can send notification email via download action', async ({
 	await viewObjectEntriesPage.goto(objectDefinition.className);
 
 	await page
-		.getByRole('button', {name: 'Search'})
+		.getByRole('button', {exact: true, name: 'Search'})
 		.waitFor({state: 'visible'});
 
 	const downloadPromise = page.waitForEvent('download');
@@ -1818,8 +1818,6 @@ test.describe('Object Action Cross-Object Behavior', () => {
 				},
 				'headless-commerce-admin-catalog/v1.0/product-groups'
 			);
-
-			apiHelpers.data.push({id: productGroup.id, type: 'objectEntry'});
 
 			await expect(async () => {
 				const updatedGroup =

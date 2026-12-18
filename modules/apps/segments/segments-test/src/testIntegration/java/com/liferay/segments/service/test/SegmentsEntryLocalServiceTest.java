@@ -11,24 +11,31 @@ import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Role;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.search.BaseModelSearchResult;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.AssertUtils;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.CompanyTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.TransactionTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
+import com.liferay.portal.kernel.util.GroupThreadLocal;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LinkedHashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.test.rule.FeatureFlag;
@@ -53,6 +60,8 @@ import com.liferay.segments.service.SegmentsEntryRelLocalService;
 import com.liferay.segments.service.SegmentsEntryRoleLocalService;
 import com.liferay.segments.service.SegmentsExperienceLocalService;
 import com.liferay.segments.service.SegmentsExperimentLocalService;
+import com.liferay.segments.service.persistence.SegmentsEntryUtil;
+import com.liferay.segments.test.util.SegmentsEntryTestUtil;
 import com.liferay.segments.test.util.SegmentsTestUtil;
 
 import java.util.ArrayList;
@@ -93,13 +102,13 @@ public class SegmentsEntryLocalServiceTest {
 	@Test
 	public void testAddSegmentsEntry() throws Exception {
 		_testAddSegmentsEntry();
-		_testAddSegmentsEntryWithoutSource();
-		_testAddSegmentsEntryWithReferredSource();
-		_testAddSegmentsEntryWithoutName();
 		_testAddSegmentsEntryWithExistingKey();
 		_testAddSegmentsEntryWithExistingKeyInAncestorGroup();
 		_testAddSegmentsEntryWithInvalidModelCriteria();
+		_testAddSegmentsEntryWithReferredSource();
 		_testAddSegmentsEntryWithType();
+		_testAddSegmentsEntryWithoutName();
+		_testAddSegmentsEntryWithoutSource();
 	}
 
 	@FeatureFlag(enable = false, value = "LPD-78863")
@@ -137,6 +146,21 @@ public class SegmentsEntryLocalServiceTest {
 			RandomTestUtil.randomString(),
 			CriteriaSerializer.serialize(new Criteria()),
 			SegmentsEntryConstants.SOURCE_ASAH_FARO_BACKEND,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		Assert.assertTrue(segmentsEntry.isActive());
+	}
+
+	@FeatureFlag(enable = false, value = "LPD-78863")
+	@Test
+	public void testAddSegmentsEntryActiveWithFeatureFlagDisabledAudienceSource()
+		throws Exception {
+
+		SegmentsEntry segmentsEntry = SegmentsTestUtil.addSegmentsEntry(
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(),
+			CriteriaSerializer.serialize(new Criteria()),
+			SegmentsEntryConstants.SOURCE_AUDIENCE,
 			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
 
 		Assert.assertTrue(segmentsEntry.isActive());
@@ -186,7 +210,7 @@ public class SegmentsEntryLocalServiceTest {
 	}
 
 	@Test
-	public void testDeleteSegmentsEntries() throws PortalException {
+	public void testDeleteSegmentsEntries() throws Exception {
 		int count = 5;
 
 		for (int i = 0; i < count; i++) {
@@ -195,22 +219,22 @@ public class SegmentsEntryLocalServiceTest {
 
 		Assert.assertEquals(
 			count,
-			_segmentsEntryLocalService.getSegmentsEntriesCount(
-				_group.getGroupId()));
+			SegmentsEntryTestUtil.getSegmentsEntriesCount(_group.getGroupId()));
 
 		_segmentsEntryLocalService.deleteSegmentsEntries(_group.getGroupId());
 
 		Assert.assertEquals(
 			0,
-			_segmentsEntryLocalService.getSegmentsEntriesCount(
-				_group.getGroupId()));
+			SegmentsEntryTestUtil.getSegmentsEntriesCount(_group.getGroupId()));
 	}
 
 	@Test
 	public void testDeleteSegmentsEntry() throws Exception {
 		_testDeleteSegmentsEntry();
-		_testDeleteSegmentsEntryWithSegmentsEntryRels();
 		_testDeleteSegmentsEntryReferencedBySegmentsExperiences();
+		_testDeleteSegmentsEntryWithSegmentsEntryRels();
+		_testDeleteSegmentsEntryWithSegmentsExperienceInDifferentCompany();
+		_testDeleteSegmentsEntryWithSegmentsExperienceInDifferentCompanyWhenDeleteInProcess();
 	}
 
 	@Test
@@ -239,12 +263,12 @@ public class SegmentsEntryLocalServiceTest {
 	public void testGetSegmentsEntries() throws Exception {
 		_testGetSegmentsEntriesBySourceWithType();
 		_testGetSegmentsEntriesCountWithIncludeAncestorSegmentsEntries();
-		_testGetSegmentsEntriesWithIncludeAncestorSegmentsEntries();
 	}
 
 	@Test
 	public void testSearchSegmentsEntries() throws Exception {
 		_testSearchSegmentsEntries();
+		_testSearchSegmentsEntriesExcludesAudienceSource();
 		_testSearchSegmentsEntriesExcludesRealTimeType();
 	}
 
@@ -264,9 +288,10 @@ public class SegmentsEntryLocalServiceTest {
 		List<SegmentsEntry> segmentsEntries =
 			baseModelSearchResult.getBaseModels();
 
+		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
+
 		Assert.assertEquals(
 			segmentsEntries.toString(), 1, segmentsEntries.size());
-		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
 	}
 
 	@Test
@@ -305,9 +330,10 @@ public class SegmentsEntryLocalServiceTest {
 		List<SegmentsEntry> segmentsEntries =
 			baseModelSearchResult.getBaseModels();
 
+		Assert.assertEquals(segmentsEntry2, segmentsEntries.get(0));
+
 		Assert.assertEquals(
 			segmentsEntries.toString(), 1, segmentsEntries.size());
-		Assert.assertEquals(segmentsEntry2, segmentsEntries.get(0));
 	}
 
 	@Test
@@ -352,9 +378,10 @@ public class SegmentsEntryLocalServiceTest {
 		List<SegmentsEntry> segmentsEntries =
 			baseModelSearchResult.getBaseModels();
 
+		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
+
 		Assert.assertEquals(
 			segmentsEntries.toString(), 1, segmentsEntries.size());
-		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
 	}
 
 	@Test
@@ -379,9 +406,10 @@ public class SegmentsEntryLocalServiceTest {
 		List<SegmentsEntry> segmentsEntries =
 			baseModelSearchResult.getBaseModels();
 
+		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
+
 		Assert.assertEquals(
 			segmentsEntries.toString(), 1, segmentsEntries.size());
-		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
 	}
 
 	@Test
@@ -406,9 +434,10 @@ public class SegmentsEntryLocalServiceTest {
 		List<SegmentsEntry> segmentsEntries =
 			baseModelSearchResult.getBaseModels();
 
+		Assert.assertEquals(segmentsEntry2, segmentsEntries.get(0));
+
 		Assert.assertEquals(
 			segmentsEntries.toString(), 1, segmentsEntries.size());
-		Assert.assertEquals(segmentsEntry2, segmentsEntries.get(0));
 	}
 
 	@Test
@@ -439,9 +468,10 @@ public class SegmentsEntryLocalServiceTest {
 		List<SegmentsEntry> segmentsEntries =
 			baseModelSearchResult.getBaseModels();
 
+		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
+
 		Assert.assertEquals(
 			segmentsEntries.toString(), 1, segmentsEntries.size());
-		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
 	}
 
 	@Test
@@ -464,9 +494,10 @@ public class SegmentsEntryLocalServiceTest {
 		List<SegmentsEntry> segmentsEntries =
 			baseModelSearchResult.getBaseModels();
 
+		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
+
 		Assert.assertEquals(
 			segmentsEntries.toString(), 1, segmentsEntries.size());
-		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
 	}
 
 	@Test
@@ -478,6 +509,38 @@ public class SegmentsEntryLocalServiceTest {
 		_testUpdateSegmentsEntryWithExistingKey();
 		_testUpdateSegmentsEntryWithOutdatedReferredSource();
 		_testUpdateSegmentsEntryWithReferredSource();
+	}
+
+	private SegmentsEntry _addCompanyGroupSegmentsEntry(
+			long companyId, String externalReferenceCode)
+		throws Exception {
+
+		User adminUser = UserTestUtil.getAdminUser(companyId);
+		Group companyGroup = _groupLocalService.getCompanyGroup(companyId);
+
+		return _segmentsEntryLocalService.addSegmentsEntry(
+			externalReferenceCode, RandomTestUtil.randomString(),
+			RandomTestUtil.randomLocaleStringMap(),
+			RandomTestUtil.randomLocaleStringMap(), true, null,
+			SegmentsEntryConstants.SOURCE_DEFAULT,
+			SegmentsEntryConstants.TYPE_DEFAULT,
+			ServiceContextTestUtil.getServiceContext(
+				companyId, companyGroup.getGroupId(), adminUser.getUserId()));
+	}
+
+	private SegmentsExperience _addCompanyGroupSegmentsExperience(
+			String externalReferenceCode)
+		throws Exception {
+
+		Group companyGroup = _groupLocalService.getCompanyGroup(
+			TestPropsValues.getCompanyId());
+
+		return _segmentsExperienceLocalService.addSegmentsExperience(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			externalReferenceCode, companyGroup.getExternalReferenceCode(), 0,
+			RandomTestUtil.randomLocaleStringMap(), RandomTestUtil.randomInt(),
+			false, new UnicodeProperties(true),
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
 	}
 
 	private SegmentsEntry _addSegmentsEntry(int type) throws Exception {
@@ -506,6 +569,17 @@ public class SegmentsEntryLocalServiceTest {
 		return SegmentsTestUtil.addSegmentsExperiment(
 			_group.getGroupId(), segmentsExperience.getSegmentsExperienceId(),
 			0);
+	}
+
+	private int _getSegmentsEntriesCount(
+			long groupId, String[] sources, int[] types)
+		throws Exception {
+
+		return TransactionTestUtil.invoke(
+			SegmentsEntryUtil.getPersistence(),
+			segmentsEntryPersistence -> segmentsEntryPersistence.countByG_SRC_T(
+				PortalUtil.getCurrentAndAncestorSiteGroupIds(groupId), sources,
+				types));
 	}
 
 	private SegmentsEntry _setType(SegmentsEntry segmentsEntry, int type)
@@ -539,8 +613,7 @@ public class SegmentsEntryLocalServiceTest {
 
 		Assert.assertEquals(
 			1,
-			_segmentsEntryLocalService.getSegmentsEntriesCount(
-				_group.getGroupId()));
+			SegmentsEntryTestUtil.getSegmentsEntriesCount(_group.getGroupId()));
 	}
 
 	private void _testAddSegmentsEntryWithExistingKey() throws Exception {
@@ -666,8 +739,7 @@ public class SegmentsEntryLocalServiceTest {
 
 		Assert.assertEquals(
 			0,
-			_segmentsEntryLocalService.getSegmentsEntriesCount(
-				_group.getGroupId()));
+			SegmentsEntryTestUtil.getSegmentsEntriesCount(_group.getGroupId()));
 	}
 
 	private void _testDeleteSegmentsEntryReferencedBySegmentsExperiences()
@@ -726,16 +798,58 @@ public class SegmentsEntryLocalServiceTest {
 			segmentsEntryRels.toString(), 0, segmentsEntryRels.size());
 	}
 
+	private void _testDeleteSegmentsEntryWithSegmentsExperienceInDifferentCompany()
+		throws Exception {
+
+		Company company = CompanyTestUtil.addCompany();
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		SegmentsEntry segmentsEntry = _addCompanyGroupSegmentsEntry(
+			company.getCompanyId(), externalReferenceCode);
+
+		SegmentsExperience segmentsExperience =
+			_addCompanyGroupSegmentsExperience(externalReferenceCode);
+
+		_segmentsEntryLocalService.deleteSegmentsEntry(segmentsEntry);
+
+		Assert.assertNotNull(
+			_segmentsExperienceLocalService.fetchSegmentsExperience(
+				segmentsExperience.getSegmentsExperienceId()));
+	}
+
+	private void _testDeleteSegmentsEntryWithSegmentsExperienceInDifferentCompanyWhenDeleteInProcess()
+		throws Exception {
+
+		Company company = CompanyTestUtil.addCompany();
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		SegmentsEntry segmentsEntry = _addCompanyGroupSegmentsEntry(
+			company.getCompanyId(), externalReferenceCode);
+
+		SegmentsExperience segmentsExperience =
+			_addCompanyGroupSegmentsExperience(externalReferenceCode);
+
+		GroupThreadLocal.setDeleteInProcess(true);
+
+		_segmentsEntryLocalService.deleteSegmentsEntry(segmentsEntry);
+
+		GroupThreadLocal.setDeleteInProcess(false);
+
+		Assert.assertNotNull(
+			_segmentsExperienceLocalService.fetchSegmentsExperience(
+				segmentsExperience.getSegmentsExperienceId()));
+	}
+
 	private void _testGetSegmentsEntriesBySourceWithType() throws Exception {
 		String[] sources = {SegmentsEntryConstants.SOURCE_ASAH_FARO_BACKEND};
 
-		int batchCount = _segmentsEntryLocalService.getSegmentsEntriesCount(
+		int batchCount = _getSegmentsEntriesCount(
 			_group.getGroupId(), sources,
 			new int[] {
 				SegmentsEntryConstants.TYPE_BATCH,
 				SegmentsEntryConstants.TYPE_DEFAULT
 			});
-		int realTimeCount = _segmentsEntryLocalService.getSegmentsEntriesCount(
+		int realTimeCount = _getSegmentsEntriesCount(
 			_group.getGroupId(), sources,
 			new int[] {SegmentsEntryConstants.TYPE_REAL_TIME});
 
@@ -768,7 +882,7 @@ public class SegmentsEntryLocalServiceTest {
 
 		Assert.assertEquals(
 			batchCount + 2,
-			_segmentsEntryLocalService.getSegmentsEntriesCount(
+			_getSegmentsEntriesCount(
 				_group.getGroupId(), sources,
 				new int[] {
 					SegmentsEntryConstants.TYPE_BATCH,
@@ -789,7 +903,7 @@ public class SegmentsEntryLocalServiceTest {
 
 		Assert.assertEquals(
 			realTimeCount + 1,
-			_segmentsEntryLocalService.getSegmentsEntriesCount(
+			_getSegmentsEntriesCount(
 				_group.getGroupId(), sources,
 				new int[] {SegmentsEntryConstants.TYPE_REAL_TIME}));
 	}
@@ -804,28 +918,10 @@ public class SegmentsEntryLocalServiceTest {
 		_groups.add(0, childGroup);
 
 		int segmentsEntriesCount =
-			_segmentsEntryLocalService.getSegmentsEntriesCount(
+			SegmentsEntryTestUtil.getSegmentsEntriesCount(
 				childGroup.getGroupId());
 
 		Assert.assertTrue(segmentsEntriesCount > 0);
-	}
-
-	private void _testGetSegmentsEntriesWithIncludeAncestorSegmentsEntries()
-		throws Exception {
-
-		SegmentsEntry segmentsEntry = SegmentsTestUtil.addSegmentsEntry(
-			_group.getGroupId());
-
-		Group childGroup = GroupTestUtil.addGroup(_group.getGroupId());
-
-		_groups.add(0, childGroup);
-
-		List<SegmentsEntry> segmentsEntries =
-			_segmentsEntryLocalService.getSegmentsEntries(
-				childGroup.getGroupId(), QueryUtil.ALL_POS, QueryUtil.ALL_POS,
-				null);
-
-		Assert.assertTrue(segmentsEntries.contains(segmentsEntry));
 	}
 
 	private void _testSearchSegmentsEntries() throws Exception {
@@ -841,9 +937,39 @@ public class SegmentsEntryLocalServiceTest {
 		List<SegmentsEntry> segmentsEntries =
 			baseModelSearchResult.getBaseModels();
 
+		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
+
 		Assert.assertEquals(
 			segmentsEntries.toString(), 1, segmentsEntries.size());
-		Assert.assertEquals(segmentsEntry, segmentsEntries.get(0));
+	}
+
+	private void _testSearchSegmentsEntriesExcludesAudienceSource()
+		throws Exception {
+
+		String name = RandomTestUtil.randomString();
+
+		SegmentsEntry audienceSegmentsEntry = SegmentsTestUtil.addSegmentsEntry(
+			RandomTestUtil.randomString(), name, RandomTestUtil.randomString(),
+			null, SegmentsEntryConstants.SOURCE_AUDIENCE,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		SegmentsEntry defaultSegmentsEntry = SegmentsTestUtil.addSegmentsEntry(
+			RandomTestUtil.randomString(), name, RandomTestUtil.randomString(),
+			CriteriaSerializer.serialize(new Criteria()),
+			SegmentsEntryConstants.SOURCE_DEFAULT,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		BaseModelSearchResult<SegmentsEntry> baseModelSearchResult =
+			_segmentsEntryLocalService.searchSegmentsEntries(
+				defaultSegmentsEntry.getCompanyId(), _group.getGroupId(), name,
+				new LinkedHashMap<>(), QueryUtil.ALL_POS, QueryUtil.ALL_POS,
+				null);
+
+		List<SegmentsEntry> segmentsEntries =
+			baseModelSearchResult.getBaseModels();
+
+		Assert.assertFalse(segmentsEntries.contains(audienceSegmentsEntry));
+		Assert.assertTrue(segmentsEntries.contains(defaultSegmentsEntry));
 	}
 
 	private void _testSearchSegmentsEntriesExcludesRealTimeType()
@@ -910,8 +1036,7 @@ public class SegmentsEntryLocalServiceTest {
 
 		Assert.assertEquals(
 			1,
-			_segmentsEntryLocalService.getSegmentsEntriesCount(
-				_group.getGroupId()));
+			SegmentsEntryTestUtil.getSegmentsEntriesCount(_group.getGroupId()));
 	}
 
 	private void _testUpdateSegmentsEntryUsedByDraftSegmentsExperiment()
@@ -1051,6 +1176,9 @@ public class SegmentsEntryLocalServiceTest {
 	}
 
 	private Group _group;
+
+	@Inject
+	private GroupLocalService _groupLocalService;
 
 	@DeleteAfterTestRun
 	private final List<Group> _groups = new ArrayList<>();

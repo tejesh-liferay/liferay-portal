@@ -53,6 +53,7 @@ import com.liferay.headless.admin.user.client.resource.v1_0.OrganizationResource
 import com.liferay.petra.function.UnsafeRunnable;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.io.unsync.UnsyncByteArrayInputStream;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONUtil;
@@ -99,6 +100,9 @@ import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.SynchronousMailTestRule;
 import com.liferay.portal.vulcan.permission.PermissionUtil;
@@ -160,6 +164,24 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 		super.testDeleteAccountOrganization();
 
 		_testDeleteAccountOrganizationWithPermission();
+	}
+
+	@Override
+	@Test
+	public void testDeleteOrganization() throws Exception {
+		super.testDeleteOrganization();
+
+		_testDeleteOrganizationWithNumericExternalReferenceCode();
+	}
+
+	@Override
+	@Test
+	public void testDeleteOrganizationByExternalReferenceCode()
+		throws Exception {
+
+		super.testDeleteOrganizationByExternalReferenceCode();
+
+		_testDeleteOrganizationByExternalReferenceCodeWithNumericExternalReferenceCode();
 	}
 
 	@Override
@@ -296,6 +318,23 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 		super.testGetOrganization();
 
 		_testGetOrganizationWithNestedFields();
+		_testGetOrganizationWithNumericExternalReferenceCode();
+	}
+
+	@Override
+	@Test
+	public void testGetOrganizationChildOrganizationsPage() throws Exception {
+		super.testGetOrganizationChildOrganizationsPage();
+
+		_testGetOrganizationChildOrganizationsPageWithNumericExternalReferenceCode();
+	}
+
+	@Override
+	@Test
+	public void testGetOrganizationOrganizationsPage() throws Exception {
+		super.testGetOrganizationOrganizationsPage();
+
+		_testGetOrganizationOrganizationsPageWithNumericExternalReferenceCode();
 	}
 
 	@Override
@@ -388,6 +427,8 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 
 		_testPatchOrganizationWithImageExternalReferenceCode();
 		_testPatchOrganizationWithKeywords();
+		_testPatchOrganizationWithNumericExternalReferenceCode();
+		_testPatchOrganizationWithRoleBriefs();
 	}
 
 	@Override
@@ -546,6 +587,7 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 		super.testPutOrganization();
 
 		_testPutOrganizationWithImageExternalReferenceCode();
+		_testPutOrganizationWithNumericExternalReferenceCode();
 	}
 
 	@Override
@@ -1005,6 +1047,31 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 		return organizationResource.postOrganization(organization);
 	}
 
+	private Organization _addOrganization(String externalReferenceCode)
+		throws Exception {
+
+		Organization organization = randomOrganization();
+
+		organization.setExternalReferenceCode(externalReferenceCode);
+
+		return organizationResource.postOrganization(organization);
+	}
+
+	private void _addRoleUsers(Role role, User user, String... actionIds)
+		throws Exception {
+
+		Role regularRole = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			TestPropsValues.getCompanyId(), Role.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(role.getRoleId()), regularRole.getRoleId(),
+			actionIds);
+
+		_userLocalService.addRoleUsers(
+			regularRole.getRoleId(), new long[] {user.getUserId()});
+	}
+
 	private void _addRoleUsers(User user, String... actionIds)
 		throws Exception {
 
@@ -1030,7 +1097,7 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 	}
 
 	private void _assertProblemException(
-			UnsafeRunnable<Exception> unsafeRunnable)
+			String expectedStatus, UnsafeRunnable<Exception> unsafeRunnable)
 		throws Exception {
 
 		try {
@@ -1041,7 +1108,7 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 		catch (Problem.ProblemException problemException) {
 			Problem problem = problemException.getProblem();
 
-			Assert.assertEquals("FORBIDDEN", problem.getStatus());
+			Assert.assertEquals(expectedStatus, problem.getStatus());
 		}
 	}
 
@@ -1117,6 +1184,66 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 		};
 	}
 
+	private void _patchOrganizationBatch(
+			String expectedExecuteStatus, long organizationId, Role role,
+			User user)
+		throws Exception {
+
+		Organization organization = new Organization() {
+			{
+				id = String.valueOf(organizationId);
+				roleBriefs = new RoleBrief[] {
+					new RoleBrief() {
+						{
+							externalReferenceCode =
+								role.getExternalReferenceCode();
+							name = role.getName();
+							roleType = role.getType();
+						}
+					}
+				};
+			}
+		};
+
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				_CLASS_NAME_BATCH_ENGINE_IMPORT_TASK_EXECUTOR_IMPL,
+				LoggerTestUtil.ERROR)) {
+
+			HTTPTestUtil.customize(
+			).withCredentials(
+				user.getEmailAddress(), _PASSWORD
+			).apply(
+				() -> waitForFinish(
+					expectedExecuteStatus,
+					HTTPTestUtil.invokeToJSONObject(
+						JSONUtil.put(
+							_jsonFactory.createJSONObject(
+								organization.toString())
+						).toString(),
+						"headless-admin-user/v1.0/organizations/batch?" +
+							"updateStrategy=PARTIAL_UPDATE",
+						Http.Method.PUT))
+			);
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			if (Objects.equals(expectedExecuteStatus, "COMPLETED")) {
+				Assert.assertTrue(logEntries.isEmpty());
+
+				return;
+			}
+
+			LogEntry logEntry = logEntries.get(0);
+
+			Assert.assertEquals(
+				StringBundler.concat(
+					"User ", user.getUserId(), " must have ",
+					ActionKeys.ASSIGN_MEMBERS, " permission for ",
+					Role.class.getName(), " ", role.getRoleId()),
+				logEntry.getMessage());
+		}
+	}
+
 	private void _testDeleteAccountOrganizationWithPermission()
 		throws Exception {
 
@@ -1133,6 +1260,7 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 			serviceBuilderOrganization.getOrganizationId());
 
 		_assertProblemException(
+			"NOT_FOUND",
 			() -> organizationResource.deleteAccountOrganization(
 				_accountEntry.getAccountEntryId(),
 				String.valueOf(
@@ -1143,6 +1271,84 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 		organizationResource.deleteAccountOrganization(
 			_accountEntry.getAccountEntryId(),
 			String.valueOf(serviceBuilderOrganization.getOrganizationId()));
+	}
+
+	private void _testDeleteOrganizationByExternalReferenceCodeWithNumericExternalReferenceCode()
+		throws Exception {
+
+		Organization organization1 =
+			testDeleteOrganizationByExternalReferenceCode_addOrganization();
+
+		Organization organization2 = _addOrganization(organization1.getId());
+
+		organizationResource.deleteOrganizationByExternalReferenceCode(
+			organization1.getId());
+
+		assertEquals(
+			organization1,
+			organizationResource.getOrganization(organization1.getId()));
+
+		assertHttpResponseStatusCode(
+			404,
+			organizationResource.getOrganizationHttpResponse(
+				organization2.getId()));
+	}
+
+	private void _testDeleteOrganizationWithNumericExternalReferenceCode()
+		throws Exception {
+
+		Organization organization1 = testDeleteOrganization_addOrganization();
+
+		Organization organization2 = _addOrganization(organization1.getId());
+
+		organizationResource.deleteOrganization(organization1.getId());
+
+		Assert.assertNull(
+			_organizationLocalService.fetchOrganization(
+				GetterUtil.getLong(organization1.getId())));
+
+		assertEquals(
+			organization2,
+			organizationResource.getOrganization(organization2.getId()));
+	}
+
+	private void _testGetOrganizationChildOrganizationsPageWithNumericExternalReferenceCode()
+		throws Exception {
+
+		String organizationId =
+			testGetOrganizationChildOrganizationsPage_getOrganizationId();
+
+		Organization organization =
+			testGetOrganizationChildOrganizationsPage_addOrganization(
+				organizationId, randomOrganization());
+
+		_addOrganization(organizationId);
+
+		Page<Organization> page =
+			organizationResource.getOrganizationChildOrganizationsPage(
+				organizationId, null, null, null, Pagination.of(1, 10), null);
+
+		assertContains(organization, (List<Organization>)page.getItems());
+	}
+
+	private void _testGetOrganizationOrganizationsPageWithNumericExternalReferenceCode()
+		throws Exception {
+
+		String parentOrganizationId =
+			testGetOrganizationOrganizationsPage_getParentOrganizationId();
+
+		Organization organization =
+			testGetOrganizationOrganizationsPage_addOrganization(
+				parentOrganizationId, randomOrganization());
+
+		_addOrganization(parentOrganizationId);
+
+		Page<Organization> page =
+			organizationResource.getOrganizationOrganizationsPage(
+				parentOrganizationId, null, null, null, Pagination.of(1, 10),
+				null);
+
+		assertContains(organization, (List<Organization>)page.getItems());
 	}
 
 	private void _testGetOrganizationWithNestedFields() throws Exception {
@@ -1303,6 +1509,18 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 					userAccountBrief.getId() == user2.getUserId()));
 	}
 
+	private void _testGetOrganizationWithNumericExternalReferenceCode()
+		throws Exception {
+
+		Organization organization = testGetOrganization_addOrganization();
+
+		_addOrganization(organization.getId());
+
+		assertEquals(
+			organization,
+			organizationResource.getOrganization(organization.getId()));
+	}
+
 	private void _testGetOrganizationsPageWithFilter() throws Exception {
 		Page<Organization> page = organizationResource.getOrganizationsPage(
 			null, null, null, Pagination.of(1, 10), null);
@@ -1437,6 +1655,68 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 			ArrayUtil.containsAll(patchOrganization.getKeywords(), keywords));
 	}
 
+	private void _testPatchOrganizationWithNumericExternalReferenceCode()
+		throws Exception {
+
+		Organization postOrganization = testPatchOrganization_addOrganization();
+
+		Organization organization = _addOrganization(postOrganization.getId());
+
+		Organization patchOrganization = organizationResource.patchOrganization(
+			postOrganization.getId(), randomPatchOrganization());
+
+		Assert.assertEquals(
+			postOrganization.getId(), patchOrganization.getId());
+
+		assertEquals(
+			organization,
+			organizationResource.getOrganization(organization.getId()));
+	}
+
+	private void _testPatchOrganizationWithRoleBriefs() throws Exception {
+		Role role1 = _roleLocalService.getRole(
+			TestPropsValues.getCompanyId(), RoleConstants.ADMINISTRATOR);
+
+		com.liferay.portal.kernel.model.Organization
+			serviceBuilderOrganization = OrganizationTestUtil.addOrganization();
+
+		User user = UserTestUtil.addOrganizationAdminUser(
+			serviceBuilderOrganization);
+
+		_userLocalService.updatePassword(
+			user.getUserId(), _PASSWORD, _PASSWORD, false, true);
+
+		_patchOrganizationBatch(
+			"FAILED", serviceBuilderOrganization.getOrganizationId(), role1,
+			user);
+
+		Assert.assertFalse(
+			_roleLocalService.hasGroupRole(
+				serviceBuilderOrganization.getGroupId(), role1.getRoleId()));
+
+		Role role2 = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_addRoleUsers(role2, user, ActionKeys.VIEW);
+
+		_patchOrganizationBatch(
+			"FAILED", serviceBuilderOrganization.getOrganizationId(), role2,
+			user);
+
+		Assert.assertFalse(
+			_roleLocalService.hasGroupRole(
+				serviceBuilderOrganization.getGroupId(), role2.getRoleId()));
+
+		_addRoleUsers(role2, user, ActionKeys.ASSIGN_MEMBERS, ActionKeys.VIEW);
+
+		_patchOrganizationBatch(
+			"COMPLETED", serviceBuilderOrganization.getOrganizationId(), role2,
+			user);
+
+		Assert.assertTrue(
+			_roleLocalService.hasGroupRole(
+				serviceBuilderOrganization.getGroupId(), role2.getRoleId()));
+	}
+
 	private void _testPostAccountOrganization() throws Exception {
 		Organization organization =
 			testPostAccountOrganization_addOrganization();
@@ -1462,6 +1742,7 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 			testPostAccountOrganization_addOrganization();
 
 		_assertProblemException(
+			"NOT_FOUND",
 			() -> organizationResource.postAccountOrganization(
 				_accountEntry.getAccountEntryId(), organization.getId()));
 
@@ -1540,7 +1821,6 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 			{
 				externalReferenceCode = role2.getExternalReferenceCode();
 				name = role2.getName();
-				roleType = role2.getType();
 			}
 		};
 
@@ -1901,7 +2181,7 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 			organizationResource.postOrganizationHttpResponse(organization);
 
 		Assert.assertEquals(
-			Response.Status.FORBIDDEN.getStatusCode(),
+			Response.Status.NOT_FOUND.getStatusCode(),
 			httpResponse.getStatusCode());
 
 		organization = randomOrganization();
@@ -1912,7 +2192,7 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 			organization);
 
 		Assert.assertEquals(
-			Response.Status.FORBIDDEN.getStatusCode(),
+			Response.Status.NOT_FOUND.getStatusCode(),
 			httpResponse.getStatusCode());
 
 		_resourcePermissionLocalService.setResourcePermissions(
@@ -2013,10 +2293,32 @@ public class OrganizationResourceTest extends BaseOrganizationResourceTestCase {
 		Assert.assertTrue(putOrganization.getImageId() > 0);
 	}
 
+	private void _testPutOrganizationWithNumericExternalReferenceCode()
+		throws Exception {
+
+		Organization postOrganization = testPutOrganization_addOrganization();
+
+		Organization organization = _addOrganization(postOrganization.getId());
+
+		Organization putOrganization = organizationResource.putOrganization(
+			postOrganization.getId(), randomOrganization());
+
+		Assert.assertEquals(postOrganization.getId(), putOrganization.getId());
+
+		assertEquals(
+			organization,
+			organizationResource.getOrganization(organization.getId()));
+	}
+
 	private String[] _toEmailAddresses(List<User> users) {
 		return TransformUtil.transformToArray(
 			users, User::getEmailAddress, String.class);
 	}
+
+	private static final String
+		_CLASS_NAME_BATCH_ENGINE_IMPORT_TASK_EXECUTOR_IMPL =
+			"com.liferay.batch.engine.internal." +
+				"BatchEngineImportTaskExecutorImpl";
 
 	private static final String _PASSWORD = RandomTestUtil.randomString();
 

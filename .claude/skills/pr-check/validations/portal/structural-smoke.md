@@ -38,7 +38,7 @@ Run the selected scanners:
 (cd "${REPO_ROOT}/portal-kernel" && ant test-class -Dtest.class="ModulesStructureTest")
 ```
 
-Run only the scanners the table selected. A diff that matches no row selects none, which is not a failure: report **NOT APPLICABLE** and name the diff as outside every scanner's inputs.
+Run only the scanners the table selected. A diff that matches no row selects none, which is not a failure: report **NOT APPLICABLE**.
 
 Read the table's first column as basenames at any depth, except `portal-impl/src/portal-osgi-configuration.properties`, which is a path from the repository root. A deletion counts as touching, since removing one of these inputs changes the structure as surely as adding one.
 
@@ -62,6 +62,10 @@ PASS when every selected scanner reports `failures="0" errors="0"` with `tests` 
 
 A `.lfrbuild*` change selects `ModulesStructureTest` but is not asserted on by it. The only `.lfrbuild-portal` rule forbids the marker in archived modules and asserts nothing about live ones, so the scanner runs, checks the module tree's other invariants, and says nothing about the marker itself. Report the scanner's own result, and say that the marker change went unexamined here. [module-registration.md](module-registration.md) is what reports that case.
 
+## Notes
+
+Only these three scanners belong here. Do not add `Log4jConfigUtilTest` or `SampleSQLBuilderTest` — they do not run in CI, and **Java Unit Tests** skips them.
+
 ## Checklist
 
 One subitem per selected scanner:
@@ -71,10 +75,6 @@ One subitem per selected scanner:
 - [ ] portal-kernel: LibraryReferenceTest
 - [ ] portal-kernel: ModulesStructureTest
 ```
-
-## Notes
-
-Only these three scanners belong here. Do not add `Log4jConfigUtilTest` or `SampleSQLBuilderTest` — they do not run in CI, and **Java Unit Tests** skips them.
 
 ## Time Estimate
 

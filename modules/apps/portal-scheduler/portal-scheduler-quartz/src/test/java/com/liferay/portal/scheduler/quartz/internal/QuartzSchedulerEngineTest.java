@@ -29,6 +29,8 @@ import com.liferay.portal.kernel.util.PropsUtil;
 import com.liferay.portal.kernel.util.Tuple;
 import com.liferay.portal.kernel.uuid.PortalUUIDUtil;
 import com.liferay.portal.scheduler.quartz.internal.job.MessageSenderJob;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
 import java.io.ByteArrayInputStream;
@@ -124,9 +126,11 @@ public class QuartzSchedulerEngineTest {
 
 		_quartzSchedulerEngine = new QuartzSchedulerEngine();
 
-		PropsUtil.set(PropsKeys.SCHEDULER_ENABLED, "false");
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				QuartzSchedulerEngine.class.getName(), LoggerTestUtil.OFF)) {
 
-		_quartzSchedulerEngine.activate();
+			_quartzSchedulerEngine.activate();
+		}
 
 		ReflectionTestUtil.setFieldValue(
 			_quartzSchedulerEngine, "_jsonFactory", _setUpJSONFactory());
@@ -228,29 +232,6 @@ public class QuartzSchedulerEngineTest {
 	}
 
 	@Test
-	public void testDisableScheduler() {
-		PropsUtil.set(PropsKeys.SCHEDULER_ENABLED, "true");
-
-		_quartzSchedulerEngine.activate();
-
-		Boolean schedulerEngineEnabled = ReflectionTestUtil.getFieldValue(
-			_quartzSchedulerEngine, "_schedulerEngineEnabled");
-
-		Assert.assertTrue(schedulerEngineEnabled);
-
-		_quartzSchedulerEngine.deactivate();
-
-		PropsUtil.set(PropsKeys.SCHEDULER_ENABLED, "false");
-
-		_quartzSchedulerEngine.activate();
-
-		schedulerEngineEnabled = ReflectionTestUtil.getFieldValue(
-			_quartzSchedulerEngine, "_schedulerEngineEnabled");
-
-		Assert.assertFalse(schedulerEngineEnabled);
-	}
-
-	@Test
 	public void testMaxLengthValues() {
 		int descriptionMaxLength =
 			_quartzSchedulerEngine.getDescriptionMaxLength() +
@@ -266,8 +247,6 @@ public class QuartzSchedulerEngineTest {
 			PropsKeys.SCHEDULER_DESCRIPTION_MAX_LENGTH,
 			String.valueOf(descriptionMaxLength));
 
-		PropsUtil.set(PropsKeys.SCHEDULER_ENABLED, "false");
-
 		PropsUtil.set(
 			PropsKeys.SCHEDULER_GROUP_NAME_MAX_LENGTH,
 			String.valueOf(groupNameMaxLength));
@@ -276,7 +255,11 @@ public class QuartzSchedulerEngineTest {
 			PropsKeys.SCHEDULER_JOB_NAME_MAX_LENGTH,
 			String.valueOf(jobNameMaxLength));
 
-		_quartzSchedulerEngine.activate();
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				QuartzSchedulerEngine.class.getName(), LoggerTestUtil.OFF)) {
+
+			_quartzSchedulerEngine.activate();
+		}
 
 		Assert.assertEquals(
 			descriptionMaxLength,
@@ -623,9 +606,11 @@ public class QuartzSchedulerEngineTest {
 			List<String> groupNames = new ArrayList<>();
 
 			for (JobKey jobKey : _jobs.keySet()) {
-				if (!groupNames.contains(jobKey.getGroup())) {
-					groupNames.add(jobKey.getGroup());
+				if (groupNames.contains(jobKey.getGroup())) {
+					continue;
 				}
+
+				groupNames.add(jobKey.getGroup());
 			}
 
 			return groupNames;
@@ -638,9 +623,11 @@ public class QuartzSchedulerEngineTest {
 			String groupName = groupMatcher.getCompareToValue();
 
 			for (JobKey jobKey : _jobs.keySet()) {
-				if (Objects.equals(jobKey.getGroup(), groupName)) {
-					jobKeys.add(jobKey);
+				if (!Objects.equals(jobKey.getGroup(), groupName)) {
+					continue;
 				}
+
+				jobKeys.add(jobKey);
 			}
 
 			return jobKeys;
@@ -758,9 +745,11 @@ public class QuartzSchedulerEngineTest {
 			String groupName = groupMatcher.getCompareToValue();
 
 			for (JobKey jobKey : _jobs.keySet()) {
-				if (Objects.equals(jobKey.getGroup(), groupName)) {
-					pauseJob(jobKey);
+				if (!Objects.equals(jobKey.getGroup(), groupName)) {
+					continue;
 				}
+
+				pauseJob(jobKey);
 			}
 		}
 
@@ -816,9 +805,11 @@ public class QuartzSchedulerEngineTest {
 			String groupName = groupMatcher.getCompareToValue();
 
 			for (JobKey jobKey : _jobs.keySet()) {
-				if (Objects.equals(jobKey.getGroup(), groupName)) {
-					resumeJob(jobKey);
+				if (!Objects.equals(jobKey.getGroup(), groupName)) {
+					continue;
 				}
+
+				resumeJob(jobKey);
 			}
 		}
 

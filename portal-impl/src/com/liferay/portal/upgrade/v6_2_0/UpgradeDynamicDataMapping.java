@@ -66,7 +66,7 @@ public class UpgradeDynamicDataMapping extends UpgradeProcess {
 	protected void updateSchema() throws Exception {
 		try (LoggingTimer loggingTimer = new LoggingTimer()) {
 			alterTableAddColumn("DDMTemplate", "classNameId", "LONG");
-			alterColumnName("DDMTemplate", "structureId", "classPK LONG");
+			alterColumnName("DDMTemplate", "structureId", "classPK");
 
 			long classNameId = PortalUtil.getClassNameId(
 				"com.liferay.portlet.dynamicdatamapping.model.DDMStructure");
@@ -83,8 +83,7 @@ public class UpgradeDynamicDataMapping extends UpgradeProcess {
 	}
 
 	protected void updateStructure(
-			long structureId, String structureKey, String xsd)
-		throws Exception {
+		long structureId, String structureKey, String xsd) {
 
 		try (PreparedStatement preparedStatement = connection.prepareStatement(
 				"update DDMStructure set structureKey = ?, xsd = ? where " +
@@ -129,7 +128,7 @@ public class UpgradeDynamicDataMapping extends UpgradeProcess {
 		}
 	}
 
-	protected void updateStructuresClassNameId() throws Exception {
+	protected void updateStructuresClassNameId() {
 		try (LoggingTimer loggingTimer = new LoggingTimer();
 			PreparedStatement preparedStatement = connection.prepareStatement(
 				"update DDMStructure set classNameId = ? where classNameId = " +

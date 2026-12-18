@@ -14,7 +14,6 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.editor.configuration.EditorConfiguration;
 import com.liferay.portal.kernel.editor.configuration.EditorConfigurationFactoryUtil;
 import com.liferay.portal.kernel.json.JSONArray;
-import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Group;
@@ -165,10 +164,6 @@ public class ContentPageEditorDefaultEditorConfigurationTest {
 		JSONArray selectionsStylesJSONArray = stylesJSONObject.getJSONArray(
 			"selections");
 
-		Assert.assertEquals(
-			selectionsStylesJSONArray.toString(), 4,
-			selectionsStylesJSONArray.length());
-
 		JSONObject selectionsStylesJSONObject =
 			selectionsStylesJSONArray.getJSONObject(0);
 
@@ -217,6 +212,10 @@ public class ContentPageEditorDefaultEditorConfigurationTest {
 				"test", "AlloyEditor.SelectionTest.table"
 			).toString(),
 			selectionsStylesJSONObject.toString());
+
+		Assert.assertEquals(
+			selectionsStylesJSONArray.toString(), 4,
+			selectionsStylesJSONArray.length());
 	}
 
 	private JSONObject _getEditorConfigurationConfigJSONObject(
@@ -283,9 +282,6 @@ public class ContentPageEditorDefaultEditorConfigurationTest {
 
 	@DeleteAfterTestRun
 	private Group _group;
-
-	@Inject
-	private JSONFactory _jsonFactory;
 
 	private ThemeDisplay _themeDisplay;
 

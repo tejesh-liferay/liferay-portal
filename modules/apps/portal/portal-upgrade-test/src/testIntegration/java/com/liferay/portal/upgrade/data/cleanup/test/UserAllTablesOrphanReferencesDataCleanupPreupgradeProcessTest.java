@@ -15,6 +15,7 @@ import com.liferay.portal.kernel.instance.PortalInstancePool;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.upgrade.UpgradeProcess;
 import com.liferay.portal.kernel.upgrade.data.cleanup.UserAllTablesOrphanReferencesDataCleanupPreupgradeProcess;
@@ -72,9 +73,9 @@ public class UserAllTablesOrphanReferencesDataCleanupPreupgradeProcessTest
 				StringBundler.concat(
 					"insert into Layout (mvccVersion, ctCollectionId, plid, ",
 					"groupId, companyId, userId, layoutId) values (0, 0, ",
-					RandomTestUtil.nextLong(), ", ", RandomTestUtil.nextLong(),
-					", ", _companyId, ", ", _userId, ", ",
-					RandomTestUtil.nextLong(), ")"));
+					RandomTestUtil.nextLong(), ", ",
+					TestPropsValues.getGroupId(), ", ", _companyId, ", ",
+					_userId, ", ", RandomTestUtil.nextLong(), ")"));
 			db.runSQL(
 				connection,
 				StringBundler.concat(
@@ -92,6 +93,13 @@ public class UserAllTablesOrphanReferencesDataCleanupPreupgradeProcessTest
 				StringBundler.concat(
 					"insert into OpenIdConnectUser (mvccVersion, ",
 					"openIdConnectUserId, companyId, userId) values (0, ",
+					RandomTestUtil.nextLong(), ", ", _companyId, ", ", _userId,
+					")"));
+			db.runSQL(
+				connection,
+				StringBundler.concat(
+					"insert into RememberMeToken (mvccVersion, ",
+					"rememberMeTokenId, companyId, userId) values (0, ",
 					RandomTestUtil.nextLong(), ", ", _companyId, ", ", _userId,
 					")"));
 			db.runSQL(
@@ -164,6 +172,16 @@ public class UserAllTablesOrphanReferencesDataCleanupPreupgradeProcessTest
 				message,
 				message.contains(
 					StringBundler.concat(
+						"Table ", dbInspector.normalizeName("RememberMeToken"),
+						", 1 row deleted because ",
+						dbInspector.normalizeName("userId"), StringPool.SPACE,
+						_userId, " was not found in column ",
+						dbInspector.normalizeName("userId"), " from table ",
+						dbInspector.normalizeName("User_"))));
+			Assert.assertTrue(
+				message,
+				message.contains(
+					StringBundler.concat(
 						"Table ", dbInspector.normalizeName("Users_Roles"),
 						", 1 row deleted because ",
 						dbInspector.normalizeName("userId"), StringPool.SPACE,
@@ -196,7 +214,7 @@ public class UserAllTablesOrphanReferencesDataCleanupPreupgradeProcessTest
 		return new UserAllTablesOrphanReferencesDataCleanupPreupgradeProcess();
 	}
 
-	private static final String _TABLE_NAME = "TestTable";
+	private static final String _TABLE_NAME = "r_TestTable";
 
 	private User _adminUser;
 	private long _companyId;

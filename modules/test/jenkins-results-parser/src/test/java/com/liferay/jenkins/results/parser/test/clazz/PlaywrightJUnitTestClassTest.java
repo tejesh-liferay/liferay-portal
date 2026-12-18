@@ -58,6 +58,32 @@ public class PlaywrightJUnitTestClassTest
 	}
 
 	@Test
+	public void testGetSpecFilePath() throws Exception {
+		String specFilePath = JenkinsResultsParserUtil.combine(
+			RandomTestUtil.randomString(), "/main/",
+			RandomTestUtil.randomString(), ".spec.ts");
+
+		PlaywrightJUnitTestClass playwrightJUnitTestClass =
+			_newPlaywrightJUnitTestClass(
+				new File(
+					temporaryFolder.getRoot(),
+					"modules/test/playwright/tests/" + specFilePath));
+
+		testEquals(specFilePath, playwrightJUnitTestClass.getSpecFilePath());
+
+		specFilePath = "tests/" + RandomTestUtil.randomString() + ".spec.ts";
+
+		playwrightJUnitTestClass = _newPlaywrightJUnitTestClass(
+			new File(
+				temporaryFolder.getRoot(),
+				JenkinsResultsParserUtil.combine(
+					"workspaces/", RandomTestUtil.randomString(),
+					"/playwright-custom/", specFilePath)));
+
+		testEquals(specFilePath, playwrightJUnitTestClass.getSpecFilePath());
+	}
+
+	@Test
 	public void testGetWorkspaceName() throws Exception {
 		String workspaceName = RandomTestUtil.randomString();
 
@@ -69,24 +95,90 @@ public class PlaywrightJUnitTestClassTest
 		_testGetWorkspaceName(null, null, null);
 		_testGetWorkspaceName(
 			workspaceName, null, "workspace.name=" + workspaceName);
+
+		_testGetWorkspaceNameWorkspaceSpec(
+			"workspace.name=" + RandomTestUtil.randomString());
+		_testGetWorkspaceNameWorkspaceSpec(null);
+	}
+
+	@Test
+	public void testGetWorkspaceSpecFilePath() throws Exception {
+		PlaywrightJUnitTestClass playwrightJUnitTestClass =
+			_newPlaywrightJUnitTestClass(
+				new File(
+					temporaryFolder.getRoot(),
+					JenkinsResultsParserUtil.combine(
+						"modules/test/playwright/tests/",
+						RandomTestUtil.randomString(), "/main/",
+						RandomTestUtil.randomString(), ".spec.ts")));
+
+		testEquals(null, playwrightJUnitTestClass.getWorkspaceSpecFilePath());
+
+		String workspaceSpecFilePath = JenkinsResultsParserUtil.combine(
+			RandomTestUtil.randomString(), "/playwright-custom/tests/",
+			RandomTestUtil.randomString(), ".spec.ts");
+
+		playwrightJUnitTestClass = _newPlaywrightJUnitTestClass(
+			new File(
+				temporaryFolder.getRoot(),
+				"workspaces/" + workspaceSpecFilePath));
+
+		testEquals(
+			workspaceSpecFilePath,
+			playwrightJUnitTestClass.getWorkspaceSpecFilePath());
+	}
+
+	@Test
+	public void testIsAnalyticsCloudEnabled() throws Exception {
+		_testIsAnalyticsCloudEnabled(
+			false, RandomTestUtil.randomString() + "=",
+			RandomTestUtil.randomString() + "\n\n# start_analytics_cloud");
+		_testIsAnalyticsCloudEnabled(
+			false, RandomTestUtil.randomString() + "=",
+			RandomTestUtil.randomString());
+		_testIsAnalyticsCloudEnabled(
+			false, RandomTestUtil.randomString() + "=", null);
+		_testIsAnalyticsCloudEnabled(
+			true, "analytics.cloud.enabled=true", null);
+		_testIsAnalyticsCloudEnabled(
+			true, RandomTestUtil.randomString() + "=",
+			RandomTestUtil.randomString() + "\n\nstart_analytics_cloud");
+		_testIsAnalyticsCloudEnabled(
+			true, null,
+			RandomTestUtil.randomString() + "\n\nstart_analytics_cloud");
 	}
 
 	@Rule
 	public TemporaryFolder temporaryFolder = new TemporaryFolder();
 
-	private PlaywrightJUnitTestClass _newPlaywrightJUnitTestClass(
-			String nestedTestPropertiesContent,
-			String projectTestPropertiesContent)
+	private PlaywrightJUnitTestClass _newPlaywrightJUnitTestClass(File specFile)
 		throws Exception {
 
+		JenkinsResultsParserUtil.write(specFile, RandomTestUtil.randomString());
+
+		return new PlaywrightJUnitTestClass(_batchTestClassGroup, specFile);
+	}
+
+	private PlaywrightJUnitTestClass _newPlaywrightJUnitTestClass(
+			String nestedTestPropertiesContent,
+			String projectTestPropertiesContent, String setUpContent)
+		throws Exception {
+
+		File playwrightDir = new File(
+			temporaryFolder.getRoot(), "modules/test/playwright");
+
 		File projectDir = new File(
-			temporaryFolder.getRoot(),
-			"modules/test/playwright/tests/" + RandomTestUtil.randomString() +
-				"/main");
+			playwrightDir, "tests/" + RandomTestUtil.randomString() + "/main");
 
 		File specDir = new File(projectDir, RandomTestUtil.randomString());
 
 		specDir.mkdirs();
+
+		JenkinsResultsParserUtil.write(
+			new File(playwrightDir, "test.properties"),
+			RandomTestUtil.randomString() + "=");
+		JenkinsResultsParserUtil.write(
+			new File(projectDir, "config.ts"), RandomTestUtil.randomString());
 
 		if (nestedTestPropertiesContent != null) {
 			JenkinsResultsParserUtil.write(
@@ -100,6 +192,11 @@ public class PlaywrightJUnitTestClassTest
 				projectTestPropertiesContent);
 		}
 
+		if (setUpContent != null) {
+			JenkinsResultsParserUtil.write(
+				new File(projectDir, "env/set_up.sh"), setUpContent);
+		}
+
 		File specFile = new File(
 			specDir, RandomTestUtil.randomString() + ".spec.ts");
 
@@ -111,7 +208,8 @@ public class PlaywrightJUnitTestClassTest
 		throws Exception {
 
 		PlaywrightJUnitTestClass playwrightJUnitTestClass =
-			_newPlaywrightJUnitTestClass(null, projectTestPropertiesContent);
+			_newPlaywrightJUnitTestClass(
+				null, projectTestPropertiesContent, null);
 
 		JSONObject jsonObject = playwrightJUnitTestClass.getJSONObject();
 
@@ -131,10 +229,60 @@ public class PlaywrightJUnitTestClassTest
 
 		PlaywrightJUnitTestClass playwrightJUnitTestClass =
 			_newPlaywrightJUnitTestClass(
-				nestedTestPropertiesContent, projectTestPropertiesContent);
+				nestedTestPropertiesContent, projectTestPropertiesContent,
+				null);
 
 		testEquals(
 			expectedWorkspaceName, playwrightJUnitTestClass.getWorkspaceName());
+	}
+
+	private void _testGetWorkspaceNameWorkspaceSpec(
+			String workspaceTestPropertiesContent)
+		throws Exception {
+
+		String workspaceName = RandomTestUtil.randomString();
+
+		File workspaceDir = new File(
+			temporaryFolder.getRoot(), "workspaces/" + workspaceName);
+
+		if (workspaceTestPropertiesContent != null) {
+			JenkinsResultsParserUtil.write(
+				new File(workspaceDir, "test.properties"),
+				workspaceTestPropertiesContent);
+		}
+
+		PlaywrightJUnitTestClass playwrightJUnitTestClass =
+			_newPlaywrightJUnitTestClass(
+				new File(
+					workspaceDir,
+					JenkinsResultsParserUtil.combine(
+						"playwright-custom/tests/",
+						RandomTestUtil.randomString(), ".spec.ts")));
+
+		testEquals(workspaceName, playwrightJUnitTestClass.getWorkspaceName());
+
+		PlaywrightJUnitTestClass rebuiltPlaywrightJUnitTestClass =
+			new PlaywrightJUnitTestClass(
+				_batchTestClassGroup,
+				new JSONObject(
+					String.valueOf(playwrightJUnitTestClass.getJSONObject())));
+
+		testEquals(
+			workspaceName, rebuiltPlaywrightJUnitTestClass.getWorkspaceName());
+	}
+
+	private void _testIsAnalyticsCloudEnabled(
+			boolean expectedAnalyticsCloudEnabled,
+			String projectTestPropertiesContent, String setUpContent)
+		throws Exception {
+
+		PlaywrightJUnitTestClass playwrightJUnitTestClass =
+			_newPlaywrightJUnitTestClass(
+				null, projectTestPropertiesContent, setUpContent);
+
+		testEquals(
+			expectedAnalyticsCloudEnabled,
+			playwrightJUnitTestClass.isAnalyticsCloudEnabled());
 	}
 
 	private final BatchTestClassGroup _batchTestClassGroup = Mockito.mock(

@@ -11,8 +11,14 @@ import {render, screen, waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 
+import CommentService from '../../../../src/main/resources/META-INF/resources/js/content_editor/services/CommentService';
 import ObjectEntryService from '../../../../src/main/resources/META-INF/resources/js/main_view/info_panel/services/ObjectEntryService';
 import ViewAsset from '../../../../src/main/resources/META-INF/resources/js/main_view/view_asset/ViewAsset';
+import {addParams} from '../../__mocks__/frontend-js-web';
+
+jest.mock('@ckeditor/ckeditor5-react', () => ({
+	CKEditor: () => <div />,
+}));
 
 jest.mock(
 	'../../../../src/main/resources/META-INF/resources/js/common/components/AssetPreview',
@@ -46,22 +52,6 @@ jest.mock(
 		return Toolbar;
 	}
 );
-
-jest.mock(
-	'../../../../src/main/resources/META-INF/resources/js/content_editor/components/panels/CommentsPanel',
-	() =>
-		function CommentsPanel() {
-			return <div data-testid="comments-panel" />;
-		}
-);
-
-const mockLiferayLanguageGet = jest.fn((key: string) => key);
-
-(global as any).Liferay = {
-	Language: {
-		get: mockLiferayLanguageGet,
-	},
-};
 
 const mockItem = {
 	actions: {},
@@ -102,6 +92,12 @@ const defaultProps = {
 describe('ViewAsset', () => {
 	beforeEach(() => {
 		jest.clearAllMocks();
+
+		addParams.mockReturnValue('/url?params');
+
+		jest.spyOn(CommentService, 'getComments').mockResolvedValue({
+			data: [],
+		} as any);
 
 		jest.spyOn(ObjectEntryService, 'getObjectEntry').mockResolvedValue({
 			data: mockItem,
@@ -157,15 +153,43 @@ describe('ViewAsset', () => {
 		});
 	});
 
-	it('does not render comments button when hasCommentPermission is false', async () => {
+	it('does not render the comment editor when hasCommentPermission is false', async () => {
 		render(<ViewAsset {...defaultProps} hasCommentPermission={false} />);
 
-		await waitFor(() => {
-			expect(screen.getByText('Mock Asset Title')).toBeInTheDocument();
-		});
+		await userEvent.click(
+			await screen.findByRole('button', {name: 'show-comments'})
+		);
+
+		expect(screen.queryByText('add-comment')).not.toBeInTheDocument();
+	});
+
+	it('tells that comments cannot be added when hasCommentPermission is false and there are no comments', async () => {
+		render(<ViewAsset {...defaultProps} hasCommentPermission={false} />);
+
+		await userEvent.click(
+			await screen.findByRole('button', {name: 'show-comments'})
+		);
 
 		expect(
-			screen.queryByRole('button', {name: 'show-comments'})
+			await screen.findByText('there-are-no-comments-yet')
+		).toBeInTheDocument();
+		expect(
+			screen.getByText('you-do-not-have-permission-to-add-comments')
+		).toBeInTheDocument();
+	});
+
+	it('does not tell that comments cannot be added when hasCommentPermission is true', async () => {
+		render(<ViewAsset {...defaultProps} />);
+
+		await userEvent.click(
+			await screen.findByRole('button', {name: 'show-comments'})
+		);
+
+		expect(
+			await screen.findByText('there-are-no-comments-yet')
+		).toBeInTheDocument();
+		expect(
+			screen.queryByText('you-do-not-have-permission-to-add-comments')
 		).not.toBeInTheDocument();
 	});
 
@@ -185,7 +209,7 @@ describe('ViewAsset', () => {
 		await userEvent.click(commentsButton);
 
 		expect(screen.getByText('comments')).toBeInTheDocument();
-		expect(screen.getByTestId('comments-panel')).toBeInTheDocument();
+		expect(screen.getByText('add-comment')).toBeInTheDocument();
 	});
 
 	it('transforms item if it does not have embedded property', async () => {

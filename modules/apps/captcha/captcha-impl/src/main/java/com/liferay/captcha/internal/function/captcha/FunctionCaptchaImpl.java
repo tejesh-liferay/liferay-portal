@@ -206,9 +206,11 @@ public class FunctionCaptchaImpl extends SimpleCaptchaImpl {
 			for (int i = 0; i < jsonArray.length(); i++) {
 				sb.append(jsonArray.getString(i));
 
-				if (i < (jsonArray.length() - 1)) {
-					sb.append(StringPool.COMMA_AND_SPACE);
+				if (i >= (jsonArray.length() - 1)) {
+					continue;
 				}
+
+				sb.append(StringPool.COMMA_AND_SPACE);
 			}
 
 			throw new CaptchaConfigurationException(
@@ -250,8 +252,7 @@ public class FunctionCaptchaImpl extends SimpleCaptchaImpl {
 	@Reference
 	private CompanyLocalService _companyLocalService;
 
-	private volatile FunctionCaptchaImplConfiguration
-		_functionCaptchaImplConfiguration;
+	private FunctionCaptchaImplConfiguration _functionCaptchaImplConfiguration;
 
 	@Reference
 	private GroupLocalService _groupLocalService;

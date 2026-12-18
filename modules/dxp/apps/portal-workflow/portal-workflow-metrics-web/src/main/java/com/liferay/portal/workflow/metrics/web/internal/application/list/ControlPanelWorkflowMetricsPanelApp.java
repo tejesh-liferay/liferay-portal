@@ -13,7 +13,9 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Portlet;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.search.capabilities.SearchCapabilities;
-import com.liferay.portal.workflow.metrics.web.internal.constants.WorkflowMetricsPortletKeys;
+import com.liferay.portal.workflow.constants.WorkflowPortletKeys;
+
+import jakarta.servlet.ServletContext;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -36,13 +38,14 @@ public class ControlPanelWorkflowMetricsPanelApp extends BasePanelApp {
 	}
 
 	@Override
-	public Portlet getPortlet() {
-		return _portlet;
+	public String getIconURL() {
+		return _servletContext.getContextPath() +
+			"/images/workflow_metrics/app_icon.svg";
 	}
 
 	@Override
-	public String getPortletId() {
-		return WorkflowMetricsPortletKeys.WORKFLOW_METRICS;
+	public Portlet getPortlet() {
+		return _portlet;
 	}
 
 	@Override
@@ -57,11 +60,16 @@ public class ControlPanelWorkflowMetricsPanelApp extends BasePanelApp {
 	}
 
 	@Reference(
-		target = "(jakarta.portlet.name=" + WorkflowMetricsPortletKeys.WORKFLOW_METRICS + ")"
+		target = "(jakarta.portlet.name=" + WorkflowPortletKeys.WORKFLOW_METRICS + ")"
 	)
 	private Portlet _portlet;
 
 	@Reference
 	private SearchCapabilities _searchCapabilities;
+
+	@Reference(
+		target = "(osgi.web.symbolicname=com.liferay.portal.workflow.metrics.web)"
+	)
+	private ServletContext _servletContext;
 
 }

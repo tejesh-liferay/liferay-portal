@@ -19,7 +19,6 @@ import com.liferay.asset.list.web.internal.display.context.InfoCollectionProvide
 import com.liferay.asset.list.web.internal.display.context.InfoCollectionProviderItemsDisplayContext;
 import com.liferay.asset.list.web.internal.display.context.SelectStructureFieldDisplayContext;
 import com.liferay.asset.list.web.internal.servlet.taglib.util.ListItemsActionDropdownItems;
-import com.liferay.asset.util.AssetRendererFactoryClassProvider;
 import com.liferay.document.library.kernel.service.DLAppService;
 import com.liferay.dynamic.data.mapping.util.DDMIndexer;
 import com.liferay.info.display.url.provider.InfoEditURLProviderRegistry;
@@ -31,6 +30,7 @@ import com.liferay.portal.kernel.portlet.bridges.mvc.MVCPortlet;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
+import com.liferay.portal.kernel.util.Validator;
 import com.liferay.segments.configuration.provider.SegmentsConfigurationProvider;
 
 import jakarta.portlet.Portlet;
@@ -81,9 +81,7 @@ public class AssetListPortlet extends MVCPortlet {
 				_assetListAssetEntryProvider, renderRequest, renderResponse));
 
 		AssetListDisplayContext assetListDisplayContext =
-			new AssetListDisplayContext(
-				_assetRendererFactoryClassProvider, renderRequest,
-				renderResponse);
+			new AssetListDisplayContext(renderRequest, renderResponse);
 
 		renderRequest.setAttribute(
 			AssetListWebKeys.ASSET_LIST_DISPLAY_CONTEXT,
@@ -93,7 +91,6 @@ public class AssetListPortlet extends MVCPortlet {
 		renderRequest.setAttribute(
 			AssetListWebKeys.EDIT_ASSET_LIST_DISPLAY_CONTEXT,
 			new EditAssetListDisplayContext(
-				_assetRendererFactoryClassProvider,
 				_infoSearchClassMapperRegistry, _itemSelector,
 				_objectDefinitionLocalService, renderRequest, renderResponse,
 				_segmentsConfigurationProvider,
@@ -118,8 +115,7 @@ public class AssetListPortlet extends MVCPortlet {
 		renderRequest.setAttribute(
 			AssetListWebKeys.SELECT_STRUCTURE_FIELD_DISPLAY_CONTEXT,
 			new SelectStructureFieldDisplayContext(
-				_assetRendererFactoryClassProvider, renderRequest,
-				renderResponse));
+				renderRequest, renderResponse));
 
 		super.doDispatch(renderRequest, renderResponse);
 	}
@@ -146,6 +142,14 @@ public class AssetListPortlet extends MVCPortlet {
 			return new UnicodeProperties();
 		}
 
+		String audienceEntryERC = assetListDisplayContext.getAudienceEntryERC();
+
+		if (Validator.isNotNull(audienceEntryERC)) {
+			return UnicodePropertiesBuilder.load(
+				assetListEntry.getTypeSettings(audienceEntryERC)
+			).build();
+		}
+
 		return UnicodePropertiesBuilder.load(
 			assetListEntry.getTypeSettings(
 				assetListDisplayContext.getSegmentsEntryId())
@@ -158,10 +162,6 @@ public class AssetListPortlet extends MVCPortlet {
 
 	@Reference
 	private AssetListAssetEntryProvider _assetListAssetEntryProvider;
-
-	@Reference
-	private AssetRendererFactoryClassProvider
-		_assetRendererFactoryClassProvider;
 
 	@Reference
 	private DDMIndexer _ddmIndexer;

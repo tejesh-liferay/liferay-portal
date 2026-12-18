@@ -7,6 +7,7 @@ import {fetch} from 'frontend-js-web';
 
 import {contextUrl} from '../constants';
 
+export const aiHubBaseURL = '/o/ai-hub';
 export const userBaseURL = '/o/headless-admin-user/v1.0';
 export const workflowBaseURL = '/o/headless-admin-workflow/v1.0';
 
@@ -50,6 +51,16 @@ export function retrieveAccountRoles(accountId: number) {
 	});
 }
 
+export function retrieveDefaultModelProvider() {
+	return fetch(
+		`${window.location.origin}${contextUrl}${aiHubBaseURL}/v1.0/model-providers?fields=defaultChatModelName,externalReferenceCode,markedAsDefault&pageSize=-1`,
+		{
+			headers: HEADERS,
+			method: 'GET',
+		}
+	);
+}
+
 export function retrieveDefinitionRequest(
 	definitionName: string,
 	versionNumber: number
@@ -66,7 +77,73 @@ export function retrieveDefinitionRequest(
 	});
 }
 
-export function retrieveRoleById(roleId: number) {
+export function retrieveMCPServers(
+	accountEntryId: number,
+	externalReferenceCodes?: string[]
+) {
+	let filter = `r_accountToAIHubMCPServers_accountEntryId eq '${accountEntryId}'`;
+
+	if (externalReferenceCodes) {
+		filter = `${filter} and externalReferenceCode in (${externalReferenceCodes
+			.map(
+				(externalReferenceCode) =>
+					`'${externalReferenceCode.replace(/'/g, "''")}'`
+			)
+			.join(',')})`;
+	}
+
+	const searchParams = new URLSearchParams({
+		fields: 'active,externalReferenceCode,title',
+		filter,
+		pageSize: '-1',
+		sort: 'title:asc',
+	});
+
+	return fetch(
+		`${window.location.origin}${contextUrl}${aiHubBaseURL}/mcp-servers?${searchParams.toString()}`,
+		{
+			headers: HEADERS,
+			method: 'GET',
+		}
+	);
+}
+
+export function retrieveModelProviderModels(
+	modelProviderExternalReferenceCode: string
+) {
+	return fetch(
+		`${window.location.origin}${contextUrl}${aiHubBaseURL}/v1.0/model-providers/by-external-reference-code/${encodeURIComponent(modelProviderExternalReferenceCode)}/models`,
+		{
+			headers: HEADERS,
+			method: 'GET',
+		}
+	);
+}
+
+export function retrieveModelProviders() {
+	return fetch(
+		`${window.location.origin}${contextUrl}${aiHubBaseURL}/model-providers?fields=externalReferenceCode,title&pageSize=-1&sort=title:asc`,
+		{
+			headers: HEADERS,
+			method: 'GET',
+		}
+	);
+}
+
+export function retrieveRole(
+	roleExternalReferenceCode: string,
+	roleId: number
+) {
+	if (roleExternalReferenceCode) {
+		return fetch(
+			`${window.location.origin}${contextUrl}${userBaseURL}/roles/by-external-reference-code/${encodeURIComponent(roleExternalReferenceCode)}`,
+			{
+				headers: HEADERS,
+				method: 'GET',
+			}
+		);
+	}
+
 	return fetch(
 		`${window.location.origin}${contextUrl}${userBaseURL}/roles/${roleId}`,
 		{
@@ -79,6 +156,29 @@ export function retrieveRoleById(roleId: number) {
 export function retrieveRoles() {
 	return fetch(
 		`${window.location.origin}${contextUrl}${userBaseURL}/roles?fields=id,name,roleType&pageSize=-1`,
+		{
+			headers: HEADERS,
+			method: 'GET',
+		}
+	);
+}
+
+export function retrieveUser(
+	userExternalReferenceCode: string,
+	userId: number
+) {
+	if (userExternalReferenceCode) {
+		return fetch(
+			`${window.location.origin}${contextUrl}${userBaseURL}/user-accounts/by-external-reference-code/${encodeURIComponent(userExternalReferenceCode)}`,
+			{
+				headers: HEADERS,
+				method: 'GET',
+			}
+		);
+	}
+
+	return fetch(
+		`${window.location.origin}${contextUrl}${userBaseURL}/user-accounts/${userId}`,
 		{
 			headers: HEADERS,
 			method: 'GET',

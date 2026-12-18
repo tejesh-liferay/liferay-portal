@@ -6,9 +6,10 @@
 package com.liferay.portal.configuration.persistence.internal.upgrade.v1_0_3;
 
 import com.liferay.petra.io.unsync.UnsyncByteArrayInputStream;
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.upgrade.UpgradeProcess;
 import com.liferay.portal.kernel.util.Validator;
+
+import java.nio.charset.StandardCharsets;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -51,16 +52,19 @@ public class ConfigurationUpgradeProcess extends UpgradeProcess {
 					Dictionary<String, String> dictionary =
 						ConfigurationHandler.read(
 							new UnsyncByteArrayInputStream(
-								dictionaryString.getBytes(StringPool.UTF8)));
+								dictionaryString.getBytes(
+									StandardCharsets.UTF_8)));
 
-					if (!_FILTER_VALUE.equals(dictionary.get(_FILTER_KEY))) {
-						dictionary.put(_FILTER_KEY, _FILTER_VALUE);
-
-						Configuration configuration =
-							_configurationAdmin.getConfiguration(_PID, "?");
-
-						configuration.update(dictionary);
+					if (_FILTER_VALUE.equals(dictionary.get(_FILTER_KEY))) {
+						continue;
 					}
+
+					dictionary.put(_FILTER_KEY, _FILTER_VALUE);
+
+					Configuration configuration =
+						_configurationAdmin.getConfiguration(_PID, "?");
+
+					configuration.update(dictionary);
 				}
 			}
 		}

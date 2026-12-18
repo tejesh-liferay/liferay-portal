@@ -5,10 +5,13 @@
 
 package com.liferay.jenkins.results.parser;
 
+import java.io.FileNotFoundException;
 import java.io.IOException;
 
 import java.util.HashMap;
 import java.util.Map;
+
+import org.apache.http.client.utils.URIBuilder;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -27,17 +30,14 @@ public class JenkinsAPIUtil {
 			return null;
 		}
 
-		StringBuffer sb = new StringBuffer();
-
-		sb.append(JenkinsResultsParserUtil.getLocalURL(jenkinsURL));
-		sb.append("/api/json");
+		URIBuilder uriBuilder = JenkinsResultsParserUtil.newURIBuilder(
+			JenkinsResultsParserUtil.getLocalURL(jenkinsURL) + "/api/json");
 
 		if (tree != null) {
-			sb.append("?tree=");
-			sb.append(tree);
+			uriBuilder.addParameter("tree", tree);
 		}
 
-		final String jenkinsAPIURL = sb.toString();
+		String jenkinsAPIURL = uriBuilder.toString();
 
 		Retryable<JSONObject> retryable = new Retryable<JSONObject>() {
 
@@ -102,18 +102,17 @@ public class JenkinsAPIUtil {
 	public static JSONObject getLastCompletedBuildJSONObject(
 		String jobURL, String tree) {
 
-		StringBuffer sb = new StringBuffer();
-
-		sb.append(JenkinsResultsParserUtil.getLocalURL(jobURL));
-		sb.append("/lastCompletedBuild/api/json");
-
-		if (tree != null) {
-			sb.append("?tree=");
-			sb.append(tree);
-		}
-
 		try {
-			return JenkinsResultsParserUtil.toJSONObject(sb.toString(), false);
+			URIBuilder uriBuilder = JenkinsResultsParserUtil.newURIBuilder(
+				JenkinsResultsParserUtil.getLocalURL(jobURL) +
+					"/lastCompletedBuild/api/json");
+
+			if (tree != null) {
+				uriBuilder.addParameter("tree", tree);
+			}
+
+			return JenkinsResultsParserUtil.toJSONObject(
+				uriBuilder.toString(), false);
 		}
 		catch (IOException ioException) {
 			throw new RuntimeException("Unable to get build JSON", ioException);
@@ -125,6 +124,26 @@ public class JenkinsAPIUtil {
 			getLastCompletedBuildJSONObject(jobURL, "number");
 
 		return lastCompletedBuildJSONObject.getInt("number");
+	}
+
+	public static boolean isBuildAvailable(String buildURL) {
+		if (!JenkinsResultsParserUtil.isURL(buildURL)) {
+			return true;
+		}
+
+		try {
+			JenkinsResultsParserUtil.toString(
+				JenkinsResultsParserUtil.getLocalURL(buildURL) +
+					"/api/json?tree=number",
+				false, 0, 0, 5000);
+		}
+		catch (FileNotFoundException fileNotFoundException) {
+			return false;
+		}
+		catch (IOException ioException) {
+		}
+
+		return true;
 	}
 
 }

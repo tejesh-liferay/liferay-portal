@@ -1,5 +1,6 @@
 import Card from 'shared/components/Card';
 import ClayButton from '@clayui/button';
+import ClayLabel, {LabelDisplayType} from '@clayui/label';
 import ClayLink from '@clayui/link';
 import Constants, {
 	JobRunDataPeriods,
@@ -9,8 +10,8 @@ import Constants, {
 	OrderByDirections,
 } from 'shared/util/constants';
 import CrossPageSelect from 'shared/hoc/CrossPageSelect';
-import Label from 'shared/components/Label';
 import Nav from 'shared/components/Nav';
+import DeleteRecommendationModal from 'shared/components/modals/DeleteRecommendationModal';
 import React from 'react';
 import RecommendationListQuery from '../queries/RecommendationListQuery';
 import {
@@ -18,9 +19,8 @@ import {
 	useSelectionContext,
 	withSelectionProvider,
 } from 'shared/context/selection';
-import {addAlert} from 'shared/actions/alerts';
+import {addAlert} from 'shared/util/alerts';
 import {Alert, Router} from 'shared/types';
-import {close, modalTypes, open} from 'shared/actions/modals';
 import {compose} from 'redux';
 import {connect, ConnectedProps} from 'react-redux';
 import {
@@ -41,47 +41,43 @@ import {
 import {NameCell} from 'shared/components/table/cell-components';
 import {RECOMMENDATION_DELETE_MUTATION} from '../queries/RecommendationMutation';
 import {RootState} from 'shared/store';
-import {Routes, setUriQueryValues, toRoute} from 'shared/util/router';
+import {setUriQueryValues} from 'shared/util/url';
 import {sub} from 'shared/util/lang';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
+import {useModal} from '@clayui/modal';
 import {useMutation, useQuery} from '@apollo/client';
 import {useQueryPagination} from 'shared/hooks/useQueryPagination';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 const {
 	pagination: {cur: defaultPage},
 } = Constants;
 
-const connector = connect(
-	(store: RootState, {groupId}: {groupId: string}) => ({
-		timeZoneId: store.getIn([
-			'projects',
-			groupId,
-			'data',
-			'timeZone',
-			'timeZoneId',
-		]),
-	}),
-	{addAlert, close, open}
-);
+const connector = connect((store: RootState, {groupId}: {groupId: string}) => ({
+	timeZoneId: store.getIn([
+		'projects',
+		groupId,
+		'data',
+		'timeZone',
+		'timeZoneId',
+	]),
+}));
 
 type PropsFromRedux = ConnectedProps<typeof connector>;
 
 interface IRecommendationListProps extends PropsFromRedux {
-	groupId: string;
-	history: {
-		push: (value: string) => void;
-	};
 	router: Router;
 }
 
 const RecommendationList: React.FC<IRecommendationListProps> = ({
-	addAlert,
-	close,
-	groupId,
-	history,
-	open,
 	timeZoneId,
 }: IRecommendationListProps) => {
+	const {
+		currentUser,
+		editRecommendationURL,
+		recommendationURL,
+		recommendationsURL,
+	} = usePageConfig();
+
 	const {selectedItems, selectionDispatch} = useSelectionContext();
 
 	const {delta, orderIOMap, page, query} = useQueryPagination({
@@ -102,7 +98,7 @@ const RecommendationList: React.FC<IRecommendationListProps> = ({
 		RECOMMENDATION_DELETE_MUTATION
 	);
 
-	const currentUser = useCurrentUser();
+	const deleteModal = useModal();
 
 	const singleSelectedItem =
 		selectedItems.size === 1 ? selectedItems.first() : null;
@@ -147,7 +143,7 @@ const RecommendationList: React.FC<IRecommendationListProps> = ({
 
 				refetch?.();
 
-				history.push(
+				Liferay.Util.navigate(
 					setUriQueryValues(
 						{
 							field: NAME,
@@ -155,9 +151,7 @@ const RecommendationList: React.FC<IRecommendationListProps> = ({
 							page: defaultPage,
 							sortOrder: OrderByDirections.Descending,
 						},
-						toRoute(Routes.SETTINGS_RECOMMENDATIONS, {
-							groupId,
-						})
+						recommendationsURL
 					)
 				);
 			})
@@ -187,45 +181,7 @@ const RecommendationList: React.FC<IRecommendationListProps> = ({
 								className="button-root"
 								displayType="secondary"
 								onClick={() => {
-									open(modalTypes.CONFIRMATION_MODAL, {
-										message: (
-											<div>
-												<div className="h4 text-secondary">
-													{confirmationMessage}
-												</div>
-
-												<p>
-													{singleSelectedItem
-														? Liferay.Language.get(
-																'components-using-this-model-will-need-to-be-reconfigured'
-															)
-														: Liferay.Language.get(
-																'components-using-these-models-will-need-to-be-reconfigured'
-															)}
-												</p>
-											</div>
-										),
-										modalVariant: 'modal-warning',
-										onClose: close,
-										onSubmit: handleSubmit,
-										submitButtonDisplay: 'warning',
-										submitMessage:
-											Liferay.Language.get('delete'),
-										title: sub(
-											Liferay.Language.get('deleting-x'),
-											[
-												singleSelectedItem
-													? singleSelectedItem.name
-													: sub(
-															Liferay.Language.get(
-																'x-models'
-															),
-															[selectedItemsCount]
-														),
-											]
-										),
-										titleIcon: 'warning-full',
-									});
+									deleteModal.onOpenChange(true);
 								}}
 								outline
 							>
@@ -244,10 +200,7 @@ const RecommendationList: React.FC<IRecommendationListProps> = ({
 						<ClayLink
 							button
 							className="nav-btn"
-							href={toRoute(
-								Routes.SETTINGS_RECOMMENDATIONS_CREATE_ITEM_SIMILARITY_MODEL,
-								{groupId}
-							)}
+							href={editRecommendationURL}
 						>
 							{Liferay.Language.get('new-model')}
 						</ClayLink>
@@ -258,94 +211,114 @@ const RecommendationList: React.FC<IRecommendationListProps> = ({
 	};
 
 	return (
-		<Card className="recommendations-list-root" pageDisplay>
-			<CrossPageSelect
-				columns={[
-					{
-						accessor: 'name',
-						cellRenderer: NameCell,
-						cellRendererProps: {
-							routeFn: ({data: {id}}: {data: {id: string}}) =>
-								toRoute(
-									Routes.SETTINGS_RECOMMENDATION_MODEL_VIEW,
-									{
-										groupId,
-										jobId: id,
-									}
-								),
+		<>
+			<Card className="recommendations-list-root" pageDisplay>
+				<CrossPageSelect
+					columns={[
+						{
+							accessor: 'name',
+							cellRenderer: NameCell,
+							cellRendererProps: {
+								routeFn: ({data: {id}}: {data: {id: string}}) =>
+									setUriQueryValues(
+										{jobId: id},
+										recommendationURL
+									),
+							},
+							className: 'table-cell-expand',
+							label: Liferay.Language.get('name'),
 						},
-						className: 'table-cell-expand',
-						label: Liferay.Language.get('name'),
-					},
-					{
-						accessor: 'type',
-						dataFormatter: (type: JobTypes) =>
-							JOB_TYPES_LABEL_MAP[type],
-						label: Liferay.Language.get('training-model'),
-					},
-					{
-						accessor: 'runDataPeriod',
-						dataFormatter: (type: JobRunDataPeriods) =>
-							JOB_RUN_DATA_PERIODS_LABEL_MAP[type],
-						label: Liferay.Language.get('training-period'),
-					},
-					{
-						accessor: 'runFrequency',
-						dataFormatter: (type: JobRunFrequencies) =>
-							JOB_RUN_FREQUENCIES_LABEL_MAP[type],
-						label: Liferay.Language.get('training-frequency'),
-					},
-					{
-						accessor: 'runDate',
-						dataFormatter: (date: string) =>
-							formatDateToTimeZone(
-								date,
-								getCustomDateFormat(),
-								timeZoneId
+						{
+							accessor: 'type',
+							dataFormatter: (type: JobTypes) =>
+								JOB_TYPES_LABEL_MAP[type],
+							label: Liferay.Language.get('training-model'),
+						},
+						{
+							accessor: 'runDataPeriod',
+							dataFormatter: (type: JobRunDataPeriods) =>
+								JOB_RUN_DATA_PERIODS_LABEL_MAP[type],
+							label: Liferay.Language.get('training-period'),
+						},
+						{
+							accessor: 'runFrequency',
+							dataFormatter: (type: JobRunFrequencies) =>
+								JOB_RUN_FREQUENCIES_LABEL_MAP[type],
+							label: Liferay.Language.get('training-frequency'),
+						},
+						{
+							accessor: 'runDate',
+							dataFormatter: (date: string) =>
+								formatDateToTimeZone(
+									date,
+									getCustomDateFormat(),
+									timeZoneId
+								),
+							label: Liferay.Language.get('last-trained'),
+						},
+						{
+							accessor: 'status',
+							cellRenderer: ({
+								className,
+								data: {status},
+							}: {
+								className: string;
+								data: {status: JobStatuses};
+							}) => (
+								<td className={className}>
+									<ClayLabel
+										className="status"
+										displayType={
+											JOB_STATUSES_DISPLAY_MAP[
+												status
+											] as LabelDisplayType
+										}
+										inverse
+										size="lg"
+									>
+										{JOB_STATUSES_LABEL_MAP[status]}
+									</ClayLabel>
+								</td>
 							),
-						label: Liferay.Language.get('last-trained'),
-					},
-					{
-						accessor: 'status',
-						cellRenderer: ({
-							className,
-							data: {status},
-						}: {
-							className: string;
-							data: {status: JobStatuses};
-						}) => (
-							<td className={className}>
-								<Label
-									className="status"
-									display={JOB_STATUSES_DISPLAY_MAP[status]}
-									size="lg"
-									uppercase
-								>
-									{JOB_STATUSES_LABEL_MAP[status]}
-								</Label>
-							</td>
-						),
-						label: Liferay.Language.get('status'),
-					},
-				]}
-				delta={delta}
-				emptyTitle={getFormattedTitle(
-					Liferay.Language.get('recommendations').toLowerCase()
-				)}
-				entityLabel={Liferay.Language.get('recommendations')}
-				error={error}
-				items={get(data, ['jobs', 'jobs'], [])}
-				loading={loading}
-				orderIOMap={orderIOMap}
-				page={page}
-				primary
-				query={query}
-				refetch={refetch}
-				renderNav={renderNav}
-				rowIdentifier="id"
-				total={get(data, ['jobs', 'total'], 0)}
-			/>
-		</Card>
+							label: Liferay.Language.get('status'),
+						},
+					]}
+					delta={delta}
+					emptyTitle={getFormattedTitle(
+						Liferay.Language.get('recommendations').toLowerCase()
+					)}
+					entityLabel={Liferay.Language.get('recommendations')}
+					error={error}
+					items={get(data, ['jobs', 'jobs'], [])}
+					loading={loading}
+					orderIOMap={orderIOMap}
+					page={page}
+					primary
+					query={query}
+					refetch={refetch}
+					renderNav={renderNav}
+					rowIdentifier="id"
+					total={get(data, ['jobs', 'total'], 0)}
+				/>
+			</Card>
+
+			{deleteModal.open && (
+				<DeleteRecommendationModal
+					description={confirmationMessage as string}
+					multiple={!singleSelectedItem}
+					name={
+						singleSelectedItem
+							? singleSelectedItem.name
+							: (sub(Liferay.Language.get('x-models'), [
+									selectedItemsCount,
+								]) as string)
+					}
+					observer={deleteModal.observer}
+					onClose={() => deleteModal.onOpenChange(false)}
+					onSubmit={handleSubmit}
+				/>
+			)}
+		</>
 	);
 };
 

@@ -31,16 +31,6 @@ public class CPDefinitionGroupedEntryLocalServiceWrapper
 			cpDefinitionGroupedEntryLocalService;
 	}
 
-	@Override
-	public void addCPDefinitionGroupedEntries(
-			long cpDefinitionId, long[] entryCProductIds,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_cpDefinitionGroupedEntryLocalService.addCPDefinitionGroupedEntries(
-			cpDefinitionId, entryCProductIds, serviceContext);
-	}
-
 	/**
 	 * Adds the cp definition grouped entry to the database. Also notifies the appropriate model listeners.
 	 *
@@ -294,16 +284,6 @@ public class CPDefinitionGroupedEntryLocalServiceWrapper
 			fetchCPDefinitionGroupedEntry(CPDefinitionGroupedEntryId);
 	}
 
-	@Override
-	public
-		com.liferay.commerce.product.type.grouped.model.CPDefinitionGroupedEntry
-			fetchCPDefinitionGroupedEntry(
-				long cpDefinitionId, long entryCProductId) {
-
-		return _cpDefinitionGroupedEntryLocalService.
-			fetchCPDefinitionGroupedEntry(cpDefinitionId, entryCProductId);
-	}
-
 	/**
 	 * Returns the cp definition grouped entry matching the UUID and group.
 	 *
@@ -354,16 +334,6 @@ public class CPDefinitionGroupedEntryLocalServiceWrapper
 	public java.util.List
 		<com.liferay.commerce.product.type.grouped.model.
 			CPDefinitionGroupedEntry> getCPDefinitionGroupedEntries(
-				long cpDefinitionId) {
-
-		return _cpDefinitionGroupedEntryLocalService.
-			getCPDefinitionGroupedEntries(cpDefinitionId);
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.commerce.product.type.grouped.model.
-			CPDefinitionGroupedEntry> getCPDefinitionGroupedEntries(
 				long cpDefinitionId, int start, int end,
 				com.liferay.portal.kernel.util.OrderByComparator
 					<com.liferay.commerce.product.type.grouped.model.
@@ -386,17 +356,6 @@ public class CPDefinitionGroupedEntryLocalServiceWrapper
 		return _cpDefinitionGroupedEntryLocalService.
 			getCPDefinitionGroupedEntries(
 				companyId, cpDefinitionId, keywords, start, end, sort);
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.commerce.product.type.grouped.model.
-			CPDefinitionGroupedEntry>
-				getCPDefinitionGroupedEntriesByCPDefinitionId(
-					long cpDefinitionId) {
-
-		return _cpDefinitionGroupedEntryLocalService.
-			getCPDefinitionGroupedEntriesByCPDefinitionId(cpDefinitionId);
 	}
 
 	/**
@@ -451,12 +410,6 @@ public class CPDefinitionGroupedEntryLocalServiceWrapper
 	public int getCPDefinitionGroupedEntriesCount() {
 		return _cpDefinitionGroupedEntryLocalService.
 			getCPDefinitionGroupedEntriesCount();
-	}
-
-	@Override
-	public int getCPDefinitionGroupedEntriesCount(long cpDefinitionId) {
-		return _cpDefinitionGroupedEntryLocalService.
-			getCPDefinitionGroupedEntriesCount(cpDefinitionId);
 	}
 
 	@Override
@@ -639,4 +592,4 @@ public class CPDefinitionGroupedEntryLocalServiceWrapper
 		_cpDefinitionGroupedEntryLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1039658457
+// LIFERAY-SERVICE-BUILDER-HASH:766865716

@@ -40,7 +40,6 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.TimeoutException;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -48,6 +47,7 @@ import org.apache.commons.lang3.StringEscapeUtils;
 import org.apache.commons.lang3.StringUtils;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
@@ -310,13 +310,13 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 			for (JobProperty playwrightTestProjectJobProperty :
 					playwrightTestProjectJobProperties) {
 
-				if (playwrightTestProjectJobProperty.getValue() != null) {
-					_addProjectNames(
-						playwrightTestProjectJobProperty.getValue());
-
-					playwrightJobProperties.add(
-						playwrightTestProjectJobProperty);
+				if (playwrightTestProjectJobProperty.getValue() == null) {
+					continue;
 				}
+
+				_addProjectNames(playwrightTestProjectJobProperty.getValue());
+
+				playwrightJobProperties.add(playwrightTestProjectJobProperty);
 			}
 
 			List<JobProperty> playwrightExcludeProjectJobProperties =
@@ -327,13 +327,15 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 			for (JobProperty playwrightExcludeProjectJobProperty :
 					playwrightExcludeProjectJobProperties) {
 
-				if (playwrightExcludeProjectJobProperty.getValue() != null) {
-					removeProjectNames(
-						playwrightExcludeProjectJobProperty.getValue());
-
-					playwrightJobProperties.add(
-						playwrightExcludeProjectJobProperty);
+				if (playwrightExcludeProjectJobProperty.getValue() == null) {
+					continue;
 				}
+
+				removeProjectNames(
+					playwrightExcludeProjectJobProperty.getValue());
+
+				playwrightJobProperties.add(
+					playwrightExcludeProjectJobProperty);
 			}
 		}
 
@@ -351,116 +353,18 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 	protected void setTestClasses() {
 		long start = System.currentTimeMillis();
 
-		_loadPlaywrightJSONObjects();
-
-		JSONObject configJSONObject = _playwrightJSONObject.getJSONObject(
-			"config");
-
-		File rootDir = new File(configJSONObject.getString("rootDir"));
-
-		Map<String, Map<File, TestClass>> testClassesMaps = new HashMap<>();
-
-		synchronized (_playwrightJSONObjectsLoaded) {
-			_parsePlaywrightJSONObjects(
-				rootDir, _playwrightJSONObject.optJSONArray("suites"),
-				testClassesMaps);
-		}
+		Map<File, List<String>> projectNamesMap = new LinkedHashMap<>();
 
 		for (String projectName : _projectNames) {
-			if (!_isDatabaseTypeSupported(projectName)) {
-				System.out.println(
-					JenkinsResultsParserUtil.combine(
-						"[", getBatchName(), "] Skipping Playwright project \"",
-						projectName,
-						"\" because its database types do not include the ",
-						"batch database type"));
+			List<String> projectNames = projectNamesMap.computeIfAbsent(
+				_getPlaywrightBaseDir(projectName),
+				playwrightBaseDir -> new ArrayList<>());
 
-				continue;
-			}
+			projectNames.add(projectName);
+		}
 
-			List<TestClass> testClasses = _getTestClasses(
-				projectName, rootDir, testClassesMaps);
-
-			if (testClasses.isEmpty()) {
-				continue;
-			}
-
-			SegmentTestClassGroup segmentTestClassGroup =
-				TestClassGroupFactory.newSegmentTestClassGroup(this);
-
-			if (segmentTestClassGroup instanceof
-					PlaywrightSegmentTestClassGroup) {
-
-				PlaywrightSegmentTestClassGroup
-					playwrightSegmentTestClassGroup =
-						(PlaywrightSegmentTestClassGroup)segmentTestClassGroup;
-
-				playwrightSegmentTestClassGroup.setProjectName(projectName);
-
-				int axisCount = getAxisCount(testClasses);
-
-				if (axisCount >= 1) {
-					for (int axisIndex = 0; axisIndex < axisCount;
-						 axisIndex++) {
-
-						AxisTestClassGroup axisTestClassGroup =
-							TestClassGroupFactory.newAxisTestClassGroup(this);
-
-						playwrightSegmentTestClassGroup.addAxisTestClassGroup(
-							axisTestClassGroup);
-
-						if (axisCount > 1) {
-							StringBuilder sb = new StringBuilder();
-
-							sb.append("test --project=");
-							sb.append(projectName);
-							sb.append(" --shard=");
-							sb.append(axisIndex + 1);
-							sb.append("/");
-							sb.append(axisCount);
-							sb.append(" --list");
-
-							String result;
-
-							if (_hasRunPlaywrightGradleTask()) {
-								result = _callGradleCommand(
-									getPlaywrightBaseDir(),
-									JenkinsResultsParserUtil.combine(
-										"runPlaywright -Pplaywright.args=\"",
-										sb.toString(), "\""),
-									null, 1000 * 60 * 10);
-							}
-							else {
-								result = _callNPMCommand(
-									getPlaywrightBaseDir(),
-									"npx playwright " + sb);
-							}
-
-							for (TestClass testClass : testClasses) {
-								if (result.contains(testClass.getName())) {
-									axisTestClassGroup.addTestClass(testClass);
-								}
-							}
-						}
-						else {
-							for (TestClass testClass : testClasses) {
-								axisTestClassGroup.addTestClass(testClass);
-							}
-						}
-
-						addAxisTestClassGroup(axisTestClassGroup);
-
-						playwrightSegmentTestClassGroup.setBaseSlaveLabel(
-							axisTestClassGroup.getBaseSlaveLabel());
-					}
-				}
-
-				for (TestClass testClass : testClasses) {
-					addTestClass(testClass);
-				}
-
-				addSegmentTestClassGroup(playwrightSegmentTestClassGroup);
-			}
+		for (Map.Entry<File, List<String>> entry : projectNamesMap.entrySet()) {
+			_setTestClasses(entry.getKey(), entry.getValue());
 		}
 
 		List<TestClass> testClasses = getTestClasses();
@@ -484,44 +388,15 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 		File baseDir, String command, Map<String, String> environmentVariables,
 		long timeout) {
 
-		StringBuilder sb = new StringBuilder();
-
-		if (JenkinsResultsParserUtil.isCINode()) {
-			sb.append("export CI=true\n");
-		}
-
-		sb.append("export npm_config_package_lock=false\n");
-
-		if (environmentVariables != null) {
-			for (Map.Entry<String, String> environmentVariable :
-					environmentVariables.entrySet()) {
-
-				sb.append("export ");
-				sb.append(environmentVariable.getKey());
-				sb.append("=");
-				sb.append(environmentVariable.getValue());
-				sb.append("\n");
-			}
-		}
-
-		sb.append(
-			JenkinsResultsParserUtil.getCanonicalPath(
-				new File(
-					portalGitWorkingDirectory.getWorkingDirectory(),
-					"gradlew")));
-
-		sb.append(" ");
-		sb.append(command);
-
 		try {
-			Process process = JenkinsResultsParserUtil.executeBashCommands(
-				true, baseDir, timeout, sb.toString());
+			Process process = _executeGradleCommand(
+				baseDir, command, environmentVariables, timeout);
 
 			return JenkinsResultsParserUtil.readInputStream(
 				process.getInputStream());
 		}
-		catch (IOException | TimeoutException exception) {
-			throw new RuntimeException(exception);
+		catch (IOException ioException) {
+			throw new RuntimeException(ioException);
 		}
 	}
 
@@ -571,6 +446,49 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 		}
 	}
 
+	private Process _executeGradleCommand(
+		File baseDir, String command, Map<String, String> environmentVariables,
+		long timeout) {
+
+		StringBuilder sb = new StringBuilder();
+
+		if (JenkinsResultsParserUtil.isCINode()) {
+			sb.append("export CI=true\n");
+		}
+
+		sb.append("export npm_config_fetch_retries=5\n");
+		sb.append("export npm_config_fetch_retry_maxtimeout=120000\n");
+		sb.append("export npm_config_fetch_retry_mintimeout=20000\n");
+		sb.append("export npm_config_package_lock=false\n");
+
+		if (environmentVariables != null) {
+			for (Map.Entry<String, String> entry :
+					environmentVariables.entrySet()) {
+
+				sb.append("export ");
+				sb.append(entry.getKey());
+				sb.append("=");
+				sb.append(entry.getValue());
+				sb.append("\n");
+			}
+		}
+
+		sb.append(
+			JenkinsResultsParserUtil.getCanonicalPath(
+				_getGradlewFile(baseDir)));
+
+		sb.append(" ");
+		sb.append(command);
+
+		try {
+			return JenkinsResultsParserUtil.executeBashCommands(
+				true, baseDir, timeout, sb.toString());
+		}
+		catch (IOException | TimeoutException exception) {
+			throw new RuntimeException(exception);
+		}
+	}
+
 	private File _getConfigFile(String projectName) throws IOException {
 		if (_configFiles == null) {
 			_configFiles = new HashMap<>();
@@ -611,6 +529,13 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 	private List<String> _getDatabaseTypes(String projectName)
 		throws IOException {
 
+		File workspaceDir = _getWorkspaceDir(
+			_getPlaywrightBaseDir(projectName));
+
+		if (workspaceDir != null) {
+			return _getWorkspaceDatabaseTypes(workspaceDir);
+		}
+
 		File configFile = _getConfigFile(projectName);
 
 		if (configFile == null) {
@@ -644,11 +569,12 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 				StringUtils.split(playwrightProjectName, ", "));
 		}
 
-		_loadPlaywrightJSONObjects();
-
 		List<String> projectNames = new ArrayList<>();
 
-		JSONObject configJSONObject = _playwrightJSONObject.getJSONObject(
+		JSONObject playwrightJSONObject = _loadPlaywrightJSONObject(
+			getPlaywrightBaseDir());
+
+		JSONObject configJSONObject = playwrightJSONObject.getJSONObject(
 			"config");
 
 		JSONArray projectsJSONArray = configJSONObject.optJSONArray("projects");
@@ -662,6 +588,17 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 		return projectNames;
 	}
 
+	private File _getGradlewFile(File playwrightBaseDir) {
+		File workspaceDir = _getWorkspaceDir(playwrightBaseDir);
+
+		if (workspaceDir != null) {
+			return new File(workspaceDir, "gradlew");
+		}
+
+		return new File(
+			portalGitWorkingDirectory.getWorkingDirectory(), "gradlew");
+	}
+
 	private File _getModulesDir() {
 		PortalTestClassJob portalTestClassJob = (PortalTestClassJob)getJob();
 
@@ -670,6 +607,20 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 
 		return new File(
 			portalGitWorkingDirectory.getWorkingDirectory(), "modules");
+	}
+
+	private File _getPlaywrightBaseDir(String projectName) {
+		File playwrightConfigFile = new File(
+			portalGitWorkingDirectory.getWorkingDirectory(),
+			JenkinsResultsParserUtil.combine(
+				"workspaces/", projectName,
+				"/playwright-liferay/playwright.config.ts"));
+
+		if (playwrightConfigFile.exists()) {
+			return playwrightConfigFile.getParentFile();
+		}
+
+		return getPlaywrightBaseDir();
 	}
 
 	private JSONObject _getPlaywrightJSONObject(
@@ -688,7 +639,7 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 				JenkinsResultsParserUtil.getCanonicalPath(
 					playwrightReportFile));
 
-			_callGradleCommand(
+			Process process = _executeGradleCommand(
 				playwrightBaseDir,
 				JenkinsResultsParserUtil.combine(
 					"runPlaywright -Pplaywright.args=\"", playwrightArgs, "\""),
@@ -696,7 +647,26 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 
 			String result = JenkinsResultsParserUtil.read(playwrightReportFile);
 
-			return new JSONObject(result.trim());
+			try {
+				return new JSONObject(result.trim());
+			}
+			catch (JSONException jsonException) {
+				String standardError = JenkinsResultsParserUtil.readInputStream(
+					process.getErrorStream());
+				String standardOut = JenkinsResultsParserUtil.readInputStream(
+					process.getInputStream());
+
+				throw new RuntimeException(
+					JenkinsResultsParserUtil.combine(
+						"Playwright test listing \"", playwrightArgs,
+						"\" did not write a JSON report (exit code ",
+						String.valueOf(process.exitValue()),
+						")\nStandard output:\n",
+						StringUtils.right(standardOut, 5000),
+						"\nStandard error:\n",
+						StringUtils.right(standardError, 5000)),
+					jsonException);
+			}
 		}
 		catch (IOException ioException) {
 			throw new RuntimeException(ioException);
@@ -734,6 +704,66 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 		}
 
 		return null;
+	}
+
+	private String _getPlaywrightVersion(File playwrightBaseDir) {
+		File packageJSONFile = new File(playwrightBaseDir, "package.json");
+
+		String playwrightVersion = _getPlaywrightVersion(
+			"devDependencies", packageJSONFile);
+
+		if (playwrightVersion == null) {
+			playwrightVersion = _getPlaywrightVersion(
+				"dependencies", packageJSONFile);
+		}
+
+		File workspaceDir = _getWorkspaceDir(playwrightBaseDir);
+
+		if (workspaceDir == null) {
+			return playwrightVersion;
+		}
+
+		String liferayOverridesPlaywrightVersion = _getPlaywrightVersion(
+			"liferayOverrides",
+			new File(workspaceDir, "playwright-custom/package.json"));
+
+		if (liferayOverridesPlaywrightVersion != null) {
+			return liferayOverridesPlaywrightVersion;
+		}
+
+		return playwrightVersion;
+	}
+
+	private String _getPlaywrightVersion(String key, File packageJSONFile) {
+		if (!packageJSONFile.exists()) {
+			return null;
+		}
+
+		try {
+			JSONObject packageJSONObject = new JSONObject(
+				JenkinsResultsParserUtil.read(packageJSONFile));
+
+			JSONObject dependenciesJSONObject = packageJSONObject.optJSONObject(
+				key);
+
+			if (dependenciesJSONObject == null) {
+				return null;
+			}
+
+			String playwrightVersion = dependenciesJSONObject.optString(
+				"@playwright/test");
+
+			if (JenkinsResultsParserUtil.isNullOrEmpty(playwrightVersion)) {
+				return null;
+			}
+
+			return playwrightVersion;
+		}
+		catch (IOException | JSONException exception) {
+			exception.printStackTrace();
+
+			return null;
+		}
 	}
 
 	private String _getPortalProperty(String propertyName) {
@@ -796,38 +826,94 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 		return new ArrayList<>(testClassesMap.values());
 	}
 
-	private boolean _hasRunPlaywrightGradleTask() {
-		if (_hasRunPlaywrightGradleTask != null) {
-			return _hasRunPlaywrightGradleTask;
+	private String _getTestDirPath(File playwrightBaseDir) {
+		String playwrightBaseDirPath =
+			JenkinsResultsParserUtil.getCanonicalPath(playwrightBaseDir);
+		String portalDirPath = JenkinsResultsParserUtil.getCanonicalPath(
+			portalGitWorkingDirectory.getWorkingDirectory());
+
+		if (playwrightBaseDirPath.startsWith(portalDirPath + "/")) {
+			return playwrightBaseDirPath.substring(portalDirPath.length() + 1);
 		}
 
-		_hasRunPlaywrightGradleTask = false;
+		return null;
+	}
 
-		File buildGradleFile = new File(getPlaywrightBaseDir(), "build.gradle");
+	private List<String> _getWorkspaceDatabaseTypes(File workspaceDir) {
+		Properties portalEnvProperties = JenkinsResultsParserUtil.getProperties(
+			new File(workspaceDir, "configs/local/portal-env.properties"));
+
+		String jdbcDefaultURL = JenkinsResultsParserUtil.getProperty(
+			portalEnvProperties, "jdbc.default.url");
+
+		if (JenkinsResultsParserUtil.isNullOrEmpty(jdbcDefaultURL)) {
+			return Collections.emptyList();
+		}
+
+		Matcher matcher = _jdbcURLPattern.matcher(jdbcDefaultURL);
+
+		if (!matcher.find()) {
+			return Collections.emptyList();
+		}
+
+		String databaseType = matcher.group("databaseType");
+
+		if (Objects.equals(databaseType, "hsqldb")) {
+			return Collections.singletonList("hypersonic");
+		}
+
+		return Collections.singletonList(databaseType);
+	}
+
+	private File _getWorkspaceDir(File playwrightBaseDir) {
+		if ((playwrightBaseDir == null) ||
+			!Objects.equals(
+				playwrightBaseDir.getName(), "playwright-liferay")) {
+
+			return null;
+		}
+
+		File workspaceDir = playwrightBaseDir.getParentFile();
+
+		if (workspaceDir == null) {
+			return null;
+		}
+
+		File workspacesDir = workspaceDir.getParentFile();
+
+		if ((workspacesDir == null) ||
+			!Objects.equals(workspacesDir.getName(), "workspaces")) {
+
+			return null;
+		}
+
+		return workspaceDir;
+	}
+
+	private boolean _hasRunPlaywrightGradleTask(File playwrightBaseDir) {
+		File buildGradleFile = new File(playwrightBaseDir, "build.gradle");
 
 		if (!buildGradleFile.exists()) {
-			return _hasRunPlaywrightGradleTask;
+			return false;
 		}
 
 		try {
 			String buildGradle = JenkinsResultsParserUtil.read(buildGradleFile);
 
 			if (JenkinsResultsParserUtil.isNullOrEmpty(buildGradle)) {
-				return _hasRunPlaywrightGradleTask;
+				return false;
 			}
 
 			Matcher matcher = _runPlaywrightGradleTaskPattern.matcher(
 				buildGradle);
 
-			if (matcher.find()) {
-				_hasRunPlaywrightGradleTask = true;
-			}
+			return matcher.find();
 		}
 		catch (IOException ioException) {
 			ioException.printStackTrace();
 		}
 
-		return _hasRunPlaywrightGradleTask;
+		return false;
 	}
 
 	private boolean _hasTestClassMethod(TestClass testClass, String testName) {
@@ -870,9 +956,11 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 			Matcher matcher = _databaseVersionPropertyNamePattern.matcher(
 				propertyName);
 
-			if (matcher.matches()) {
-				validDatabaseTypes.add(matcher.group("databaseType"));
+			if (!matcher.matches()) {
+				continue;
 			}
+
+			validDatabaseTypes.add(matcher.group("databaseType"));
 		}
 
 		boolean databaseTypeSupported = false;
@@ -887,14 +975,16 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 
 			Pattern batchNameDatabaseTypePattern = Pattern.compile(
 				JenkinsResultsParserUtil.combine(
-					"-", databaseType, "\\d*(?=[-_]|$)"));
+					"-", databaseType, "\\d*(ai)?(?=[-_]|$)"));
 
 			Matcher matcher = batchNameDatabaseTypePattern.matcher(
 				getBatchName());
 
-			if (matcher.find()) {
-				databaseTypeSupported = true;
+			if (!matcher.find()) {
+				continue;
 			}
+
+			databaseTypeSupported = true;
 		}
 
 		return databaseTypeSupported;
@@ -940,38 +1030,64 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 		return false;
 	}
 
-	private void _loadPlaywrightJSONObjects() {
-		synchronized (_playwrightJSONObjectsLoaded) {
-			if (_playwrightJSONObjectsLoaded.get()) {
-				return;
+	private JSONObject _loadPlaywrightJSONObject(File playwrightBaseDir) {
+		synchronized (_playwrightJSONObjects) {
+			if (_playwrightBaseDirs.contains(playwrightBaseDir)) {
+				RuntimeException runtimeException =
+					_playwrightJSONObjectRuntimeExceptions.get(
+						playwrightBaseDir);
+
+				if (runtimeException != null) {
+					throw runtimeException;
+				}
+
+				return _playwrightJSONObjects.get(playwrightBaseDir);
 			}
 
-			File playwrightBaseDir = getPlaywrightBaseDir();
+			File workspaceDir = _getWorkspaceDir(playwrightBaseDir);
 
-			try {
-				AntUtil.callTarget(
-					portalGitWorkingDirectory.getWorkingDirectory(),
-					"build.xml", "setup-yarn");
+			if (workspaceDir == null) {
+				try {
+					AntUtil.callTarget(
+						portalGitWorkingDirectory.getWorkingDirectory(),
+						"build.xml", "setup-yarn");
+				}
+				catch (AntException antException) {
+					RuntimeException runtimeException = new RuntimeException(
+						"Unable to list Playwright tests because the " +
+							"\"setup-yarn\" target failed",
+						antException);
+
+					_playwrightBaseDirs.add(playwrightBaseDir);
+					_playwrightJSONObjectRuntimeExceptions.put(
+						playwrightBaseDir, runtimeException);
+
+					throw runtimeException;
+				}
 			}
-			catch (AntException antException) {
-				System.out.println(
-					"Skipping Playwright class group enumeration because the " +
-						"\"setup-yarn\" target failed");
+			else if (!_hasRunPlaywrightGradleTask(playwrightBaseDir)) {
+				RuntimeException runtimeException = new RuntimeException(
+					JenkinsResultsParserUtil.combine(
+						"Unable to list Playwright tests in ",
+						JenkinsResultsParserUtil.getCanonicalPath(
+							playwrightBaseDir),
+						" because its \"build.gradle\" does not have a ",
+						"\"runPlaywright\" task"));
 
-				antException.printStackTrace();
+				_playwrightBaseDirs.add(playwrightBaseDir);
+				_playwrightJSONObjectRuntimeExceptions.put(
+					playwrightBaseDir, runtimeException);
 
-				_playwrightJSONObject = new JSONObject();
-
-				_playwrightJSONObjectsLoaded.set(true);
-
-				return;
+				throw runtimeException;
 			}
+
+			JSONObject playwrightJSONObject = null;
 
 			String playwrightArgs = "test --list --reporter=json";
 
-			if (_hasRunPlaywrightGradleTask()) {
+			if (_hasRunPlaywrightGradleTask(playwrightBaseDir)) {
 				Retryable<JSONObject> retryable = new Retryable<JSONObject>(
-					false, 1, 5, true) {
+					true, 2, 60, true) {
 
 					@Override
 					public JSONObject execute() {
@@ -981,12 +1097,17 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 
 				};
 
-				_playwrightJSONObject = retryable.executeWithRetries();
-
-				if (_playwrightJSONObject == null) {
+				try {
+					playwrightJSONObject = retryable.executeWithRetries();
+				}
+				catch (RuntimeException runtimeException) {
 					_sendNotification("Unable to parse Playwright JSON object");
 
-					_playwrightJSONObject = new JSONObject();
+					_playwrightBaseDirs.add(playwrightBaseDir);
+					_playwrightJSONObjectRuntimeExceptions.put(
+						playwrightBaseDir, runtimeException);
+
+					throw runtimeException;
 				}
 			}
 			else {
@@ -1011,18 +1132,20 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 					result = result.replace(
 						"Finished executing Bash commands.", "");
 
-					_playwrightJSONObject = new JSONObject(result.trim());
+					playwrightJSONObject = new JSONObject(result.trim());
 				}
 				catch (Exception exception) {
 					_sendNotification("Unable to parse Playwright JSON object");
 
 					exception.printStackTrace();
 
-					_playwrightJSONObject = new JSONObject();
+					playwrightJSONObject = new JSONObject();
 				}
 			}
 
-			JSONArray errorsJSONArray = _playwrightJSONObject.optJSONArray(
+			_playwrightJSONObjects.put(playwrightBaseDir, playwrightJSONObject);
+
+			JSONArray errorsJSONArray = playwrightJSONObject.optJSONArray(
 				"errors");
 
 			if ((errorsJSONArray != null) && (errorsJSONArray.length() > 0)) {
@@ -1082,10 +1205,12 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 
 				_sendNotification(message);
 
-				return;
+				return playwrightJSONObject;
 			}
 
-			_playwrightJSONObjectsLoaded.set(true);
+			_playwrightBaseDirs.add(playwrightBaseDir);
+
+			return playwrightJSONObject;
 		}
 	}
 
@@ -1240,19 +1365,154 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 			"Playwright batch creation failure", "Liferay Playwright");
 	}
 
+	private void _setTestClasses(
+		File playwrightBaseDir, List<String> projectNames) {
+
+		JSONObject playwrightJSONObject = _loadPlaywrightJSONObject(
+			playwrightBaseDir);
+
+		JSONObject configJSONObject = playwrightJSONObject.optJSONObject(
+			"config");
+
+		if (configJSONObject == null) {
+			throw new RuntimeException(
+				"Unable to set test classes because the Playwright test " +
+					"listing \"test --list --reporter=json\" did not return " +
+						"a \"config\"");
+		}
+
+		File rootDir = new File(configJSONObject.getString("rootDir"));
+
+		Map<String, Map<File, TestClass>> testClassesMaps = new HashMap<>();
+
+		synchronized (_playwrightJSONObjects) {
+			_parsePlaywrightJSONObjects(
+				rootDir, playwrightJSONObject.optJSONArray("suites"),
+				testClassesMaps);
+		}
+
+		String playwrightVersion = _getPlaywrightVersion(playwrightBaseDir);
+		boolean runPlaywrightGradleTask = _hasRunPlaywrightGradleTask(
+			playwrightBaseDir);
+		String testDirPath = _getTestDirPath(playwrightBaseDir);
+
+		for (String projectName : projectNames) {
+			if (!_isDatabaseTypeSupported(projectName)) {
+				System.out.println(
+					JenkinsResultsParserUtil.combine(
+						"[", getBatchName(), "] Skipping Playwright project \"",
+						projectName,
+						"\" because its database types do not include the ",
+						"batch database type"));
+
+				continue;
+			}
+
+			List<TestClass> testClasses = _getTestClasses(
+				projectName, rootDir, testClassesMaps);
+
+			if (testClasses.isEmpty()) {
+				continue;
+			}
+
+			SegmentTestClassGroup segmentTestClassGroup =
+				TestClassGroupFactory.newSegmentTestClassGroup(this);
+
+			if (!(segmentTestClassGroup instanceof
+					PlaywrightSegmentTestClassGroup)) {
+
+				continue;
+			}
+
+			PlaywrightSegmentTestClassGroup playwrightSegmentTestClassGroup =
+				(PlaywrightSegmentTestClassGroup)segmentTestClassGroup;
+
+			playwrightSegmentTestClassGroup.setPlaywrightVersion(
+				playwrightVersion);
+			playwrightSegmentTestClassGroup.setProjectName(projectName);
+			playwrightSegmentTestClassGroup.setTestDirPath(testDirPath);
+
+			int axisCount = getAxisCount(testClasses);
+
+			if (axisCount >= 1) {
+				for (int axisIndex = 0; axisIndex < axisCount; axisIndex++) {
+					AxisTestClassGroup axisTestClassGroup =
+						TestClassGroupFactory.newAxisTestClassGroup(this);
+
+					playwrightSegmentTestClassGroup.addAxisTestClassGroup(
+						axisTestClassGroup);
+
+					if (axisCount > 1) {
+						StringBuilder sb = new StringBuilder();
+
+						sb.append("test  --list --project=");
+						sb.append(projectName);
+						sb.append(" --shard=");
+						sb.append(axisIndex + 1);
+						sb.append("/");
+						sb.append(axisCount);
+
+						String result;
+
+						if (runPlaywrightGradleTask) {
+							result = _callGradleCommand(
+								playwrightBaseDir,
+								JenkinsResultsParserUtil.combine(
+									"runPlaywright -Pplaywright.args=\"",
+									sb.toString(), "\""),
+								null, 1000 * 60 * 10);
+						}
+						else {
+							result = _callNPMCommand(
+								playwrightBaseDir, "npx playwright " + sb);
+						}
+
+						for (TestClass testClass : testClasses) {
+							if (!result.contains(testClass.getName())) {
+								continue;
+							}
+
+							axisTestClassGroup.addTestClass(testClass);
+						}
+					}
+					else {
+						for (TestClass testClass : testClasses) {
+							axisTestClassGroup.addTestClass(testClass);
+						}
+					}
+
+					addAxisTestClassGroup(axisTestClassGroup);
+
+					playwrightSegmentTestClassGroup.setBaseSlaveLabel(
+						axisTestClassGroup.getBaseSlaveLabel());
+				}
+			}
+
+			for (TestClass testClass : testClasses) {
+				addTestClass(testClass);
+			}
+
+			addSegmentTestClassGroup(playwrightSegmentTestClassGroup);
+		}
+	}
+
 	private static final Pattern _configProjectNamePattern = Pattern.compile(
 		"name:\\s*'(?<projectName>[^']+)'");
 	private static final Pattern _configTestDirPattern = Pattern.compile(
 		"testDir:\\s*'(?<testDir>[^']+)'");
 	private static final Pattern _databaseVersionPropertyNamePattern =
 		Pattern.compile("database\\.(?<databaseType>[^.]+)\\.version");
+	private static final Pattern _jdbcURLPattern = Pattern.compile(
+		"^jdbc:(?<databaseType>[^:]+):");
 	private static final Pattern _npmCommandOutputPattern = Pattern.compile(
 		"^\\s*(\\{)", Pattern.MULTILINE);
+	private static final Set<File> _playwrightBaseDirs = new HashSet<>();
 	private static final Pattern _playwrightFileNamePattern = Pattern.compile(
 		"tests/(?<filePath>(?<projectName>.+)/[^/]*.spec.ts)");
-	private static JSONObject _playwrightJSONObject;
-	private static final AtomicBoolean _playwrightJSONObjectsLoaded =
-		new AtomicBoolean();
+	private static final Map<File, RuntimeException>
+		_playwrightJSONObjectRuntimeExceptions = new HashMap<>();
+	private static final Map<File, JSONObject> _playwrightJSONObjects =
+		new HashMap<>();
 	private static final Pattern _runPlaywrightGradleTaskPattern =
 		Pattern.compile(
 			"^\\s*(task\\s+runPlaywright\\b|tasks\\.(create|register)\\s*\\(" +
@@ -1260,7 +1520,6 @@ public class PlaywrightBatchTestClassGroup extends BatchTestClassGroup {
 			Pattern.MULTILINE);
 
 	private Map<String, File> _configFiles;
-	private Boolean _hasRunPlaywrightGradleTask;
 	private final Set<String> _projectNames = new HashSet<>();
 
 }

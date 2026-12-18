@@ -55,13 +55,11 @@ public class SynonymSetIndexReindexerTest {
 	}
 
 	@Inject(
-		filter = "(component.name=com.liferay.portal.search.tuning.synonyms.web.internal.index.SynonymSetIndexReindexer)"
+		filter = "component.name=com.liferay.portal.search.tuning.synonyms.web.internal.index.SynonymSetIndexReindexer"
 	)
 	private IndexReindexer _indexReindexer;
 
-	@Inject(
-		filter = "|(search.engine.impl=Elasticsearch)(search.engine.impl=OpenSearch)"
-	)
+	@Inject
 	private SearchEngineAdapter _searchEngineAdapter;
 
 	@Inject

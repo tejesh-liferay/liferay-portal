@@ -227,6 +227,14 @@ public class CommerceInventoryAuditLocalServiceUtil {
 			commerceInventoryAuditId);
 	}
 
+	public static CommerceInventoryAudit
+		fetchCommerceInventoryAuditByExternalReferenceCode(
+			String externalReferenceCode, long companyId) {
+
+		return getService().fetchCommerceInventoryAuditByExternalReferenceCode(
+			externalReferenceCode, companyId);
+	}
+
 	public static com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery
 		getActionableDynamicQuery() {
 
@@ -247,6 +255,15 @@ public class CommerceInventoryAuditLocalServiceUtil {
 		return getService().getCommerceInventoryAudit(commerceInventoryAuditId);
 	}
 
+	public static CommerceInventoryAudit
+			getCommerceInventoryAuditByExternalReferenceCode(
+				String externalReferenceCode, long companyId)
+		throws PortalException {
+
+		return getService().getCommerceInventoryAuditByExternalReferenceCode(
+			externalReferenceCode, companyId);
+	}
+
 	/**
 	 * Returns a range of all the commerce inventory audits.
 	 *
@@ -264,14 +281,6 @@ public class CommerceInventoryAuditLocalServiceUtil {
 		return getService().getCommerceInventoryAudits(start, end);
 	}
 
-	public static List<CommerceInventoryAudit> getCommerceInventoryAudits(
-		long companyId, String sku, String unitOfMeasureKey, int start,
-		int end) {
-
-		return getService().getCommerceInventoryAudits(
-			companyId, sku, unitOfMeasureKey, start, end);
-	}
-
 	/**
 	 * Returns the number of commerce inventory audits.
 	 *
@@ -279,13 +288,6 @@ public class CommerceInventoryAuditLocalServiceUtil {
 	 */
 	public static int getCommerceInventoryAuditsCount() {
 		return getService().getCommerceInventoryAuditsCount();
-	}
-
-	public static int getCommerceInventoryAuditsCount(
-		long companyId, String sku, String unitOfMeasureKey) {
-
-		return getService().getCommerceInventoryAuditsCount(
-			companyId, sku, unitOfMeasureKey);
 	}
 
 	public static
@@ -340,4 +342,4 @@ public class CommerceInventoryAuditLocalServiceUtil {
 			CommerceInventoryAuditLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-919537260
+// LIFERAY-SERVICE-BUILDER-HASH:-723159526

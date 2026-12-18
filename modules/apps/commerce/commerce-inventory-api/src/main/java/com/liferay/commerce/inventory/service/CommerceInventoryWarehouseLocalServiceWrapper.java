@@ -387,36 +387,6 @@ public class CommerceInventoryWarehouseLocalServiceWrapper
 	public java.util.List
 		<com.liferay.commerce.inventory.model.CommerceInventoryWarehouse>
 			getCommerceInventoryWarehouses(
-				long companyId, boolean active, int start, int end,
-				com.liferay.portal.kernel.util.OrderByComparator
-					<com.liferay.commerce.inventory.model.
-						CommerceInventoryWarehouse> orderByComparator) {
-
-		return _commerceInventoryWarehouseLocalService.
-			getCommerceInventoryWarehouses(
-				companyId, active, start, end, orderByComparator);
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.commerce.inventory.model.CommerceInventoryWarehouse>
-			getCommerceInventoryWarehouses(
-				long companyId, boolean active, String commerceCountryCode,
-				int start, int end,
-				com.liferay.portal.kernel.util.OrderByComparator
-					<com.liferay.commerce.inventory.model.
-						CommerceInventoryWarehouse> orderByComparator) {
-
-		return _commerceInventoryWarehouseLocalService.
-			getCommerceInventoryWarehouses(
-				companyId, active, commerceCountryCode, start, end,
-				orderByComparator);
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.commerce.inventory.model.CommerceInventoryWarehouse>
-			getCommerceInventoryWarehouses(
 				long companyId, int start, int end,
 				com.liferay.portal.kernel.util.OrderByComparator
 					<com.liferay.commerce.inventory.model.
@@ -461,20 +431,6 @@ public class CommerceInventoryWarehouseLocalServiceWrapper
 	}
 
 	@Override
-	public int getCommerceInventoryWarehousesCount(long companyId) {
-		return _commerceInventoryWarehouseLocalService.
-			getCommerceInventoryWarehousesCount(companyId);
-	}
-
-	@Override
-	public int getCommerceInventoryWarehousesCount(
-		long companyId, boolean active) {
-
-		return _commerceInventoryWarehouseLocalService.
-			getCommerceInventoryWarehousesCount(companyId, active);
-	}
-
-	@Override
 	public int getCommerceInventoryWarehousesCount(
 		long companyId, boolean active, String commerceCountryCode) {
 
@@ -499,6 +455,17 @@ public class CommerceInventoryWarehouseLocalServiceWrapper
 
 		return _commerceInventoryWarehouseLocalService.
 			getIndexableActionableDynamicQuery();
+	}
+
+	@Override
+	public com.liferay.commerce.inventory.model.CommerceInventoryWarehouse
+			getOrAddEmptyCommerceInventoryWarehouse(
+				String externalReferenceCode, long companyId, long userId)
+		throws com.liferay.portal.kernel.exception.PortalException {
+
+		return _commerceInventoryWarehouseLocalService.
+			getOrAddEmptyCommerceInventoryWarehouse(
+				externalReferenceCode, companyId, userId);
 	}
 
 	/**
@@ -632,4 +599,4 @@ public class CommerceInventoryWarehouseLocalServiceWrapper
 		_commerceInventoryWarehouseLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:279012280
+// LIFERAY-SERVICE-BUILDER-HASH:1105182885

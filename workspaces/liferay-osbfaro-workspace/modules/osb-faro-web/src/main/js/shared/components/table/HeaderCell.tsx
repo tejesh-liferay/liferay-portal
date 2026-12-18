@@ -1,5 +1,5 @@
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import Constants, {OrderByDirections} from 'shared/util/constants';
 import getCN from 'classnames';
@@ -7,7 +7,7 @@ import React from 'react';
 import {getDefaultSortOrder, invertSortOrder} from 'shared/util/pagination';
 import {noop} from 'lodash';
 import {OrderParams} from 'shared/util/records';
-import {setUriQueryValues} from 'shared/util/router';
+import {setUriQueryValues} from 'shared/util/url';
 
 const {
 	pagination: {cur: defaultPage},

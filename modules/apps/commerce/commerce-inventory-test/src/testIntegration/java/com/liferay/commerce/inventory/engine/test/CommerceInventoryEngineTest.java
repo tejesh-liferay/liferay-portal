@@ -22,11 +22,11 @@ import com.liferay.commerce.inventory.model.CommerceInventoryAudit;
 import com.liferay.commerce.inventory.model.CommerceInventoryBookedQuantity;
 import com.liferay.commerce.inventory.model.CommerceInventoryWarehouse;
 import com.liferay.commerce.inventory.model.CommerceInventoryWarehouseItem;
-import com.liferay.commerce.inventory.service.CommerceInventoryAuditLocalService;
 import com.liferay.commerce.inventory.service.CommerceInventoryBookedQuantityLocalService;
 import com.liferay.commerce.inventory.service.CommerceInventoryWarehouseItemLocalService;
 import com.liferay.commerce.inventory.service.CommerceInventoryWarehouseLocalService;
 import com.liferay.commerce.inventory.service.CommerceInventoryWarehouseRelLocalService;
+import com.liferay.commerce.inventory.service.persistence.CommerceInventoryAuditUtil;
 import com.liferay.commerce.inventory.type.CommerceInventoryAuditType;
 import com.liferay.commerce.inventory.type.CommerceInventoryAuditTypeRegistry;
 import com.liferay.commerce.inventory.type.constants.CommerceInventoryAuditTypeConstants;
@@ -36,7 +36,6 @@ import com.liferay.commerce.product.constants.CommerceChannelConstants;
 import com.liferay.commerce.product.model.CPDefinition;
 import com.liferay.commerce.product.model.CPInstance;
 import com.liferay.commerce.product.model.CommerceChannel;
-import com.liferay.commerce.product.service.CPInstanceLocalService;
 import com.liferay.commerce.product.service.CommerceChannelLocalService;
 import com.liferay.commerce.product.service.CommerceChannelRelLocalServiceUtil;
 import com.liferay.commerce.product.test.util.CPTestUtil;
@@ -54,6 +53,7 @@ import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
+import com.liferay.portal.kernel.test.util.TransactionTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.BigDecimalUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
@@ -726,9 +726,12 @@ public class CommerceInventoryEngineTest {
 				_commerceChannel.getCommerceChannelId(), BigDecimal.valueOf(3),
 				_cpInstance1.getSku(), StringPool.BLANK, _serviceContext);
 
-		int auditCountBefore =
-			_commerceInventoryAuditLocalService.getCommerceInventoryAuditsCount(
-				_group.getCompanyId(), _cpInstance1.getSku(), StringPool.BLANK);
+		int auditsCountBefore = TransactionTestUtil.invoke(
+			CommerceInventoryAuditUtil.getPersistence(),
+			commerceInventoryAuditPersistence ->
+				commerceInventoryAuditPersistence.countByC_S_U(
+					_group.getCompanyId(), _cpInstance1.getSku(),
+					StringPool.BLANK));
 
 		CommerceOrder commerceOrder = _addCommerceOrderWithBookedQuantity(
 			BigDecimal.valueOf(3), StringPool.BLANK);
@@ -738,9 +741,13 @@ public class CommerceInventoryEngineTest {
 		_commerceOrderLocalService.deleteCommerceOrder(commerceOrder);
 
 		List<CommerceInventoryAudit> commerceInventoryAudits =
-			_commerceInventoryAuditLocalService.getCommerceInventoryAudits(
-				_group.getCompanyId(), _cpInstance1.getSku(), StringPool.BLANK,
-				auditCountBefore, auditCountBefore + 10);
+			TransactionTestUtil.invoke(
+				CommerceInventoryAuditUtil.getPersistence(),
+				commerceInventoryAuditPersistence ->
+					commerceInventoryAuditPersistence.findByC_S_U(
+						_group.getCompanyId(), _cpInstance1.getSku(),
+						StringPool.BLANK, auditsCountBefore,
+						auditsCountBefore + 10));
 
 		CommerceInventoryAudit orderDeletionCommerceInventoryAudit = null;
 
@@ -1144,7 +1151,7 @@ public class CommerceInventoryEngineTest {
 
 		AccountGroup accountGroup =
 			CommerceAccountTestUtil.addAccountGroupAndAccountRel(
-				_group.getCompanyId(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString(),
 				AccountConstants.ACCOUNT_GROUP_TYPE_STATIC,
 				_accountEntry.getAccountEntryId(), _serviceContext);
 
@@ -1271,13 +1278,13 @@ public class CommerceInventoryEngineTest {
 				getCommerceInventoryWarehouses(
 					0, _commerceChannel.getGroupId(), _cpInstance1.getSku());
 
-		Assert.assertEquals(
-			expectedWarehouses.toString(), 1, expectedWarehouses.size());
-
 		CommerceInventoryWarehouse retrievedWarehouse = expectedWarehouses.get(
 			0);
 
 		Assert.assertEquals(commerceInventoryWarehouse1, retrievedWarehouse);
+
+		Assert.assertEquals(
+			expectedWarehouses.toString(), 1, expectedWarehouses.size());
 
 		CommerceInventoryWarehouse commerceInventoryWarehouse2 =
 			CommerceInventoryTestUtil.addCommerceInventoryWarehouse(
@@ -1300,12 +1307,12 @@ public class CommerceInventoryEngineTest {
 				getCommerceInventoryWarehouses(
 					0, _commerceChannel.getGroupId(), _cpInstance1.getSku());
 
-		Assert.assertEquals(
-			expectedWarehouses.toString(), 1, expectedWarehouses.size());
-
 		retrievedWarehouse = expectedWarehouses.get(0);
 
 		Assert.assertEquals(commerceInventoryWarehouse1, retrievedWarehouse);
+
+		Assert.assertEquals(
+			expectedWarehouses.toString(), 1, expectedWarehouses.size());
 
 		CommerceInventoryWarehouse commerceInventoryWarehouse3 =
 			CommerceInventoryTestUtil.addCommerceInventoryWarehouse(
@@ -1336,12 +1343,12 @@ public class CommerceInventoryEngineTest {
 				getCommerceInventoryWarehouses(
 					0, _commerceChannel.getGroupId(), _cpInstance2.getSku());
 
-		Assert.assertEquals(
-			expectedWarehouses.toString(), 1, expectedWarehouses.size());
-
 		retrievedWarehouse = expectedWarehouses.get(0);
 
 		Assert.assertEquals(commerceInventoryWarehouse3, retrievedWarehouse);
+
+		Assert.assertEquals(
+			expectedWarehouses.toString(), 1, expectedWarehouses.size());
 	}
 
 	@Test
@@ -1429,10 +1436,6 @@ public class CommerceInventoryEngineTest {
 	private CommerceCurrency _commerceCurrency;
 
 	@Inject
-	private CommerceInventoryAuditLocalService
-		_commerceInventoryAuditLocalService;
-
-	@Inject
 	private CommerceInventoryAuditTypeRegistry
 		_commerceInventoryAuditTypeRegistry;
 
@@ -1468,10 +1471,6 @@ public class CommerceInventoryEngineTest {
 
 	private CPInstance _cpInstance1;
 	private CPInstance _cpInstance2;
-
-	@Inject
-	private CPInstanceLocalService _cpInstanceLocalService;
-
 	private Group _group;
 	private ServiceContext _serviceContext;
 	private User _user;

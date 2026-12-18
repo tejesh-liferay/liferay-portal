@@ -28,7 +28,6 @@ import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.rule.Sync;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.HashMapBuilder;
@@ -38,7 +37,6 @@ import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.LocalizationUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.searcher.SearchResponse;
 import com.liferay.portal.search.test.rule.SearchTestRule;
 import com.liferay.portal.search.test.util.FieldValuesAssert;
@@ -74,8 +72,7 @@ public class MBMessageIndexerIndexedFieldsTest {
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@Before
 	public void setUp() throws Exception {
@@ -136,8 +133,7 @@ public class MBMessageIndexerIndexedFieldsTest {
 	}
 
 	protected void setUpMBMessageIndexerFixture() {
-		mbMessageIndexerFixture = new IndexerFixture<>(
-			MBMessage.class, _searchRequestBuilderFactory);
+		mbMessageIndexerFixture = new IndexerFixture<>(MBMessage.class);
 	}
 
 	protected void setUpUserSearchFixture() throws Exception {
@@ -368,10 +364,6 @@ public class MBMessageIndexerIndexedFieldsTest {
 	private List<MBThread> _mbThreads;
 
 	private PermissionChecker _originalPermissionChecker;
-
-	@Inject
-	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
-
 	private User _user;
 
 	@DeleteAfterTestRun

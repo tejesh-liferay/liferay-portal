@@ -6,7 +6,7 @@
 package com.liferay.object.rest.internal.dto.v1_0.converter;
 
 import com.liferay.asset.kernel.model.AssetTag;
-import com.liferay.asset.kernel.service.AssetCategoryLocalService;
+import com.liferay.asset.kernel.service.AssetCategoryService;
 import com.liferay.asset.kernel.service.AssetTagLocalService;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
 import com.liferay.headless.delivery.dto.v1_0.Comment;
@@ -16,6 +16,7 @@ import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.constants.ObjectFieldSettingConstants;
 import com.liferay.object.constants.ObjectRelationshipConstants;
+import com.liferay.object.entry.folder.subscription.util.ObjectEntryFolderSubscriptionUtil;
 import com.liferay.object.entry.util.ObjectEntryDTOConverterUtil;
 import com.liferay.object.entry.util.ObjectEntryValuesUtil;
 import com.liferay.object.field.business.type.ObjectFieldBusinessType;
@@ -37,12 +38,16 @@ import com.liferay.object.rest.dto.v1_0.CollaboratorBrief;
 import com.liferay.object.rest.dto.v1_0.ObjectDefinitionBrief;
 import com.liferay.object.rest.dto.v1_0.ObjectEntry;
 import com.liferay.object.rest.dto.v1_0.Status;
+import com.liferay.object.rest.dto.v1_0.SubscribedObjectEntryFolderBrief;
 import com.liferay.object.rest.dto.v1_0.SystemProperties;
 import com.liferay.object.rest.dto.v1_0.TaxonomyCategoryBrief;
 import com.liferay.object.rest.dto.v1_0.Version;
 import com.liferay.object.rest.dto.v1_0.util.CreatorUtil;
 import com.liferay.object.rest.dto.v1_0.util.ListEntryUtil;
 import com.liferay.object.rest.internal.dto.v1_0.util.TaxonomyCategoryBriefUtil;
+import com.liferay.object.rest.internal.loader.AssetCategorizationLoader;
+import com.liferay.object.rest.internal.loader.FriendlyURLEntryUrlTitlesLoader;
+import com.liferay.object.rest.internal.loader.UsersLoader;
 import com.liferay.object.scope.ObjectScopeProvider;
 import com.liferay.object.scope.ObjectScopeProviderRegistry;
 import com.liferay.object.service.ObjectDefinitionLocalService;
@@ -288,7 +293,7 @@ public class ObjectEntryDTOConverter
 
 				return CreatorUtil.toCreator(
 					_portal, dtoConverterContext.getUriInfo(),
-					_userLocalService.fetchUser(userId));
+					_getUser(dtoConverterContext, userId));
 			});
 		objectEntry.setDateCreated(
 			() -> _getAttribute(
@@ -316,8 +321,8 @@ public class ObjectEntryDTOConverter
 				}
 
 				return HttpComponentsUtil.decodePath(
-					serviceBuilderObjectEntry.getURLTitle(
-						dtoConverterContext.getLocale()));
+					_getURLTitle(
+						dtoConverterContext, serviceBuilderObjectEntry));
 			});
 		objectEntry.setFriendlyUrlPath_i18n(
 			() -> {
@@ -325,8 +330,8 @@ public class ObjectEntryDTOConverter
 					return contentObjectEntry.getFriendlyUrlPath_i18n();
 				}
 
-				Map<String, String> urlTitleMap =
-					serviceBuilderObjectEntry.getURLTitleMap();
+				Map<String, String> urlTitleMap = _getURLTitleMap(
+					dtoConverterContext, serviceBuilderObjectEntry);
 
 				if (MapUtil.isEmpty(urlTitleMap)) {
 					return urlTitleMap;
@@ -348,9 +353,9 @@ public class ObjectEntryDTOConverter
 				}
 
 				return ListUtil.toArray(
-					_assetTagLocalService.getTags(
-						objectDefinition.getClassName(),
-						serviceBuilderObjectEntry.getObjectEntryId()),
+					_getAssetTags(
+						dtoConverterContext, objectDefinition,
+						serviceBuilderObjectEntry),
 					AssetTag.NAME_ACCESSOR);
 			});
 		objectEntry.setModifiedBy(
@@ -414,15 +419,42 @@ public class ObjectEntryDTOConverter
 						(com.liferay.object.model.ObjectEntry)
 							serviceBuilderObjectEntry.clone();
 
-				clonedServiceBuilderObjectEntry.setValues(
-					(Map<String, Serializable>)properties.get("properties"));
+				Map<String, Serializable> values =
+					(Map<String, Serializable>)properties.get("properties");
 
-				return _toProperties(
+				clonedServiceBuilderObjectEntry.setValues(values);
+
+				Map<String, Object> objectEntryProperties = _toProperties(
 					dtoConverterContext,
 					_objectDefinitionLocalService.getObjectDefinition(
 						clonedServiceBuilderObjectEntry.
 							getObjectDefinitionId()),
 					clonedServiceBuilderObjectEntry);
+
+				if (!FeatureFlagManagerUtil.isEnabled(
+						objectDefinition.getCompanyId(), "LPD-116183") ||
+					!objectDefinition.isRootNode()) {
+
+					return objectEntryProperties;
+				}
+
+				for (ObjectRelationship objectRelationship :
+						_objectRelationshipLocalService.getObjectRelationships(
+							objectDefinition.getObjectDefinitionId(), true)) {
+
+					if (!objectEntryProperties.containsKey(
+							objectRelationship.getName()) ||
+						!values.containsKey(objectRelationship.getName())) {
+
+						continue;
+					}
+
+					objectEntryProperties.put(
+						objectRelationship.getName(),
+						values.get(objectRelationship.getName()));
+				}
+
+				return objectEntryProperties;
 			});
 		objectEntry.setRemovedBy(
 			() -> {
@@ -488,21 +520,15 @@ public class ObjectEntryDTOConverter
 					return null;
 				}
 
-				return TransformUtil.transformToArray(
-					_assetCategoryLocalService.getCategories(
-						objectDefinition.getClassName(),
-						serviceBuilderObjectEntry.getObjectEntryId()),
-					assetCategory ->
-						TaxonomyCategoryBriefUtil.toTaxonomyCategoryBrief(
-							assetCategory, dtoConverterContext,
-							serviceBuilderObjectEntry.getGroupId()),
-					TaxonomyCategoryBrief.class);
+				return _getTaxonomyCategoryBriefs(
+					dtoConverterContext, objectDefinition,
+					serviceBuilderObjectEntry);
 			});
 
 		return objectEntry;
 	}
 
-	private void _addManyToOneObjectRelationshipNames(
+	private void _addObjectRelationshipNames(
 		ObjectField objectField, String objectFieldName,
 		ObjectRelationship objectRelationship, long primaryKey,
 		Map<String, UnsafeSupplier<Object, Exception>> unsafeSuppliers,
@@ -528,7 +554,7 @@ public class ObjectEntryDTOConverter
 			objectRelationshipERCObjectFieldName, () -> relatedObjectEntryERC);
 	}
 
-	private void _addManyToOneRelatedObjectEntries(
+	private void _addRelatedObjectEntries(
 			DTOConverterContext dtoConverterContext, String objectFieldName,
 			ObjectRelationship objectRelationship, long primaryKey,
 			Map<String, UnsafeSupplier<Object, Exception>> unsafeSuppliers)
@@ -539,8 +565,7 @@ public class ObjectEntryDTOConverter
 				objectFieldName.lastIndexOf(StringPool.UNDERLINE) + 1),
 			"Id", "");
 
-		String manyToOneRelationshipName = StringUtil.removeLast(
-			objectFieldName, "Id");
+		String relationshipName = StringUtil.removeLast(objectFieldName, "Id");
 
 		AtomicReference<Serializable> relatedObjectEntryAtomicReference =
 			new AtomicReference<>();
@@ -557,11 +582,10 @@ public class ObjectEntryDTOConverter
 					}
 
 					if (!StringUtil.equals(
-							nestedFieldName, manyToOneRelationshipName) &&
-						!StringUtil.equals(
 							nestedFieldName, objectRelationship.getName()) &&
 						!StringUtil.equals(
 							nestedFieldName, relatedObjectDefinitionName) &&
+						!StringUtil.equals(nestedFieldName, relationshipName) &&
 						_log.isWarnEnabled()) {
 
 						_log.warn(
@@ -692,13 +716,34 @@ public class ObjectEntryDTOConverter
 					objectRelationship.getName(), entry::getValue);
 			}
 
-			if (nestedFieldName.contains(relatedObjectDefinitionName) ||
-				StringUtil.equals(
+			if (!nestedFieldName.contains(relatedObjectDefinitionName) &&
+				!StringUtil.equals(
 					nestedFieldName, objectRelationship.getName())) {
 
-				unsafeSuppliers.put(manyToOneRelationshipName, entry::getValue);
+				continue;
 			}
+
+			unsafeSuppliers.put(relationshipName, entry::getValue);
 		}
+	}
+
+	private List<AssetTag> _getAssetTags(
+		DTOConverterContext dtoConverterContext,
+		ObjectDefinition objectDefinition,
+		com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry) {
+
+		AssetCategorizationLoader assetCategorizationLoader =
+			(AssetCategorizationLoader)dtoConverterContext.getAttribute(
+				"assetCategorizationLoader");
+
+		if (assetCategorizationLoader == null) {
+			return _assetTagLocalService.getTags(
+				objectDefinition.getClassName(),
+				serviceBuilderObjectEntry.getObjectEntryId());
+		}
+
+		return assetCategorizationLoader.getAssetTags(
+			serviceBuilderObjectEntry.getObjectEntryId());
 	}
 
 	private <T> T _getAttribute(
@@ -856,39 +901,66 @@ public class ObjectEntryDTOConverter
 								getSystemObjectDefinitionManager(
 									relatedObjectDefinition.getName());
 
-					return () -> TransformUtil.transformToArray(
+					return _getNestedFieldsUnsafeSupplier(
+						objectRelationship,
+						() -> TransformUtil.transformToArray(
+							_getRelatedModels(
+								dtoConverterContext,
+								_getRelatedObjectDefinitionGroupId(
+									groupId, relatedObjectDefinition),
+								objectRelatedModelsProvider, objectRelationship,
+								primaryKey),
+							relatedModel -> _toExtendedEntity(
+								(BaseModel<?>)relatedModel, dtoConverterContext,
+								relatedObjectDefinition,
+								systemObjectDefinitionManager),
+							Object.class));
+				}
+
+				return _getNestedFieldsUnsafeSupplier(
+					objectRelationship,
+					() -> TransformUtil.transformToArray(
 						_getRelatedModels(
 							dtoConverterContext,
 							_getRelatedObjectDefinitionGroupId(
 								groupId, relatedObjectDefinition),
 							objectRelatedModelsProvider, objectRelationship,
 							primaryKey),
-						relatedModel -> _toExtendedEntity(
-							(BaseModel<?>)relatedModel, dtoConverterContext,
-							relatedObjectDefinition,
-							systemObjectDefinitionManager),
-						Object.class);
+						relatedModel -> {
+							com.liferay.object.model.ObjectEntry objectEntry =
+								(com.liferay.object.model.ObjectEntry)
+									relatedModel;
+
+							return toDTO(
+								_getDTOConverterContext(
+									dtoConverterContext,
+									objectEntry.getObjectEntryId()),
+								objectEntry);
+						},
+						ObjectEntry.class));
+			});
+	}
+
+	private UnsafeSupplier<Object, Exception> _getNestedFieldsUnsafeSupplier(
+		ObjectRelationship objectRelationship,
+		UnsafeSupplier<Object[], Exception> unsafeSupplier) {
+
+		if (Objects.equals(
+				objectRelationship.getType(),
+				ObjectRelationshipConstants.TYPE_ONE_TO_ONE)) {
+
+			return () -> {
+				Object[] objects = unsafeSupplier.get();
+
+				if (objects.length == 0) {
+					return null;
 				}
 
-				return () -> TransformUtil.transformToArray(
-					_getRelatedModels(
-						dtoConverterContext,
-						_getRelatedObjectDefinitionGroupId(
-							groupId, relatedObjectDefinition),
-						objectRelatedModelsProvider, objectRelationship,
-						primaryKey),
-					relatedModel -> {
-						com.liferay.object.model.ObjectEntry objectEntry =
-							(com.liferay.object.model.ObjectEntry)relatedModel;
+				return objects[0];
+			};
+		}
 
-						return toDTO(
-							_getDTOConverterContext(
-								dtoConverterContext,
-								objectEntry.getObjectEntryId()),
-							objectEntry);
-					},
-					ObjectEntry.class);
-			});
+		return unsafeSupplier::get;
 	}
 
 	private ObjectDefinition _getObjectDefinition(
@@ -954,6 +1026,84 @@ public class ObjectEntryDTOConverter
 		}
 
 		return group.getGroupKey();
+	}
+
+	private TaxonomyCategoryBrief[] _getTaxonomyCategoryBriefs(
+			DTOConverterContext dtoConverterContext,
+			ObjectDefinition objectDefinition,
+			com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry)
+		throws Exception {
+
+		AssetCategorizationLoader assetCategorizationLoader =
+			(AssetCategorizationLoader)dtoConverterContext.getAttribute(
+				"assetCategorizationLoader");
+
+		if (assetCategorizationLoader == null) {
+			return TransformUtil.transformToArray(
+				_assetCategoryService.getCategories(
+					objectDefinition.getClassName(),
+					serviceBuilderObjectEntry.getObjectEntryId()),
+				assetCategory ->
+					TaxonomyCategoryBriefUtil.toTaxonomyCategoryBrief(
+						assetCategory, dtoConverterContext,
+						serviceBuilderObjectEntry.getGroupId()),
+				TaxonomyCategoryBrief.class);
+		}
+
+		return TransformUtil.transformToArray(
+			assetCategorizationLoader.getAssetCategories(
+				serviceBuilderObjectEntry.getObjectEntryId()),
+			assetCategory -> TaxonomyCategoryBriefUtil.toTaxonomyCategoryBrief(
+				assetCategory, assetCategorizationLoader::getAssetVocabulary,
+				dtoConverterContext, serviceBuilderObjectEntry.getGroupId()),
+			TaxonomyCategoryBrief.class);
+	}
+
+	private String _getURLTitle(
+		DTOConverterContext dtoConverterContext,
+		com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry) {
+
+		FriendlyURLEntryUrlTitlesLoader friendlyURLEntryUrlTitlesLoader =
+			(FriendlyURLEntryUrlTitlesLoader)dtoConverterContext.getAttribute(
+				"friendlyURLEntryUrlTitlesLoader");
+
+		if (friendlyURLEntryUrlTitlesLoader == null) {
+			return serviceBuilderObjectEntry.getURLTitle(
+				dtoConverterContext.getLocale());
+		}
+
+		return friendlyURLEntryUrlTitlesLoader.getURLTitle(
+			serviceBuilderObjectEntry.getObjectEntryId(),
+			dtoConverterContext.getLocale());
+	}
+
+	private Map<String, String> _getURLTitleMap(
+		DTOConverterContext dtoConverterContext,
+		com.liferay.object.model.ObjectEntry serviceBuilderObjectEntry) {
+
+		FriendlyURLEntryUrlTitlesLoader friendlyURLEntryUrlTitlesLoader =
+			(FriendlyURLEntryUrlTitlesLoader)dtoConverterContext.getAttribute(
+				"friendlyURLEntryUrlTitlesLoader");
+
+		if (friendlyURLEntryUrlTitlesLoader == null) {
+			return serviceBuilderObjectEntry.getURLTitleMap();
+		}
+
+		return friendlyURLEntryUrlTitlesLoader.getURLTitleMap(
+			serviceBuilderObjectEntry.getObjectEntryId());
+	}
+
+	private User _getUser(
+		DTOConverterContext dtoConverterContext, long userId) {
+
+		UsersLoader usersLoader = (UsersLoader)dtoConverterContext.getAttribute(
+			"usersLoader");
+
+		if (usersLoader == null) {
+			return _userLocalService.fetchUser(userId);
+		}
+
+		return usersLoader.getUser(userId);
 	}
 
 	private Serializable _getValue(
@@ -1217,26 +1367,13 @@ public class ObjectEntryDTOConverter
 			}
 
 			if (objectField.compareBusinessType(
-					ObjectFieldConstants.BUSINESS_TYPE_RICH_TEXT)) {
-
-				Serializable finalSerializable = serializable;
-
-				unsafeSuppliers.put(objectFieldName, () -> finalSerializable);
-				unsafeSuppliers.put(
-					objectFieldName + "RawText",
-					() -> HtmlParserUtil.extractText(
-						GetterUtil.getString(finalSerializable)));
-			}
-			else if (Objects.equals(
-						objectField.getRelationshipType(),
-						ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+					ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP)) {
 
 				long primaryKey = GetterUtil.getLong(serializable);
 
 				ObjectRelationship objectRelationship =
-					_objectRelationshipLocalService.
-						fetchObjectRelationshipByObjectFieldId2(
-							objectField.getObjectFieldId());
+					objectFieldBag.getObjectRelationship(
+						objectField.getObjectFieldId());
 
 				if ((primaryKey == 0) && objectRelationship.isEdge()) {
 					continue;
@@ -1246,14 +1383,25 @@ public class ObjectEntryDTOConverter
 					(!_hasRootModelHierarchyNestedField() ||
 					 !objectRelationship.isEdge())) {
 
-					_addManyToOneRelatedObjectEntries(
+					_addRelatedObjectEntries(
 						dtoConverterContext, objectFieldName,
 						objectRelationship, primaryKey, unsafeSuppliers);
 				}
 
-				_addManyToOneObjectRelationshipNames(
+				_addObjectRelationshipNames(
 					objectField, objectFieldName, objectRelationship,
 					primaryKey, unsafeSuppliers, values);
+			}
+			else if (objectField.compareBusinessType(
+						ObjectFieldConstants.BUSINESS_TYPE_RICH_TEXT)) {
+
+				Serializable finalSerializable = serializable;
+
+				unsafeSuppliers.put(objectFieldName, () -> finalSerializable);
+				unsafeSuppliers.put(
+					objectFieldName + "RawText",
+					() -> HtmlParserUtil.extractText(
+						GetterUtil.getString(finalSerializable)));
 			}
 			else {
 				Serializable finalSerializable = serializable;
@@ -1322,6 +1470,20 @@ public class ObjectEntryDTOConverter
 		};
 	}
 
+	private SubscribedObjectEntryFolderBrief
+		_toSubscribedObjectEntryFolderBrief(
+			ObjectEntryFolder objectEntryFolder) {
+
+		return new SubscribedObjectEntryFolderBrief() {
+			{
+				setExternalReferenceCode(
+					objectEntryFolder::getExternalReferenceCode);
+				setId(objectEntryFolder::getObjectEntryFolderId);
+				setTitle(objectEntryFolder::getName);
+			}
+		};
+	}
+
 	private SystemProperties _toSystemProperties(
 			long groupId, Locale locale, ObjectDefinition objectDefinition,
 			long objectEntryId,
@@ -1344,11 +1506,25 @@ public class ObjectEntryDTOConverter
 				_classNameLocalService.getClassNameId(
 					objectDefinition.getClassName()),
 				objectEntryId));
+		ObjectEntryFolder nestedSubscribedObjectEntryFolder =
+			NestedFieldsSupplier.supply(
+				"systemProperties.subscribedObjectEntryFolderBrief",
+				nestedField -> {
+					if (!objectDefinition.isEnableObjectEntrySubscription()) {
+						return null;
+					}
+
+					return ObjectEntryFolderSubscriptionUtil.
+						fetchSubscribedObjectEntryFolder(
+							serviceBuilderObjectEntry.getObjectEntryFolderId(),
+							userId);
+				});
 
 		if (!objectDefinition.isEnableObjectEntryVersioning() &&
 			(group == null) && (nestedComments == null) &&
 			(nestedObjectDefinitionBrief == null) &&
-			(nestedSharingEntry == null)) {
+			(nestedSharingEntry == null) &&
+			(nestedSubscribedObjectEntryFolder == null)) {
 
 			return null;
 		}
@@ -1373,6 +1549,15 @@ public class ObjectEntryDTOConverter
 
 						return Scope.of(groupId, locale);
 					});
+				setSubscribedObjectEntryFolderBrief(
+					() -> {
+						if (nestedSubscribedObjectEntryFolder == null) {
+							return null;
+						}
+
+						return _toSubscribedObjectEntryFolderBrief(
+							nestedSubscribedObjectEntryFolder);
+					});
 				setVersion(
 					() -> {
 						if (!objectDefinition.isEnableObjectEntryVersioning()) {
@@ -1393,7 +1578,7 @@ public class ObjectEntryDTOConverter
 		ObjectEntryDTOConverter.class);
 
 	@Reference
-	private AssetCategoryLocalService _assetCategoryLocalService;
+	private AssetCategoryService _assetCategoryService;
 
 	@Reference
 	private AssetTagLocalService _assetTagLocalService;

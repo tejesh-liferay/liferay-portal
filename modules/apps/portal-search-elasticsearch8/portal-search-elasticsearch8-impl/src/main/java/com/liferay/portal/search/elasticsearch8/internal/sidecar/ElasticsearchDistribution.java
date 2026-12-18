@@ -15,7 +15,7 @@ import java.util.List;
  */
 public class ElasticsearchDistribution implements Distribution {
 
-	public static final String VERSION = "8.19.20";
+	public static final String VERSION = "9.5.7";
 
 	@Override
 	public Distributable getElasticsearchDistributable() {
@@ -46,23 +46,23 @@ public class ElasticsearchDistribution implements Distribution {
 	}
 
 	private static final String _ELASTICSEARCH_CHECKSUM =
-		"1c416956374360cec621bedcd293b6365e87dc3a911353bc7b17087f977f2426a3f9" +
-			"8a7d8c2add14324207e5a44afbe87cd236b977f5fd3051cb2999899b2def";
+		"0f43479a7456c41eb0f3879adf959e023e5f6d68e969bd9d6fca791d2e84ca063e77" +
+			"18cc8fc19e66363b9e312b575b51bf9874c607625b9ac3ca9e82cdb6bfbb";
 
 	private static final String _ICU_CHECKSUM =
-		"229ed8d94e75dd38367d1292e5c3db4de57f3a7af9c6b4312770deeab82658a93b6f" +
-			"971881f589ea104a7832231972eed2abc41b67f9dcd44a9490218af35c99";
+		"9466f544f7aa0cff454ea052d2d8f9657cb37106e9d17626a524f35fc0981cb34e2c" +
+			"7ed1e4dd8b4640ae8c6c67e6e44ef140ef8311a2ad3719f4777946f5464e";
 
 	private static final String _KUROMOJI_CHECKSUM =
-		"bdc9a461ff021381597058a16a52e0b5a190ab9fd4b6d25efd4672cb096c676f5362" +
-			"4a7959ff3714711c4def423459447b9832f19bb52e15ff4a3cb76d5cfbd9";
+		"9c46b4522cad84b902eeaba418fd97f7728c302ab811df3846ca6bc3bd44b071f37f" +
+			"c338d3a98546ae4089e6bd2251ecac6bb78d5bee9740c1553e7fa0446af0";
 
 	private static final String _SMARTCN_CHECKSUM =
-		"8a115d74e0f99789ffec97e184953fe4d53baadbaba5647b3971a5f6839e5819d4b7" +
-			"02ae9aeff7d376c74677b1f50baa7aa36d8f73db6eab9ba6483eb998fe79";
+		"2b3768240436343990ea72c8c89747d1c7aecf62fb0bee95428d467e4832250e516d" +
+			"daef7c50a848af49538dbfa906c4369ff924e626cfb358c993df75dfe9b0";
 
 	private static final String _STEMPEL_CHECKSUM =
-		"5d189a776e1914ab3c8982966f5302908e230b88909f8800f909b2f4311956fa9ae6" +
-			"295781810805c28a3e7965e4080712336db97c800af8ac4a7359ec65bd93";
+		"8bc75eb24694d70811c42d9311f1fa52bc6ce21e901d01efdc53e02523c226d57748" +
+			"f2d8b848002e7b233d75be7f27a6010c8ccdf5595c7af4cef20abb880c21";
 
 }

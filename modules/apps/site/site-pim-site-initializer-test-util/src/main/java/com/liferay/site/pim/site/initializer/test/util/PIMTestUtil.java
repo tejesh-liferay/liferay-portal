@@ -9,7 +9,9 @@ import com.liferay.depot.constants.DepotConstants;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryLocalServiceUtil;
 import com.liferay.object.model.ObjectDefinition;
+import com.liferay.object.model.ObjectRelationship;
 import com.liferay.object.service.ObjectDefinitionLocalServiceUtil;
+import com.liferay.object.service.ObjectRelationshipLocalServiceUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
@@ -42,15 +44,49 @@ public class PIMTestUtil {
 			ServiceContextTestUtil.getServiceContext());
 	}
 
+	public static void deleteBasicProductObjectDefinitionTree()
+		throws Exception {
+
+		ObjectDefinition objectDefinition =
+			ObjectDefinitionLocalServiceUtil.
+				fetchObjectDefinitionByExternalReferenceCode(
+					PIMObjectDefinitionConstants.
+						EXTERNAL_REFERENCE_CODE_BASIC_PRODUCT,
+					TestPropsValues.getCompanyId());
+
+		if (objectDefinition == null) {
+			return;
+		}
+
+		for (ObjectRelationship objectRelationship :
+				ObjectRelationshipLocalServiceUtil.getObjectRelationships(
+					objectDefinition.getObjectDefinitionId(), true)) {
+
+			ObjectRelationshipLocalServiceUtil.updateObjectRelationship(
+				objectRelationship.getExternalReferenceCode(),
+				objectRelationship.getObjectRelationshipId(),
+				objectRelationship.getParameterObjectFieldId(),
+				objectRelationship.getDeletionType(),
+				objectRelationship.getDescriptionMap(), false,
+				objectRelationship.getLabelMap(), null);
+
+			ObjectDefinitionLocalServiceUtil.deleteObjectDefinition(
+				objectRelationship.getObjectDefinitionId2());
+		}
+
+		ObjectDefinitionLocalServiceUtil.deleteObjectDefinition(
+			objectDefinition.getObjectDefinitionId());
+	}
+
 	public static Group getOrAddGroup() throws Exception {
 		Group group = GroupLocalServiceUtil.getGroup(
 			TestPropsValues.getCompanyId(), GroupConstants.CMS);
 
-		ObjectDefinition pimBaseSkuObjectDefinition =
+		ObjectDefinition pimBasicProductObjectDefinition =
 			ObjectDefinitionLocalServiceUtil.
 				fetchObjectDefinitionByExternalReferenceCode(
 					PIMObjectDefinitionConstants.
-						EXTERNAL_REFERENCE_CODE_BASE_SKU,
+						EXTERNAL_REFERENCE_CODE_BASIC_PRODUCT,
 					TestPropsValues.getCompanyId());
 		ObjectDefinition pimLinkObjectDefinition =
 			ObjectDefinitionLocalServiceUtil.
@@ -58,7 +94,7 @@ public class PIMTestUtil {
 					PIMObjectDefinitionConstants.EXTERNAL_REFERENCE_CODE_LINK,
 					TestPropsValues.getCompanyId());
 
-		if ((pimBaseSkuObjectDefinition != null) &&
+		if ((pimBasicProductObjectDefinition != null) &&
 			(pimLinkObjectDefinition != null)) {
 
 			return group;

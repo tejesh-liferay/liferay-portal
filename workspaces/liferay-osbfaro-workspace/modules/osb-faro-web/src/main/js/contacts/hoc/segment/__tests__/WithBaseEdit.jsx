@@ -6,9 +6,7 @@ import withBaseEdit from '../WithBaseEdit';
 import {compose} from 'redux';
 import {renderWithStore} from 'test/mock-store';
 import {withChannelProvider} from 'test/mock-channel-context';
-import {withStaticRouter} from 'test/mock-router';
-
-jest.unmock('react-dom');
+import {withWorkspacePage} from 'test/mock-page-context';
 
 class TestComponent extends React.Component {
 	render() {
@@ -20,7 +18,7 @@ describe('WithBaseEdit', () => {
 	it('should render the wrapped component', () => {
 		const WrappedComponent = compose(
 			withChannelProvider,
-			withStaticRouter,
+			withWorkspacePage,
 			withBaseEdit
 		)(TestComponent);
 

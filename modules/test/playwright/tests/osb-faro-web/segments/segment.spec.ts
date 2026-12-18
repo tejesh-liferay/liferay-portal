@@ -13,6 +13,7 @@ import {loginAnalyticsCloudTest} from '../../../fixtures/loginAnalyticsCloudTest
 import {loginTest} from '../../../fixtures/loginTest';
 import {liferayConfig} from '../../../liferay.config';
 import {clickAndExpectToBeVisible} from '../../../utils/clickAndExpectToBeVisible';
+import {getRandomInt} from '../../../utils/getRandomInt';
 import getRandomString from '../../../utils/getRandomString';
 import performLogin, {
 	performLogout,
@@ -21,13 +22,6 @@ import performLogin, {
 import {waitForAlert} from '../../../utils/waitForAlert';
 import {syncAnalyticsCloudViaAPI} from '../../analytics-settings-web/main/utils/analytics-settings';
 import {faroConfig} from '../main/faro.config';
-import {switchChannel} from '../main/utils/channel';
-import {
-	addBreakdownByAttribute,
-	goToDistributionTabAndSelectAttribute,
-	viewBreakdownRechartsData,
-} from '../main/utils/distribution';
-import {changeEventDisplayName} from '../main/utils/event-definitions';
 import {
 	Individual,
 	createIndividuals,
@@ -39,21 +33,19 @@ import {
 	ACPage,
 	navigateTo,
 	navigateToACPageViaURL,
-	navigateToACWorkspace,
 } from '../main/utils/navigation';
 import {
 	addNestedSegmentField,
 	addSegmentField,
-	addStaticMember,
 	createBatchSegment,
-	createDynamicSegment,
-	createStaticSegment,
 	editCriteriaAttributeValue,
 	editCriteriaConjunction,
 	editSegment,
 	includeAnonymousToggle,
 	saveSegment,
 	selectAsset,
+	selectBehaviorAsset,
+	selectBehaviorPage,
 	selectOperator,
 	setSegmentName,
 	viewSegmentCriteriaCard,
@@ -87,7 +79,7 @@ test(
 		tag: '@LRAC-11460',
 	},
 	async ({analyticsChannel: channel, apiHelpers, page, project}) => {
-		const individualName = 'ac';
+		const individualName = 'ac' + getRandomString();
 		const individuals = [
 			generateIndividual({
 				name: individualName,
@@ -97,6 +89,7 @@ test(
 		await test.step('Create new Individual', async () => {
 			await createIndividuals({
 				apiHelpers,
+				channelId: channel.id,
 				individuals,
 			});
 		});
@@ -159,266 +152,14 @@ test(
 				'.dropdown-menu.dropdown-menu-select.show .dropdown-item'
 			);
 
-			await expect(dropdownItems).toHaveCount(1);
-			await expect(dropdownItems).toHaveText(
-				`${individualName}@liferay.com`
-			);
-		});
-	}
-);
-
-test.skip(
-	'Check events criteria shows which data source data came from',
-	{
-		tag: '@LRAC-8233',
-	},
-	async ({analyticsChannel: channel, apiHelpers, page}) => {
-		const individualName = 'user1';
-
-		const individuals = [
-			generateIndividual({
-				name: individualName,
-			}),
-		];
-
-		await test.step('Create an Individual directly in the AC database', async () => {
-			await createIndividuals({
-				apiHelpers,
-				individuals,
-			});
-		});
-
-		const date1 = new Date();
-		const pageTitle = 'AC Page';
-
-		await test.step('Create an event for the individual to appear within the Last 24 hours period in AC', async () => {
-			const events = individuals.map((individual) => ({
-				applicationId: 'Page',
-				assetId: 'https://www.liferay.com/ac-page',
-				assetTitle: pageTitle,
-				canonicalUrl: 'https://www.liferay.com/ac-page',
-				channelId: channel.id,
-				eventDate: date1.toISOString(),
-				eventId: 'pageViewed',
-				title: pageTitle,
-				userId: individual.id,
-			}));
-
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents(events);
-		});
-
-		await test.step('Go to Analytics Cloud and Switch the property', async () => {
-			await navigateToACWorkspace({page});
-			await switchChannel({
-				channelName: channel.name,
-				page,
-			});
-		});
-
-		await test.step('Access the dynamic segment creation page > Add the Viewed Page criteria', async () => {
-			await navigateTo({
-				page,
-				pageName: 'Segments',
-			});
-
-			await createDynamicSegment(page);
-
-			await addSegmentField({
-				criterionName: 'Viewed Page',
-				criterionType: 'Events',
-				page,
-			});
-		});
-
-		await test.step('Click on the Select button of the Viewed Page criteria', async () => {
-			await page.getByRole('button', {name: 'Select'}).click();
-		});
-
-		await test.step('Check that the modal displays the page that was interacted and the data source that originated the data', async () => {
-			await viewNameOnTableList({
-				itemNames: pageTitle,
-				page,
-			});
-
-			await expect(
-				page.locator(`tr:has-text("${pageTitle}")`)
-			).toBeVisible();
-		});
-	}
-);
-
-test.skip(
-	'Check if updated custom event displayName is shown on segment criteria card',
-	{
-		tag: '@LPD-27065',
-	},
-	async ({analyticsChannel: channel, apiHelpers, page, project}) => {
-		const customEventName = 'CustomEvent' + new Date().getTime();
-
-		await test.step('Send a custom event', async () => {
-			const eventAttributeName = 'propString';
-			const date = new Date();
-
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents([
-				{
-					applicationId: 'CustomEvent',
-					canonicalUrl: 'https://www.liferay.com',
-					channelId: channel.id,
-					eventDate: date.toISOString(),
-					eventId: customEventName,
-					properties: [
-						{
-							name: eventAttributeName,
-							value: 'testAttribute',
-						},
-					],
-					title: 'Liferay',
-					userId: '1',
-				},
-			]);
-
-			await apiHelpers.jsonWebServicesOSBAsah.createEventDefinition([
-				{
-					applicationId: 'CustomEvent',
-					displayName: customEventName,
-					eventAttributeDefinitions: [
-						{
-							dataType: 'STRING',
-							displayName: eventAttributeName,
-							name: eventAttributeName,
-							type: 'LOCAL',
-						},
-					],
-					name: customEventName,
-					type: 'CUSTOM',
-				},
+			await expect(dropdownItems).toHaveText([
+				`${individualName}@liferay.com`,
 			]);
 		});
-
-		await test.step('Go to Analytics Cloud and Switch the property', async () => {
-			await navigateToACPageViaURL({
-				acPage: ACPage.sitePage,
-				channelID: channel.id,
-				page,
-				projectID: project.groupId,
-			});
-		});
-
-		await test.step('Go to Settings > Go to Events > Go to Custom Events Tab', async () => {
-			await navigateTo({
-				page,
-				pageName: 'Settings',
-			});
-			await navigateTo({
-				page,
-				pageName: 'Definitions',
-			});
-			await navigateTo({
-				page,
-				pageName: 'Events',
-			});
-			await navigateTo({
-				page,
-				pageName: 'Custom Events',
-			});
-		});
-
-		const newCustomEventName = `${customEventName}EV`;
-
-		await test.step('Change the display name of the event', async () => {
-			await changeEventDisplayName({
-				eventName: customEventName,
-				newEventName: newCustomEventName,
-				page,
-			});
-
-			await expect(
-				page.getByText(newCustomEventName).nth(1)
-			).toBeVisible();
-			await page.locator('button.close').click();
-		});
-
-		await test.step('Go to Segments', async () => {
-			await navigateTo({
-				page,
-				pageName: 'Exit Settings',
-			});
-			await navigateTo({
-				page,
-				pageName: 'Segments',
-			});
-		});
-
-		await test.step('Create dynamic segment', async () => {
-			await createDynamicSegment(page);
-		});
-
-		await test.step('Check that the custom event with the updated name appears in the list of criteria', async () => {
-			await expect(page.getByText(newCustomEventName)).toBeVisible();
-		});
-
-		await test.step('Add the custom event criteria to the segment', async () => {
-			await addSegmentField({
-				criterionName: newCustomEventName,
-				criterionType: 'Events',
-				page,
-			});
-		});
-
-		await test.step('Check that the added criteria is using the name of the updated custom event', async () => {
-			expect(
-				page
-					.locator('div')
-					.filter({hasText: `/^${newCustomEventName}$/`})
-			).toBeTruthy();
-		});
-
-		await test.step('Add a value to the attribute value field', async () => {
-			await editCriteriaAttributeValue({
-				attributeValue: 'testAttribute',
-				page,
-			});
-		});
-
-		await test.step('Add a name to the segment', async () => {
-			await setSegmentName({
-				page,
-				segmentName: 'Test Dynamic Segment',
-			});
-		});
-
-		await test.step('Save the segment', async () => {
-			await saveSegment(page);
-		});
-
-		await test.step('Check that the Segment Criteria card is displaying the segment rule with the name of the updated custom event', async () => {
-			expect(
-				page.getByRole('heading', {name: 'Segment Criteria'})
-			).toBeTruthy();
-			expect(page.getByText(newCustomEventName)).toBeTruthy();
-		});
-
-		await test.step('Edit the segment', async () => {
-			await editSegment(page);
-		});
-
-		await test.step('Check that the list of criteria and the criteria being used in the segment are both using the name of the updated custom event', async () => {
-			expect(
-				page
-					.locator('div')
-					.filter({hasText: `/^${newCustomEventName}$/`})
-			).toBeTruthy();
-
-			expect(
-				page
-					.locator('li')
-					.filter({hasText: `/^${newCustomEventName}$/`})
-			).toBeTruthy();
-		});
 	}
 );
 
-test.skip(
+test(
 	'Create a segment with behavior of commenting on a blog',
 	{
 		tag: '@Legacy',
@@ -450,10 +191,10 @@ test.skip(
 			]);
 		});
 
-		const pageName = 'Liferay Blog - AC Page';
+		const pageName = getRandomString();
 
 		await test.step('Create blogViewed and posted events for known and anonymous individuals', async () => {
-			const blogId = '1905';
+			const blogId = String(getRandomInt());
 
 			await apiHelpers.jsonWebServicesOSBAsah.createEvents(
 				knownIndividual.map((individual) => ({
@@ -537,16 +278,17 @@ test.skip(
 				projectID: project.groupId,
 			});
 
-			await createDynamicSegment(page);
+			await createBatchSegment(page);
 
 			await addSegmentField({
-				criterionName: 'Commented on Blog',
+				criterionName: 'Comment',
 				criterionType: 'Events',
 				page,
 			});
 
-			await selectAsset({
+			await selectBehaviorAsset({
 				assetName: pageName,
+				assetType: 'Blogs',
 				page,
 			});
 
@@ -571,40 +313,29 @@ test.skip(
 			});
 		});
 
-		await test.step('Reload the segment page to clear the cache', async () => {
-			await waitForLoading(page);
-
-			await page.reload();
-
-			await waitForLoading(page);
-		});
-
 		await test.step('Check the segment member count in the membership', async () => {
 			await navigateTo({
 				page,
 				pageName: 'Membership',
 			});
 
-			await expect(
-				page
-					.locator('li')
-					.filter({hasText: 'Known Members:'})
-					.locator('b')
-			).toHaveText('1');
+			await expect(async () => {
+				await page.reload();
 
-			await expect(
-				page
-					.locator('li')
-					.filter({hasText: 'Anonymous Members:'})
-					.locator('b')
-			).toHaveText('1');
+				await expect(
+					page
+						.locator('li')
+						.filter({hasText: 'Total Members:'})
+						.locator('b')
+				).toHaveText('2', {timeout: 5000});
+			}).toPass({timeout: 60000});
 
-			await expect(
-				page
-					.locator('li')
-					.filter({hasText: 'Total Members:'})
-					.locator('b')
-			).toHaveText('2');
+			await viewSegmentMembershipCount({
+				anonymousMemberCount: '1',
+				knownMemberCount: '1',
+				page,
+				totalMemberCount: '2',
+			});
 		});
 
 		await test.step('Check that the correct known member appears in the membership tab', async () => {
@@ -616,361 +347,7 @@ test.skip(
 	}
 );
 
-test.skip(
-	'Search the Segment Profile Distribution',
-	{
-		tag: '@Legacy',
-	},
-	async ({analyticsChannel: channel, apiHelpers, page, project}) => {
-		const firstIndividualsName = 'ac';
-		const secondIndividualsName = 'dxp';
-		const knownIndividuals = [
-			generateIndividual({
-				name: firstIndividualsName,
-			}),
-			generateIndividual({
-				name: secondIndividualsName,
-			}),
-		];
-
-		await test.step('Create 2 individuals directly in the AC database', async () => {
-			await createIndividuals({
-				apiHelpers,
-				individuals: knownIndividuals,
-			});
-		});
-
-		const date = new Date();
-
-		await test.step('Create the first and second Individuals Events', async () => {
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents(
-				knownIndividuals.map((individual) => ({
-					applicationId: 'Page',
-					canonicalUrl: 'https://www.liferay.com',
-					channelId: channel.id,
-					eventDate: date.toISOString(),
-					eventId: 'pageViewed',
-					title: 'Liferay',
-					userId: individual.id,
-				}))
-			);
-		});
-
-		await test.step('Create the first and second Individual Session', async () => {
-			await apiHelpers.jsonWebServicesOSBAsah.createSessions(
-				knownIndividuals.map((individual) => ({
-					channelId: channel.id,
-					id: individual.id,
-					sessionEnd: date.toISOString(),
-					sessionStart: date.toISOString(),
-					userId: individual.id,
-				}))
-			);
-		});
-
-		await test.step('Go to Segments Dashboard and create a Static Segment', async () => {
-			await navigateToACPageViaURL({
-				acPage: ACPage.segmentPage,
-				channelID: channel.id,
-				page,
-				projectID: project.groupId,
-			});
-
-			await createStaticSegment(page);
-
-			await setSegmentName({page, segmentName: 'Test Static Segment'});
-		});
-
-		await test.step('Add static member and save segment', async () => {
-			await addStaticMember({
-				memberNames: [
-					`${firstIndividualsName}@liferay.com`,
-					`${secondIndividualsName}@liferay.com`,
-				],
-				page,
-			});
-
-			await saveSegment(page);
-		});
-
-		await test.step('Click on distribution tab and select familyName attribute', async () => {
-			await goToDistributionTabAndSelectAttribute({
-				attributeName: 'familyName',
-				page,
-			});
-		});
-
-		await test.step('Click on attribute result row', async () => {
-			await page
-				.locator('g.recharts-layer .recharts-bar-rectangle')
-				.click();
-		});
-
-		await test.step('Check on side modal if a individual matches the attribute selected', async () => {
-			await searchByTerm({
-				page,
-				searchTerm: `${firstIndividualsName} Smith`,
-			});
-
-			await viewNameOnTableList({
-				itemNames: `${firstIndividualsName} Smith`,
-				page,
-			});
-		});
-
-		await test.step('Check on side modal if second individual is not visible after search', async () => {
-			await viewNameNotPresentOnTableList({
-				itemNames: `${secondIndividualsName} Smith`,
-				page,
-			});
-		});
-
-		await test.step('Do a search with random user and assert there are no results found', async () => {
-			await searchByTerm({page, searchTerm: 'lorem'});
-
-			await expect(
-				page.getByText(
-					'There are no results found.Please try a different search term.'
-				)
-			).toBeVisible();
-		});
-	}
-);
-
-test.skip(
-	'Segment Composition shows Active and Known individuals',
-	{
-		tag: '@Legacy',
-	},
-	async ({analyticsChannel: channel, apiHelpers, page, project}) => {
-		const knownIndividualName = 'ac';
-		const knownIndividual = [
-			generateIndividual({
-				name: knownIndividualName,
-			}),
-		];
-
-		await test.step('Create the known individuals directly in the AC database', async () => {
-			await createIndividuals({
-				apiHelpers,
-				individuals: knownIndividual,
-			});
-		});
-
-		const anonymousIdentityID = '87';
-		const date = new Date();
-
-		await test.step('Create an identity for an anonymous directly in the AC database', async () => {
-			await apiHelpers.jsonWebServicesOSBAsah.createIdentities([
-				{
-					createDate: date.toISOString(),
-					id: anonymousIdentityID,
-				},
-			]);
-		});
-
-		const pageName = 'Liferay - AC Page';
-
-		await test.step('Create events for the anonymous and known individual to appear in AC', async () => {
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents(
-				knownIndividual.map((individual) => ({
-					applicationId: 'Page',
-					canonicalUrl: 'https://www.liferay.com',
-					channelId: channel.id,
-					eventDate: date.toISOString(),
-					eventId: 'pageViewed',
-					title: pageName,
-					userId: individual.id,
-				}))
-			);
-
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents([
-				{
-					applicationId: 'Page',
-					canonicalUrl: 'https://www.liferay.com',
-					channelId: channel.id,
-					eventDate: date.toISOString(),
-					eventId: 'pageViewed',
-					title: pageName,
-					userId: anonymousIdentityID,
-				},
-			]);
-		});
-
-		await test.step('Create a session for the known individual', async () => {
-			await apiHelpers.jsonWebServicesOSBAsah.createSessions(
-				knownIndividual.map((individual) => ({
-					channelId: channel.id,
-					id: individual.id,
-					sessionEnd: date.toISOString(),
-					sessionStart: date.toISOString(),
-					userId: individual.id,
-				}))
-			);
-		});
-
-		const dynamicSegmentName = 'Test Dynamic Segment';
-
-		await test.step('Create dynamic segment', async () => {
-			await navigateToACPageViaURL({
-				acPage: ACPage.segmentPage,
-				channelID: channel.id,
-				page,
-				projectID: project.groupId,
-			});
-
-			await createDynamicSegment(page);
-
-			await addSegmentField({
-				criterionName: 'email',
-				criterionType: 'Individual',
-				page,
-			});
-
-			await selectOperator({
-				operator: 'is known',
-				operatorField: SegmentConditions.criteriaCondition,
-				page,
-			});
-
-			await addSegmentField({
-				criterionName: 'email',
-				criterionType: 'Individual',
-				page,
-			});
-
-			await selectOperator({
-				index: 1,
-				operator: 'is unknown',
-				operatorField: SegmentConditions.criteriaCondition,
-				page,
-			});
-
-			await editCriteriaConjunction({page});
-
-			await includeAnonymousToggle({
-				enable: true,
-				page,
-			});
-
-			await setSegmentName({
-				page,
-				segmentName: dynamicSegmentName,
-			});
-
-			await saveSegment(page);
-		});
-
-		await test.step('Create static segment', async () => {
-			await navigateTo({
-				page,
-				pageName: 'Segments',
-			});
-
-			await createStaticSegment(page);
-
-			await setSegmentName({
-				page,
-				segmentName: 'Test Static Segment',
-			});
-
-			await addStaticMember({
-				memberNames: knownIndividualName,
-				page,
-			});
-
-			await saveSegment(page);
-		});
-
-		await test.step('Run the Segment Nanite', async () => {
-			await runNanites({
-				apiHelpers,
-				naniteNames: [Nanites.UpdateMembershipsNanite],
-				page,
-			});
-		});
-
-		await test.step('Check the Segment Composition card data for the Static Segment', async () => {
-			let activeCount = page
-				.locator('li')
-				.filter({hasText: 'Active Last 30 Days'})
-				.getByTestId('active-count');
-
-			await expect(activeCount).toHaveText('1');
-
-			let activePorcentage = page
-				.locator('li')
-				.filter({hasText: 'Active Last 30 Days'})
-				.getByTestId('active-porcentage');
-
-			await expect(activePorcentage).toHaveText('100%');
-
-			activeCount = page
-				.locator('li')
-				.filter({hasText: 'Known Members'})
-				.getByTestId('active-count');
-
-			await expect(activeCount).toHaveText('1');
-
-			activePorcentage = page
-				.locator('li')
-				.filter({hasText: 'Known Members'})
-				.getByTestId('active-porcentage');
-
-			await expect(activePorcentage).toHaveText('100%');
-		});
-
-		await test.step('Go to Segments > Access the Dynamic Segment', async () => {
-			await navigateTo({
-				page,
-				pageName: 'Segments',
-			});
-
-			await navigateTo({
-				page,
-				pageName: dynamicSegmentName,
-			});
-		});
-
-		await test.step('Reload the segment page to clear the cache', async () => {
-			await page.reload();
-
-			await waitForLoading(page);
-		});
-
-		await test.step('Check the Segment Composition card data for the Dynamic Segment', async () => {
-			let activeCount = page
-				.locator('li')
-				.filter({hasText: 'Active Last 30 Days'})
-				.getByTestId('active-count');
-
-			await expect(activeCount).toHaveText('2');
-
-			let activePorcentage = page
-				.locator('li')
-				.filter({hasText: 'Active Last 30 Days'})
-				.getByTestId('active-porcentage');
-
-			await expect(activePorcentage).toHaveText('100%');
-
-			activeCount = page
-				.locator('li')
-				.filter({hasText: 'Known Members'})
-				.getByTestId('active-count');
-
-			await expect(activeCount).toHaveText('1');
-
-			activePorcentage = page
-				.locator('li')
-				.filter({hasText: 'Known Members'})
-				.getByTestId('active-porcentage');
-
-			await expect(activePorcentage).toHaveText('50%');
-		});
-	}
-);
-
-test.skip(
+test(
 	'Segment criterias nest correctly in the criteria card',
 	{
 		tag: '@Legacy',
@@ -984,11 +361,11 @@ test.skip(
 				projectID: project.groupId,
 			});
 
-			await createDynamicSegment(page);
+			await createBatchSegment(page);
 
 			await test.step('Add email criteria and fill in', async () => {
 				await addSegmentField({
-					criterionName: 'email',
+					criterionName: 'Email Address',
 					criterionType: 'Individual',
 					page,
 				});
@@ -1003,11 +380,13 @@ test.skip(
 					attributeValue: '@liferay.com',
 					page,
 				});
+
+				await page.keyboard.press('Escape');
 			});
 
 			await test.step('Add jobTitle criteria and fill in', async () => {
 				await addSegmentField({
-					criterionName: 'jobTitle',
+					criterionName: 'Job Title',
 					criterionType: 'Individual',
 					page,
 				});
@@ -1024,13 +403,15 @@ test.skip(
 					index: 1,
 					page,
 				});
+
+				await page.keyboard.press('Escape');
 			});
 
 			await test.step('Add the familyName criteria as a nested criteria of the jobTitle and fill in', async () => {
 				await addNestedSegmentField({
-					criterionName: 'familyName',
+					criterionName: 'Last Name',
 					criterionType: 'Individual',
-					nestedSegmentField: 'jobTitle',
+					nestedSegmentField: 'Job Title',
 					page,
 				});
 
@@ -1039,6 +420,8 @@ test.skip(
 					index: 2,
 					page,
 				});
+
+				await page.keyboard.press('Escape');
 
 				await editCriteriaConjunction({
 					index: 1,
@@ -1057,21 +440,22 @@ test.skip(
 		await test.step('Check the criteria in the Segment Criteria card and verify if two of the criteria are nested', async () => {
 			await viewSegmentCriteriaCard({
 				criteriaRowIndex: 0,
-				criteriaRowValue: 'Individual email contains "@liferay.com"',
+				criteriaRowValue:
+					'Individual Email Address contains "@liferay.com"',
 				page,
 			});
 
 			await viewSegmentCriteriaCard({
 				criteriaRowIndex: 0,
 				criteriaRowValue:
-					'Individual jobTitle does not contain "engineer"',
+					'Individual Job Title does not contain "engineer"',
 				page,
 				parent: page.locator('.criteria-group').nth(1),
 			});
 
 			await viewSegmentCriteriaCard({
 				criteriaRowIndex: 1,
-				criteriaRowValue: 'Individual familyName is "Smith"',
+				criteriaRowValue: 'Individual Last Name is "Smith"',
 				page,
 				parent: page.locator('.criteria-group').nth(1),
 			});
@@ -1079,217 +463,7 @@ test.skip(
 	}
 );
 
-test.skip(
-	'Segment distribution can be filtered by date',
-	{
-		tag: '@Legacy',
-	},
-	async ({analyticsChannel: channel, apiHelpers, page, project}) => {
-		const firstIndividualName = 'ac';
-		const secondndividualName = 'dxp';
-		const individuals = [
-			generateIndividual({
-				name: firstIndividualName,
-			}),
-			generateIndividual({
-				name: secondndividualName,
-			}),
-		];
-
-		const birthDateFirstIndividual = '2008-06-11';
-		const updatedIndividuals = [
-			{
-				...individuals[0],
-				birthDate: `${birthDateFirstIndividual}T00:00:00.000Z`,
-			},
-			...individuals.slice(1),
-		];
-
-		await test.step('Create the 2 individuals directly in the AC database', async () => {
-			await createIndividuals({
-				apiHelpers,
-				individuals: updatedIndividuals,
-			});
-		});
-
-		const date = new Date();
-
-		await test.step('Create an event for the individuals to appear in AC', async () => {
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents(
-				updatedIndividuals.map((individual) => ({
-					applicationId: 'Page',
-					canonicalUrl: 'https://www.liferay.com',
-					channelId: channel.id,
-					eventDate: date.toISOString(),
-					eventId: 'pageViewed',
-					title: 'Liferay',
-					userId: individual.id,
-				}))
-			);
-		});
-
-		await test.step('Create a session for the known individuals', async () => {
-			await apiHelpers.jsonWebServicesOSBAsah.createSessions(
-				updatedIndividuals.map((individual) => ({
-					channelId: channel.id,
-					id: individual.id,
-					sessionEnd: date.toISOString(),
-					sessionStart: date.toISOString(),
-					userId: individual.id,
-				}))
-			);
-		});
-
-		await test.step('Go to Segments > Create a Static Segment', async () => {
-			await navigateToACPageViaURL({
-				acPage: ACPage.segmentPage,
-				channelID: channel.id,
-				page,
-				projectID: project.groupId,
-			});
-
-			await createStaticSegment(page);
-
-			await setSegmentName({page, segmentName: 'Test Static Segment'});
-
-			await addStaticMember({
-				memberNames: [firstIndividualName, secondndividualName],
-				page,
-			});
-
-			await saveSegment(page);
-		});
-
-		await test.step('Add a new breakdown by birthDate attribute', async () => {
-			await addBreakdownByAttribute({
-				attributeName: 'birthDate',
-				page,
-			});
-		});
-
-		await test.step('Check if the correct results appear (birthDates and maximum counts)', async () => {
-			await viewBreakdownRechartsData({
-				attributeValue: '1970-01-01',
-				maxCount: '1',
-				page,
-			});
-
-			await viewBreakdownRechartsData({
-				attributeValue: birthDateFirstIndividual,
-				maxCount: '1',
-				page,
-			});
-		});
-
-		await test.step('Click on distribution tab and select birthDate attribute', async () => {
-			await goToDistributionTabAndSelectAttribute({
-				attributeName: 'birthDate',
-				page,
-			});
-		});
-
-		await test.step('Check if the correct results appear (birthDates and maximum counts)', async () => {
-			await viewBreakdownRechartsData({
-				attributeValue: '1970-01-01',
-				maxCount: '1',
-				page,
-			});
-
-			await viewBreakdownRechartsData({
-				attributeValue: birthDateFirstIndividual,
-				maxCount: '1',
-				page,
-			});
-		});
-	}
-);
-
-test.skip(
-	'Segment overview distribution filtered by text',
-	{
-		tag: '@Legacy',
-	},
-	async ({analyticsChannel: channel, apiHelpers, page, project}) => {
-		const knownIndividualName = 'ac';
-		const knownIndividual = [
-			generateIndividual({
-				name: knownIndividualName,
-			}),
-		];
-
-		await test.step('Create the known individual directly in the AC database', async () => {
-			await createIndividuals({
-				apiHelpers,
-				individuals: knownIndividual,
-			});
-		});
-
-		const date = new Date();
-
-		await test.step('Create an event for the individual to appear in AC', async () => {
-			await apiHelpers.jsonWebServicesOSBAsah.createEvents(
-				knownIndividual.map((individual) => ({
-					applicationId: 'Page',
-					canonicalUrl: 'https://www.liferay.com',
-					channelId: channel.id,
-					eventDate: date.toISOString(),
-					eventId: 'pageViewed',
-					title: 'Liferay',
-					userId: individual.id,
-				}))
-			);
-		});
-
-		await test.step('Create a session for the known individual', async () => {
-			await apiHelpers.jsonWebServicesOSBAsah.createSessions(
-				knownIndividual.map((individual) => ({
-					channelId: channel.id,
-					id: individual.id,
-					sessionEnd: date.toISOString(),
-					sessionStart: date.toISOString(),
-					userId: individual.id,
-				}))
-			);
-		});
-
-		await test.step('Go to Segments > Create a Static Segment', async () => {
-			await navigateToACPageViaURL({
-				acPage: ACPage.segmentPage,
-				channelID: channel.id,
-				page,
-				projectID: project.groupId,
-			});
-
-			await createStaticSegment(page);
-
-			await setSegmentName({page, segmentName: 'Test Static Segment'});
-
-			await addStaticMember({
-				memberNames: knownIndividualName,
-				page,
-			});
-
-			await saveSegment(page);
-		});
-
-		await test.step('Add a new breakdown by familyName attribute', async () => {
-			await addBreakdownByAttribute({
-				attributeName: 'familyName',
-				page,
-			});
-		});
-
-		await test.step('Check if the correct results appear (familyName and maximum count)', async () => {
-			await viewBreakdownRechartsData({
-				attributeValue: 'smith',
-				maxCount: '1',
-				page,
-			});
-		});
-	}
-);
-
-test.skip(
+test(
 	'Add segment using an organization property "organization"',
 	{
 		tag: '@Legacy',
@@ -1346,11 +520,11 @@ test.skip(
 				projectID: project.groupId,
 			});
 
-			await createDynamicSegment(page);
+			await createBatchSegment(page);
 
 			await addSegmentField({
 				criterionName: 'Organization',
-				criterionType: 'Organization Attributes',
+				criterionType: 'Organization',
 				page,
 			});
 
@@ -1413,7 +587,7 @@ test.skip(
 	}
 );
 
-test.skip(
+test(
 	'Add segment using an individual property "user group"',
 	{
 		tag: '@Legacy',
@@ -1484,7 +658,7 @@ test.skip(
 				projectID: project.groupId,
 			});
 
-			await createDynamicSegment(page);
+			await createBatchSegment(page);
 
 			await addSegmentField({
 				criterionName: 'User Group',
@@ -1681,9 +855,7 @@ test(
 				searchTerm: 'NonExistentSegment',
 			});
 
-			await expect(
-				page.getByText('There are no results found.')
-			).toBeVisible();
+			await expect(page.getByText('No Results Were Found')).toBeVisible();
 
 			// Sort by Name ascending then toggle to descending
 
@@ -1793,9 +965,7 @@ test(
 
 		// The cancelled segment is not persisted to the list
 
-		await expect(
-			page.getByText('There are no segments found.')
-		).toBeVisible();
+		await expect(page.getByText('No segments were found.')).toBeVisible();
 	}
 );
 
@@ -1808,7 +978,11 @@ test(
 		const individualName = 'user' + getRandomString();
 		const individuals = [generateIndividual({name: individualName})];
 
-		await createIndividuals({apiHelpers, individuals});
+		await createIndividuals({
+			apiHelpers,
+			channelId: channel.id,
+			individuals,
+		});
 
 		const date = new Date();
 
@@ -1856,7 +1030,7 @@ test(
 
 		await clickAndExpectToBeVisible({
 			target: page.getByText('Known Segment Members'),
-			trigger: page.getByTitle('View Members'),
+			trigger: page.getByRole('button', {name: 'View Members'}),
 		});
 
 		await viewNameOnTableList({
@@ -1955,12 +1129,12 @@ test(
 		});
 
 		await addSegmentField({
-			criterionName: 'Viewed Page',
+			criterionName: 'View',
 			criterionType: 'Events',
 			page,
 		});
 
-		await selectAsset({assetName: pageTitle, page});
+		await selectBehaviorPage({page, pageName: pageTitle});
 
 		await includeAnonymousToggle({enable: true, page});
 
@@ -2178,7 +1352,11 @@ test(
 			generateIndividual({name: `user1${name}`}),
 		];
 
-		await createIndividuals({apiHelpers, individuals});
+		await createIndividuals({
+			apiHelpers,
+			channelId: channel.id,
+			individuals,
+		});
 
 		const date = new Date();
 
@@ -2228,7 +1406,7 @@ test(
 
 		await clickAndExpectToBeVisible({
 			target: page.getByText('Known Segment Members'),
-			trigger: page.getByTitle('View Members'),
+			trigger: page.getByRole('button', {name: 'View Members'}),
 		});
 
 		await viewNameOnTableList({
@@ -2263,7 +1441,7 @@ test(
 
 		await clickAndExpectToBeVisible({
 			target: page.getByText('Known Segment Members'),
-			trigger: page.getByTitle('View Members'),
+			trigger: page.getByRole('button', {name: 'View Members'}),
 		});
 
 		await viewNameOnTableList({
@@ -2329,7 +1507,7 @@ test(
 
 			await page.keyboard.press('Escape');
 
-			await page.locator('button[type="submit"]').click();
+			await page.getByRole('button', {name: 'Save Segment'}).click();
 
 			await waitForAlert(page, 'This segment name is currently in use', {
 				autoClose: false,
@@ -2394,7 +1572,7 @@ test(
 				segmentName: secondSegmentName,
 			});
 
-			await page.locator('button[type="submit"]').click();
+			await page.getByRole('button', {name: 'Save Segment'}).click();
 
 			await waitForAlert(page, 'This segment name is currently in use', {
 				autoClose: false,
@@ -2490,12 +1668,16 @@ test(
 		await setSegmentName({page, segmentName});
 
 		await addSegmentField({
-			criterionName: 'Viewed Blog',
+			criterionName: 'View',
 			criterionType: 'Events',
 			page,
 		});
 
-		await selectAsset({assetName: assetTitle, page});
+		await selectBehaviorAsset({
+			assetName: assetTitle,
+			assetType: 'Blogs',
+			page,
+		});
 
 		await page.locator('input[type="number"]').fill('4');
 
@@ -2568,9 +1750,7 @@ test(
 			autoClose: false,
 		});
 
-		await expect(
-			page.getByText('There are no segments found.')
-		).toBeVisible();
+		await expect(page.getByText('No segments were found.')).toBeVisible();
 	}
 );
 
@@ -2615,12 +1795,16 @@ test(
 		await setSegmentName({page, segmentName});
 
 		await addSegmentField({
-			criterionName: 'Viewed Document & Media',
+			criterionName: 'View',
 			criterionType: 'Events',
 			page,
 		});
 
-		await selectAsset({assetName: 'DM AC Title', page});
+		await selectBehaviorAsset({
+			assetName: 'DM AC Title',
+			assetType: 'Documents and Media',
+			page,
+		});
 
 		await saveSegment(page);
 
@@ -2682,12 +1866,16 @@ test(
 		await setSegmentName({page, segmentName});
 
 		await addSegmentField({
-			criterionName: 'Viewed Web Content',
+			criterionName: 'View',
 			criterionType: 'Events',
 			page,
 		});
 
-		await selectAsset({assetName: assetTitle, page});
+		await selectBehaviorAsset({
+			assetName: assetTitle,
+			assetType: 'Web Content',
+			page,
+		});
 
 		// Switch the time period dropdown to Last 7 days
 
@@ -2750,12 +1938,16 @@ test(
 		await setSegmentName({page, segmentName});
 
 		await addSegmentField({
-			criterionName: 'Viewed Blog',
+			criterionName: 'View',
 			criterionType: 'Events',
 			page,
 		});
 
-		await selectAsset({assetName: assetTitle, page});
+		await selectBehaviorAsset({
+			assetName: assetTitle,
+			assetType: 'Blogs',
+			page,
+		});
 
 		// Switch the "has" operator to "has not"
 
@@ -2834,9 +2026,7 @@ test(
 			autoClose: false,
 		});
 
-		await expect(
-			page.getByText('There are no segments found.')
-		).toBeVisible();
+		await expect(page.getByText('No segments were found.')).toBeVisible();
 	}
 );
 
@@ -2858,7 +2048,11 @@ test(
 			generateIndividual({name})
 		);
 
-		await createIndividuals({apiHelpers, individuals});
+		await createIndividuals({
+			apiHelpers,
+			channelId: channel.id,
+			individuals,
+		});
 
 		await navigateToACPageViaURL({
 			acPage: ACPage.segmentPage,
@@ -2897,138 +2091,11 @@ test(
 
 		await clickAndExpectToBeVisible({
 			target: page.getByText('Known Segment Members'),
-			trigger: page.getByTitle('View Members'),
+			trigger: page.getByRole('button', {name: 'View Members'}),
 		});
 
 		await viewNameOnTableList({
 			itemNames: individualNames.map((name) => `${name} Smith`),
-			page,
-		});
-	}
-);
-
-test.skip(
-
-	// Re-enable when the Membership tab reflects batch segment membership in the local AC env.
-	// Currently the UpdateMembershipsNanite + page reload still leaves Known Members at 0 even
-	// with seeded individuals + pageViewed events + sessions, the same blocker that keeps the
-	// other Membership-tab tests in this file under test.skip.
-
-	'Segment Membership tab lists all known individuals, shows the legend counts, and supports search',
-	{
-		tag: ['@LRAC-8510', '@LRAC-8512', '@LRAC-8523'],
-	},
-	async ({analyticsChannel: channel, apiHelpers, page, project}) => {
-		const runId = getRandomString();
-		const baseName = `user${runId}`;
-		const individualNames = [
-			`${baseName}1`,
-			`${baseName}2`,
-			`${baseName}3`,
-		];
-		const fullNames = individualNames.map((name) => `${name} Smith`);
-
-		const individuals: Individual[] = individualNames.map((name) =>
-			generateIndividual({name})
-		);
-
-		await createIndividuals({apiHelpers, individuals});
-
-		const date = new Date();
-
-		await apiHelpers.jsonWebServicesOSBAsah.createEvents(
-			individuals.map((individual) => ({
-				applicationId: 'Page',
-				canonicalUrl: 'https://www.liferay.com',
-				channelId: channel.id,
-				eventDate: date.toISOString(),
-				eventId: 'pageViewed',
-				title: 'Liferay',
-				userId: individual.id,
-			}))
-		);
-
-		await apiHelpers.jsonWebServicesOSBAsah.createSessions(
-			individuals.map((individual) => ({
-				channelId: channel.id,
-				id: individual.id,
-				sessionEnd: date.toISOString(),
-				sessionStart: date.toISOString(),
-				userId: individual.id,
-			}))
-		);
-
-		await navigateToACPageViaURL({
-			acPage: ACPage.segmentPage,
-			channelID: channel.id,
-			page,
-			projectID: project.groupId,
-		});
-
-		// Create a batch segment that matches only the three seeded individuals via a per-run First Name token
-
-		await createBatchSegment(page);
-
-		await setSegmentName({page, segmentName: getRandomString()});
-
-		await addSegmentField({
-			criterionName: 'First Name',
-			criterionType: 'Individual',
-			page,
-		});
-
-		await selectOperator({
-			operator: 'contains',
-			operatorField: SegmentConditions.criteriaCondition,
-			page,
-		});
-
-		await editCriteriaAttributeValue({
-			attributeValue: runId,
-			page,
-		});
-
-		await page.keyboard.press('Escape');
-
-		await saveSegment(page);
-
-		// Run the membership nanite so the batch segment picks up the seeded individuals
-
-		await runNanites({
-			apiHelpers,
-			naniteNames: [Nanites.UpdateMembershipsNanite],
-			page,
-		});
-
-		await waitForLoading(page);
-
-		await page.reload();
-
-		await waitForLoading(page);
-
-		// The Membership tab legend reflects three known members and zero anonymous
-
-		await navigateTo({page, pageName: 'Membership'});
-
-		await viewSegmentMembershipCount({
-			anonymousMemberCount: '0',
-			knownMemberCount: '3',
-			page,
-			totalMemberCount: '3',
-		});
-
-		// All three seeded individuals are listed
-
-		await viewNameOnTableList({itemNames: fullNames, page});
-
-		// Searching narrows the list to a single individual
-
-		await searchByTerm({page, searchTerm: `${baseName}2`});
-
-		await viewNameOnTableList({itemNames: `${baseName}2 Smith`, page});
-
-		await viewNameNotPresentOnTableList({
-			itemNames: [`${baseName}1 Smith`, `${baseName}3 Smith`],
 			page,
 		});
 	}

@@ -8,6 +8,14 @@ components:
                             items:
                                 type: string
                             type: array
+        ApplyDefaultValuesObjectBulkSelectionAction:
+            allOf:
+                -   $ref: "#/components/schemas/BulkAction"
+                -   properties:
+                        overrideAll:
+                            type: boolean
+                        previousDefaultValues:
+                            type: string
         AssetUsage:
             properties:
                 name:
@@ -36,6 +44,7 @@ components:
             discriminator:
                 mapping:
                     AddObjectToProjectBulkSelectionAction: "#/components/schemas/AddObjectToProjectBulkSelectionAction"
+                    ApplyDefaultValuesObjectBulkSelectionAction: "#/components/schemas/ApplyDefaultValuesObjectBulkSelectionAction"
                     AssignStructureDefaultWorkflowBulkSelectionAction: "#/components/schemas/AssignStructureDefaultWorkflowBulkSelectionAction"
                     AssignToObjectBulkSelectionAction: "#/components/schemas/AssignToObjectBulkSelectionAction"
                     CopyObjectBulkSelectionAction: "#/components/schemas/CopyObjectBulkSelectionAction"
@@ -48,6 +57,7 @@ components:
                     EditObjectCategoriesBulkSelectionAction: "#/components/schemas/EditObjectCategoriesBulkSelectionAction"
                     EditObjectTagsBulkSelectionAction: "#/components/schemas/EditObjectTagsBulkSelectionAction"
                     ExpireObjectBulkSelectionAction: "#/components/schemas/ExpireObjectBulkSelectionAction"
+                    GeneratePIMProductVariantsBulkSelectionAction: "#/components/schemas/GeneratePIMProductVariantsBulkSelectionAction"
                     MoveObjectBulkSelectionAction: "#/components/schemas/MoveObjectBulkSelectionAction"
                     PermissionObjectBulkSelectionAction: "#/components/schemas/PermissionObjectBulkSelectionAction"
                     ResetPermissionObjectBulkSelectionAction: "#/components/schemas/ResetPermissionObjectBulkSelectionAction"
@@ -67,6 +77,7 @@ components:
                 type:
                     enum:
                         -   AddObjectToProjectBulkSelectionAction
+                        -   ApplyDefaultValuesObjectBulkSelectionAction
                         -   AssignStructureDefaultWorkflowBulkSelectionAction
                         -   AssignToObjectBulkSelectionAction
                         -   CopyObjectBulkSelectionAction
@@ -78,6 +89,7 @@ components:
                         -   DuplicateObjectBulkSelectionAction
                         -   ExpireObjectBulkSelectionAction
                         -   EditObjectTagsBulkSelectionAction
+                        -   GeneratePIMProductVariantsBulkSelectionAction
                         -   MoveObjectBulkSelectionAction
                         -   PermissionObjectBulkSelectionAction
                         -   ResetPermissionObjectBulkSelectionAction
@@ -221,6 +233,14 @@ components:
         ExpireObjectBulkSelectionAction:
             allOf:
                 -   $ref: "#/components/schemas/BulkAction"
+        GeneratePIMProductVariantsBulkSelectionAction:
+            allOf:
+                -   $ref: "#/components/schemas/BulkAction"
+                -   properties:
+                        objectFieldNames:
+                            items:
+                                type: string
+                            type: array
         GenericError:
             description:
                 https://www.schema.org/GenericError
@@ -360,7 +380,7 @@ components:
                             type: string
 info:
     description:
-        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.bulk.rest.client', and version '3.0.45'."
+        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.bulk.rest.client', and version '3.0.46'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -443,7 +463,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/BulkActionTask"
-            tags: ["BulkAction"]
+            tags:
+                -   BulkAction
     "/bulk-action-item/preview":
         post:
             description:
@@ -497,7 +518,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/BulkActionItem"
                                 type: array
-            tags: ["BulkAction"]
+            tags:
+                -   BulkAction
     "/bulk-selection":
         post:
             operationId: postBulkSelection
@@ -518,7 +540,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Selection"
-            tags: ["Selection"]
+            tags:
+                -   Selection
     "/keywords/batch":
         patch:
             requestBody:
@@ -534,7 +557,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Keyword"]
+            tags:
+                -   Keyword
         put:
             requestBody:
                 content:
@@ -549,7 +573,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Keyword"]
+            tags:
+                -   Keyword
     "/keywords/common":
         post:
             operationId: postKeywordsCommonPage
@@ -623,7 +648,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Keyword"
                                 type: array
-            tags: ["Keyword"]
+            tags:
+                -   Keyword
     "/sites/{siteId}/taxonomy-vocabularies/common":
         post:
             operationId: postSiteTaxonomyVocabulariesCommonPage
@@ -703,7 +729,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/TaxonomyVocabulary"
                                 type: array
-            tags: ["TaxonomyVocabulary"]
+            tags:
+                -   TaxonomyVocabulary
     "/status":
         get:
             operationId: getStatus
@@ -716,7 +743,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Status"
-            tags: ["Status"]
+            tags:
+                -   Status
     "/taxonomy-categories/batch":
         patch:
             requestBody:
@@ -732,7 +760,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["TaxonomyCategory"]
+            tags:
+                -   TaxonomyCategory
         put:
             requestBody:
                 content:
@@ -747,4 +776,5 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["TaxonomyCategory"]
+            tags:
+                -   TaxonomyCategory

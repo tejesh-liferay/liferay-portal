@@ -19,12 +19,15 @@ import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
+import com.liferay.portal.kernel.settings.CompanyServiceSettingsLocator;
 import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.HttpUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.security.key.secret.SecretContextFactory;
 import com.liferay.portal.security.key.secret.SecretResolver;
 
 import jakarta.portlet.PortletRequest;
@@ -111,6 +114,7 @@ public class ReCaptchaImpl extends SimpleCaptchaImpl {
 		CaptchaConfiguration captchaConfiguration =
 			captchaProvider.getCaptchaConfiguration();
 
+		options.setFollowRedirects(false);
 		options.setLocation(captchaConfiguration.reCaptchaVerifyURL());
 
 		try {
@@ -118,6 +122,11 @@ public class ReCaptchaImpl extends SimpleCaptchaImpl {
 				"secret",
 				_secretResolver.resolve(
 					PortalUtil.getCompanyId(httpServletRequest),
+					SecretContextFactory.fromSettings(
+						"reCaptchaPrivateKey",
+						new CompanyServiceSettingsLocator(
+							CompanyThreadLocal.getCompanyId(),
+							CaptchaConfiguration.class.getName())),
 					captchaConfiguration.reCaptchaPrivateKey()));
 		}
 		catch (SystemException systemException) {
@@ -167,9 +176,11 @@ public class ReCaptchaImpl extends SimpleCaptchaImpl {
 			for (int i = 0; i < jsonArray.length(); i++) {
 				sb.append(jsonArray.getString(i));
 
-				if (i < (jsonArray.length() - 1)) {
-					sb.append(StringPool.COMMA_AND_SPACE);
+				if (i >= (jsonArray.length() - 1)) {
+					continue;
 				}
+
+				sb.append(StringPool.COMMA_AND_SPACE);
 			}
 
 			_log.error("reCAPTCHA encountered an error: " + sb.toString());

@@ -11,6 +11,7 @@ import com.liferay.frontend.taglib.clay.servlet.taglib.util.CreationMenu;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItem;
 import com.liferay.info.constants.InfoDisplayWebKeys;
 import com.liferay.object.model.ObjectEntry;
+import com.liferay.object.model.ObjectEntryFolder;
 import com.liferay.object.service.ObjectEntryLocalService;
 import com.liferay.object.service.ObjectEntryServiceUtil;
 import com.liferay.petra.string.StringBundler;
@@ -18,6 +19,7 @@ import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.language.LanguageUtil;
+import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
@@ -25,6 +27,7 @@ import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.URLCodec;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
@@ -112,7 +115,7 @@ public class ProductRelationshipsDisplayContextTest {
 			objectEntryLocalService.getValues(objectEntry)
 		).thenReturn(
 			HashMapBuilder.<String, Serializable>put(
-				"name", "Product Name"
+				"title", "Product Title"
 			).build()
 		);
 
@@ -129,7 +132,9 @@ public class ProductRelationshipsDisplayContextTest {
 					FeatureFlagManagerUtil.class);
 			MockedStatic<ObjectEntryServiceUtil>
 				objectEntryServiceUtilMockedStatic = Mockito.mockStatic(
-					ObjectEntryServiceUtil.class)) {
+					ObjectEntryServiceUtil.class);
+			MockedStatic<PortalUtil> portalUtilMockedStatic =
+				Mockito.mockStatic(PortalUtil.class)) {
 
 			featureFlagManagerUtilMockedStatic.when(
 				() -> FeatureFlagManagerUtil.isEnabled(
@@ -161,11 +166,16 @@ public class ProductRelationshipsDisplayContextTest {
 			_mockModelResourcePermission(
 				true, objectEntry, objectEntryServiceUtilMockedStatic);
 
+			long objectEntryFolderClassNameId = RandomTestUtil.randomLong();
+
+			portalUtilMockedStatic.when(
+				() -> PortalUtil.getClassNameId(ObjectEntryFolder.class)
+			).thenReturn(
+				objectEntryFolderClassNameId
+			);
+
 			dropdownItems = _getPrimaryDropdownItems(
 				productRelationshipsDisplayContext.getCreationMenu());
-
-			Assert.assertEquals(
-				dropdownItems.toString(), 1, dropdownItems.size());
 
 			DropdownItem dropdownItem = dropdownItems.get(0);
 
@@ -181,7 +191,6 @@ public class ProductRelationshipsDisplayContextTest {
 				objectEntry.getExternalReferenceCode(),
 				data.get("externalReferenceCode"));
 			Assert.assertEquals("[\"filter\"]", data.get("filters"));
-			Assert.assertEquals("Product Name", data.get("name"));
 			Assert.assertEquals(
 				String.valueOf(objectEntry.getGroupId()), data.get("scopeKey"));
 
@@ -192,12 +201,18 @@ public class ProductRelationshipsDisplayContextTest {
 				searchAPIURL.contains(
 					URLCodec.encodeURL(
 						StringBundler.concat(
-							"cmsSection eq 'products' and groupIds/any(g:g eq ",
-							objectEntry.getGroupId(),
+							"classNameId ne ", objectEntryFolderClassNameId,
+							" and cmsSection eq 'products' and ",
+							"groupIds/any(g:g eq ", objectEntry.getGroupId(),
 							") and not (entryClassPK in (",
 							objectEntry.getObjectEntryId()))));
 			Assert.assertTrue(
 				searchAPIURL, searchAPIURL.contains("{relatedObjectEntryIds}"));
+
+			Assert.assertEquals("Product Title", data.get("title"));
+
+			Assert.assertEquals(
+				dropdownItems.toString(), 1, dropdownItems.size());
 		}
 	}
 
@@ -222,8 +237,7 @@ public class ProductRelationshipsDisplayContextTest {
 		Map<String, Object> emptyState =
 			productRelationshipsDisplayContext.getEmptyState();
 
-		Assert.assertEquals(
-			"/states/cms_empty_state_preview.svg", emptyState.get("image"));
+		Assert.assertEquals("products", emptyState.get("symbol"));
 		Assert.assertEquals(
 			"No relationships were found.", emptyState.get("title"));
 	}
@@ -234,9 +248,31 @@ public class ProductRelationshipsDisplayContextTest {
 
 		Mockito.when(
 			language.get(
+				Mockito.any(HttpServletRequest.class), Mockito.eq("edit"))
+		).thenReturn(
+			"Edit"
+		);
+
+		Mockito.when(
+			language.get(
 				Mockito.any(HttpServletRequest.class), Mockito.eq("remove"))
 		).thenReturn(
 			"Remove"
+		);
+
+		Mockito.when(
+			language.get(
+				Mockito.any(HttpServletRequest.class),
+				Mockito.eq("set-as-primary"))
+		).thenReturn(
+			"Set as Primary"
+		);
+
+		Mockito.when(
+			language.get(
+				Mockito.any(HttpServletRequest.class), Mockito.eq("view"))
+		).thenReturn(
+			"View"
 		);
 
 		_languageUtil.setLanguage(language);
@@ -274,12 +310,64 @@ public class ProductRelationshipsDisplayContextTest {
 			fdsActionDropdownItems =
 				productRelationshipsDisplayContext.getFDSActionDropdownItems();
 
-			Assert.assertEquals(
-				fdsActionDropdownItems.toString(), 1,
-				fdsActionDropdownItems.size());
-
 			FDSActionDropdownItem fdsActionDropdownItem =
 				fdsActionDropdownItems.get(0);
+
+			Assert.assertEquals(
+				StringBundler.concat(
+					"http://localhost:8080/c", GroupConstants.CMS_FRIENDLY_URL,
+					"/edit_content_item?objectEntryId={id}&redirect=/web/cms",
+					"/product"),
+				fdsActionDropdownItem.get("href"));
+			Assert.assertEquals("pencil", fdsActionDropdownItem.get("icon"));
+			Assert.assertEquals("Edit", fdsActionDropdownItem.get("label"));
+			Assert.assertNull(fdsActionDropdownItem.get("target"));
+
+			Map<?, ?> data = (Map<?, ?>)fdsActionDropdownItem.get("data");
+
+			Assert.assertEquals("edit", data.get("id"));
+			Assert.assertEquals("get", data.get("method"));
+			Assert.assertEquals("update", data.get("permissionKey"));
+
+			fdsActionDropdownItem = fdsActionDropdownItems.get(1);
+
+			Assert.assertEquals(
+				StringBundler.concat(
+					"http://localhost:8080/c", GroupConstants.CMS_FRIENDLY_URL,
+					"/edit_content_item?p_l_mode=read&p_p_state=pop_up&",
+					"objectEntryId={id}"),
+				fdsActionDropdownItem.get("href"));
+			Assert.assertEquals("view", fdsActionDropdownItem.get("icon"));
+			Assert.assertEquals("View", fdsActionDropdownItem.get("label"));
+			Assert.assertEquals(
+				"modal-full-screen", fdsActionDropdownItem.get("target"));
+
+			data = (Map<?, ?>)fdsActionDropdownItem.get("data");
+
+			Assert.assertFalse((Boolean)data.get("disableHeader"));
+			Assert.assertEquals("view", data.get("id"));
+			Assert.assertEquals("get", data.get("method"));
+			Assert.assertEquals("get", data.get("permissionKey"));
+			Assert.assertEquals("View", data.get("title"));
+
+			fdsActionDropdownItem = fdsActionDropdownItems.get(2);
+
+			Assert.assertEquals(
+				"{actions.setPrimary.href}", fdsActionDropdownItem.get("href"));
+			Assert.assertEquals(
+				"check-circle", fdsActionDropdownItem.get("icon"));
+			Assert.assertEquals(
+				"Set as Primary", fdsActionDropdownItem.get("label"));
+			Assert.assertEquals(
+				"headless", fdsActionDropdownItem.get("target"));
+
+			data = (Map<?, ?>)fdsActionDropdownItem.get("data");
+
+			Assert.assertEquals("setPrimary", data.get("id"));
+			Assert.assertEquals("put", data.get("method"));
+			Assert.assertEquals("setPrimary", data.get("permissionKey"));
+
+			fdsActionDropdownItem = fdsActionDropdownItems.get(3);
 
 			Assert.assertNull(fdsActionDropdownItem.get("href"));
 			Assert.assertEquals(
@@ -287,12 +375,16 @@ public class ProductRelationshipsDisplayContextTest {
 			Assert.assertEquals("Remove", fdsActionDropdownItem.get("label"));
 			Assert.assertNull(fdsActionDropdownItem.get("target"));
 
-			Map<?, ?> data = (Map<?, ?>)fdsActionDropdownItem.get("data");
+			data = (Map<?, ?>)fdsActionDropdownItem.get("data");
 
 			Assert.assertNull(data.get("confirmationMessage"));
 			Assert.assertEquals("delete", data.get("id"));
 			Assert.assertNull(data.get("method"));
 			Assert.assertEquals("delete", data.get("permissionKey"));
+
+			Assert.assertEquals(
+				fdsActionDropdownItems.toString(), 4,
+				fdsActionDropdownItems.size());
 		}
 	}
 

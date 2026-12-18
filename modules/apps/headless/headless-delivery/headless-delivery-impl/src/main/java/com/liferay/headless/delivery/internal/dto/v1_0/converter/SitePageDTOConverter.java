@@ -6,7 +6,7 @@
 package com.liferay.headless.delivery.internal.dto.v1_0.converter;
 
 import com.liferay.asset.kernel.model.AssetTag;
-import com.liferay.asset.kernel.service.AssetCategoryLocalService;
+import com.liferay.asset.kernel.service.AssetCategoryService;
 import com.liferay.asset.kernel.service.AssetTagLocalService;
 import com.liferay.document.library.helper.DLURLHelper;
 import com.liferay.document.library.kernel.service.DLAppService;
@@ -38,12 +38,16 @@ import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.ResourcePermission;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.Team;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
+import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.LayoutService;
 import com.liferay.portal.kernel.service.ResourceActionLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.TeamLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
+import com.liferay.portal.kernel.service.permission.LayoutPermission;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
@@ -187,6 +191,17 @@ public class SitePageDTOConverter implements DTOConverter<Layout, SitePage> {
 					});
 				setPagePermissions(
 					() -> {
+						PermissionChecker permissionChecker =
+							PermissionThreadLocal.getPermissionChecker();
+
+						if ((permissionChecker == null) ||
+							!_layoutPermission.contains(
+								permissionChecker, layout,
+								ActionKeys.PERMISSIONS)) {
+
+							return null;
+						}
+
 						List<ResourcePermission> resourcePermissions =
 							_resourcePermissionLocalService.
 								getResourcePermissions(
@@ -240,12 +255,13 @@ public class SitePageDTOConverter implements DTOConverter<Layout, SitePage> {
 								long bitwiseValue =
 									resourceAction.getBitwiseValue();
 
-								if ((actionIds & bitwiseValue) ==
+								if ((actionIds & bitwiseValue) !=
 										bitwiseValue) {
 
-									actionIdsSet.add(
-										resourceAction.getActionId());
+									continue;
 								}
+
+								actionIdsSet.add(resourceAction.getActionId());
 							}
 
 							String roleKey = role.getName();
@@ -319,7 +335,7 @@ public class SitePageDTOConverter implements DTOConverter<Layout, SitePage> {
 				setSiteId(layout::getGroupId);
 				setTaxonomyCategoryBriefs(
 					() -> TransformUtil.transformToArray(
-						_assetCategoryLocalService.getCategories(
+						_assetCategoryService.getCategories(
 							Layout.class.getName(), layout.getPlid()),
 						assetCategory ->
 							TaxonomyCategoryBriefUtil.toTaxonomyCategoryBrief(
@@ -339,7 +355,7 @@ public class SitePageDTOConverter implements DTOConverter<Layout, SitePage> {
 		SitePageDTOConverter.class);
 
 	@Reference
-	private AssetCategoryLocalService _assetCategoryLocalService;
+	private AssetCategoryService _assetCategoryService;
 
 	@Reference
 	private AssetTagLocalService _assetTagLocalService;
@@ -366,6 +382,9 @@ public class SitePageDTOConverter implements DTOConverter<Layout, SitePage> {
 	@Reference
 	private LayoutPageTemplateStructureLocalService
 		_layoutPageTemplateStructureLocalService;
+
+	@Reference
+	private LayoutPermission _layoutPermission;
 
 	@Reference
 	private LayoutSEOEntryLocalService _layoutSEOEntryLocalService;

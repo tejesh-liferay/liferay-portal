@@ -317,9 +317,11 @@ public class WorkflowMetricsRESTTestHelper {
 				instance, node.getName(), node.getId(), processId, version,
 				taskId);
 
-			if (instance.getCompleted()) {
-				completeInstance(companyId, instance);
+			if (!instance.getCompleted()) {
+				continue;
 			}
+
+			completeInstance(companyId, instance);
 		}
 
 		_assertCount(
@@ -1579,9 +1581,7 @@ public class WorkflowMetricsRESTTestHelper {
 	@Reference
 	private ProcessWorkflowMetricsIndexer _processWorkflowMetricsIndexer;
 
-	@Reference(
-		target = "(|(search.engine.impl=Elasticsearch)(search.engine.impl=OpenSearch))"
-	)
+	@Reference
 	private volatile SearchEngineAdapter _searchEngineAdapter;
 
 	@Reference

@@ -7,6 +7,7 @@ package com.liferay.headless.cms.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.depot.constants.DepotConstants;
+import com.liferay.depot.constants.DepotRolesConstants;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.headless.cms.client.dto.v1_0.BrokenLinkAsset;
@@ -36,12 +37,13 @@ import com.liferay.object.service.ObjectRelationshipLocalService;
 import com.liferay.object.test.util.ObjectDefinitionTestUtil;
 import com.liferay.object.test.util.ObjectRelationshipTestUtil;
 import com.liferay.petra.string.StringBundler;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.service.UserGroupRoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
-import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -54,7 +56,6 @@ import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
-import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.vulcan.util.LocalizedMapUtil;
 
@@ -81,11 +82,9 @@ public class BrokenLinkAssetResourceTest
 
 	@ClassRule
 	@Rule
-	public static final AggregateTestRule aggregateTestRule =
-		new AggregateTestRule(
-			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+	public static final PermissionCheckerMethodTestRule
+		permissionCheckerMethodTestRule =
+			PermissionCheckerMethodTestRule.INSTANCE;
 
 	@Override
 	@Test
@@ -99,6 +98,8 @@ public class BrokenLinkAssetResourceTest
 		_testGetBrokenLinkAssetsPage(
 			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
 			RandomTestUtil.randomString());
+		_testGetBrokenLinkAssetsPageBySpaceAdministrator();
+		_testGetBrokenLinkAssetsPageBySpaceMember();
 		_testGetBrokenLinkAssetsPageWithAssetInHiddenSpace();
 		_testGetBrokenLinkAssetsPageWithDeletedAsset();
 		_testGetBrokenLinkAssetsPageWithDraftAsset();
@@ -107,10 +108,10 @@ public class BrokenLinkAssetResourceTest
 		_testGetBrokenLinkAssetsPageWithDuplicateTitles();
 		_testGetBrokenLinkAssetsPageWithExpiredAssetInAnotherSpace();
 		_testGetBrokenLinkAssetsPageWithExpiredAssetInHiddenSpace();
+		_testGetBrokenLinkAssetsPageWithExpiredAssetInReviewedSpace();
 		_testGetBrokenLinkAssetsPageWithExpiredThenDraftAsset();
 		_testGetBrokenLinkAssetsPageWithFreeTier();
 		_testGetBrokenLinkAssetsPageWithMixedAssets();
-		_testGetBrokenLinkAssetsPageWithoutUpdatePermission();
 		_testGetBrokenLinkAssetsPageWithRelationshipReference();
 		_testGetBrokenLinkAssetsPageWithTrashedAsset();
 	}
@@ -124,7 +125,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry depotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry expiredObjectEntry = _addExpiredObjectEntry(
 			depotEntry, objectDefinition, serviceContext);
@@ -186,7 +187,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry depotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry expiredObjectEntry = _addExpiredObjectEntry(
 			depotEntry, objectDefinition, serviceContext);
@@ -270,6 +271,21 @@ public class BrokenLinkAssetResourceTest
 		return objectEntry;
 	}
 
+	private void _addGroupUserWithRole(
+			DepotEntry depotEntry, String roleName, User user)
+		throws Exception {
+
+		_userLocalService.addGroupUser(
+			depotEntry.getGroupId(), user.getUserId());
+
+		Role role = _roleLocalService.getRole(
+			testCompany.getCompanyId(), roleName);
+
+		_userGroupRoleLocalService.addUserGroupRoles(
+			user.getUserId(), depotEntry.getGroupId(),
+			new long[] {role.getRoleId()});
+	}
+
 	private ObjectEntry _addObjectEntry(
 			DepotEntry depotEntry, ObjectDefinition objectDefinition,
 			Map<String, Serializable> values)
@@ -325,6 +341,15 @@ public class BrokenLinkAssetResourceTest
 		return depotEntry;
 	}
 
+	private User _addUser() throws Exception {
+		User user = UserTestUtil.addUser(
+			testCompany, RandomTestUtil.randomString());
+
+		_users.add(user);
+
+		return user;
+	}
+
 	private void _assertBrokenLinksCounts(
 		BrokenLinkAsset brokenLinkAsset, long expectedBrokenLinksCount,
 		long expectedDeletedBrokenLinksCount,
@@ -371,9 +396,6 @@ public class BrokenLinkAssetResourceTest
 		List<BrokenLinkAsset> brokenLinkAssets =
 			(List<BrokenLinkAsset>)brokenLinkAssetsPage.getItems();
 
-		Assert.assertEquals(
-			brokenLinkAssets.toString(), 2, brokenLinkAssets.size());
-
 		BrokenLinkAsset firstBrokenLinkAsset = brokenLinkAssets.get(0);
 
 		Assert.assertEquals(
@@ -383,6 +405,23 @@ public class BrokenLinkAssetResourceTest
 
 		Assert.assertEquals(
 			expectedSecondTitle, secondBrokenLinkAsset.getTitle());
+
+		Assert.assertEquals(
+			brokenLinkAssets.toString(), 2, brokenLinkAssets.size());
+	}
+
+	private void _assertTotalCount(
+			Long assetLibraryId,
+			BrokenLinkAssetResource brokenLinkAssetResource,
+			long expectedTotalCount)
+		throws Exception {
+
+		Page<BrokenLinkAsset> brokenLinkAssetsPage =
+			brokenLinkAssetResource.getBrokenLinkAssetsPage(
+				assetLibraryId, null, null, null);
+
+		Assert.assertEquals(
+			expectedTotalCount, brokenLinkAssetsPage.getTotalCount());
 	}
 
 	private ObjectField _buildRichTextObjectField() throws Exception {
@@ -398,7 +437,19 @@ public class BrokenLinkAssetResourceTest
 		).build();
 	}
 
-	private ObjectDefinition _getBasicWebContentObjectDefinition()
+	private BrokenLinkAssetResource _getBrokenLinkAssetResource(User user) {
+		return BrokenLinkAssetResource.builder(
+		).authentication(
+			user.getEmailAddress(), user.getPasswordUnencrypted()
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+	}
+
+	private ObjectDefinition _getCMSBasicWebContentObjectDefinition()
 		throws Exception {
 
 		return _objectDefinitionLocalService.
@@ -423,30 +474,6 @@ public class BrokenLinkAssetResourceTest
 		return brokenLinkAssets.get(0);
 	}
 
-	private BrokenLinkAssetResource _getSpaceMemberBrokenLinkAssetResource(
-			DepotEntry depotEntry)
-		throws Exception {
-
-		String password = RandomTestUtil.randomString();
-
-		User spaceMemberUser = UserTestUtil.addUser(testCompany, password);
-
-		_users.add(spaceMemberUser);
-
-		_userLocalService.addGroupUsers(
-			depotEntry.getGroupId(), new long[] {spaceMemberUser.getUserId()});
-
-		return BrokenLinkAssetResource.builder(
-		).authentication(
-			spaceMemberUser.getEmailAddress(), password
-		).endpoint(
-			testCompany.getVirtualHostname(),
-			PortalUtil.getPortalServerPort(false), "http"
-		).locale(
-			LocaleUtil.getDefault()
-		).build();
-	}
-
 	private void _testGetBrokenLinkAssetsPage(String... targetTitles)
 		throws Exception {
 
@@ -456,7 +483,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry depotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 		StringBundler sb = new StringBundler(targetTitles.length);
 
 		for (String targetTitle : targetTitles) {
@@ -500,6 +527,124 @@ public class BrokenLinkAssetResourceTest
 		}
 	}
 
+	private void _testGetBrokenLinkAssetsPageBySpaceAdministrator()
+		throws Exception {
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext();
+
+		DepotEntry administeredDepotEntry = _addSpaceDepotEntry(serviceContext);
+		DepotEntry reviewedDepotEntry = _addSpaceDepotEntry(serviceContext);
+
+		ObjectDefinition objectDefinition =
+			_getCMSBasicWebContentObjectDefinition();
+
+		ObjectEntry administeredExpiredObjectEntry = _addExpiredObjectEntry(
+			administeredDepotEntry, objectDefinition, serviceContext);
+
+		String administeredReferencingTitle = RandomTestUtil.randomString();
+
+		_addObjectEntry(
+			CMSOutboundLinkTestUtil.getImageHTML(
+				administeredExpiredObjectEntry.getExternalReferenceCode()),
+			administeredDepotEntry, objectDefinition,
+			administeredReferencingTitle);
+
+		ObjectEntry reviewedExpiredObjectEntry = _addExpiredObjectEntry(
+			reviewedDepotEntry, objectDefinition, serviceContext);
+
+		_addObjectEntry(
+			CMSOutboundLinkTestUtil.getImageHTML(
+				reviewedExpiredObjectEntry.getExternalReferenceCode()),
+			reviewedDepotEntry, objectDefinition,
+			RandomTestUtil.randomString());
+
+		_getSingleBrokenLinkAsset(brokenLinkAssetResource, reviewedDepotEntry);
+
+		User user = _addUser();
+
+		_addGroupUserWithRole(
+			administeredDepotEntry,
+			DepotRolesConstants.ASSET_LIBRARY_ADMINISTRATOR, user);
+		_addGroupUserWithRole(
+			reviewedDepotEntry,
+			DepotRolesConstants.ASSET_LIBRARY_CONTENT_REVIEWER, user);
+
+		BrokenLinkAssetResource spaceAdministratorBrokenLinkAssetResource =
+			_getBrokenLinkAssetResource(user);
+
+		Page<BrokenLinkAsset> brokenLinkAssetsPage =
+			spaceAdministratorBrokenLinkAssetResource.getBrokenLinkAssetsPage(
+				null, null, null, null);
+
+		Assert.assertEquals(1, brokenLinkAssetsPage.getTotalCount());
+
+		List<BrokenLinkAsset> brokenLinkAssets =
+			(List<BrokenLinkAsset>)brokenLinkAssetsPage.getItems();
+
+		BrokenLinkAsset brokenLinkAsset = brokenLinkAssets.get(0);
+
+		Assert.assertEquals(
+			administeredReferencingTitle, brokenLinkAsset.getTitle());
+
+		brokenLinkAsset = _getSingleBrokenLinkAsset(
+			spaceAdministratorBrokenLinkAssetResource, administeredDepotEntry);
+
+		Map<String, Map<String, String>> actions = brokenLinkAsset.getActions();
+
+		Assert.assertNotNull(actions.get("update"));
+
+		_assertTotalCount(
+			reviewedDepotEntry.getDepotEntryId(),
+			spaceAdministratorBrokenLinkAssetResource, 0);
+	}
+
+	private void _testGetBrokenLinkAssetsPageBySpaceMember() throws Exception {
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext();
+
+		DepotEntry depotEntry = _addSpaceDepotEntry(serviceContext);
+
+		ObjectDefinition objectDefinition =
+			_getCMSBasicWebContentObjectDefinition();
+
+		ObjectEntry expiredObjectEntry = _addExpiredObjectEntry(
+			depotEntry, objectDefinition, serviceContext);
+
+		_addObjectEntry(
+			CMSOutboundLinkTestUtil.getImageHTML(
+				expiredObjectEntry.getExternalReferenceCode()),
+			depotEntry, objectDefinition, RandomTestUtil.randomString());
+
+		_getSingleBrokenLinkAsset(brokenLinkAssetResource, depotEntry);
+
+		User contentReviewerUser = _addUser();
+
+		_addGroupUserWithRole(
+			depotEntry, DepotRolesConstants.ASSET_LIBRARY_CONTENT_REVIEWER,
+			contentReviewerUser);
+
+		BrokenLinkAssetResource contentReviewerBrokenLinkAssetResource =
+			_getBrokenLinkAssetResource(contentReviewerUser);
+
+		_assertTotalCount(
+			depotEntry.getDepotEntryId(),
+			contentReviewerBrokenLinkAssetResource, 0);
+		_assertTotalCount(null, contentReviewerBrokenLinkAssetResource, 0);
+
+		User memberUser = _addUser();
+
+		_addGroupUserWithRole(
+			depotEntry, DepotRolesConstants.ASSET_LIBRARY_MEMBER, memberUser);
+
+		BrokenLinkAssetResource memberBrokenLinkAssetResource =
+			_getBrokenLinkAssetResource(memberUser);
+
+		_assertTotalCount(
+			depotEntry.getDepotEntryId(), memberBrokenLinkAssetResource, 0);
+		_assertTotalCount(null, memberBrokenLinkAssetResource, 0);
+	}
+
 	private void _testGetBrokenLinkAssetsPageWithAssetInHiddenSpace()
 		throws Exception {
 
@@ -510,7 +655,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry hiddenDepotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry hiddenObjectEntry = _addObjectEntry(
 			RandomTestUtil.randomString(), hiddenDepotEntry, objectDefinition,
@@ -521,14 +666,13 @@ public class BrokenLinkAssetResourceTest
 				hiddenObjectEntry.getExternalReferenceCode()),
 			depotEntry, objectDefinition, RandomTestUtil.randomString());
 
-		BrokenLinkAssetResource spaceMemberBrokenLinkAssetResource =
-			_getSpaceMemberBrokenLinkAssetResource(depotEntry);
+		User user = _addUser();
 
-		Page<BrokenLinkAsset> brokenLinkAssetsPage =
-			spaceMemberBrokenLinkAssetResource.getBrokenLinkAssetsPage(
-				depotEntry.getDepotEntryId(), null, null, null);
+		_addGroupUserWithRole(
+			depotEntry, DepotRolesConstants.ASSET_LIBRARY_ADMINISTRATOR, user);
 
-		Assert.assertEquals(0, brokenLinkAssetsPage.getTotalCount());
+		_assertTotalCount(
+			depotEntry.getDepotEntryId(), _getBrokenLinkAssetResource(user), 0);
 	}
 
 	private void _testGetBrokenLinkAssetsPageWithDeletedAsset()
@@ -538,25 +682,33 @@ public class BrokenLinkAssetResourceTest
 			ServiceContextTestUtil.getServiceContext());
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
-		ObjectEntry deletedObjectEntry = _addObjectEntry(
+		ObjectEntry deletedObjectEntry1 = _addObjectEntry(
+			RandomTestUtil.randomString(), depotEntry, objectDefinition,
+			RandomTestUtil.randomString());
+		ObjectEntry deletedObjectEntry2 = _addObjectEntry(
 			RandomTestUtil.randomString(), depotEntry, objectDefinition,
 			RandomTestUtil.randomString());
 
+		String imageHTML1 = CMSOutboundLinkTestUtil.getImageHTML(
+			deletedObjectEntry1.getExternalReferenceCode());
+		String imageHTML2 = CMSOutboundLinkTestUtil.getImageHTML(
+			deletedObjectEntry2.getExternalReferenceCode());
+
 		_addObjectEntry(
-			CMSOutboundLinkTestUtil.getImageHTML(
-				deletedObjectEntry.getExternalReferenceCode()),
-			depotEntry, objectDefinition, RandomTestUtil.randomString());
+			imageHTML1 + imageHTML2, depotEntry, objectDefinition,
+			RandomTestUtil.randomString());
 
 		_assertEmptyBrokenLinkAssetsPage(depotEntry);
 
-		_objectEntryLocalService.deleteObjectEntry(deletedObjectEntry);
+		_objectEntryLocalService.deleteObjectEntry(deletedObjectEntry1);
+		_objectEntryLocalService.deleteObjectEntry(deletedObjectEntry2);
 
 		BrokenLinkAsset brokenLinkAsset = _getSingleBrokenLinkAsset(
 			brokenLinkAssetResource, depotEntry);
 
-		_assertBrokenLinksCounts(brokenLinkAsset, 1, 1, 0, 0, 0);
+		_assertBrokenLinksCounts(brokenLinkAsset, 2, 2, 0, 0, 0);
 
 		Assert.assertNull(brokenLinkAsset.getBrokenLinkTitle());
 	}
@@ -566,7 +718,7 @@ public class BrokenLinkAssetResourceTest
 			ServiceContextTestUtil.getServiceContext());
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry draftObjectEntry = _addDraftObjectEntry(
 			depotEntry, objectDefinition);
@@ -592,7 +744,7 @@ public class BrokenLinkAssetResourceTest
 			ServiceContextTestUtil.getServiceContext());
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry targetObjectEntry = _addObjectEntry(
 			RandomTestUtil.randomString(), depotEntry, objectDefinition,
@@ -618,7 +770,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry depotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry targetObjectEntry = _addObjectEntry(
 			RandomTestUtil.randomString(), depotEntry, objectDefinition,
@@ -666,7 +818,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry otherDepotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry expiredObjectEntry = _addExpiredObjectEntry(
 			otherDepotEntry, objectDefinition, serviceContext);
@@ -696,7 +848,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry hiddenDepotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry expiredObjectEntry = _addExpiredObjectEntry(
 			depotEntry, objectDefinition, serviceContext);
@@ -721,18 +873,63 @@ public class BrokenLinkAssetResourceTest
 			2, GetterUtil.getInteger(brokenLinkAsset.getBrokenLinksCount()));
 		Assert.assertEquals(referencingTitle, brokenLinkAsset.getTitle());
 
-		BrokenLinkAsset spaceMemberBrokenLinkAsset = _getSingleBrokenLinkAsset(
-			_getSpaceMemberBrokenLinkAssetResource(depotEntry), depotEntry);
+		User user = _addUser();
+
+		_addGroupUserWithRole(
+			depotEntry, DepotRolesConstants.ASSET_LIBRARY_ADMINISTRATOR, user);
+
+		BrokenLinkAsset spaceAdministratorBrokenLinkAsset =
+			_getSingleBrokenLinkAsset(
+				_getBrokenLinkAssetResource(user), depotEntry);
 
 		Assert.assertEquals(
 			1,
 			GetterUtil.getInteger(
-				spaceMemberBrokenLinkAsset.getBrokenLinksCount()));
+				spaceAdministratorBrokenLinkAsset.getBrokenLinksCount()));
 		Assert.assertEquals(
 			expiredObjectEntry.getTitleValue("en_US", true),
-			spaceMemberBrokenLinkAsset.getBrokenLinkTitle());
+			spaceAdministratorBrokenLinkAsset.getBrokenLinkTitle());
 		Assert.assertEquals(
-			referencingTitle, spaceMemberBrokenLinkAsset.getTitle());
+			referencingTitle, spaceAdministratorBrokenLinkAsset.getTitle());
+	}
+
+	private void _testGetBrokenLinkAssetsPageWithExpiredAssetInReviewedSpace()
+		throws Exception {
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext();
+
+		DepotEntry administeredDepotEntry = _addSpaceDepotEntry(serviceContext);
+		DepotEntry reviewedDepotEntry = _addSpaceDepotEntry(serviceContext);
+
+		ObjectDefinition objectDefinition =
+			_getCMSBasicWebContentObjectDefinition();
+
+		ObjectEntry reviewedExpiredObjectEntry = _addExpiredObjectEntry(
+			reviewedDepotEntry, objectDefinition, serviceContext);
+
+		String referencingTitle = RandomTestUtil.randomString();
+
+		_addObjectEntry(
+			CMSOutboundLinkTestUtil.getImageHTML(
+				reviewedExpiredObjectEntry.getExternalReferenceCode()),
+			administeredDepotEntry, objectDefinition, referencingTitle);
+
+		User user = _addUser();
+
+		_addGroupUserWithRole(
+			administeredDepotEntry,
+			DepotRolesConstants.ASSET_LIBRARY_ADMINISTRATOR, user);
+		_addGroupUserWithRole(
+			reviewedDepotEntry,
+			DepotRolesConstants.ASSET_LIBRARY_CONTENT_REVIEWER, user);
+
+		BrokenLinkAsset brokenLinkAsset = _getSingleBrokenLinkAsset(
+			_getBrokenLinkAssetResource(user), administeredDepotEntry);
+
+		Assert.assertEquals(
+			1, GetterUtil.getInteger(brokenLinkAsset.getBrokenLinksCount()));
+		Assert.assertEquals(referencingTitle, brokenLinkAsset.getTitle());
 	}
 
 	private void _testGetBrokenLinkAssetsPageWithExpiredThenDraftAsset()
@@ -744,7 +941,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry depotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry expiredObjectEntry = _addExpiredObjectEntry(
 			depotEntry, objectDefinition, serviceContext);
@@ -785,7 +982,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry depotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry deletedObjectEntry = _addObjectEntry(
 			RandomTestUtil.randomString(), depotEntry, objectDefinition,
@@ -831,7 +1028,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry depotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry expiredObjectEntry = _addExpiredObjectEntry(
 			depotEntry, objectDefinition, serviceContext);
@@ -874,7 +1071,7 @@ public class BrokenLinkAssetResourceTest
 		DepotEntry depotEntry = _addSpaceDepotEntry(serviceContext);
 
 		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
+			_getCMSBasicWebContentObjectDefinition();
 
 		ObjectEntry trashedObjectEntry = _addObjectEntry(
 			RandomTestUtil.randomString(), depotEntry, objectDefinition,
@@ -899,41 +1096,6 @@ public class BrokenLinkAssetResourceTest
 			serviceContext);
 
 		_assertEmptyBrokenLinkAssetsPage(depotEntry);
-	}
-
-	private void _testGetBrokenLinkAssetsPageWithoutUpdatePermission()
-		throws Exception {
-
-		ServiceContext serviceContext =
-			ServiceContextTestUtil.getServiceContext();
-
-		DepotEntry depotEntry = _addSpaceDepotEntry(serviceContext);
-
-		ObjectDefinition objectDefinition =
-			_getBasicWebContentObjectDefinition();
-
-		ObjectEntry expiredObjectEntry = _addExpiredObjectEntry(
-			depotEntry, objectDefinition, serviceContext);
-
-		_addObjectEntry(
-			CMSOutboundLinkTestUtil.getImageHTML(
-				expiredObjectEntry.getExternalReferenceCode()),
-			depotEntry, objectDefinition, RandomTestUtil.randomString());
-
-		BrokenLinkAsset brokenLinkAsset = _getSingleBrokenLinkAsset(
-			brokenLinkAssetResource, depotEntry);
-
-		Map<String, Map<String, String>> actions = brokenLinkAsset.getActions();
-
-		Assert.assertNotNull(actions.get("update"));
-
-		BrokenLinkAsset spaceMemberBrokenLinkAsset = _getSingleBrokenLinkAsset(
-			_getSpaceMemberBrokenLinkAssetResource(depotEntry), depotEntry);
-
-		Map<String, Map<String, String>> spaceMemberActions =
-			spaceMemberBrokenLinkAsset.getActions();
-
-		Assert.assertNull(spaceMemberActions.get("update"));
 	}
 
 	private void _updateObjectEntry(ObjectEntry objectEntry, int workflowAction)
@@ -986,6 +1148,12 @@ public class BrokenLinkAssetResourceTest
 
 	@Inject
 	private ObjectRelationshipLocalService _objectRelationshipLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
+
+	@Inject
+	private UserGroupRoleLocalService _userGroupRoleLocalService;
 
 	@Inject
 	private UserLocalService _userLocalService;

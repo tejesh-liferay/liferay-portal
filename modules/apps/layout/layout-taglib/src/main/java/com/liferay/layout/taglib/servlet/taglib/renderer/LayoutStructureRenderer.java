@@ -26,6 +26,7 @@ import com.liferay.info.field.type.InfoFieldType;
 import com.liferay.info.field.type.MultiselectInfoFieldType;
 import com.liferay.info.form.InfoForm;
 import com.liferay.info.item.InfoItemDetails;
+import com.liferay.info.item.InfoItemEntry;
 import com.liferay.info.item.InfoItemReference;
 import com.liferay.info.item.InfoItemServiceRegistry;
 import com.liferay.info.item.provider.InfoItemDetailsProvider;
@@ -364,8 +365,7 @@ public class LayoutStructureRenderer {
 
 			jspWriter.write("</div>");
 
-			collectionStyledLayoutStructureItemIds.remove(
-				collectionStyledLayoutStructureItemIds.size() - 1);
+			collectionStyledLayoutStructureItemIds.removeLast();
 
 			return;
 		}
@@ -419,8 +419,7 @@ public class LayoutStructureRenderer {
 
 				jspWriter.write("</div>");
 
-				collectionStyledLayoutStructureItemIds.remove(
-					collectionStyledLayoutStructureItemIds.size() - 1);
+				collectionStyledLayoutStructureItemIds.removeLast();
 
 				return;
 			}
@@ -526,8 +525,7 @@ public class LayoutStructureRenderer {
 
 		jspWriter.write("</div>");
 
-		collectionStyledLayoutStructureItemIds.remove(
-			collectionStyledLayoutStructureItemIds.size() - 1);
+		collectionStyledLayoutStructureItemIds.removeLast();
 	}
 
 	private void _renderCollectionStyledLayoutStructureItem(
@@ -682,16 +680,16 @@ public class LayoutStructureRenderer {
 			ColumnLayoutStructureItem columnLayoutStructureItem)
 		throws Exception {
 
-		RowStyledLayoutStructureItem rowStyledLayoutStructureItem =
-			(RowStyledLayoutStructureItem)
-				_layoutStructure.getLayoutStructureItem(
-					columnLayoutStructureItem.getParentItemId());
-
 		ColTag colTag = new ColTag();
 
 		colTag.setCssClass(
-			ResponsiveLayoutStructureUtil.getColumnCssClass(
-				columnLayoutStructureItem, rowStyledLayoutStructureItem));
+			_columnCssClasses.computeIfAbsent(
+				columnLayoutStructureItem.getItemId(),
+				itemId -> ResponsiveLayoutStructureUtil.getColumnCssClass(
+					columnLayoutStructureItem,
+					(RowStyledLayoutStructureItem)
+						_layoutStructure.getLayoutStructureItem(
+							columnLayoutStructureItem.getParentItemId()))));
 		colTag.setPageContext(_pageContext);
 
 		colTag.doStartTag();
@@ -737,8 +735,9 @@ public class LayoutStructureRenderer {
 			jspWriter.write("\"style=\"color: inherit; text-decoration: ");
 			jspWriter.write("none;\" target=\"");
 			jspWriter.write(
-				_renderLayoutStructureDisplayContext.getContainerLinkTarget(
-					containerStyledLayoutStructureItem));
+				HtmlUtil.escapeAttribute(
+					_renderLayoutStructureDisplayContext.getContainerLinkTarget(
+						containerStyledLayoutStructureItem)));
 			jspWriter.write("\">");
 		}
 
@@ -985,7 +984,7 @@ public class LayoutStructureRenderer {
 			}
 		}
 
-		jspWriter.write(message);
+		jspWriter.write(HtmlUtil.escape(message));
 
 		jspWriter.write("</div></div>");
 	}
@@ -1035,6 +1034,9 @@ public class LayoutStructureRenderer {
 						LayoutStructureRendererConstants.
 							LAYOUT_RELATED_ITEM_DISPLAY_PAGE_OBJECT_PROVIDER);
 
+		InfoItemEntry currentInfoItemEntry =
+			(InfoItemEntry)_httpServletRequest.getAttribute(
+				LayoutStructureRendererConstants.LAYOUT_INFO_ITEM_ENTRY);
 		String currentParentItemExternalReferenceCode =
 			(String)_httpServletRequest.getAttribute(
 				LayoutStructureRendererConstants.
@@ -1071,62 +1073,119 @@ public class LayoutStructureRenderer {
 			String formRelationshipStyledLayoutStructureItemContentId =
 				PortalUtil.getUniqueElementId();
 
-			if (layoutDisplayPageObjectProvider == null) {
-				_renderFormRelationshipStyledLayoutStructureItemContent(
-					formRelationshipStyledLayoutStructureItem,
-					formRelationshipStyledLayoutStructureItemContentId,
-					infoForm, null);
+			List<? extends LayoutDisplayPageObjectProvider<?>>
+				relatedLayoutDisplayPageObjectProviders = null;
+
+			if (currentRelatedLayoutDisplayPageObjectProvider != null) {
+				relatedLayoutDisplayPageObjectProviders =
+					currentRelatedLayoutDisplayPageObjectProvider.
+						getRelatedLayoutDisplayPageObjectProviders(
+							formRelationshipStyledLayoutStructureItem.
+								getContentType());
 			}
-			else {
-				List<? extends LayoutDisplayPageObjectProvider<?>>
-					relatedLayoutDisplayPageObjectProviders = null;
+			else if (layoutDisplayPageObjectProvider != null) {
+				relatedLayoutDisplayPageObjectProviders =
+					layoutDisplayPageObjectProvider.
+						getRelatedLayoutDisplayPageObjectProviders(
+							formRelationshipStyledLayoutStructureItem.
+								getContentType());
+			}
 
-				if (currentRelatedLayoutDisplayPageObjectProvider != null) {
-					relatedLayoutDisplayPageObjectProviders =
-						currentRelatedLayoutDisplayPageObjectProvider.
-							getRelatedLayoutDisplayPageObjectProviders(
-								formRelationshipStyledLayoutStructureItem.
-									getContentType());
-				}
-				else {
-					relatedLayoutDisplayPageObjectProviders =
-						layoutDisplayPageObjectProvider.
-							getRelatedLayoutDisplayPageObjectProviders(
-								formRelationshipStyledLayoutStructureItem.
-									getContentType());
-				}
+			if (currentInfoItemEntry != null) {
+				Map<String, LayoutDisplayPageObjectProvider<?>>
+					relatedLayoutDisplayPageObjectProvidersMap =
+						new HashMap<>();
 
-				if (ListUtil.isEmpty(relatedLayoutDisplayPageObjectProviders)) {
-					_renderFormRelationshipStyledLayoutStructureItemContent(
-						formRelationshipStyledLayoutStructureItem,
-						formRelationshipStyledLayoutStructureItemContentId,
-						infoForm, null);
-				}
-				else {
+				if (relatedLayoutDisplayPageObjectProviders != null) {
 					for (LayoutDisplayPageObjectProvider<?>
 							relatedLayoutDisplayPageObjectProvider :
 								relatedLayoutDisplayPageObjectProviders) {
 
-						_httpServletRequest.setAttribute(
-							LayoutStructureRendererConstants.
-								LAYOUT_PARENT_ITEM_EXTERNAL_REFERENCE_CODE,
+						relatedLayoutDisplayPageObjectProvidersMap.put(
 							relatedLayoutDisplayPageObjectProvider.
-								getParentExternalReferenceCode());
-						_httpServletRequest.setAttribute(
-							LayoutStructureRendererConstants.
-								LAYOUT_RELATED_ITEM_DISPLAY_PAGE_OBJECT_PROVIDER,
+								getExternalReferenceCode(),
 							relatedLayoutDisplayPageObjectProvider);
-						_httpServletRequest.setAttribute(
-							LayoutStructureRendererConstants.
-								LAYOUT_RELATED_ITEM_EXTERNAL_REFERENCE_CODE,
-							relatedLayoutDisplayPageObjectProvider.
-								getExternalReferenceCode());
-
-						_renderFormRelationshipStyledLayoutStructureItemContent(
-							formRelationshipStyledLayoutStructureItem,
-							formRelationshipStyledLayoutStructureItemContentId,
-							infoForm, relatedLayoutDisplayPageObjectProvider);
 					}
+				}
+
+				List<InfoItemEntry> infoItemEntries =
+					currentInfoItemEntry.getInfoItemEntries(
+						formRelationshipStyledLayoutStructureItem.
+							getContentType());
+
+				if (infoItemEntries.isEmpty()) {
+					_httpServletRequest.setAttribute(
+						LayoutStructureRendererConstants.LAYOUT_INFO_ITEM_ENTRY,
+						new InfoItemEntry(
+							relatedItemExternalReferenceCode,
+							parentItemExternalReferenceCode));
+
+					_renderFormRelationshipStyledLayoutStructureItemContent(
+						formRelationshipStyledLayoutStructureItem,
+						formRelationshipStyledLayoutStructureItemContentId,
+						infoForm);
+				}
+
+				for (InfoItemEntry infoItemEntry : infoItemEntries) {
+					LayoutDisplayPageObjectProvider<?>
+						relatedLayoutDisplayPageObjectProvider =
+							relatedLayoutDisplayPageObjectProvidersMap.get(
+								infoItemEntry.getExternalReferenceCode());
+
+					_httpServletRequest.setAttribute(
+						LayoutStructureRendererConstants.LAYOUT_INFO_ITEM_ENTRY,
+						infoItemEntry);
+					_httpServletRequest.setAttribute(
+						LayoutStructureRendererConstants.
+							LAYOUT_PARENT_ITEM_EXTERNAL_REFERENCE_CODE,
+						infoItemEntry.getParentExternalReferenceCode());
+					_httpServletRequest.setAttribute(
+						LayoutStructureRendererConstants.
+							LAYOUT_RELATED_ITEM_DISPLAY_PAGE_OBJECT_PROVIDER,
+						relatedLayoutDisplayPageObjectProvider);
+					_httpServletRequest.setAttribute(
+						LayoutStructureRendererConstants.
+							LAYOUT_RELATED_ITEM_EXTERNAL_REFERENCE_CODE,
+						infoItemEntry.getExternalReferenceCode());
+
+					_renderFormRelationshipStyledLayoutStructureItemContent(
+						formRelationshipStyledLayoutStructureItem,
+						formRelationshipStyledLayoutStructureItemContentId,
+						infoForm);
+				}
+			}
+			else if (ListUtil.isEmpty(
+						relatedLayoutDisplayPageObjectProviders)) {
+
+				_renderFormRelationshipStyledLayoutStructureItemContent(
+					formRelationshipStyledLayoutStructureItem,
+					formRelationshipStyledLayoutStructureItemContentId,
+					infoForm);
+			}
+			else {
+				for (LayoutDisplayPageObjectProvider<?>
+						relatedLayoutDisplayPageObjectProvider :
+							relatedLayoutDisplayPageObjectProviders) {
+
+					_httpServletRequest.setAttribute(
+						LayoutStructureRendererConstants.
+							LAYOUT_PARENT_ITEM_EXTERNAL_REFERENCE_CODE,
+						relatedLayoutDisplayPageObjectProvider.
+							getParentExternalReferenceCode());
+					_httpServletRequest.setAttribute(
+						LayoutStructureRendererConstants.
+							LAYOUT_RELATED_ITEM_DISPLAY_PAGE_OBJECT_PROVIDER,
+						relatedLayoutDisplayPageObjectProvider);
+					_httpServletRequest.setAttribute(
+						LayoutStructureRendererConstants.
+							LAYOUT_RELATED_ITEM_EXTERNAL_REFERENCE_CODE,
+						relatedLayoutDisplayPageObjectProvider.
+							getExternalReferenceCode());
+
+					_renderFormRelationshipStyledLayoutStructureItemContent(
+						formRelationshipStyledLayoutStructureItem,
+						formRelationshipStyledLayoutStructureItemContentId,
+						infoForm);
 				}
 			}
 
@@ -1180,6 +1239,9 @@ public class LayoutStructureRenderer {
 		}
 		finally {
 			_httpServletRequest.setAttribute(
+				LayoutStructureRendererConstants.LAYOUT_INFO_ITEM_ENTRY,
+				currentInfoItemEntry);
+			_httpServletRequest.setAttribute(
 				LayoutStructureRendererConstants.
 					LAYOUT_PARENT_ITEM_EXTERNAL_REFERENCE_CODE,
 				currentParentItemExternalReferenceCode);
@@ -1200,9 +1262,7 @@ public class LayoutStructureRenderer {
 			FormRelationshipStyledLayoutStructureItem
 				formRelationshipStyledLayoutStructureItem,
 			String formRelationshipStyledLayoutStructureItemContentId,
-			InfoForm infoForm,
-			LayoutDisplayPageObjectProvider<?>
-				relatedLayoutDisplayPageObjectProvider)
+			InfoForm infoForm)
 		throws Exception {
 
 		JspWriter jspWriter = _pageContext.getOut();
@@ -1218,22 +1278,9 @@ public class LayoutStructureRenderer {
 		removeButtonTag.setBorderless(true);
 		removeButtonTag.setCssClass("d-none lfr-portal-tooltip mt-2");
 		removeButtonTag.setDisplayType("secondary");
-
-		if (relatedLayoutDisplayPageObjectProvider != null) {
-			removeButtonTag.setDynamicAttribute(
-				StringPool.BLANK, "data-classname",
-				relatedLayoutDisplayPageObjectProvider.getClassName());
-
-			removeButtonTag.setDynamicAttribute(
-				StringPool.BLANK, "data-external-reference-code",
-				relatedLayoutDisplayPageObjectProvider.
-					getExternalReferenceCode());
-		}
-
 		removeButtonTag.setDynamicAttribute(
 			StringPool.BLANK, "title",
 			LanguageUtil.get(_httpServletRequest, "remove"));
-
 		removeButtonTag.setIcon("times-circle");
 		removeButtonTag.setSmall(true);
 
@@ -1316,13 +1363,19 @@ public class LayoutStructureRenderer {
 	}
 
 	private void _renderFormStyledLayoutStructureItem(
-			InfoForm infoForm,
 			FormStyledLayoutStructureItem formStyledLayoutStructureItem)
 		throws Exception {
 
 		String className = formStyledLayoutStructureItem.getClassName();
 
-		if (Validator.isNull(className) || (infoForm == null)) {
+		if (Validator.isNull(className)) {
+			return;
+		}
+
+		InfoForm infoForm = _renderLayoutStructureDisplayContext.getInfoForm(
+			className, formStyledLayoutStructureItem);
+
+		if (infoForm == null) {
 			return;
 		}
 
@@ -1353,8 +1406,7 @@ public class LayoutStructureRenderer {
 		if (Objects.equals(layoutMode, Constants.READ) ||
 			((layoutDisplayPageObjectProvider != null) &&
 			 Objects.equals(
-				 layoutDisplayPageObjectProvider.getClassName(),
-				 formStyledLayoutStructureItem.getClassName()) &&
+				 layoutDisplayPageObjectProvider.getClassName(), className) &&
 			 !_hasPermission(
 				 ActionKeys.UPDATE, layoutDisplayPageObjectProvider))) {
 
@@ -1373,10 +1425,13 @@ public class LayoutStructureRenderer {
 			formStyledLayoutStructureItem.getItemId());
 		editInfoItemActionURL = HttpComponentsUtil.addParameter(
 			editInfoItemActionURL, "p_l_id", _themeDisplay.getPlid());
+
+		long segmentsExperienceId =
+			SegmentsExperienceUtil.getSegmentsExperienceId(_httpServletRequest);
+
 		editInfoItemActionURL = HttpComponentsUtil.addParameter(
 			editInfoItemActionURL, "segmentsExperienceId",
-			SegmentsExperienceUtil.getSegmentsExperienceId(
-				_httpServletRequest));
+			segmentsExperienceId);
 
 		jspWriter.write(editInfoItemActionURL);
 
@@ -1504,9 +1559,10 @@ public class LayoutStructureRenderer {
 		jspWriter.write(
 			"\"><input name=\"displayPage\" type=\"hidden\" value=\"");
 		jspWriter.write(
-			_renderLayoutStructureDisplayContext.
-				getFormStyledLayoutStructureItemSuccessMessageDisplayPage(
-					formStyledLayoutStructureItem));
+			HtmlUtil.escape(
+				_renderLayoutStructureDisplayContext.
+					getFormStyledLayoutStructureItemSuccessMessageDisplayPage(
+						formStyledLayoutStructureItem)));
 		jspWriter.write(
 			"\"><input name=\"formItemId\" type=\"hidden\" value=\"");
 		jspWriter.write(formStyledLayoutStructureItem.getItemId());
@@ -1530,10 +1586,7 @@ public class LayoutStructureRenderer {
 		jspWriter.write(String.valueOf(_themeDisplay.getPlid()));
 		jspWriter.write(
 			"\"><input name=\"segmentsExperienceId\" type=\"hidden\" value=\"");
-		jspWriter.write(
-			String.valueOf(
-				SegmentsExperienceUtil.getSegmentsExperienceId(
-					_httpServletRequest)));
+		jspWriter.write(String.valueOf(segmentsExperienceId));
 		jspWriter.write("\">");
 
 		if (SessionErrors.contains(
@@ -1563,6 +1616,18 @@ public class LayoutStructureRenderer {
 			_httpServletRequest,
 			"infoFormParameterMap" + formStyledLayoutStructureItem.getItemId());
 
+		InfoItemEntry infoItemEntry = (InfoItemEntry)SessionMessages.get(
+			_httpServletRequest,
+			"infoItemEntry" + formStyledLayoutStructureItem.getItemId());
+
+		SessionMessages.remove(
+			_httpServletRequest,
+			"infoItemEntry" + formStyledLayoutStructureItem.getItemId());
+
+		_httpServletRequest.setAttribute(
+			LayoutStructureRendererConstants.LAYOUT_INFO_ITEM_ENTRY,
+			infoItemEntry);
+
 		if (readOnly) {
 			jspWriter.write("<fieldset disabled=\"disabled\">");
 		}
@@ -1571,6 +1636,9 @@ public class LayoutStructureRenderer {
 			formStyledLayoutStructureItem.getChildrenItemIds(), infoForm);
 
 		SessionMessages.remove(_httpServletRequest, "infoFormParameterMap");
+
+		_httpServletRequest.removeAttribute(
+			LayoutStructureRendererConstants.LAYOUT_INFO_ITEM_ENTRY);
 
 		if (readOnly) {
 			jspWriter.write("</fieldset>");
@@ -1745,6 +1813,7 @@ public class LayoutStructureRenderer {
 			_renderLayoutStructure(
 				layoutStructureItem.getChildrenItemIds(),
 				_renderLayoutStructureDisplayContext.getInfoForm(
+					formStyledLayoutStructureItem.getClassName(),
 					formStyledLayoutStructureItem));
 		}
 		else {
@@ -1844,8 +1913,6 @@ public class LayoutStructureRenderer {
 				}
 				else {
 					_renderFormStyledLayoutStructureItem(
-						_renderLayoutStructureDisplayContext.getInfoForm(
-							formStyledLayoutStructureItem),
 						formStyledLayoutStructureItem);
 				}
 			}
@@ -2048,6 +2115,7 @@ public class LayoutStructureRenderer {
 
 	private static final String _INITIAL_UUID_PREFIX = "0000";
 
+	private final Map<String, String> _columnCssClasses = new HashMap<>();
 	private final Map<Long, FragmentEntryLink> _fragmentEntryLinks =
 		new HashMap<>();
 	private final HttpServletRequest _httpServletRequest;

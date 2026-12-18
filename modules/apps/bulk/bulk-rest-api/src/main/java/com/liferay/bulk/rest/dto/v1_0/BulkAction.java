@@ -52,6 +52,10 @@ import java.util.function.Supplier;
 			value = AddObjectToProjectBulkSelectionAction.class
 		),
 		@JsonSubTypes.Type(
+			name = "ApplyDefaultValuesObjectBulkSelectionAction",
+			value = ApplyDefaultValuesObjectBulkSelectionAction.class
+		),
+		@JsonSubTypes.Type(
 			name = "AssignStructureDefaultWorkflowBulkSelectionAction",
 			value = AssignStructureDefaultWorkflowBulkSelectionAction.class
 		),
@@ -98,6 +102,10 @@ import java.util.function.Supplier;
 		@JsonSubTypes.Type(
 			name = "ExpireObjectBulkSelectionAction",
 			value = ExpireObjectBulkSelectionAction.class
+		),
+		@JsonSubTypes.Type(
+			name = "GeneratePIMProductVariantsBulkSelectionAction",
+			value = GeneratePIMProductVariantsBulkSelectionAction.class
 		),
 		@JsonSubTypes.Type(
 			name = "MoveObjectBulkSelectionAction",
@@ -378,6 +386,8 @@ public abstract class BulkAction implements Serializable {
 
 		ADD_OBJECT_TO_PROJECT_BULK_SELECTION_ACTION(
 			"AddObjectToProjectBulkSelectionAction"),
+		APPLY_DEFAULT_VALUES_OBJECT_BULK_SELECTION_ACTION(
+			"ApplyDefaultValuesObjectBulkSelectionAction"),
 		ASSIGN_STRUCTURE_DEFAULT_WORKFLOW_BULK_SELECTION_ACTION(
 			"AssignStructureDefaultWorkflowBulkSelectionAction"),
 		ASSIGN_TO_OBJECT_BULK_SELECTION_ACTION(
@@ -397,6 +407,8 @@ public abstract class BulkAction implements Serializable {
 		EXPIRE_OBJECT_BULK_SELECTION_ACTION("ExpireObjectBulkSelectionAction"),
 		EDIT_OBJECT_TAGS_BULK_SELECTION_ACTION(
 			"EditObjectTagsBulkSelectionAction"),
+		GENERATE_PIM_PRODUCT_VARIANTS_BULK_SELECTION_ACTION(
+			"GeneratePIMProductVariantsBulkSelectionAction"),
 		MOVE_OBJECT_BULK_SELECTION_ACTION("MoveObjectBulkSelectionAction"),
 		PERMISSION_OBJECT_BULK_SELECTION_ACTION(
 			"PermissionObjectBulkSelectionAction"),
@@ -557,4 +569,4 @@ public abstract class BulkAction implements Serializable {
 	private Map<String, Serializable> _extendedProperties;
 
 }
-// LIFERAY-REST-BUILDER-HASH:-458144451
+// LIFERAY-REST-BUILDER-HASH:1731068947

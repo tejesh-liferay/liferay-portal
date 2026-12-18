@@ -99,9 +99,6 @@
 
 		<!-- Finder methods -->
 
-		<finder name="GroupId" return-type="Collection">
-			<finder-column name="groupId" />
-		</finder>
 		<finder name="FragmentCollectionId" return-type="Collection">
 			<finder-column name="fragmentCollectionId" />
 		</finder>
@@ -121,12 +118,6 @@
 		<finder name="G_FCI_S" return-type="Collection">
 			<finder-column name="groupId" />
 			<finder-column name="fragmentCollectionId" />
-			<finder-column name="status" />
-		</finder>
-		<finder name="G_FCI_LikeN_S" return-type="Collection">
-			<finder-column name="groupId" />
-			<finder-column name="fragmentCollectionId" />
-			<finder-column comparator="LIKE" name="name" />
 			<finder-column name="status" />
 		</finder>
 	</entity>
@@ -178,14 +169,8 @@
 
 		<!-- Finder methods -->
 
-		<finder name="GroupId" return-type="Collection">
-			<finder-column name="groupId" />
-		</finder>
 		<finder name="FragmentCollectionId" return-type="Collection">
 			<finder-column name="fragmentCollectionId" />
-		</finder>
-		<finder name="Type" return-type="Collection">
-			<finder-column name="type" />
 		</finder>
 		<finder name="G_FCI" return-type="Collection">
 			<finder-column name="groupId" />
@@ -276,9 +261,6 @@
 		<finder name="GroupId" return-type="Collection">
 			<finder-column name="groupId" />
 		</finder>
-		<finder name="RendererKey" return-type="Collection">
-			<finder-column name="rendererKey" />
-		</finder>
 		<finder name="Type" return-type="Collection">
 			<finder-column name="type" />
 		</finder>
@@ -289,10 +271,6 @@
 		<finder name="C_R" return-type="Collection">
 			<finder-column name="companyId" />
 			<finder-column arrayable-operator="OR" name="rendererKey" />
-		</finder>
-		<finder name="FEERC_FESERC" return-type="Collection">
-			<finder-column name="fragmentEntryERC" />
-			<finder-column name="fragmentEntryScopeERC" />
 		</finder>
 		<finder name="G_OFELERC_P" return-type="Collection">
 			<finder-column name="groupId" />
@@ -324,29 +302,11 @@
 			<finder-column name="fragmentEntryScopeERC" />
 			<finder-column name="deleted" />
 		</finder>
-		<finder name="G_FEERC_FESERC_C" return-type="Collection">
-			<finder-column name="groupId" />
-			<finder-column name="fragmentEntryERC" />
-			<finder-column name="fragmentEntryScopeERC" />
-			<finder-column name="classNameId" />
-		</finder>
-		<finder name="G_FEERC_FESERC_P" return-type="Collection">
-			<finder-column name="groupId" />
-			<finder-column name="fragmentEntryERC" />
-			<finder-column name="fragmentEntryScopeERC" />
-			<finder-column name="plid" />
-		</finder>
 		<finder name="G_FEERC_FESERC_D" return-type="Collection">
 			<finder-column name="groupId" />
 			<finder-column name="fragmentEntryERC" />
 			<finder-column name="fragmentEntryScopeERC" />
 			<finder-column name="deleted" />
-		</finder>
-		<finder name="G_S_C_C" return-type="Collection">
-			<finder-column name="groupId" />
-			<finder-column name="segmentsExperienceId" />
-			<finder-column name="classNameId" />
-			<finder-column name="classPK" />
 		</finder>
 		<finder name="G_S_P_D" return-type="Collection">
 			<finder-column name="groupId" />
@@ -360,13 +320,6 @@
 			<finder-column name="plid" />
 			<finder-column name="rendererKey" />
 		</finder>
-		<finder name="G_FEERC_FESERC_C_C" return-type="Collection">
-			<finder-column name="groupId" />
-			<finder-column name="fragmentEntryERC" />
-			<finder-column name="fragmentEntryScopeERC" />
-			<finder-column name="classNameId" />
-			<finder-column name="classPK" />
-		</finder>
 	</entity>
 	<exceptions>
 		<exception>DuplicateFragmentCollection</exception>
@@ -378,10 +331,12 @@
 		<exception>FragmentCompositionDescription</exception>
 		<exception>FragmentCompositionGroupId</exception>
 		<exception>FragmentCompositionName</exception>
+		<exception>FragmentCompositionPreviewFileEntryId</exception>
 		<exception>FragmentEntryConfiguration</exception>
 		<exception>FragmentEntryContent</exception>
 		<exception>FragmentEntryFieldTypes</exception>
 		<exception>FragmentEntryName</exception>
+		<exception>FragmentEntryPreviewFileEntryId</exception>
 		<exception>FragmentEntryTypeOptions</exception>
 		<exception>InvalidFile</exception>
 		<exception>InvalidFragmentCompositionKey</exception>

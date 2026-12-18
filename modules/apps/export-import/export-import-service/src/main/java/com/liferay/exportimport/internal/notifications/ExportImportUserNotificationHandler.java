@@ -29,6 +29,8 @@ import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.util.HtmlUtil;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.Validator;
 
 import jakarta.portlet.PortletRequest;
 
@@ -58,7 +60,23 @@ public class ExportImportUserNotificationHandler
 			ServiceContext serviceContext)
 		throws Exception {
 
-		return _getMessage(userNotificationEvent, serviceContext);
+		JSONObject jsonObject = _jsonFactory.createJSONObject(
+			userNotificationEvent.getPayload());
+
+		String errorMessage = jsonObject.getString("errorMessage");
+
+		if (!jsonObject.getBoolean("remoteImport") ||
+			Validator.isNull(errorMessage)) {
+
+			return _getMessage(userNotificationEvent, serviceContext);
+		}
+
+		return StringUtil.replace(
+			getBodyTemplate(), new String[] {"[$BODY$]", "[$TITLE$]"},
+			new String[] {
+				HtmlUtil.escape(errorMessage),
+				_getMessage(userNotificationEvent, serviceContext)
+			});
 	}
 
 	@Override
@@ -69,6 +87,10 @@ public class ExportImportUserNotificationHandler
 
 		JSONObject jsonObject = _jsonFactory.createJSONObject(
 			userNotificationEvent.getPayload());
+
+		if (jsonObject.getBoolean("remoteImport")) {
+			return jsonObject.getString("remoteImportURL");
+		}
 
 		long backgroundTaskId = jsonObject.getLong("backgroundTaskId");
 
@@ -113,6 +135,10 @@ public class ExportImportUserNotificationHandler
 
 		JSONObject jsonObject = _jsonFactory.createJSONObject(
 			userNotificationEvent.getPayload());
+
+		if (jsonObject.getBoolean("remoteImport")) {
+			return _getRemoteImportMessage(jsonObject, locale);
+		}
 
 		ExportImportConfiguration exportImportConfiguration = null;
 
@@ -160,6 +186,36 @@ public class ExportImportUserNotificationHandler
 			serviceContext.getRequest());
 
 		return _language.format(locale, message, processName);
+	}
+
+	private String _getRemoteImportMessage(
+		JSONObject jsonObject, Locale locale) {
+
+		String key = "remote-import-to-x-failed";
+
+		int status = jsonObject.getInt("status");
+
+		if (status == BackgroundTaskConstants.STATUS_CANCELLED) {
+			key = "remote-import-to-x-was-cancelled";
+		}
+		else if (status ==
+					BackgroundTaskConstants.STATUS_COMPLETED_WITH_ERRORS) {
+
+			key = "remote-import-to-x-finished-with-errors";
+		}
+		else if (status == BackgroundTaskConstants.STATUS_IN_PROGRESS) {
+			key = "remote-import-to-x-has-started";
+		}
+		else if (status == BackgroundTaskConstants.STATUS_SUCCESSFUL) {
+			key = "remote-import-to-x-finished-successfully";
+		}
+		else if (jsonObject.getLong("remoteImportProcessId") == 0) {
+			key = "remote-import-to-x-failed-to-start";
+		}
+
+		return _language.format(
+			locale, key,
+			HtmlUtil.escape(jsonObject.getString("remoteInstanceName")), false);
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

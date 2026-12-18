@@ -22,8 +22,10 @@ import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.security.audit.AuditEvent;
+import com.liferay.portal.security.audit.constants.AuditEventConstants;
 import com.liferay.portal.security.audit.storage.comparator.AuditEventCreateDateComparator;
 import com.liferay.portal.security.audit.web.internal.AuditEventManagerUtil;
+import com.liferay.portal.security.audit.web.internal.constants.AuditWebKeys;
 
 import jakarta.portlet.PortletURL;
 
@@ -216,6 +218,9 @@ public class AuditDisplayContext {
 				"resource-action", "client-ip", "create-date"),
 			"there-are-no-events");
 
+		long[] accountEntryIds = (long[])_httpServletRequest.getAttribute(
+			AuditWebKeys.ADMINISTERED_ACCOUNT_ENTRY_IDS);
+
 		int[] range = {QueryUtil.ALL_POS, QueryUtil.ALL_POS};
 
 		if (_paging) {
@@ -239,15 +244,17 @@ public class AuditDisplayContext {
 			_searchContainer.setResultsAndTotal(
 				() -> AuditEventManagerUtil.getAuditEvents(
 					_themeDisplay.getCompanyId(), getGroupId(), getUserId(),
-					getUserName(), startDate, endDate, null, getClassName(),
-					getClassPK(), getClientHost(), getClientIP(), null,
+					getUserName(), startDate, endDate, accountEntryIds,
+					getClassName(), getClassPK(), getClientHost(),
+					getClientIP(), AuditEventConstants.CONTEXT_NAME_INSTANCE,
 					getEventType(), getServerName(), getServerPort(), null,
 					displayTerms.isAndOperator(), range[0], range[1],
 					new AuditEventCreateDateComparator()),
 				AuditEventManagerUtil.getAuditEventsCount(
 					_themeDisplay.getCompanyId(), getGroupId(), getUserId(),
-					getUserName(), startDate, endDate, null, getClassName(),
-					getClassPK(), getClientHost(), getClientIP(), null,
+					getUserName(), startDate, endDate, accountEntryIds,
+					getClassName(), getClassPK(), getClientHost(),
+					getClientIP(), AuditEventConstants.CONTEXT_NAME_INSTANCE,
 					getEventType(), getServerName(), getServerPort(), null,
 					displayTerms.isAndOperator()));
 		}
@@ -260,15 +267,17 @@ public class AuditDisplayContext {
 			_searchContainer.setResultsAndTotal(
 				() -> AuditEventManagerUtil.getAuditEvents(
 					_themeDisplay.getCompanyId(), getGroupId(),
-					Long.valueOf(number), keywords, null, null, null, keywords,
-					keywords, keywords, keywords, null, keywords, keywords,
-					Integer.valueOf(number), null, false, range[0], range[1],
-					new AuditEventCreateDateComparator()),
+					Long.valueOf(number), keywords, null, null, accountEntryIds,
+					keywords, keywords, keywords, keywords,
+					AuditEventConstants.CONTEXT_NAME_INSTANCE, keywords,
+					keywords, Integer.valueOf(number), null, false, range[0],
+					range[1], new AuditEventCreateDateComparator()),
 				AuditEventManagerUtil.getAuditEventsCount(
 					_themeDisplay.getCompanyId(), getGroupId(),
-					Long.valueOf(number), keywords, null, null, null, keywords,
-					keywords, keywords, keywords, null, keywords, keywords,
-					Integer.valueOf(number), null, false));
+					Long.valueOf(number), keywords, null, null, accountEntryIds,
+					keywords, keywords, keywords, keywords,
+					AuditEventConstants.CONTEXT_NAME_INSTANCE, keywords,
+					keywords, Integer.valueOf(number), null, false));
 		}
 
 		return _searchContainer;

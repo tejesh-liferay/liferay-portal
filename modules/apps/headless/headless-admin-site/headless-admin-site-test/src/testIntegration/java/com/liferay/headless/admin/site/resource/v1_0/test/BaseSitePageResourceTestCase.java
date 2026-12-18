@@ -22,7 +22,6 @@ import com.liferay.headless.admin.site.client.permission.Permission;
 import com.liferay.headless.admin.site.client.resource.v1_0.SitePageResource;
 import com.liferay.headless.admin.site.client.serdes.v1_0.SitePageSerDes;
 import com.liferay.headless.batch.engine.client.dto.v1_0.ImportTask;
-import com.liferay.headless.batch.engine.client.http.HttpInvoker.HttpResponse;
 import com.liferay.headless.batch.engine.client.resource.v1_0.ImportTaskResource;
 import com.liferay.petra.function.UnsafeTriConsumer;
 import com.liferay.petra.function.transform.TransformUtil;
@@ -319,7 +318,7 @@ public abstract class BaseSitePageResourceTestCase {
 
 		Page<SitePage> page = sitePageResource.getSiteSitePageSitePagesPage(
 			siteExternalReferenceCode, sitePageExternalReferenceCode, null,
-			Pagination.of(1, 10));
+			null, Pagination.of(1, 10));
 
 		long totalCount = page.getTotalCount();
 
@@ -334,7 +333,7 @@ public abstract class BaseSitePageResourceTestCase {
 
 			page = sitePageResource.getSiteSitePageSitePagesPage(
 				irrelevantSiteExternalReferenceCode,
-				irrelevantSitePageExternalReferenceCode, null,
+				irrelevantSitePageExternalReferenceCode, null, null,
 				Pagination.of(1, (int)totalCount + 1));
 
 			Assert.assertEquals(totalCount + 1, page.getTotalCount());
@@ -357,7 +356,7 @@ public abstract class BaseSitePageResourceTestCase {
 
 		page = sitePageResource.getSiteSitePageSitePagesPage(
 			siteExternalReferenceCode, sitePageExternalReferenceCode, null,
-			Pagination.of(1, (int)totalCount + 2));
+			null, Pagination.of(1, (int)totalCount + 2));
 
 		Assert.assertEquals(totalCount + 2, page.getTotalCount());
 
@@ -381,6 +380,108 @@ public abstract class BaseSitePageResourceTestCase {
 	}
 
 	@Test
+	public void testGetSiteSitePageSitePagesPageWithFilterDateTimeEquals()
+		throws Exception {
+
+		List<EntityField> entityFields = getEntityFields(
+			EntityField.Type.DATE_TIME);
+
+		if (entityFields.isEmpty()) {
+			return;
+		}
+
+		String siteExternalReferenceCode =
+			testGetSiteSitePageSitePagesPage_getSiteExternalReferenceCode();
+		String sitePageExternalReferenceCode =
+			testGetSiteSitePageSitePagesPage_getSitePageExternalReferenceCode();
+
+		SitePage sitePage1 = randomSitePage();
+
+		sitePage1 = testGetSiteSitePageSitePagesPage_addSitePage(
+			siteExternalReferenceCode, sitePageExternalReferenceCode,
+			sitePage1);
+
+		for (EntityField entityField : entityFields) {
+			Page<SitePage> page = sitePageResource.getSiteSitePageSitePagesPage(
+				siteExternalReferenceCode, sitePageExternalReferenceCode, null,
+				getFilterString(entityField, "between", sitePage1),
+				Pagination.of(1, 2));
+
+			assertEquals(
+				Collections.singletonList(sitePage1),
+				(List<SitePage>)page.getItems());
+		}
+	}
+
+	@Test
+	public void testGetSiteSitePageSitePagesPageWithFilterDoubleEquals()
+		throws Exception {
+
+		testGetSiteSitePageSitePagesPageWithFilter(
+			"eq", EntityField.Type.DOUBLE);
+	}
+
+	@Test
+	public void testGetSiteSitePageSitePagesPageWithFilterStringContains()
+		throws Exception {
+
+		testGetSiteSitePageSitePagesPageWithFilter(
+			"contains", EntityField.Type.STRING);
+	}
+
+	@Test
+	public void testGetSiteSitePageSitePagesPageWithFilterStringEquals()
+		throws Exception {
+
+		testGetSiteSitePageSitePagesPageWithFilter(
+			"eq", EntityField.Type.STRING);
+	}
+
+	@Test
+	public void testGetSiteSitePageSitePagesPageWithFilterStringStartsWith()
+		throws Exception {
+
+		testGetSiteSitePageSitePagesPageWithFilter(
+			"startswith", EntityField.Type.STRING);
+	}
+
+	protected void testGetSiteSitePageSitePagesPageWithFilter(
+			String operator, EntityField.Type type)
+		throws Exception {
+
+		List<EntityField> entityFields = getEntityFields(type);
+
+		if (entityFields.isEmpty()) {
+			return;
+		}
+
+		String siteExternalReferenceCode =
+			testGetSiteSitePageSitePagesPage_getSiteExternalReferenceCode();
+		String sitePageExternalReferenceCode =
+			testGetSiteSitePageSitePagesPage_getSitePageExternalReferenceCode();
+
+		SitePage sitePage1 = testGetSiteSitePageSitePagesPage_addSitePage(
+			siteExternalReferenceCode, sitePageExternalReferenceCode,
+			randomSitePage());
+
+		@SuppressWarnings("PMD.UnusedLocalVariable")
+		SitePage sitePage2 = testGetSiteSitePageSitePagesPage_addSitePage(
+			siteExternalReferenceCode, sitePageExternalReferenceCode,
+			randomSitePage());
+
+		for (EntityField entityField : entityFields) {
+			Page<SitePage> page = sitePageResource.getSiteSitePageSitePagesPage(
+				siteExternalReferenceCode, sitePageExternalReferenceCode, null,
+				getFilterString(entityField, operator, sitePage1),
+				Pagination.of(1, 2));
+
+			assertEquals(
+				Collections.singletonList(sitePage1),
+				(List<SitePage>)page.getItems());
+		}
+	}
+
+	@Test
 	public void testGetSiteSitePageSitePagesPageWithPagination()
 		throws Exception {
 
@@ -392,7 +493,7 @@ public abstract class BaseSitePageResourceTestCase {
 		Page<SitePage> sitePagesPage =
 			sitePageResource.getSiteSitePageSitePagesPage(
 				siteExternalReferenceCode, sitePageExternalReferenceCode, null,
-				null);
+				null, null);
 
 		int totalCount = GetterUtil.getInteger(sitePagesPage.getTotalCount());
 
@@ -416,7 +517,7 @@ public abstract class BaseSitePageResourceTestCase {
 			Page<SitePage> page1 =
 				sitePageResource.getSiteSitePageSitePagesPage(
 					siteExternalReferenceCode, sitePageExternalReferenceCode,
-					null,
+					null, null,
 					Pagination.of(
 						(int)Math.ceil((totalCount + 1.0) / pageSizeLimit),
 						pageSizeLimit));
@@ -428,7 +529,7 @@ public abstract class BaseSitePageResourceTestCase {
 			Page<SitePage> page2 =
 				sitePageResource.getSiteSitePageSitePagesPage(
 					siteExternalReferenceCode, sitePageExternalReferenceCode,
-					null,
+					null, null,
 					Pagination.of(
 						(int)Math.ceil((totalCount + 2.0) / pageSizeLimit),
 						pageSizeLimit));
@@ -438,7 +539,7 @@ public abstract class BaseSitePageResourceTestCase {
 			Page<SitePage> page3 =
 				sitePageResource.getSiteSitePageSitePagesPage(
 					siteExternalReferenceCode, sitePageExternalReferenceCode,
-					null,
+					null, null,
 					Pagination.of(
 						(int)Math.ceil((totalCount + 3.0) / pageSizeLimit),
 						pageSizeLimit));
@@ -449,7 +550,7 @@ public abstract class BaseSitePageResourceTestCase {
 			Page<SitePage> page1 =
 				sitePageResource.getSiteSitePageSitePagesPage(
 					siteExternalReferenceCode, sitePageExternalReferenceCode,
-					null, Pagination.of(1, totalCount + 2));
+					null, null, Pagination.of(1, totalCount + 2));
 
 			List<SitePage> sitePages1 = (List<SitePage>)page1.getItems();
 
@@ -459,7 +560,7 @@ public abstract class BaseSitePageResourceTestCase {
 			Page<SitePage> page2 =
 				sitePageResource.getSiteSitePageSitePagesPage(
 					siteExternalReferenceCode, sitePageExternalReferenceCode,
-					null, Pagination.of(2, totalCount + 2));
+					null, null, Pagination.of(2, totalCount + 2));
 
 			Assert.assertEquals(totalCount + 3, page2.getTotalCount());
 
@@ -470,7 +571,7 @@ public abstract class BaseSitePageResourceTestCase {
 			Page<SitePage> page3 =
 				sitePageResource.getSiteSitePageSitePagesPage(
 					siteExternalReferenceCode, sitePageExternalReferenceCode,
-					null, Pagination.of(1, (int)totalCount + 3));
+					null, null, Pagination.of(1, (int)totalCount + 3));
 
 			assertContains(sitePage1, (List<SitePage>)page3.getItems());
 			assertContains(sitePage2, (List<SitePage>)page3.getItems());
@@ -1136,24 +1237,29 @@ public abstract class BaseSitePageResourceTestCase {
 			String... parameters)
 		throws Exception {
 
-		ImportTaskResource importTaskResource = ImportTaskResource.builder(
-		).authentication(
-			_testCompanyAdminUser.getEmailAddress(),
-			PropsValues.DEFAULT_ADMIN_PASSWORD
-		).endpoint(
-			testCompany.getVirtualHostname(),
-			PortalUtil.getPortalServerPort(false), "http"
-		).parameters(
-			parameters
-		).build();
+		HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
 
-		HttpResponse httpResponse =
-			importTaskResource.deleteImportTaskHttpResponse(
-				"com.liferay.headless.admin.site.dto.v1_0.SitePage", null, null,
-				null, null,
-				JSONUtil.putAll(
-					JSONUtil.put(
-						"externalReferenceCode", () -> externalReferenceCode)));
+		httpInvoker.body(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"externalReferenceCode", () -> externalReferenceCode)
+			).toString(),
+			"application/json");
+		httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
+		for (int i = 0; i < parameters.length; i += 2) {
+			httpInvoker.parameter(parameters[i], parameters[i + 1]);
+		}
+
+		httpInvoker.path(
+			"http://" + testCompany.getVirtualHostname() + ":" +
+				PortalUtil.getPortalServerPort(false) +
+					"/o/headless-batch-engine/v1.0/import-task/com.liferay.headless.admin.site.dto.v1_0.SitePage");
+		httpInvoker.userNameAndPassword(
+			_testCompanyAdminUser.getEmailAddress() + ":" +
+				PropsValues.DEFAULT_ADMIN_PASSWORD);
+
+		HttpInvoker.HttpResponse httpResponse = httpInvoker.invoke();
 
 		Assert.assertEquals(expectedStatusCode, httpResponse.getStatusCode());
 
@@ -1379,6 +1485,14 @@ public abstract class BaseSitePageResourceTestCase {
 
 			if (Objects.equals("permissions", additionalAssertFieldName)) {
 				if (sitePage.getPermissions() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("status", additionalAssertFieldName)) {
+				if (sitePage.getStatus() == null) {
 					valid = false;
 				}
 
@@ -1757,6 +1871,16 @@ public abstract class BaseSitePageResourceTestCase {
 				if (!Objects.deepEquals(
 						sitePage1.getPermissions(),
 						sitePage2.getPermissions())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("status", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						sitePage1.getStatus(), sitePage2.getStatus())) {
 
 					return false;
 				}
@@ -2200,6 +2324,11 @@ public abstract class BaseSitePageResourceTestCase {
 				"Invalid entity field " + entityFieldName);
 		}
 
+		if (entityFieldName.equals("status")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
+		}
+
 		if (entityFieldName.equals("taxonomyCategoryBriefs")) {
 			throw new IllegalArgumentException(
 				"Invalid entity field " + entityFieldName);
@@ -2594,4 +2723,4 @@ public abstract class BaseSitePageResourceTestCase {
 		_sitePageResource;
 
 }
-// LIFERAY-REST-BUILDER-HASH:-203616901
+// LIFERAY-REST-BUILDER-HASH:528643067

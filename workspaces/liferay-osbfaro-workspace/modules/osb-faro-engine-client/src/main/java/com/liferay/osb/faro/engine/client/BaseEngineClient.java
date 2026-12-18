@@ -15,8 +15,9 @@ import com.liferay.osb.faro.engine.client.http.client.AuditClientHttpRequestInte
 import com.liferay.osb.faro.engine.client.http.client.AuthenticationClientHttpRequestInterceptor;
 import com.liferay.osb.faro.engine.client.http.client.AuthorClientHttpRequestInterceptor;
 import com.liferay.osb.faro.engine.client.http.client.CacheClientHttpRequestInterceptor;
+import com.liferay.osb.faro.engine.client.http.client.ClientHttpRequestFactoryUtil;
 import com.liferay.osb.faro.engine.client.http.client.LoggingClientHttpRequestInterceptor;
-import com.liferay.osb.faro.engine.client.http.client.SSLHandshakeExceptionHttpRequestInterceptor;
+import com.liferay.osb.faro.engine.client.http.client.OriginClientHttpRequestInterceptor;
 import com.liferay.osb.faro.engine.client.mixin.ResourceMixin;
 import com.liferay.osb.faro.engine.client.model.BulkRequest;
 import com.liferay.osb.faro.engine.client.model.Rels;
@@ -45,15 +46,14 @@ import java.net.URISyntaxException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
-import org.apache.hc.client5.http.classic.methods.HttpUriRequestBase;
-import org.apache.hc.core5.http.ClassicHttpRequest;
+import org.osgi.service.component.annotations.Activate;
+import org.osgi.service.component.annotations.Deactivate;
 
-import org.springframework.cache.Cache;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.hateoas.EntityModel;
 import org.springframework.hateoas.Link;
@@ -82,6 +82,23 @@ public abstract class BaseEngineClient {
 		_engineURL = engineURL;
 
 		_urlPaths.clear();
+	}
+
+	@Activate
+	protected void activate() {
+		_backgroundHttpComponentsClientHttpRequestFactory =
+			ClientHttpRequestFactoryUtil.
+				createHttpComponentsClientHttpRequestFactory(
+					FaroPropsValues.OSB_ASAH_BACKEND_CONNECT_TIMEOUT_MILLIS,
+					FaroPropsValues.OSB_ASAH_BACKEND_MAX_CONNECTIONS,
+					FaroPropsValues.
+						OSB_ASAH_BACKEND_BACKGROUND_RESPONSE_TIMEOUT_MILLIS);
+		_httpComponentsClientHttpRequestFactory =
+			ClientHttpRequestFactoryUtil.
+				createHttpComponentsClientHttpRequestFactory(
+					FaroPropsValues.OSB_ASAH_BACKEND_CONNECT_TIMEOUT_MILLIS,
+					FaroPropsValues.OSB_ASAH_BACKEND_MAX_CONNECTIONS,
+					FaroPropsValues.OSB_ASAH_BACKEND_RESPONSE_TIMEOUT_MILLIS);
 	}
 
 	@SuppressWarnings("unchecked")
@@ -206,6 +223,12 @@ public abstract class BaseEngineClient {
 		return httpHeaders;
 	}
 
+	@Deactivate
+	protected void deactivate() throws Exception {
+		_backgroundHttpComponentsClientHttpRequestFactory.destroy();
+		_httpComponentsClientHttpRequestFactory.destroy();
+	}
+
 	protected void delete(
 			FaroProject faroProject, Map<String, List<String>> queryParameters)
 		throws Exception {
@@ -322,26 +345,35 @@ public abstract class BaseEngineClient {
 		return responseEntity.getBody();
 	}
 
-	protected Cache getCache() {
+	protected RestTemplate getBackgroundRestTemplate(FaroProject faroProject) {
+		RestTemplate restTemplate = getRestTemplate(faroProject);
+
+		restTemplate.setRequestFactory(
+			_backgroundHttpComponentsClientHttpRequestFactory);
+
+		return restTemplate;
+	}
+
+	protected FaroCache getCache() {
 		if (!FaroThreadLocal.isCacheEnabled()) {
 			return null;
 		}
 
 		Object object = FaroThreadLocal.getCache();
 
-		if (object instanceof Cache cache) {
-			return cache;
+		if (object instanceof FaroCache faroCache) {
+			return faroCache;
 		}
 
 		if (object != null) {
 			FaroThreadLocal.setCache(null);
 		}
 
-		Cache cache = new FaroCache();
+		FaroCache faroCache = new FaroCache();
 
-		FaroThreadLocal.setCache(cache);
+		FaroThreadLocal.setCache(faroCache);
 
-		return cache;
+		return faroCache;
 	}
 
 	protected String getEngineURL(FaroProject faroProject) {
@@ -374,17 +406,17 @@ public abstract class BaseEngineClient {
 		clientHttpRequestInterceptors.add(
 			new AuthorClientHttpRequestInterceptor());
 
-		Cache cache = getCache();
+		FaroCache faroCache = getCache();
 
-		if (cache != null) {
+		if (faroCache != null) {
 			clientHttpRequestInterceptors.add(
-				new CacheClientHttpRequestInterceptor(cache));
+				new CacheClientHttpRequestInterceptor(faroCache));
 		}
 
 		clientHttpRequestInterceptors.add(
 			new LoggingClientHttpRequestInterceptor());
 		clientHttpRequestInterceptors.add(
-			new SSLHandshakeExceptionHttpRequestInterceptor());
+			new OriginClientHttpRequestInterceptor());
 
 		restTemplate.setInterceptors(clientHttpRequestInterceptors);
 
@@ -402,22 +434,17 @@ public abstract class BaseEngineClient {
 
 		restTemplate.setMessageConverters(httpMessageConverters);
 
-		restTemplate.setRequestFactory(
-			new HttpComponentsClientHttpRequestFactory() {
+		if ((FaroThreadLocal.getFaroRequestAudit() != null) ||
+			(FaroThreadLocal.getOrigin() != null)) {
 
-				@Override
-				protected ClassicHttpRequest createHttpUriRequest(
-					HttpMethod httpMethod, URI uri) {
+			restTemplate.setRequestFactory(
+				_httpComponentsClientHttpRequestFactory);
+		}
+		else {
+			restTemplate.setRequestFactory(
+				_backgroundHttpComponentsClientHttpRequestFactory);
+		}
 
-					if (httpMethod == HttpMethod.GET) {
-						return new HttpUriRequestBase(
-							HttpMethod.GET.name(), uri);
-					}
-
-					return super.createHttpUriRequest(httpMethod, uri);
-				}
-
-			});
 		restTemplate.setUriTemplateHandler(new UriBuilderFactory());
 
 		return restTemplate;
@@ -453,11 +480,6 @@ public abstract class BaseEngineClient {
 		}
 
 		Link link = resource.getRequiredLink(type);
-
-		if (link == null) {
-			throw new IllegalArgumentException(
-				"URL does not exist for type: " + type);
-		}
 
 		String href = link.getHref();
 
@@ -718,8 +740,13 @@ public abstract class BaseEngineClient {
 	private static final Log _log = LogFactoryUtil.getLog(
 		BaseEngineClient.class);
 
-	private static final Map<String, String> _urlPaths = new HashMap<>();
+	private static final Map<String, String> _urlPaths =
+		new ConcurrentHashMap<>();
 
+	private HttpComponentsClientHttpRequestFactory
+		_backgroundHttpComponentsClientHttpRequestFactory;
 	private String _engineURL;
+	private HttpComponentsClientHttpRequestFactory
+		_httpComponentsClientHttpRequestFactory;
 
 }

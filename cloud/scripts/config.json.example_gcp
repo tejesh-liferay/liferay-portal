@@ -1,13 +1,34 @@
 {
+	"deployment_name": "liferay-gcp-test",
+	"gitops": {
+		"repository": {
+			"url": "https://github.com/example/liferay-gitops.git"
+		}
+	},
 	"options": {
 		"auto_approve": false,
 		"parallelism": 10,
 		"provider": "gcp",
-		"version": "3.0.0"
+		"version": "4.0.0"
 	},
-	"variables": {
-		"deployment_name": "liferay-gcp-test",
-		"project_id": "your-gcp-project-id",
-		"region": "us-central1"
+	"project_id": "your-gcp-project-id",
+	"region": "us-central1",
+	"setup": {
+		"database": {
+			"engine": "postgresql"
+		}
+	},
+	"terraform": {
+		"platform": {
+			"keda_config": {
+				"enabled": true
+			},
+			"observability_config": {
+				"enabled": true
+			}
+		}
+	},
+	"tfstate": {
+		"bucket_name": "your-tfstate-bucket"
 	}
 }

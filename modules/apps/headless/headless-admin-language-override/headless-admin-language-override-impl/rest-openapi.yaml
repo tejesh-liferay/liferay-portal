@@ -83,18 +83,23 @@ components:
             type: object
 info:
     description:
-        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.admin.language.override.client', and version '1.0.3'."
+        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.admin.language.override.client', and version '1.0.4'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html
     title: Language Override
     version: v1.0
+    x-feature-flag: LPD-49852
 openapi: 3.0.1
 paths:
     "/language-overrides":
         get:
             operationId: getLanguageOverridesPage
             parameters:
+                -   in: query
+                    name: filter
+                    schema:
+                        type: string
                 -   in: query
                     name: page
                     schema:
@@ -124,7 +129,8 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/LanguageOverride"
                                 type: array
-            tags: ["LanguageOverride"]
+            tags:
+                -   LanguageOverride
         post:
             operationId: postLanguageOverride
             requestBody:
@@ -144,7 +150,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/LanguageOverride"
-            tags: ["LanguageOverride"]
+            tags:
+                -   LanguageOverride
     "/language-overrides/by-external-reference-code/{externalReferenceCode}":
         delete:
             operationId: deleteLanguageOverrideByExternalReferenceCode
@@ -159,7 +166,8 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["LanguageOverride"]
+            tags:
+                -   LanguageOverride
         get:
             operationId: getLanguageOverrideByExternalReferenceCode
             parameters:
@@ -177,7 +185,8 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/LanguageOverride"
-            tags: ["LanguageOverride"]
+            tags:
+                -   LanguageOverride
         put:
             operationId: putLanguageOverrideByExternalReferenceCode
             parameters:
@@ -203,4 +212,5 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/LanguageOverride"
-            tags: ["LanguageOverride"]
+            tags:
+                -   LanguageOverride

@@ -8,7 +8,6 @@ package com.liferay.portal.upgrade.data.cleanup.test;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.portal.kernel.cache.MultiVMPool;
 import com.liferay.portal.kernel.dao.db.DBInspector;
 import com.liferay.portal.kernel.dao.jdbc.DataAccess;
 import com.liferay.portal.kernel.instance.PortalInstancePool;
@@ -98,7 +97,7 @@ public class CompanyDataCleanupPreupgradeProcessTest
 				"insert into Group_ (groupId, companyId, name) values (",
 				groupId, ", ", companyId, ", '", groupId, "')"));
 
-		String tableName = "test_cleanup_" + RandomTestUtil.randomString();
+		String tableName = "r_test_cleanup_" + RandomTestUtil.randomString();
 
 		runSQL(
 			StringBundler.concat(
@@ -236,10 +235,6 @@ public class CompanyDataCleanupPreupgradeProcessTest
 
 	private Connection _connection;
 	private DBInspector _dbInspector;
-
-	@Inject
-	private MultiVMPool _multiVMPool;
-
 	private SafeCloseable _resourceActionsSavepointSafeCloseable;
 
 }

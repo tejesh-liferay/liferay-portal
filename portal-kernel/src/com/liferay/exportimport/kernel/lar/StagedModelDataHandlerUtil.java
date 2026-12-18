@@ -27,6 +27,7 @@ import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.SAXReaderUtil;
 import com.liferay.portal.kernel.zip.ZipReader;
 
+import java.io.InputStream;
 import java.io.Serializable;
 
 import java.util.Collections;
@@ -38,7 +39,6 @@ import java.util.Objects;
 import javax.xml.namespace.QName;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamConstants;
-import javax.xml.stream.XMLStreamException;
 import javax.xml.stream.XMLStreamReader;
 
 /**
@@ -502,30 +502,32 @@ public class StagedModelDataHandlerUtil {
 			while (iterator.hasNext()) {
 				String entry = iterator.next();
 
-				if (entry.endsWith(".xml") &&
-					_containsStagedModel(
+				if (!entry.endsWith(".xml") ||
+					!_containsStagedModel(
 						portletDataContext, entry, stagedModel)) {
 
-					try {
-						Document document = SAXReaderUtil.read(
-							portletDataContext.getZipEntryAsString(entry));
+					continue;
+				}
 
-						portletDataContext.setImportDataRootElement(
-							document.getRootElement());
+				try {
+					Document document = SAXReaderUtil.read(
+						portletDataContext.getZipEntryAsString(entry));
 
-						String path = ExportImportPathUtil.getModelPath(
-							stagedModel);
+					portletDataContext.setImportDataRootElement(
+						document.getRootElement());
 
-						portletDataContext.removePrimaryKey(path);
+					String path = ExportImportPathUtil.getModelPath(
+						stagedModel);
 
-						importStagedModel(portletDataContext, referenceElement);
+					portletDataContext.removePrimaryKey(path);
 
-						return;
-					}
-					catch (Exception exception) {
-						if (_log.isDebugEnabled()) {
-							_log.debug(exception);
-						}
+					importStagedModel(portletDataContext, referenceElement);
+
+					return;
+				}
+				catch (Exception exception) {
+					if (_log.isDebugEnabled()) {
+						_log.debug(exception);
 					}
 				}
 			}
@@ -551,10 +553,11 @@ public class StagedModelDataHandlerUtil {
 		XMLInputFactory xmlInputFactory =
 			SecureXMLFactoryProviderUtil.newXMLInputFactory();
 
-		try {
+		try (InputStream inputStream =
+				portletDataContext.getZipEntryAsInputStream(path)) {
+
 			XMLStreamReader xmlStreamReader =
-				xmlInputFactory.createXMLStreamReader(
-					portletDataContext.getZipEntryAsInputStream(path));
+				xmlInputFactory.createXMLStreamReader(inputStream);
 
 			Class<?> modelClass = stagedModel.getModelClass();
 
@@ -563,18 +566,20 @@ public class StagedModelDataHandlerUtil {
 			while (xmlStreamReader.hasNext()) {
 				int event = xmlStreamReader.next();
 
-				if (event == XMLStreamConstants.START_ELEMENT) {
-					QName qName = xmlStreamReader.getName();
+				if (event != XMLStreamConstants.START_ELEMENT) {
+					continue;
+				}
 
-					if (Objects.equals(qName.getLocalPart(), simpleName)) {
-						return true;
-					}
+				QName qName = xmlStreamReader.getName();
+
+				if (Objects.equals(qName.getLocalPart(), simpleName)) {
+					return true;
 				}
 			}
 		}
-		catch (XMLStreamException xmlStreamException) {
+		catch (Exception exception) {
 			if (_log.isDebugEnabled()) {
-				_log.debug(xmlStreamException);
+				_log.debug(exception);
 			}
 		}
 

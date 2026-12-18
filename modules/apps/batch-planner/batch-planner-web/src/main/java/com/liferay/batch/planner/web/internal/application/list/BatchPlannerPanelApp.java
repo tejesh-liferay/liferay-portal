@@ -21,6 +21,7 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.WebKeys;
 
+import jakarta.servlet.ServletContext;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.List;
@@ -43,6 +44,12 @@ public class BatchPlannerPanelApp extends BasePanelApp {
 	@Override
 	public String getIcon() {
 		return "database";
+	}
+
+	@Override
+	public String getIconURL() {
+		return _servletContext.getContextPath() +
+			"/images/data_migration_center/app_icon.svg";
 	}
 
 	@Override
@@ -81,11 +88,6 @@ public class BatchPlannerPanelApp extends BasePanelApp {
 	}
 
 	@Override
-	public String getPortletId() {
-		return BatchPlannerPortletKeys.BATCH_PLANNER;
-	}
-
-	@Override
 	public boolean isShow(PermissionChecker permissionChecker, Group group)
 		throws PortalException {
 
@@ -103,5 +105,8 @@ public class BatchPlannerPanelApp extends BasePanelApp {
 		target = "(jakarta.portlet.name=" + BatchPlannerPortletKeys.BATCH_PLANNER + ")"
 	)
 	private Portlet _portlet;
+
+	@Reference(target = "(osgi.web.symbolicname=com.liferay.batch.planner.web)")
+	private ServletContext _servletContext;
 
 }

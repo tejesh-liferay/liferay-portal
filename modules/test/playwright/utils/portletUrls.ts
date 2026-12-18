@@ -37,6 +37,7 @@ export const PORTLET_URLS = {
 	cmsStructureBuilder: 'web/cms/structure-builder',
 	cmsStructures: 'web/cms/structures',
 	cmsTags: 'web/cms/categorization/view-tags',
+	cmsTasks: 'web/cms/tasks',
 	cmsViewFolder: 'web/cms/e/view-folder',
 	cmsVocabularies: 'web/cms/categorization/view-vocabularies',
 	collections:
@@ -67,6 +68,8 @@ export const PORTLET_URLS = {
 		'/~/control_panel/manage?p_p_id=com_liferay_knowledge_base_web_portlet_AdminPortlet',
 	languageOverride:
 		'/~/control_panel/manage?p_p_id=com_liferay_portal_language_override_web_internal_portlet_PLOPortlet',
+	launches:
+		'/~/control_panel/manage?p_p_id=com_liferay_launch_web_portlet_LaunchPortlet',
 	lockedItems:
 		'/~/control_panel/manage?p_p_id=com_liferay_locked_items_web_internal_portlet_LockedItemsPortlet',
 	lockedPages:

@@ -50,7 +50,7 @@ PortalUtil.addPortletBreadcrumbEntry(request, LanguageUtil.get(resourceBundle, "
 		cssClass="portlet-analytics-settings"
 	>
 		<h2>
-			<liferay-ui:message arguments="<%= channelName %>" key="sites-to-sync-x" />
+			<liferay-ui:message arguments="<%= HtmlUtil.escape(channelName) %>" key="sites-to-sync-x" />
 		</h2>
 
 		<p class="mt-3 text-secondary">
@@ -73,7 +73,7 @@ PortalUtil.addPortletBreadcrumbEntry(request, LanguageUtil.get(resourceBundle, "
 			<liferay-ui:search-container-row
 				className="com.liferay.portal.kernel.model.Group"
 				escapedModel="<%= true %>"
-				keyProperty="groupId"
+				keyPropertyName="groupId"
 				modelVar="group"
 			>
 				<liferay-ui:search-container-column-text

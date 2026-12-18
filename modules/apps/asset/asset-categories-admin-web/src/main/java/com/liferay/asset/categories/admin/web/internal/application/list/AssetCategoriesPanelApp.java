@@ -27,13 +27,13 @@ import org.osgi.service.component.annotations.Reference;
 public class AssetCategoriesPanelApp extends BasePanelApp {
 
 	@Override
-	public Portlet getPortlet() {
-		return _portlet;
+	public String getIcon() {
+		return "box-container";
 	}
 
 	@Override
-	public String getPortletId() {
-		return AssetCategoriesAdminPortletKeys.ASSET_CATEGORIES_ADMIN;
+	public Portlet getPortlet() {
+		return _portlet;
 	}
 
 	@Reference(

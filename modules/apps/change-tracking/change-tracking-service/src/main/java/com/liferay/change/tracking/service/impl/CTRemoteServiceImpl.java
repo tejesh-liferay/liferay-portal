@@ -57,6 +57,9 @@ public class CTRemoteServiceImpl extends CTRemoteServiceBaseImpl {
 
 	@Override
 	public CTRemote deleteCTRemote(CTRemote ctRemote) throws PortalException {
+		ctRemote = ctRemotePersistence.findByPrimaryKey(
+			ctRemote.getCtRemoteId());
+
 		_ctRemoteModelResourcePermission.check(
 			getPermissionChecker(), ctRemote, ActionKeys.DELETE);
 
@@ -73,8 +76,12 @@ public class CTRemoteServiceImpl extends CTRemoteServiceBaseImpl {
 
 	@Override
 	public List<CTRemote> getCTRemotes(
-		String keywords, int start, int end,
-		OrderByComparator<CTRemote> orderByComparator) {
+			String keywords, int start, int end,
+			OrderByComparator<CTRemote> orderByComparator)
+		throws PortalException {
+
+		_portletResourcePermission.check(
+			getPermissionChecker(), null, ActionKeys.VIEW);
 
 		String[] keywordsArray = _customSQL.keywords(
 			keywords, true, WildcardMode.SURROUND);
@@ -107,7 +114,10 @@ public class CTRemoteServiceImpl extends CTRemoteServiceBaseImpl {
 	}
 
 	@Override
-	public int getCTRemotesCount(String keywords) {
+	public int getCTRemotesCount(String keywords) throws PortalException {
+		_portletResourcePermission.check(
+			getPermissionChecker(), null, ActionKeys.VIEW);
+
 		String[] keywordsArray = _customSQL.keywords(
 			keywords, true, WildcardMode.SURROUND);
 

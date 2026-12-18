@@ -20,6 +20,8 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.WebKeys;
+import com.liferay.portal.security.key.secret.SecretContextFactory;
+import com.liferay.portal.security.key.secret.SecretResolver;
 
 import jakarta.portlet.ActionRequest;
 import jakarta.portlet.ActionResponse;
@@ -73,10 +75,13 @@ public class EditCommerceAvalaraConnectorMVCActionCommand
 		ThemeDisplay themeDisplay = (ThemeDisplay)actionRequest.getAttribute(
 			WebKeys.THEME_DISPLAY);
 
-		Settings settings = FallbackKeysSettingsUtil.getSettings(
+		CompanyServiceSettingsLocator companyServiceSettingsLocator =
 			new CompanyServiceSettingsLocator(
 				themeDisplay.getCompanyId(),
-				CommerceAvalaraConnectorConfiguration.class.getName()));
+				CommerceAvalaraConnectorConfiguration.class.getName());
+
+		Settings settings = FallbackKeysSettingsUtil.getSettings(
+			companyServiceSettingsLocator);
 
 		ModifiableSettings modifiableSettings =
 			settings.getModifiableSettings();
@@ -88,7 +93,13 @@ public class EditCommerceAvalaraConnectorMVCActionCommand
 
 		String licenseKey = ParamUtil.getString(actionRequest, "licenseKey");
 
-		modifiableSettings.setValue("licenseKey", licenseKey);
+		modifiableSettings.setValue(
+			"licenseKey",
+			_secretResolver.store(
+				themeDisplay.getCompanyId(),
+				SecretContextFactory.fromSettings(
+					"licenseKey", companyServiceSettingsLocator),
+				licenseKey));
 
 		String serviceURL = ParamUtil.getString(actionRequest, "serviceURL");
 
@@ -111,5 +122,8 @@ public class EditCommerceAvalaraConnectorMVCActionCommand
 
 	@Reference
 	private CommerceAvalaraConnector _commerceAvalaraConnector;
+
+	@Reference
+	private SecretResolver _secretResolver;
 
 }

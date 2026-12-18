@@ -8,17 +8,14 @@ package com.liferay.osb.faro.web.internal.controller.contacts;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.model.DLFileVersion;
 import com.liferay.document.library.kernel.service.DLFileEntryLocalService;
-import com.liferay.osb.faro.contacts.model.constants.ContactsConstants;
+import com.liferay.osb.faro.constants.ContactsConstants;
 import com.liferay.osb.faro.engine.client.constants.FieldMappingConstants;
 import com.liferay.osb.faro.engine.client.exception.InvalidFilterException;
 import com.liferay.osb.faro.engine.client.model.ChannelDataSource;
 import com.liferay.osb.faro.engine.client.model.ChannelsConfiguration;
 import com.liferay.osb.faro.engine.client.model.Credentials;
-import com.liferay.osb.faro.engine.client.model.DXPGroup;
-import com.liferay.osb.faro.engine.client.model.DXPOrganization;
-import com.liferay.osb.faro.engine.client.model.DXPUserGroup;
 import com.liferay.osb.faro.engine.client.model.DataSource;
-import com.liferay.osb.faro.engine.client.model.DataSourceField;
+import com.liferay.osb.faro.engine.client.model.DataSourceEntity;
 import com.liferay.osb.faro.engine.client.model.DataSourceFieldCatalogEntry;
 import com.liferay.osb.faro.engine.client.model.DataSourceProgress;
 import com.liferay.osb.faro.engine.client.model.Event;
@@ -32,6 +29,7 @@ import com.liferay.osb.faro.engine.client.model.Results;
 import com.liferay.osb.faro.engine.client.model.credentials.OAuth1Credentials;
 import com.liferay.osb.faro.engine.client.model.credentials.OAuth2Credentials;
 import com.liferay.osb.faro.engine.client.model.provider.CSVProvider;
+import com.liferay.osb.faro.engine.client.model.provider.ConnectorProvider;
 import com.liferay.osb.faro.engine.client.model.provider.DemandbaseProvider;
 import com.liferay.osb.faro.engine.client.model.provider.HubSpotProvider;
 import com.liferay.osb.faro.engine.client.model.provider.LiferayProvider;
@@ -54,15 +52,11 @@ import com.liferay.osb.faro.web.internal.helper.ContactsCSVHelper;
 import com.liferay.osb.faro.web.internal.model.display.FaroFDSResultsDisplay;
 import com.liferay.osb.faro.web.internal.model.display.FaroResultsDisplay;
 import com.liferay.osb.faro.web.internal.model.display.contacts.ChannelDataSourceDisplay;
-import com.liferay.osb.faro.web.internal.model.display.contacts.DXPGroupDisplay;
-import com.liferay.osb.faro.web.internal.model.display.contacts.DXPOrganizationDisplay;
-import com.liferay.osb.faro.web.internal.model.display.contacts.DXPUserGroupDisplay;
 import com.liferay.osb.faro.web.internal.model.display.contacts.DataSourceDisplay;
 import com.liferay.osb.faro.web.internal.model.display.contacts.DataSourceMappingDisplay;
 import com.liferay.osb.faro.web.internal.model.display.contacts.DataSourceMetricsDisplay;
 import com.liferay.osb.faro.web.internal.model.display.contacts.FieldMappingValuesDisplay;
 import com.liferay.osb.faro.web.internal.model.display.contacts.FieldValuesDisplay;
-import com.liferay.osb.faro.web.internal.model.display.contacts.LiferaySyncCountsDisplay;
 import com.liferay.osb.faro.web.internal.param.FaroParam;
 import com.liferay.osb.faro.web.internal.search.FaroSearchContext;
 import com.liferay.osb.faro.web.internal.util.FieldMappingUtil;
@@ -167,24 +161,24 @@ public class DataSourceFaroController extends BaseFaroController {
 
 		if (dataSourceId == null) {
 			dataSource = contactsEngineClient.addDataSource(
-				faroProject,
+				faroProject, null,
 				OAuthUtil.getOAuth20Credentials(
 					"CLIENT_CREDENTIALS", portalURL, "",
 					FaroPropsValues.FARO_URL + "/oauth/receive", oAuthClientId,
 					oAuthClientSecret, "LIFERAY"),
 				getUserId(), dataSourceName, portalURL, new LiferayProvider(),
-				null, DataSource.Status.ACTIVE.toString());
+				null, null, null, DataSource.Status.ACTIVE.toString());
 
 			_tokenManager.setDataSourceId(dataSource.getId(), token);
 		}
 		else {
 			dataSource = contactsEngineClient.reconnectDataSource(
-				faroProject, dataSourceId,
+				faroProject, dataSourceId, null,
 				OAuthUtil.getOAuth20Credentials(
 					"CLIENT_CREDENTIALS", portalURL, "",
 					FaroPropsValues.FARO_URL + "/oauth/receive", oAuthClientId,
 					oAuthClientSecret, "LIFERAY"),
-				null, null, new LiferayProvider(),
+				null, null, null, new LiferayProvider(),
 				DataSource.Status.ACTIVE.toString(), portalURL, getUserId());
 
 			_tokenManager.clearToken(token);
@@ -216,6 +210,30 @@ public class DataSourceFaroController extends BaseFaroController {
 		).build();
 	}
 
+	@POST
+	@RolesAllowed(RoleConstants.SITE_ADMINISTRATOR)
+	public DataSourceDisplay createDataSourceDisplay(
+			@PathParam("groupId") long groupId,
+			@FormParam("authScheme") String authScheme,
+			@DefaultValue(StringPool.BLANK) @FormParam("entities") FaroParam
+				<List<DataSourceEntity>> entitiesFaroParam,
+			@DefaultValue(StringPool.BLANK) @FormParam("inputs") FaroParam
+				<Map<String, String>> inputsFaroParam,
+			@FormParam("name") String name,
+			@FormParam("providerType") String providerType,
+			@DefaultValue("ACTIVE") @FormParam("status") String status)
+		throws Exception {
+
+		if (Validator.isNull(providerType)) {
+			throw new FaroException("Provider type cannot be blank");
+		}
+
+		return create(
+			groupId, authScheme, null, new ConnectorProvider(providerType),
+			name, null, entitiesFaroParam.getValue(), null,
+			inputsFaroParam.getValue(), status);
+	}
+
 	@Path("/demandbase")
 	@POST
 	@RolesAllowed(RoleConstants.SITE_ADMINISTRATOR)
@@ -234,7 +252,8 @@ public class DataSourceFaroController extends BaseFaroController {
 			channelsConfigurationFaroParam.getValue());
 
 		return create(
-			groupId, credentials, demandbaseProvider, name, null, null, status);
+			groupId, null, credentials, demandbaseProvider, name, null, null,
+			null, null, status);
 	}
 
 	@Path("/hubspot")
@@ -255,7 +274,8 @@ public class DataSourceFaroController extends BaseFaroController {
 			channelsConfigurationFaroParam.getValue());
 
 		return create(
-			groupId, credentials, hubSpotProvider, name, null, null, status);
+			groupId, null, credentials, hubSpotProvider, name, null, null, null,
+			null, status);
 	}
 
 	@Path("/liferay")
@@ -272,8 +292,8 @@ public class DataSourceFaroController extends BaseFaroController {
 		throws Exception {
 
 		DataSourceDisplay dataSourceDisplay = create(
-			groupId, credentials, new LiferayProvider(), name, url, null,
-			status);
+			groupId, null, credentials, new LiferayProvider(), name, url, null,
+			null, null, status);
 
 		createFieldMappings(
 			faroProjectLocalService.getFaroProjectByGroupId(groupId),
@@ -303,7 +323,8 @@ public class DataSourceFaroController extends BaseFaroController {
 			channelsConfigurationFaroParam.getValue());
 
 		return create(
-			groupId, credentials, marketoProvider, name, null, null, status);
+			groupId, null, credentials, marketoProvider, name, null, null, null,
+			null, status);
 	}
 
 	@Path("/marketo-campaign")
@@ -311,12 +332,17 @@ public class DataSourceFaroController extends BaseFaroController {
 	@RolesAllowed(RoleConstants.SITE_ADMINISTRATOR)
 	public DataSourceDisplay createTypeMarketoCampaign(
 			@PathParam("groupId") long groupId,
+			@FormParam("authScheme") String authScheme,
 			@DefaultValue(StringPool.BLANK) @FormParam("channelsConfiguration")
 				FaroParam<ChannelsConfiguration> channelsConfigurationFaroParam,
 			@DefaultValue(StringPool.BLANK) @FormParam("contactsConfiguration")
 				FaroParam<MarketoCampaignProvider.ContactsConfiguration>
 					contactsConfigurationFaroParam,
 			@FormParam("credentials") Credentials credentials,
+			@DefaultValue(StringPool.BLANK) @FormParam("entities") FaroParam
+				<List<DataSourceEntity>> entitiesFaroParam,
+			@DefaultValue(StringPool.BLANK) @FormParam("inputs") FaroParam
+				<Map<String, String>> inputsFaroParam,
 			@FormParam("name") String name,
 			@DefaultValue("ACTIVE") @FormParam("status") String status,
 			@FormParam("url") String url)
@@ -331,7 +357,8 @@ public class DataSourceFaroController extends BaseFaroController {
 			contactsConfigurationFaroParam.getValue());
 
 		return create(
-			groupId, credentials, marketoCampaignProvider, name, url, null,
+			groupId, authScheme, credentials, marketoCampaignProvider, name,
+			url, entitiesFaroParam.getValue(), null, inputsFaroParam.getValue(),
 			status);
 	}
 
@@ -343,6 +370,7 @@ public class DataSourceFaroController extends BaseFaroController {
 			@DefaultValue(StringPool.BLANK) @FormParam("accountsConfiguration")
 				FaroParam<SalesforceProvider.AccountsConfiguration>
 					accountsConfigurationFaroParam,
+			@FormParam("authScheme") String authScheme,
 			@DefaultValue(StringPool.BLANK) @FormParam("campaignsConfiguration")
 				FaroParam<SalesforceProvider.CampaignsConfiguration>
 					campaignsConfigurationFaroParam,
@@ -352,6 +380,10 @@ public class DataSourceFaroController extends BaseFaroController {
 				FaroParam<SalesforceProvider.ContactsConfiguration>
 					contactsConfigurationFaroParam,
 			@FormParam("credentials") Credentials credentials,
+			@DefaultValue(StringPool.BLANK) @FormParam("entities") FaroParam
+				<List<DataSourceEntity>> entitiesFaroParam,
+			@DefaultValue(StringPool.BLANK) @FormParam("inputs") FaroParam
+				<Map<String, String>> inputsFaroParam,
 			@FormParam("name") String name,
 			@DefaultValue(StringPool.BLANK)
 			@FormParam("opportunitiesConfiguration")
@@ -376,7 +408,9 @@ public class DataSourceFaroController extends BaseFaroController {
 			opportunitiesConfigurationFaroParam.getValue());
 
 		return create(
-			groupId, credentials, salesforceProvider, name, url, null, status);
+			groupId, authScheme, credentials, salesforceProvider, name, url,
+			entitiesFaroParam.getValue(), null, inputsFaroParam.getValue(),
+			status);
 	}
 
 	@DELETE
@@ -534,38 +568,6 @@ public class DataSourceFaroController extends BaseFaroController {
 		return new FaroResultsDisplay(results, function);
 	}
 
-	@Path("/{id}/groups_by_ids")
-	@POST
-	@RolesAllowed(RoleConstants.SITE_MEMBER)
-	public List<DXPGroupDisplay> getDXPGroupDisplays(
-			@PathParam("groupId") long groupId, @PathParam("id") String id,
-			@DefaultValue(StringPool.BLANK) @FormParam("groupIds") FaroParam
-				<List<Long>> groupIdsFaroParam)
-		throws Exception {
-
-		return TransformUtil.transform(
-			contactsEngineClient.getDataSourceDXPGroups(
-				faroProjectLocalService.getFaroProjectByGroupId(groupId), id,
-				groupIdsFaroParam.getValue()),
-			DXPGroupDisplay::new);
-	}
-
-	@Path("/{id}/user_groups_by_ids")
-	@POST
-	@RolesAllowed(RoleConstants.SITE_MEMBER)
-	public List<DXPUserGroupDisplay> getDXPUserGroupDisplays(
-			@PathParam("groupId") long groupId, @PathParam("id") String id,
-			@DefaultValue(StringPool.BLANK) @FormParam("userGroupIds") FaroParam
-				<List<Long>> userGroupIdsFaroParam)
-		throws Exception {
-
-		return TransformUtil.transform(
-			contactsEngineClient.getDataSourceDXPUserGroups(
-				faroProjectLocalService.getFaroProjectByGroupId(groupId), id,
-				userGroupIdsFaroParam.getValue()),
-			DXPUserGroupDisplay::new);
-	}
-
 	@GET
 	@Path("/{id}")
 	@RolesAllowed(RoleConstants.SITE_MEMBER)
@@ -577,6 +579,17 @@ public class DataSourceFaroController extends BaseFaroController {
 			groupId,
 			contactsEngineClient.getDataSource(
 				faroProjectLocalService.getFaroProjectByGroupId(groupId), id));
+	}
+
+	@GET
+	@Path("/{id}/entities")
+	@RolesAllowed(RoleConstants.SITE_MEMBER)
+	public List<DataSourceEntity> getDataSourceEntities(
+			@PathParam("groupId") long groupId, @PathParam("id") String id)
+		throws Exception {
+
+		return contactsEngineClient.getDataSourceEntities(
+			faroProjectLocalService.getFaroProjectByGroupId(groupId), id);
 	}
 
 	@GET
@@ -641,6 +654,17 @@ public class DataSourceFaroController extends BaseFaroController {
 	}
 
 	@GET
+	@Path("/{id}/inputs")
+	@RolesAllowed(RoleConstants.SITE_ADMINISTRATOR)
+	public Map<String, Object> getDataSourceInputs(
+			@PathParam("groupId") long groupId, @PathParam("id") String id)
+		throws Exception {
+
+		return contactsEngineClient.getDataSourceInputs(
+			faroProjectLocalService.getFaroProjectByGroupId(groupId), id);
+	}
+
+	@GET
 	@Path("/mappings")
 	@RolesAllowed(RoleConstants.SITE_MEMBER)
 	public List<DataSourceMappingDisplay> getDataSourceMappingDisplays(
@@ -653,8 +677,7 @@ public class DataSourceFaroController extends BaseFaroController {
 			new ArrayList<>();
 
 		List<FieldValuesDisplay> fieldValuesDisplays = getFieldValuesDisplays(
-			groupId, FieldMappingConstants.CONTEXT_DEMOGRAPHICS, 1, null,
-			fileVersionId, id);
+			groupId, 1, null, fileVersionId, id);
 
 		FaroProject faroProject =
 			faroProjectLocalService.getFaroProjectByGroupId(groupId);
@@ -783,7 +806,7 @@ public class DataSourceFaroController extends BaseFaroController {
 		Map<String, FieldValuesDisplay> fieldValuesDisplayMap = new HashMap<>();
 
 		List<FieldValuesDisplay> fieldValuesDisplays = getFieldValuesDisplays(
-			groupId, context, 1, null, 0, id);
+			groupId, 1, null, 0, id);
 
 		for (FieldValuesDisplay fieldValuesDisplay : fieldValuesDisplays) {
 			fieldValuesDisplayMap.put(
@@ -807,11 +830,13 @@ public class DataSourceFaroController extends BaseFaroController {
 		Map<String, List<Field>> fieldsMap = new HashMap<>();
 
 		for (List<Field> fields : fieldsList) {
-			if (ListUtil.isNotNull(fields)) {
-				Field field = fields.get(0);
-
-				fieldsMap.put(field.getName(), fields);
+			if (!ListUtil.isNotNull(fields)) {
+				continue;
 			}
+
+			Field field = fields.get(0);
+
+			fieldsMap.put(field.getName(), fields);
 		}
 
 		return TransformUtil.transform(
@@ -872,9 +897,11 @@ public class DataSourceFaroController extends BaseFaroController {
 				for (ChannelsConfiguration.Channel channel : channels) {
 					Set<Long> groupIds = channel.getGroupIds();
 
-					if (SetUtil.isNotEmpty(groupIds)) {
-						groupsCount += groupIds.size();
+					if (SetUtil.isEmpty(groupIds)) {
+						continue;
 					}
+
+					groupsCount += groupIds.size();
 				}
 			}
 
@@ -900,9 +927,11 @@ public class DataSourceFaroController extends BaseFaroController {
 				for (ChannelsConfiguration.Channel channel : channels) {
 					Set<Long> groupIds = channel.getGroupIds();
 
-					if (SetUtil.isNotEmpty(groupIds)) {
-						groupsCount += groupIds.size();
+					if (SetUtil.isEmpty(groupIds)) {
+						continue;
 					}
+
+					groupsCount += groupIds.size();
 				}
 			}
 
@@ -916,6 +945,7 @@ public class DataSourceFaroController extends BaseFaroController {
 
 	@GET
 	@Path("/{id}/progress")
+	@RolesAllowed(RoleConstants.SITE_MEMBER)
 	public Map<String, DataSourceProgress> getDataSourceProgress(
 			@PathParam("groupId") long groupId, @PathParam("id") String id)
 		throws Exception {
@@ -939,9 +969,9 @@ public class DataSourceFaroController extends BaseFaroController {
 			() -> {
 				Results<Individual> individualResults =
 					contactsEngineClient.getIndividuals(
-						faroProject, null, null, null, null, id, null, null,
-						false, null, Collections.singletonList("KNOWN"), null,
-						null, null, null, null, null, 1, 0, null);
+						faroProject, null, null, null, null, null, id, null,
+						null, false, null, Collections.singletonList("KNOWN"),
+						null, null, null, null, null, null, 1, 0, null);
 
 				return individualResults.getTotal();
 			}
@@ -968,24 +998,15 @@ public class DataSourceFaroController extends BaseFaroController {
 	@Path("/field_values")
 	@RolesAllowed(RoleConstants.SITE_MEMBER)
 	public List<FieldValuesDisplay> getFieldValuesDisplays(
-			@PathParam("groupId") long groupId,
-			@DefaultValue(FieldMappingConstants.CONTEXT_DEMOGRAPHICS)
-			@QueryParam("context")
-			String context,
-			@QueryParam("count") int count,
+			@PathParam("groupId") long groupId, @QueryParam("count") int count,
 			@QueryParam("fieldName") String fieldName,
 			@QueryParam("fileVersionId") long fileVersionId,
 			@QueryParam("id") String id)
 		throws Exception {
 
-		List<DataSourceField> dataSourceFields = null;
-
-		FaroProject faroProject =
-			faroProjectLocalService.getFaroProjectByGroupId(groupId);
-
 		if (Validator.isNotNull(id)) {
 			DataSource dataSource = contactsEngineClient.getDataSource(
-				faroProject, id);
+				faroProjectLocalService.getFaroProjectByGroupId(groupId), id);
 
 			Provider provider = dataSource.getProvider();
 
@@ -1008,17 +1029,13 @@ public class DataSourceFaroController extends BaseFaroController {
 			}
 		}
 
-		if (fileVersionId > 0) {
-			dataSourceFields = _contactsCSVHelper.getDataSourceFields(
-				fileVersionId, fieldName, count, true);
-		}
-		else {
-			dataSourceFields = contactsEngineClient.getDataSourceFields(
-				faroProject, id, context, count);
+		if (fileVersionId <= 0) {
+			return Collections.emptyList();
 		}
 
 		return TransformUtil.transform(
-			dataSourceFields,
+			_contactsCSVHelper.getDataSourceFields(
+				fileVersionId, fieldName, count, true),
 			dataSourceField -> {
 				if (Validator.isNotNull(fieldName) &&
 					!StringUtil.equals(dataSourceField.getName(), fieldName)) {
@@ -1032,51 +1049,8 @@ public class DataSourceFaroController extends BaseFaroController {
 	}
 
 	@GET
-	@Path("/{id}/groups")
-	@RolesAllowed(RoleConstants.SITE_MEMBER)
-	public FaroResultsDisplay getGroupsFaroResultsDisplay(
-			@PathParam("groupId") long groupId, @PathParam("id") String id,
-			@DefaultValue(StringPool.BLANK) @QueryParam("name") String name,
-			@DefaultValue("-1") @QueryParam("parentGroupId") long parentGroupId,
-			@DefaultValue("true") @QueryParam("site") boolean site,
-			@QueryParam("cur") int cur, @QueryParam("delta") int delta)
-		throws Exception {
-
-		FaroProject faroProject =
-			faroProjectLocalService.getFaroProjectByGroupId(groupId);
-
-		Results<DXPGroup> results = contactsEngineClient.getDataSourceDXPGroups(
-			faroProject, id, parentGroupId, site, name, cur, delta);
-
-		Function<DXPGroup, DXPGroupDisplay> function = DXPGroupDisplay::new;
-
-		if (results.getTotal() > 0) {
-			return new FaroResultsDisplay(results, function);
-		}
-
-		results = contactsEngineClient.getDataSourceDXPGroups(
-			faroProject, id, parentGroupId, site, null, cur, delta);
-
-		return new FaroResultsDisplay(results, function, true);
-	}
-
-	@Path("/{id}/liferay/sync_counts")
-	@POST
-	@RolesAllowed(RoleConstants.SITE_MEMBER)
-	public LiferaySyncCountsDisplay getLiferaySyncCountsDisplay(
-			@PathParam("groupId") long groupId, @PathParam("id") String id,
-			@DefaultValue(StringPool.BLANK) @FormParam("contactsConfiguration")
-				FaroParam<LiferayProvider.ContactsConfiguration>
-					contactsConfigurationFaroParam)
-		throws Exception {
-
-		return new LiferaySyncCountsDisplay(
-			faroProjectLocalService.getFaroProjectByGroupId(groupId), id,
-			contactsConfigurationFaroParam.getValue(), contactsEngineClient);
-	}
-
-	@GET
 	@Path("/{type}/oauth_request_token_credentials")
+	@RolesAllowed(RoleConstants.SITE_MEMBER)
 	public Credentials getOAuthRequestTokenCredentials(
 		@PathParam("groupId") long groupId, @PathParam("type") String type,
 		@QueryParam("baseURL") String baseURL,
@@ -1102,53 +1076,6 @@ public class DataSourceFaroController extends BaseFaroController {
 		}
 
 		return null;
-	}
-
-	@Path("/{id}/organizations_by_ids")
-	@POST
-	@RolesAllowed(RoleConstants.SITE_MEMBER)
-	public List<DXPOrganizationDisplay> getOrganizations(
-			@PathParam("groupId") long groupId, @PathParam("id") String id,
-			@DefaultValue(StringPool.BLANK) @FormParam("organizationIds")
-				FaroParam<List<Long>> organizationIdsFaroParam)
-		throws Exception {
-
-		return TransformUtil.transform(
-			contactsEngineClient.getDataSourceDXPOrganizations(
-				faroProjectLocalService.getFaroProjectByGroupId(groupId), id,
-				organizationIdsFaroParam.getValue()),
-			DXPOrganizationDisplay::new);
-	}
-
-	@GET
-	@Path("/{id}/organizations")
-	@RolesAllowed(RoleConstants.SITE_MEMBER)
-	public FaroResultsDisplay getOrganizationsFaroResultsDisplay(
-			@PathParam("groupId") long groupId, @PathParam("id") String id,
-			@DefaultValue(StringPool.BLANK) @QueryParam("name") String name,
-			@DefaultValue("-1") @QueryParam("parentOrganizationId") long
-				parentOrganizationId,
-			@QueryParam("cur") int cur, @QueryParam("delta") int delta)
-		throws Exception {
-
-		FaroProject faroProject =
-			faroProjectLocalService.getFaroProjectByGroupId(groupId);
-
-		Results<DXPOrganization> results =
-			contactsEngineClient.getDataSourceDXPOrganizations(
-				faroProject, id, parentOrganizationId, name, cur, delta);
-
-		Function<DXPOrganization, DXPOrganizationDisplay> function =
-			DXPOrganizationDisplay::new;
-
-		if (results.getTotal() > 0) {
-			return new FaroResultsDisplay(results, function);
-		}
-
-		results = contactsEngineClient.getDataSourceDXPOrganizations(
-			faroProject, id, parentOrganizationId, null, cur, delta);
-
-		return new FaroResultsDisplay(results, function, true);
 	}
 
 	@GET
@@ -1180,24 +1107,37 @@ public class DataSourceFaroController extends BaseFaroController {
 		return getToken(uriInfo, id, faroProject.getFaroProjectId());
 	}
 
-	@GET
-	@Path("/{id}/user_groups")
-	@RolesAllowed(RoleConstants.SITE_MEMBER)
-	public FaroResultsDisplay getUserGroupsFaroResultsDisplay(
+	@PATCH
+	@Path("/{id}")
+	@RolesAllowed(RoleConstants.SITE_ADMINISTRATOR)
+	public DataSourceDisplay patchDataSourceDisplay(
 			@PathParam("groupId") long groupId, @PathParam("id") String id,
-			@QueryParam("name") String name, @QueryParam("cur") int cur,
-			@QueryParam("delta") int delta)
+			@FormParam("authScheme") String authScheme,
+			@DefaultValue(StringPool.BLANK) @FormParam("entities") FaroParam
+				<List<DataSourceEntity>> entitiesFaroParam,
+			@DefaultValue(StringPool.BLANK) @FormParam("inputs") FaroParam
+				<Map<String, String>> inputsFaroParam,
+			@FormParam("name") String name, @FormParam("status") String status)
 		throws Exception {
 
-		Results<DXPUserGroup> results =
-			contactsEngineClient.getDataSourceDXPUserGroups(
-				faroProjectLocalService.getFaroProjectByGroupId(groupId), id,
-				name, cur, delta);
+		return update(
+			groupId, id, authScheme, null, entitiesFaroParam.getValue(), null,
+			null, 0, inputsFaroParam.getValue(), name, true, null, null, status,
+			null);
+	}
 
-		Function<DXPUserGroup, DXPUserGroupDisplay> function =
-			DXPUserGroupDisplay::new;
+	@PATCH
+	@Path("/{id}/entities")
+	@RolesAllowed(RoleConstants.SITE_ADMINISTRATOR)
+	public void patchEntities(
+			@PathParam("groupId") long groupId, @PathParam("id") String id,
+			@DefaultValue(StringPool.BLANK) @FormParam("entities") FaroParam
+				<List<DataSourceEntity>> entitiesFaroParam)
+		throws Exception {
 
-		return new FaroResultsDisplay(results, function);
+		contactsEngineClient.updateDataSourceEntities(
+			faroProjectLocalService.getFaroProjectByGroupId(groupId), id,
+			entitiesFaroParam.getValue());
 	}
 
 	@PATCH
@@ -1227,9 +1167,9 @@ public class DataSourceFaroController extends BaseFaroController {
 		throws Exception {
 
 		return update(
-			groupId, id, null, event, fieldMappingMapsFaroParam.getValue(),
-			fileVersionId, name, true, new CSVProvider(), CSVProvider.TYPE,
-			status, null);
+			groupId, id, null, null, null, event,
+			fieldMappingMapsFaroParam.getValue(), fileVersionId, null, name,
+			true, new CSVProvider(), CSVProvider.TYPE, status, null);
 	}
 
 	@PATCH
@@ -1253,8 +1193,8 @@ public class DataSourceFaroController extends BaseFaroController {
 		}
 
 		return update(
-			groupId, id, credentials, null, null, 0, name, true,
-			demandbaseProvider, DemandbaseProvider.TYPE, status, null);
+			groupId, id, null, credentials, null, null, null, 0, null, name,
+			true, demandbaseProvider, DemandbaseProvider.TYPE, status, null);
 	}
 
 	@PATCH
@@ -1278,8 +1218,8 @@ public class DataSourceFaroController extends BaseFaroController {
 		}
 
 		return update(
-			groupId, id, credentials, null, null, 0, name, true,
-			hubSpotProvider, HubSpotProvider.TYPE, status, null);
+			groupId, id, null, credentials, null, null, null, 0, null, name,
+			true, hubSpotProvider, HubSpotProvider.TYPE, status, null);
 	}
 
 	@PATCH
@@ -1345,8 +1285,8 @@ public class DataSourceFaroController extends BaseFaroController {
 		}
 
 		return update(
-			groupId, id, credentials, null,
-			fieldMappingMapsFaroParam.getValue(), 0, name, true,
+			groupId, id, null, credentials, null, null,
+			fieldMappingMapsFaroParam.getValue(), 0, null, name, true,
 			liferayProvider, LiferayProvider.TYPE, status, url);
 	}
 
@@ -1371,8 +1311,8 @@ public class DataSourceFaroController extends BaseFaroController {
 		}
 
 		return update(
-			groupId, id, credentials, null, null, 0, name, true,
-			marketoProvider, MarketoProvider.TYPE, status, null);
+			groupId, id, null, credentials, null, null, null, 0, null, name,
+			true, marketoProvider, MarketoProvider.TYPE, status, null);
 	}
 
 	@PATCH
@@ -1380,12 +1320,17 @@ public class DataSourceFaroController extends BaseFaroController {
 	@RolesAllowed(RoleConstants.SITE_ADMINISTRATOR)
 	public DataSourceDisplay patchTypeMarketoCampaign(
 			@PathParam("groupId") long groupId, @PathParam("id") String id,
+			@FormParam("authScheme") String authScheme,
 			@DefaultValue(StringPool.BLANK) @FormParam("channelsConfiguration")
 				FaroParam<ChannelsConfiguration> channelsConfigurationFaroParam,
 			@DefaultValue(StringPool.BLANK) @FormParam("contactsConfiguration")
 				FaroParam<MarketoCampaignProvider.ContactsConfiguration>
 					contactsConfigurationFaroParam,
 			@FormParam("credentials") Credentials credentials,
+			@DefaultValue(StringPool.BLANK) @FormParam("entities") FaroParam
+				<List<DataSourceEntity>> entitiesFaroParam,
+			@DefaultValue(StringPool.BLANK) @FormParam("inputs") FaroParam
+				<Map<String, String>> inputsFaroParam,
 			@FormParam("name") String name, @FormParam("status") String status,
 			@FormParam("url") String url)
 		throws Exception {
@@ -1418,7 +1363,8 @@ public class DataSourceFaroController extends BaseFaroController {
 		}
 
 		return update(
-			groupId, id, credentials, null, null, 0, name, true,
+			groupId, id, authScheme, credentials, entitiesFaroParam.getValue(),
+			null, null, 0, inputsFaroParam.getValue(), name, true,
 			marketoCampaignProvider, MarketoCampaignProvider.TYPE, status, url);
 	}
 
@@ -1430,6 +1376,7 @@ public class DataSourceFaroController extends BaseFaroController {
 			@DefaultValue(StringPool.BLANK) @FormParam("accountsConfiguration")
 				FaroParam<SalesforceProvider.AccountsConfiguration>
 					accountsConfigurationFaroParam,
+			@FormParam("authScheme") String authScheme,
 			@DefaultValue(StringPool.BLANK) @FormParam("campaignsConfiguration")
 				FaroParam<SalesforceProvider.CampaignsConfiguration>
 					campaignsConfigurationFaroParam,
@@ -1439,6 +1386,10 @@ public class DataSourceFaroController extends BaseFaroController {
 				FaroParam<SalesforceProvider.ContactsConfiguration>
 					contactsConfigurationFaroParam,
 			@FormParam("credentials") Credentials credentials,
+			@DefaultValue(StringPool.BLANK) @FormParam("entities") FaroParam
+				<List<DataSourceEntity>> entitiesFaroParam,
+			@DefaultValue(StringPool.BLANK) @FormParam("inputs") FaroParam
+				<Map<String, String>> inputsFaroParam,
 			@FormParam("name") String name,
 			@DefaultValue(StringPool.BLANK)
 			@FormParam("opportunitiesConfiguration")
@@ -1516,7 +1467,8 @@ public class DataSourceFaroController extends BaseFaroController {
 		}
 
 		return update(
-			groupId, id, credentials, null, null, 0, name, true,
+			groupId, id, authScheme, credentials, entitiesFaroParam.getValue(),
+			null, null, 0, inputsFaroParam.getValue(), name, true,
 			salesforceProvider, SalesforceProvider.TYPE, status, url);
 	}
 
@@ -1544,11 +1496,30 @@ public class DataSourceFaroController extends BaseFaroController {
 		}
 
 		return contactsEngineClient.patchDataSource(
-			faroProject, id,
+			faroProject, id, null,
 			OAuthUtil.getOAuth20Credentials(
 				"CLIENT_CREDENTIALS", "", "", "", oAuthClientId,
 				oAuthClientSecret, "LIFERAY"),
-			null, null, null, DataSource.Status.ACTIVE.toString(), null, 0);
+			null, null, null, null, null, DataSource.Status.ACTIVE.toString(),
+			null, 0);
+	}
+
+	@PATCH
+	@Path("/{id}/reconnect")
+	@RolesAllowed(RoleConstants.SITE_ADMINISTRATOR)
+	public DataSourceDisplay reconnect(
+			@PathParam("groupId") long groupId, @PathParam("id") String id,
+			@FormParam("authScheme") String authScheme,
+			@DefaultValue(StringPool.BLANK) @FormParam("inputs") FaroParam
+				<Map<String, String>> inputsFaroParam)
+		throws Exception {
+
+		return new DataSourceDisplay(
+			groupId,
+			contactsEngineClient.reconnectDataSource(
+				faroProjectLocalService.getFaroProjectByGroupId(groupId), id,
+				authScheme, null, null, inputsFaroParam.getValue(), null, null,
+				DataSource.Status.ACTIVE.toString(), null, getUserId()));
 	}
 
 	@Override
@@ -1638,9 +1609,9 @@ public class DataSourceFaroController extends BaseFaroController {
 		throws Exception {
 
 		return update(
-			groupId, id, null, event, fieldMappingMapsFaroParam.getValue(),
-			fileVersionId, name, false, new CSVProvider(), CSVProvider.TYPE,
-			status, null);
+			groupId, id, null, null, null, event,
+			fieldMappingMapsFaroParam.getValue(), fileVersionId, null, name,
+			false, new CSVProvider(), CSVProvider.TYPE, status, null);
 	}
 
 	@Path("/{id}/demandbase")
@@ -1660,8 +1631,8 @@ public class DataSourceFaroController extends BaseFaroController {
 			channelsConfigurationFaroParam.getValue());
 
 		return update(
-			groupId, id, credentials, null, null, 0, name, false,
-			demandbaseProvider, DemandbaseProvider.TYPE, status, null);
+			groupId, id, null, credentials, null, null, null, 0, null, name,
+			false, demandbaseProvider, DemandbaseProvider.TYPE, status, null);
 	}
 
 	@Path("/{id}/hubspot")
@@ -1681,8 +1652,8 @@ public class DataSourceFaroController extends BaseFaroController {
 			channelsConfigurationFaroParam.getValue());
 
 		return update(
-			groupId, id, credentials, null, null, 0, name, false,
-			hubSpotProvider, HubSpotProvider.TYPE, status, null);
+			groupId, id, null, credentials, null, null, null, 0, null, name,
+			false, hubSpotProvider, HubSpotProvider.TYPE, status, null);
 	}
 
 	@Path("/{id}/liferay")
@@ -1711,8 +1682,8 @@ public class DataSourceFaroController extends BaseFaroController {
 			contactsConfigurationFaroParam.getValue());
 
 		return update(
-			groupId, id, credentials, null,
-			fieldMappingMapsFaroParam.getValue(), 0, name, false,
+			groupId, id, null, credentials, null, null,
+			fieldMappingMapsFaroParam.getValue(), 0, null, name, false,
 			liferayProvider, LiferayProvider.TYPE, status, url);
 	}
 
@@ -1733,8 +1704,8 @@ public class DataSourceFaroController extends BaseFaroController {
 			channelsConfigurationFaroParam.getValue());
 
 		return update(
-			groupId, id, credentials, null, null, 0, name, false,
-			marketoProvider, MarketoProvider.TYPE, status, null);
+			groupId, id, null, credentials, null, null, null, 0, null, name,
+			false, marketoProvider, MarketoProvider.TYPE, status, null);
 	}
 
 	@Path("/{id}/marketo-campaign")
@@ -1742,12 +1713,17 @@ public class DataSourceFaroController extends BaseFaroController {
 	@RolesAllowed(RoleConstants.SITE_ADMINISTRATOR)
 	public DataSourceDisplay updateTypeMarketoCampaign(
 			@PathParam("groupId") long groupId, @PathParam("id") String id,
+			@FormParam("authScheme") String authScheme,
 			@DefaultValue(StringPool.BLANK) @FormParam("channelsConfiguration")
 				FaroParam<ChannelsConfiguration> channelsConfigurationFaroParam,
 			@DefaultValue(StringPool.BLANK) @FormParam("contactsConfiguration")
 				FaroParam<MarketoCampaignProvider.ContactsConfiguration>
 					contactsConfigurationFaroParam,
 			@FormParam("credentials") Credentials credentials,
+			@DefaultValue(StringPool.BLANK) @FormParam("entities") FaroParam
+				<List<DataSourceEntity>> entitiesFaroParam,
+			@DefaultValue(StringPool.BLANK) @FormParam("inputs") FaroParam
+				<Map<String, String>> inputsFaroParam,
 			@FormParam("name") String name, @FormParam("status") String status,
 			@FormParam("url") String url)
 		throws Exception {
@@ -1761,7 +1737,8 @@ public class DataSourceFaroController extends BaseFaroController {
 			contactsConfigurationFaroParam.getValue());
 
 		return update(
-			groupId, id, credentials, null, null, 0, name, false,
+			groupId, id, authScheme, credentials, entitiesFaroParam.getValue(),
+			null, null, 0, inputsFaroParam.getValue(), name, false,
 			marketoCampaignProvider, MarketoCampaignProvider.TYPE, status, url);
 	}
 
@@ -1773,6 +1750,7 @@ public class DataSourceFaroController extends BaseFaroController {
 			@DefaultValue(StringPool.BLANK) @FormParam("accountsConfiguration")
 				FaroParam<SalesforceProvider.AccountsConfiguration>
 					accountsConfigurationFaroParam,
+			@FormParam("authScheme") String authScheme,
 			@DefaultValue(StringPool.BLANK) @FormParam("campaignsConfiguration")
 				FaroParam<SalesforceProvider.CampaignsConfiguration>
 					campaignsConfigurationFaroParam,
@@ -1782,6 +1760,10 @@ public class DataSourceFaroController extends BaseFaroController {
 				FaroParam<SalesforceProvider.ContactsConfiguration>
 					contactsConfigurationFaroParam,
 			@FormParam("credentials") Credentials credentials,
+			@DefaultValue(StringPool.BLANK) @FormParam("entities") FaroParam
+				<List<DataSourceEntity>> entitiesFaroParam,
+			@DefaultValue(StringPool.BLANK) @FormParam("inputs") FaroParam
+				<Map<String, String>> inputsFaroParam,
 			@FormParam("name") String name,
 			@DefaultValue(StringPool.BLANK)
 			@FormParam("opportunitiesConfiguration")
@@ -1805,7 +1787,8 @@ public class DataSourceFaroController extends BaseFaroController {
 			opportunitiesConfigurationFaroParam.getValue());
 
 		return update(
-			groupId, id, credentials, null, null, 0, name, false,
+			groupId, id, authScheme, credentials, entitiesFaroParam.getValue(),
+			null, null, 0, inputsFaroParam.getValue(), name, false,
 			salesforceProvider, SalesforceProvider.TYPE, status, url);
 	}
 
@@ -1841,8 +1824,10 @@ public class DataSourceFaroController extends BaseFaroController {
 	}
 
 	protected DataSourceDisplay create(
-			long groupId, Credentials credentials, Provider provider,
-			String name, String url, Event event, String status)
+			long groupId, String authScheme, Credentials credentials,
+			Provider provider, String name, String url,
+			List<DataSourceEntity> entities, Event event,
+			Map<String, String> inputs, String status)
 		throws Exception {
 
 		validateName(name);
@@ -1858,8 +1843,8 @@ public class DataSourceFaroController extends BaseFaroController {
 		_checkSubscription(faroProject, provider);
 
 		DataSource dataSource = contactsEngineClient.addDataSource(
-			faroProject, credentials, getUserId(), name, url, provider, event,
-			status);
+			faroProject, authScheme, credentials, getUserId(), name, url,
+			provider, entities, event, inputs, status);
 
 		return new DataSourceDisplay(groupId, dataSource);
 	}
@@ -1984,10 +1969,11 @@ public class DataSourceFaroController extends BaseFaroController {
 	}
 
 	protected DataSourceDisplay update(
-			long groupId, String id, Credentials credentials, Event event,
+			long groupId, String id, String authScheme, Credentials credentials,
+			List<DataSourceEntity> entities, Event event,
 			List<FieldMappingMap> fieldMappingMaps, long fileVersionId,
-			String name, boolean patch, Provider provider, String providerType,
-			String status, String url)
+			Map<String, String> inputs, String name, boolean patch,
+			Provider provider, String providerType, String status, String url)
 		throws Exception {
 
 		validateFieldMappingMaps(fieldMappingMaps);
@@ -2006,13 +1992,13 @@ public class DataSourceFaroController extends BaseFaroController {
 
 		if (patch) {
 			dataSource = contactsEngineClient.patchDataSource(
-				faroProject, id, credentials, event, name, provider, status,
-				url, getUserId());
+				faroProject, id, authScheme, credentials, entities, event,
+				inputs, name, provider, status, url, getUserId());
 		}
 		else {
 			dataSource = contactsEngineClient.updateDataSource(
-				faroProject, id, credentials, event, name, provider, status,
-				url, getUserId());
+				faroProject, id, authScheme, credentials, entities, event,
+				inputs, name, provider, status, url, getUserId());
 		}
 
 		return new DataSourceDisplay(groupId, dataSource);
@@ -2147,7 +2133,8 @@ public class DataSourceFaroController extends BaseFaroController {
 		throws Exception {
 
 		if ((provider == null) ||
-			!_ldpRequiredProviderTypes.contains(provider.getType())) {
+			(!(provider instanceof ConnectorProvider) &&
+			 !_ldpRequiredProviderTypes.contains(provider.getType()))) {
 
 			return;
 		}

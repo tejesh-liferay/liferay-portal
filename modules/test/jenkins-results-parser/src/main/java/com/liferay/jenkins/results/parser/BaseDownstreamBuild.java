@@ -17,6 +17,7 @@ import com.liferay.jenkins.results.parser.failure.message.generator.LocalGitMirr
 import com.liferay.jenkins.results.parser.failure.message.generator.ModulesCompilationFailureMessageGenerator;
 import com.liferay.jenkins.results.parser.failure.message.generator.PMDFailureMessageGenerator;
 import com.liferay.jenkins.results.parser.failure.message.generator.PlaywrightCompilationFailureMessageGenerator;
+import com.liferay.jenkins.results.parser.failure.message.generator.PlaywrightSetupFailureMessageGenerator;
 import com.liferay.jenkins.results.parser.failure.message.generator.PlaywrightTimeoutFailureMessageGenerator;
 import com.liferay.jenkins.results.parser.failure.message.generator.PluginGitIdFailureMessageGenerator;
 import com.liferay.jenkins.results.parser.failure.message.generator.RESTBuilderFailureMessageGenerator;
@@ -25,13 +26,17 @@ import com.liferay.jenkins.results.parser.failure.message.generator.ServiceBuild
 import com.liferay.jenkins.results.parser.failure.message.generator.SourceFormatFailureMessageGenerator;
 import com.liferay.jenkins.results.parser.failure.message.generator.StartupFailureMessageGenerator;
 import com.liferay.jenkins.results.parser.failure.message.generator.UpgradeFailureMessageGenerator;
+import com.liferay.jenkins.results.parser.failure.message.generator.ValidateAllowedFilesFailureMessageGenerator;
 import com.liferay.jenkins.results.parser.test.clazz.FunctionalTestClass;
 import com.liferay.jenkins.results.parser.test.clazz.JUnitTestClass;
 import com.liferay.jenkins.results.parser.test.clazz.TestClass;
 import com.liferay.jenkins.results.parser.test.clazz.TestClassMethod;
 import com.liferay.jenkins.results.parser.test.clazz.group.AxisTestClassGroup;
+import com.liferay.jenkins.results.parser.testray.TestrayCaseResult;
 import com.liferay.jenkins.results.parser.testray.TestrayCloudBucket;
 import com.liferay.jenkins.results.parser.testray.TestrayCloudObject;
+import com.liferay.jenkins.results.parser.testray.TestrayContext;
+import com.liferay.jenkins.results.parser.testray.TestrayFactory;
 
 import java.io.File;
 import java.io.IOException;
@@ -104,6 +109,8 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 
 			buildReportJSONObject.put("buildCached", true);
 
+			buildReportJSONObject.remove("testrayCaseResultURL");
+
 			JenkinsResultsParserUtil.write(
 				buildReportFile, String.valueOf(buildReportJSONObject));
 
@@ -121,6 +128,59 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 		finally {
 			JenkinsResultsParserUtil.delete(buildReportFile);
 			JenkinsResultsParserUtil.delete(buildReportGzipFile);
+		}
+	}
+
+	@Override
+	public void generateTestrayCaseResultFile() {
+		synchronized (_testrayCaseResultURLLock) {
+			AxisTestClassGroup axisTestClassGroup = getAxisTestClassGroup();
+
+			if (axisTestClassGroup == null) {
+				return;
+			}
+
+			Job job = axisTestClassGroup.getJob();
+
+			if (job == null) {
+				return;
+			}
+
+			TestrayContext testrayContext = job.getTestrayContext();
+
+			if ((testrayContext == null) ||
+				testrayContext.hasTestrayCaseResultFile(axisTestClassGroup)) {
+
+				return;
+			}
+
+			TestrayCaseResult buildTestrayCaseResult =
+				TestrayFactory.newDownstreamBuildTestrayCaseResult(
+					this, testrayContext);
+
+			if (buildTestrayCaseResult == null) {
+				return;
+			}
+
+			buildTestrayCaseResult.cacheTestrayCaseResultURL();
+
+			_testrayCaseResultURL =
+				buildTestrayCaseResult.getTestrayCaseResultURL();
+
+			if (_testrayCaseResultURL == null) {
+				return;
+			}
+
+			TopLevelBuild topLevelBuild = getTopLevelBuild();
+
+			TopLevelBuildReport topLevelBuildReport =
+				topLevelBuild.getTopLevelBuildReport();
+
+			topLevelBuildReport.addDownstreamBuildReport(
+				getDownstreamBuildReport());
+
+			testrayContext.recordTestrayCaseResultFile(
+				axisTestClassGroup, buildTestrayCaseResult);
 		}
 	}
 
@@ -249,29 +309,48 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 
 	@Override
 	public JSONObject getBuildReportJSONObject() {
-		JSONObject buildReportJSONObject = super.getBuildReportJSONObject();
+		JSONObject buildReportJSONObject = null;
 
-		buildReportJSONObject.put("axisName", getAxisName());
+		DownstreamBuildReport cachedDownstreamBuildReport =
+			getCachedDownstreamBuildReport();
 
-		JSONObject testReportJSONObject = getTestReportJSONObject(false);
+		if (cachedDownstreamBuildReport != null) {
+			buildReportJSONObject = new JSONObject(
+				String.valueOf(
+					cachedDownstreamBuildReport.getBuildReportJSONObject()));
 
-		if (testReportJSONObject != null) {
+			buildReportJSONObject.put("buildCached", true);
+		}
+		else {
+			buildReportJSONObject = super.getBuildReportJSONObject();
+
+			buildReportJSONObject.put("axisName", getAxisName());
+
+			JSONObject testReportJSONObject = getTestReportJSONObject(false);
+
+			if (testReportJSONObject != null) {
+				buildReportJSONObject.put(
+					"failCount", testReportJSONObject.optInt("failCount")
+				).put(
+					"passCount", testReportJSONObject.optInt("passCount")
+				).put(
+					"skipCount", testReportJSONObject.optInt("skipCount")
+				);
+			}
+
+			JSONArray testResultsJSONArray = new JSONArray();
+
+			for (TestResult testResult : getTestResults(null)) {
+				testResultsJSONArray.put(testResult.getTestReportJSONObject());
+			}
+
+			buildReportJSONObject.put("testResults", testResultsJSONArray);
+		}
+
+		if (_testrayCaseResultURL != null) {
 			buildReportJSONObject.put(
-				"failCount", testReportJSONObject.optInt("failCount")
-			).put(
-				"passCount", testReportJSONObject.optInt("passCount")
-			).put(
-				"skipCount", testReportJSONObject.optInt("skipCount")
-			);
+				"testrayCaseResultURL", String.valueOf(_testrayCaseResultURL));
 		}
-
-		JSONArray testResultsJSONArray = new JSONArray();
-
-		for (TestResult testResult : getTestResults(null)) {
-			testResultsJSONArray.put(testResult.getTestReportJSONObject());
-		}
-
-		buildReportJSONObject.put("testResults", testResultsJSONArray);
 
 		return buildReportJSONObject;
 	}
@@ -288,7 +367,27 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 	}
 
 	@Override
-	public DownstreamBuildReport getDownstreamBuildReport() {
+	public synchronized DownstreamBuildReport getDownstreamBuildReport() {
+		if (_downstreamBuildReport != null) {
+			return _downstreamBuildReport;
+		}
+
+		DownstreamBuildReport cachedDownstreamBuildReport =
+			getCachedDownstreamBuildReport();
+
+		if (cachedDownstreamBuildReport != null) {
+			_downstreamBuildReport = cachedDownstreamBuildReport;
+
+			return _downstreamBuildReport;
+		}
+
+		if (!isCompleted()) {
+			return null;
+		}
+
+		_downstreamBuildReport = BuildReportFactory.newDownstreamBuildReport(
+			this);
+
 		return _downstreamBuildReport;
 	}
 
@@ -356,11 +455,22 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 		}
 
 		if (result.equals("FAILURE")) {
-			Element failureMessageElement = getFailureMessageElement();
+			Element failureMessageElement = null;
 
-			if ((failureMessageElement != null) &&
-				!batchName.contains("playwright-js")) {
+			if (batchName.contains("playwright-js")) {
+				PlaywrightSetupFailureMessageGenerator
+					playwrightSetupFailureMessageGenerator =
+						new PlaywrightSetupFailureMessageGenerator();
 
+				failureMessageElement =
+					playwrightSetupFailureMessageGenerator.getMessageElement(
+						this);
+			}
+			else {
+				failureMessageElement = getFailureMessageElement();
+			}
+
+			if (failureMessageElement != null) {
 				messageElement.add(failureMessageElement);
 			}
 
@@ -466,9 +576,11 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 
 				String testMethodName = testClassMethod.getName();
 
-				if (!methodNames.contains(testMethodName)) {
-					methodNames.add(testClassMethod.getName());
+				if (methodNames.contains(testMethodName)) {
+					continue;
 				}
+
+				methodNames.add(testClassMethod.getName());
 			}
 
 			testClassMethodNamesMap.put(
@@ -487,12 +599,57 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 		List<TestResult> testResults = new ArrayList<>();
 
 		for (TestResult testResult : getTestResults()) {
-			if (testStatus.equals(testResult.getStatus())) {
-				testResults.add(testResult);
+			if (!testStatus.equals(testResult.getStatus())) {
+				continue;
 			}
+
+			testResults.add(testResult);
 		}
 
 		return testResults;
+	}
+
+	@Override
+	public URL getTestrayCaseResultURL() {
+		synchronized (_testrayCaseResultURLLock) {
+			if (_testrayCaseResultURL != null) {
+				return _testrayCaseResultURL;
+			}
+
+			String testrayImportDisabled = Environment.get(
+				"TESTRAY_IMPORT_DISABLED");
+
+			if (Boolean.parseBoolean(testrayImportDisabled)) {
+				return null;
+			}
+
+			TopLevelBuild topLevelBuild = getTopLevelBuild();
+
+			if (topLevelBuild == null) {
+				return null;
+			}
+
+			try {
+				TestrayCaseResult testrayCaseResult =
+					TestrayFactory.newDownstreamBuildTestrayCaseResult(
+						this, topLevelBuild.getTestrayContext());
+
+				if (testrayCaseResult == null) {
+					return null;
+				}
+
+				_testrayCaseResultURL =
+					testrayCaseResult.getTestrayCaseResultURL();
+			}
+			catch (Exception exception) {
+				System.out.println(
+					JenkinsResultsParserUtil.combine(
+						"Unable to create Testray case result for ",
+						getBuildURL(), ":\n", exception.getMessage()));
+			}
+
+			return _testrayCaseResultURL;
+		}
 	}
 
 	@Override
@@ -500,19 +657,19 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 		List<TestResult> uniqueFailureTestResults = new ArrayList<>();
 
 		for (TestResult testResult : getTestResults(null)) {
-			if (!testResult.isFailing()) {
+			if (!testResult.isFailing() || !testResult.isUniqueFailure()) {
 				continue;
 			}
 
-			if (testResult.isUniqueFailure()) {
-				uniqueFailureTestResults.add(testResult);
-			}
+			uniqueFailureTestResults.add(testResult);
 		}
 
 		for (TestResult untestedTestResult : getUntestedTestResults()) {
-			if (untestedTestResult.isUniqueFailure()) {
-				uniqueFailureTestResults.add(untestedTestResult);
+			if (!untestedTestResult.isUniqueFailure()) {
+				continue;
 			}
+
+			uniqueFailureTestResults.add(untestedTestResult);
 		}
 
 		return uniqueFailureTestResults;
@@ -538,9 +695,11 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 			List<String> testClassMethodNames =
 				untestedTestClassMethodNamesMap.get(testResultClassName);
 
-			if (testClassMethodNames != null) {
-				testClassMethodNames.remove(testResult.getTestName());
+			if (testClassMethodNames == null) {
+				continue;
 			}
+
+			testClassMethodNames.remove(testResult.getTestName());
 		}
 
 		return untestedTestClassMethodNamesMap;
@@ -612,19 +771,19 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 		List<TestResult> upstreamFailureTestResults = new ArrayList<>();
 
 		for (TestResult testResult : getTestResults(null)) {
-			if (!testResult.isFailing()) {
+			if (!testResult.isFailing() || testResult.isUniqueFailure()) {
 				continue;
 			}
 
-			if (!testResult.isUniqueFailure()) {
-				upstreamFailureTestResults.add(testResult);
-			}
+			upstreamFailureTestResults.add(testResult);
 		}
 
 		for (TestResult untestedTestResult : getUntestedTestResults()) {
-			if (!untestedTestResult.isUniqueFailure()) {
-				upstreamFailureTestResults.add(untestedTestResult);
+			if (untestedTestResult.isUniqueFailure()) {
+				continue;
 			}
+
+			upstreamFailureTestResults.add(untestedTestResult);
 		}
 
 		return upstreamFailureTestResults;
@@ -712,6 +871,29 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 	}
 
 	@Override
+	public void reset() {
+		super.reset();
+
+		_downstreamBuildReport = null;
+
+		if (_testrayCaseResultURLLock != null) {
+			synchronized (_testrayCaseResultURLLock) {
+				_testrayCaseResultURL = null;
+
+				_deleteTestrayCaseResultFile();
+			}
+		}
+
+		Build parentBuild = getParentBuild();
+
+		if (parentBuild instanceof BaseParentBuild) {
+			BaseParentBuild baseParentBuild = (BaseParentBuild)parentBuild;
+
+			baseParentBuild.removeTestrayCaseResultURL(getAxisName());
+		}
+	}
+
+	@Override
 	public void saveBuildURLInBuildDatabase() {
 		String buildURL = getBuildURL();
 
@@ -722,8 +904,22 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 		BuildDatabase buildDatabase = getBuildDatabase();
 
 		if (isBuildCached()) {
+			String s3ObjectPath = null;
+
+			DownstreamBuildReport cachedDownstreamBuildReport =
+				getCachedDownstreamBuildReport();
+
+			if (cachedDownstreamBuildReport != null) {
+				s3ObjectPath = cachedDownstreamBuildReport.getS3ObjectPath();
+			}
+
+			if (s3ObjectPath == null) {
+				s3ObjectPath = "";
+			}
+
 			buildDatabase.putProperty(
-				CACHED_BUILD_URLS_PROPERTIES_KEY, buildURL, "", false);
+				CACHED_BUILD_URLS_PROPERTIES_KEY, buildURL, s3ObjectPath,
+				false);
 
 			return;
 		}
@@ -1165,6 +1361,37 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 		return testResultGitHubElements;
 	}
 
+	private void _deleteTestrayCaseResultFile() {
+		AxisTestClassGroup axisTestClassGroup = getAxisTestClassGroup();
+
+		if (axisTestClassGroup == null) {
+			return;
+		}
+
+		Job job = axisTestClassGroup.getJob();
+
+		if (job == null) {
+			return;
+		}
+
+		TestrayContext testrayContext = job.getTestrayContext();
+
+		if (testrayContext == null) {
+			return;
+		}
+
+		try {
+			testrayContext.deleteTestrayCaseResultFile(axisTestClassGroup);
+		}
+		catch (RuntimeException runtimeException) {
+			System.out.println(
+				JenkinsResultsParserUtil.combine(
+					"Unable to delete the Testray case result file for ",
+					axisTestClassGroup.getAxisName(), ":\n",
+					runtimeException.getMessage()));
+		}
+	}
+
 	private String _getS3ObjectPath(File file) {
 		StringBuilder sb = new StringBuilder();
 
@@ -1191,11 +1418,22 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 			workspace.getPrimaryWorkspaceGitRepository();
 
 		sb.append("/");
-		sb.append(workspaceGitRepository.getName());
-		sb.append("/");
-		sb.append(workspaceGitRepository.getBaseBranchSHA());
-		sb.append("/");
-		sb.append(workspaceGitRepository.getSenderBranchSHA());
+
+		if ((workspace instanceof PortalWorkspace) &&
+			(workspaceGitRepository instanceof PortalWorkspaceGitRepository)) {
+
+			PortalWorkspace portalWorkspace = (PortalWorkspace)workspace;
+
+			sb.append(portalWorkspace.getS3ObjectPathName());
+		}
+		else {
+			sb.append(workspaceGitRepository.getName());
+			sb.append("/");
+			sb.append(workspaceGitRepository.getBaseBranchSHA());
+			sb.append("/");
+			sb.append(workspaceGitRepository.getSenderBranchSHA());
+		}
+
 		sb.append("/");
 		sb.append(getBatchName());
 		sb.append("/");
@@ -1322,6 +1560,7 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 		new SourceFormatFailureMessageGenerator(),
 		new StartupFailureMessageGenerator(),
 		new UpgradeFailureMessageGenerator(),
+		new ValidateAllowedFilesFailureMessageGenerator(),
 		//
 		new GradleTaskFailureMessageGenerator(),
 		new LocalGitMirrorFailureMessageGenerator(),
@@ -1334,5 +1573,7 @@ public class BaseDownstreamBuild extends BaseBuild implements DownstreamBuild {
 	private String _axisName;
 	private DownstreamBuildReport _downstreamBuildReport;
 	private Element _gitHubMessageElement;
+	private volatile URL _testrayCaseResultURL;
+	private final Object _testrayCaseResultURLLock = new Object();
 
 }

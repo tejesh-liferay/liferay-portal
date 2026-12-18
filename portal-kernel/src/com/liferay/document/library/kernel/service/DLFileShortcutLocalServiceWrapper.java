@@ -171,25 +171,10 @@ public class DLFileShortcutLocalServiceWrapper
 	}
 
 	@Override
-	public void deleteFileShortcut(String externalReferenceCode, long groupId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_dlFileShortcutLocalService.deleteFileShortcut(
-			externalReferenceCode, groupId);
-	}
-
-	@Override
 	public void deleteFileShortcuts(long toFileEntryId)
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		_dlFileShortcutLocalService.deleteFileShortcuts(toFileEntryId);
-	}
-
-	@Override
-	public void deleteFileShortcuts(long groupId, long folderId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_dlFileShortcutLocalService.deleteFileShortcuts(groupId, folderId);
 	}
 
 	@Override
@@ -502,28 +487,6 @@ public class DLFileShortcutLocalServiceWrapper
 	}
 
 	@Override
-	public java.util.List<DLFileShortcut> getFileShortcuts(
-		long groupId, long folderId, boolean active, int status, int start,
-		int end) {
-
-		return _dlFileShortcutLocalService.getFileShortcuts(
-			groupId, folderId, active, status, start, end);
-	}
-
-	@Override
-	public int getFileShortcutsCount(
-		long groupId, long folderId, boolean active, int status) {
-
-		return _dlFileShortcutLocalService.getFileShortcutsCount(
-			groupId, folderId, active, status);
-	}
-
-	@Override
-	public java.util.List<DLFileShortcut> getGroupFileShortcuts(long groupId) {
-		return _dlFileShortcutLocalService.getGroupFileShortcuts(groupId);
-	}
-
-	@Override
 	public com.liferay.portal.kernel.dao.orm.IndexableActionableDynamicQuery
 		getIndexableActionableDynamicQuery() {
 
@@ -549,13 +512,6 @@ public class DLFileShortcutLocalServiceWrapper
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		return _dlFileShortcutLocalService.getPersistedModel(primaryKeyObj);
-	}
-
-	@Override
-	public void rebuildTree(long companyId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_dlFileShortcutLocalService.rebuildTree(companyId);
 	}
 
 	@Override
@@ -666,4 +622,4 @@ public class DLFileShortcutLocalServiceWrapper
 	private DLFileShortcutLocalService _dlFileShortcutLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1472845477
+// LIFERAY-SERVICE-BUILDER-HASH:-2084647094

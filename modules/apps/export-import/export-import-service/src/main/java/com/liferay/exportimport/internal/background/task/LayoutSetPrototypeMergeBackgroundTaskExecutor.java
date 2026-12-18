@@ -95,6 +95,8 @@ public class LayoutSetPrototypeMergeBackgroundTaskExecutor
 
 			_mergeLayoutPrototypeLayouts(layoutSetPrototype);
 
+			MergeLayoutPrototypesThreadLocal.setInProgress(true);
+
 			File larFile = null;
 
 			String sessionId = MapUtil.getString(
@@ -166,8 +168,6 @@ public class LayoutSetPrototypeMergeBackgroundTaskExecutor
 						importLayoutSettingsMap, WorkflowConstants.STATUS_DRAFT,
 						new ServiceContext());
 
-			MergeLayoutPrototypesThreadLocal.setInProgress(true);
-
 			_exportImportLocalService.importLayouts(
 				importExportImportConfiguration, larFile);
 
@@ -198,7 +198,7 @@ public class LayoutSetPrototypeMergeBackgroundTaskExecutor
 	}
 
 	@Activate
-	protected void activate(Map<String, Object> properties) {
+	protected void activate() {
 		setBackgroundTaskStatusMessageTranslator(
 			new LayoutExportImportBackgroundTaskStatusMessageTranslator());
 

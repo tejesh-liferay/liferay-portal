@@ -41,6 +41,7 @@ import com.liferay.headless.admin.user.internal.dto.v1_0.util.ServiceBuilderPhon
 import com.liferay.headless.admin.user.internal.dto.v1_0.util.ServiceBuilderRegionUtil;
 import com.liferay.headless.admin.user.internal.dto.v1_0.util.ServiceBuilderWebsiteUtil;
 import com.liferay.headless.admin.user.internal.odata.entity.v1_0.OrganizationEntityModel;
+import com.liferay.headless.admin.user.internal.util.v1_0.OrganizationUtil;
 import com.liferay.headless.admin.user.internal.util.v1_0.ResourcePermissionUtil;
 import com.liferay.headless.admin.user.resource.v1_0.OrganizationResource;
 import com.liferay.headless.admin.user.resource.v1_0.RoleResource;
@@ -55,6 +56,7 @@ import com.liferay.portal.kernel.model.OrganizationConstants;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.Website;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.search.BooleanClauseOccur;
 import com.liferay.portal.kernel.search.Field;
@@ -66,6 +68,7 @@ import com.liferay.portal.kernel.search.filter.QueryFilter;
 import com.liferay.portal.kernel.search.filter.TermFilter;
 import com.liferay.portal.kernel.service.EmailAddressService;
 import com.liferay.portal.kernel.service.GroupLocalService;
+import com.liferay.portal.kernel.service.GroupService;
 import com.liferay.portal.kernel.service.ListTypeLocalService;
 import com.liferay.portal.kernel.service.OrgLaborLocalService;
 import com.liferay.portal.kernel.service.OrgLaborService;
@@ -73,7 +76,6 @@ import com.liferay.portal.kernel.service.OrganizationLocalService;
 import com.liferay.portal.kernel.service.OrganizationService;
 import com.liferay.portal.kernel.service.PhoneService;
 import com.liferay.portal.kernel.service.ResourcePermissionService;
-import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.RoleService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextFactory;
@@ -465,8 +467,8 @@ public class OrganizationResourceImpl
 		throws Exception {
 
 		com.liferay.portal.kernel.model.Organization
-			serviceBuilderOrganization =
-				_organizationResourceDTOConverter.getObject(organizationId);
+			serviceBuilderOrganization = OrganizationUtil.getOrganization(
+				_organizationResourceDTOConverter, organizationId);
 
 		long countryId = _getCountryId(
 			serviceBuilderOrganization.getCountryId(), organization);
@@ -683,8 +685,8 @@ public class OrganizationResourceImpl
 		}
 
 		com.liferay.portal.kernel.model.Organization
-			serviceBuilderOrganization =
-				_organizationResourceDTOConverter.getObject(organizationId);
+			serviceBuilderOrganization = OrganizationUtil.getOrganization(
+				_organizationResourceDTOConverter, organizationId);
 		long countryId = _getCountryId(0, organization);
 		Group group = serviceBuilderOrganization.getGroup();
 
@@ -836,10 +838,11 @@ public class OrganizationResourceImpl
 
 		Role role = _roleService.getOrAddEmptyRole(
 			externalReferenceCode, Role.class.getName(), 0, roleBrief.getName(),
-			roleBrief.getRoleType());
+			GetterUtil.getInteger(
+				roleBrief.getRoleType(), RoleConstants.TYPE_REGULAR));
 
-		_roleLocalService.addGroupRole(
-			organization.getGroupId(), role.getRoleId());
+		_groupService.addRoleGroups(
+			role.getRoleId(), new long[] {organization.getGroupId()});
 
 		return organization;
 	}
@@ -1229,8 +1232,11 @@ public class OrganizationResourceImpl
 			return 0;
 		}
 
-		return DTOConverterUtil.getModelPrimaryKey(
-			_organizationResourceDTOConverter, organizationId);
+		com.liferay.portal.kernel.model.Organization
+			serviceBuilderOrganization = OrganizationUtil.getOrganization(
+				_organizationResourceDTOConverter, organizationId);
+
+		return serviceBuilderOrganization.getOrganizationId();
 	}
 
 	private List<Website> _getWebsites(
@@ -1407,7 +1413,9 @@ public class OrganizationResourceImpl
 		}
 
 		return _organizationResourceDTOConverter.toDTO(
-			_getDTOConverterContext(organizationId));
+			_getDTOConverterContext(organizationId),
+			OrganizationUtil.getOrganization(
+				_organizationResourceDTOConverter, organizationId));
 	}
 
 	private int _toTime(String timeString) {
@@ -1505,6 +1513,9 @@ public class OrganizationResourceImpl
 	private GroupLocalService _groupLocalService;
 
 	@Reference
+	private GroupService _groupService;
+
+	@Reference
 	private ListTypeLocalService _listTypeLocalService;
 
 	@Reference
@@ -1531,9 +1542,6 @@ public class OrganizationResourceImpl
 
 	@Reference
 	private ResourcePermissionService _resourcePermissionService;
-
-	@Reference
-	private RoleLocalService _roleLocalService;
 
 	@Reference
 	private RoleResource _roleResource;

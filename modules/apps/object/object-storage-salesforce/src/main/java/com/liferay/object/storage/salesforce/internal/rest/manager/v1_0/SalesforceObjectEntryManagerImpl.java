@@ -6,7 +6,6 @@
 package com.liferay.object.storage.salesforce.internal.rest.manager.v1_0;
 
 import com.liferay.account.constants.AccountConstants;
-import com.liferay.account.model.AccountEntryModel;
 import com.liferay.account.service.AccountEntryLocalService;
 import com.liferay.object.constants.ObjectActionKeys;
 import com.liferay.object.constants.ObjectDefinitionConstants;
@@ -37,6 +36,9 @@ import com.liferay.portal.kernel.module.configuration.ConfigurationException;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.InlineSQLHelper;
+import com.liferay.portal.kernel.settings.CompanyServiceSettingsLocator;
+import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
+import com.liferay.portal.kernel.settings.SettingsLocator;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HttpComponentsUtil;
@@ -191,6 +193,14 @@ public class SalesforceObjectEntryManagerImpl
 			objectDefinition, scopeKey);
 	}
 
+	private String _escape(String delimiter, String value) {
+		return StringUtil.replace(
+			value, new String[] {StringPool.BACK_SLASH, delimiter},
+			new String[] {
+				StringPool.DOUBLE_BACK_SLASH, StringPool.BACK_SLASH + delimiter
+			});
+	}
+
 	private String _getAccountRestrictionSOSQLString(
 			long companyId, DTOConverterContext dtoConverterContext,
 			ObjectDefinition objectDefinition, String scopeKey)
@@ -217,7 +227,9 @@ public class SalesforceObjectEntryManagerImpl
 							ACCOUNT_ENTRY_TYPES_DEFAULT_ALLOWED_TYPES,
 						WorkflowConstants.STATUS_APPROVED, QueryUtil.ALL_POS,
 						QueryUtil.ALL_POS),
-					AccountEntryModel::getExternalReferenceCode),
+					accountEntry -> _escape(
+						StringPool.APOSTROPHE,
+						accountEntry.getExternalReferenceCode())),
 				"', '"),
 			"')");
 	}
@@ -234,7 +246,8 @@ public class SalesforceObjectEntryManagerImpl
 			return HttpComponentsUtil.addParameter(
 				"search", "q",
 				StringBundler.concat(
-					"FIND {`", search, "`} IN ALL FIELDS RETURNING ",
+					"FIND {`", _escape(StringPool.CLOSE_CURLY_BRACE, search),
+					"`} IN ALL FIELDS RETURNING ",
 					objectDefinition.getExternalReferenceCode(), "(FIELDS(ALL)",
 					predicateString,
 					_getSorts(objectDefinition.getObjectDefinitionId(), sorts),
@@ -379,9 +392,11 @@ public class SalesforceObjectEntryManagerImpl
 				sb.append(objectField.getExternalReferenceCode());
 			}
 
-			if (sort.isReverse()) {
-				sb.append(" DESC");
+			if (!sort.isReverse()) {
+				continue;
 			}
+
+			sb.append(" DESC");
 		}
 
 		return sb.toString();
@@ -485,7 +500,8 @@ public class SalesforceObjectEntryManagerImpl
 					JSONObject jSONObject =
 						SalesforceAccessTokenWebCacheItem.get(
 							companyId,
-							_getSalesforceConfiguration(companyId, groupId));
+							_getSalesforceConfiguration(companyId, groupId),
+							_getSettingsLocator(companyId, groupId));
 
 					if (jSONObject != null) {
 						return jSONObject;
@@ -519,18 +535,27 @@ public class SalesforceObjectEntryManagerImpl
 				long companyId, long groupId) {
 
 				try {
-					if (groupId == 0) {
-						return _configurationProvider.getCompanyConfiguration(
-							SalesforceConfiguration.class, companyId);
-					}
-
-					return _configurationProvider.getGroupConfiguration(
-						SalesforceConfiguration.class, companyId, groupId);
+					return _configurationProvider.getConfiguration(
+						SalesforceConfiguration.class,
+						_getSettingsLocator(companyId, groupId));
 				}
 				catch (ConfigurationException configurationException) {
 					return ReflectionUtil.throwException(
 						configurationException);
 				}
+			}
+
+			private SettingsLocator _getSettingsLocator(
+				long companyId, long groupId) {
+
+				if (groupId == 0) {
+					return new CompanyServiceSettingsLocator(
+						companyId, SalesforceConfiguration.class.getName());
+				}
+
+				return new GroupServiceSettingsLocator(
+					companyId, groupId, SalesforceConfiguration.class.getName(),
+					SalesforceConfiguration.class.getName());
 			}
 
 		};

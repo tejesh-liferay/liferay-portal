@@ -2,7 +2,6 @@ import EngagementSummary from '../EngagementSummary';
 import mockStore from 'test/mock-store';
 import React from 'react';
 import {cleanup, render, screen} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {
 	mockPreferenceReq,
@@ -10,8 +9,7 @@ import {
 	mockTimeRangeReq,
 } from 'test/graphql-data';
 import {Provider} from 'react-redux';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 jest.mock('shared/api', () => ({
 	assets: {
@@ -34,7 +32,7 @@ const renderEngagementSummary = (
 ) =>
 	render(
 		<Provider store={mockStore()}>
-			<MemoryRouter>
+			<WorkspacePage channelId="123" groupId="456">
 				<MockedProvider
 					addTypename={false}
 					mocks={[
@@ -52,10 +50,10 @@ const renderEngagementSummary = (
 						individualName="Jane Doe"
 						{...props}
 					>
-						<div>{'No Individuals Data Synced'}</div>
+						<div>{'No Individuals Data Has Been Synced'}</div>
 					</EngagementSummary>
 				</MockedProvider>
-			</MemoryRouter>
+			</WorkspacePage>
 		</Provider>
 	);
 
@@ -85,7 +83,7 @@ describe('EngagementSummary', () => {
 			renderEngagementSummary({showEmptyState: true});
 
 			expect(
-				screen.getByText('No Individuals Data Synced')
+				screen.getByText(/^no individuals data has been synced$/i)
 			).toBeInTheDocument();
 			expect(screen.queryByText('TOP PAGES')).toBeNull();
 			expect(screen.queryByText('TOP ASSETS')).toBeNull();
@@ -116,7 +114,9 @@ describe('EngagementSummary', () => {
 			renderEngagementSummary({loading: true, showEmptyState: true});
 
 			expect(screen.getByText('TOP PAGES')).toBeInTheDocument();
-			expect(screen.queryByText('No Individuals Data Synced')).toBeNull();
+			expect(
+				screen.queryByText(/^no individuals data has been synced$/i)
+			).toBeNull();
 		});
 	});
 });

@@ -1,14 +1,16 @@
 {
 	"dependencies": {
-		"@clayui/button": "^3.166.0",
-		"@clayui/form": "^3.166.0",
-		"@clayui/icon": "^3.166.0",
-		"@clayui/label": "^3.166.0",
-		"@clayui/link": "^3.166.0",
-		"@clayui/panel": "^3.166.0",
-		"@clayui/sticker": "^3.166.0",
+		"@clayui/alert": "^3.167.0",
+		"@clayui/button": "^3.167.0",
+		"@clayui/form": "^3.167.0",
+		"@clayui/icon": "^3.167.0",
+		"@clayui/label": "^3.167.0",
+		"@clayui/link": "^3.167.0",
+		"@clayui/modal": "^3.167.0",
+		"@clayui/panel": "^3.167.0",
+		"@clayui/sticker": "^3.167.0",
 		"@liferay/frontend-data-set-web": "*",
-		"@liferay/frontend-js-item-selector-web": "*",
+		"@liferay/frontend-js-react-web": "*",
 		"@liferay/site-cms-site-initializer": "*",
 		"frontend-js-components-web": "*",
 		"frontend-js-web": "*",
@@ -22,5 +24,5 @@
 		"format": "node-scripts format",
 		"test": "node-scripts test"
 	},
-	"version": "1.0.5"
+	"version": "1.0.7"
 }

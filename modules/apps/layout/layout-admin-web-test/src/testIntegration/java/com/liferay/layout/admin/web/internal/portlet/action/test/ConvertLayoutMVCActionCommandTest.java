@@ -20,7 +20,6 @@ import com.liferay.layout.util.structure.LayoutStructureItem;
 import com.liferay.layout.util.structure.RootLayoutStructureItem;
 import com.liferay.layout.util.structure.RowStyledLayoutStructureItem;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
@@ -54,7 +53,6 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.JavaConstants;
-import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortletKeys;
 import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
@@ -215,9 +213,6 @@ public class ConvertLayoutMVCActionCommandTest {
 			_fragmentEntryLinkLocalService.getFragmentEntryLinksByPlid(
 				_group.getGroupId(), convertedLayout.getPlid());
 
-		Assert.assertEquals(
-			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
-
 		FragmentEntryLink fragmentEntryLink = fragmentEntryLinks.get(0);
 
 		JSONObject editableValuesJSONObject =
@@ -237,6 +232,9 @@ public class ConvertLayoutMVCActionCommandTest {
 			"borderless",
 			portletPreferences.getValue(
 				"portletSetupPortletDecoratorId", StringPool.BLANK));
+
+		Assert.assertEquals(
+			fragmentEntryLinks.toString(), 1, fragmentEntryLinks.size());
 	}
 
 	@Test
@@ -460,8 +458,6 @@ public class ConvertLayoutMVCActionCommandTest {
 
 		List<String> rootItemIds = rootLayoutStructureItem.getChildrenItemIds();
 
-		Assert.assertEquals(rootItemIds.toString(), 1, rootItemIds.size());
-
 		LayoutStructureItem containerLayoutStructureItem =
 			layoutStructure.getLayoutStructureItem(rootItemIds.get(0));
 
@@ -476,9 +472,6 @@ public class ConvertLayoutMVCActionCommandTest {
 		List<String> containerItemIds =
 			containerLayoutStructureItem.getChildrenItemIds();
 
-		Assert.assertEquals(
-			containerItemIds.toString(), 1, containerItemIds.size());
-
 		LayoutStructureItem rowLayoutStructureItem =
 			layoutStructure.getLayoutStructureItem(containerItemIds.get(0));
 
@@ -490,8 +483,6 @@ public class ConvertLayoutMVCActionCommandTest {
 			LayoutDataItemTypeConstants.TYPE_ROW);
 
 		List<String> rowItemIds = rowLayoutStructureItem.getChildrenItemIds();
-
-		Assert.assertEquals(rowItemIds.toString(), 1, rowItemIds.size());
 
 		LayoutStructureItem columnLayoutStructureItem =
 			layoutStructure.getLayoutStructureItem(rowItemIds.get(0));
@@ -507,6 +498,13 @@ public class ConvertLayoutMVCActionCommandTest {
 			columnLayoutStructureItem.getChildrenItemIds();
 
 		Assert.assertEquals(columnItemIds.toString(), 0, columnItemIds.size());
+
+		Assert.assertEquals(rowItemIds.toString(), 1, rowItemIds.size());
+
+		Assert.assertEquals(
+			containerItemIds.toString(), 1, containerItemIds.size());
+
+		Assert.assertEquals(rootItemIds.toString(), 1, rootItemIds.size());
 
 		Layout persistedPublishedLayout = _layoutLocalService.getLayout(
 			originalLayout.getPlid());
@@ -578,9 +576,6 @@ public class ConvertLayoutMVCActionCommandTest {
 	private Group _group;
 
 	@Inject
-	private JSONFactory _jsonFactory;
-
-	@Inject
 	private LayoutLocalService _layoutLocalService;
 
 	@Inject
@@ -589,9 +584,6 @@ public class ConvertLayoutMVCActionCommandTest {
 
 	@Inject(filter = "mvc.command.name=/layout_admin/convert_layout")
 	private MVCActionCommand _mvcActionCommand;
-
-	@Inject
-	private Portal _portal;
 
 	@Inject
 	private PortletPreferenceValueLocalService

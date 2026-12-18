@@ -19,7 +19,7 @@ ViewContentsSectionDisplayContext viewContentsSectionDisplayContext = (ViewConte
 		/>
 	</div>
 
-	<div class="cms-section custom-empty-state">
+	<div class="cms-fds-full-bleed cms-section custom-empty-state">
 		<frontend-data-set:headless-display
 			additionalProps="<%= viewContentsSectionDisplayContext.getAdditionalProps() %>"
 			apiURL="<%= viewContentsSectionDisplayContext.getAPIURL() %>"
@@ -37,12 +37,3 @@ ViewContentsSectionDisplayContext viewContentsSectionDisplayContext = (ViewConte
 		/>
 	</div>
 </div>
-
-<c:if test='<%= FeatureFlagManagerUtil.isEnabled(themeDisplay.getCompanyId(), "LPD-72278") %>'>
-	<div id="<portlet:namespace />addToLaunchModal">
-		<react:component
-			componentId="addToLaunchModal"
-			module="{AddToLaunchModal} from launch-web"
-		/>
-	</div>
-</c:if>

@@ -5,6 +5,7 @@
 
 package com.liferay.segments.internal.upgrade.registry;
 
+import com.liferay.change.tracking.service.CTEntryLocalService;
 import com.liferay.counter.kernel.service.CounterLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.upgrade.BaseExternalReferenceCodeUpgradeProcess;
@@ -82,14 +83,14 @@ public class SegmentsServiceUpgradeStepRegistrator
 		registry.register(
 			"2.6.1", "2.7.0",
 			UpgradeProcessFactory.alterColumnName(
-				"SegmentsExperience", "classPK", "plid LONG"),
+				"SegmentsExperience", "classPK", "plid"),
 			UpgradeProcessFactory.dropColumns(
 				"SegmentsExperience", "classNameId"));
 
 		registry.register(
 			"2.7.0", "2.8.0",
 			UpgradeProcessFactory.alterColumnName(
-				"SegmentsExperiment", "classPK", "plid LONG"),
+				"SegmentsExperiment", "classPK", "plid"),
 			UpgradeProcessFactory.dropColumns(
 				"SegmentsExperiment", "classNameId"));
 
@@ -150,10 +151,18 @@ public class SegmentsServiceUpgradeStepRegistrator
 
 		registry.register(
 			"4.2.0", "4.2.1", new SegmentsEntryTypeUpgradeProcess());
+
+		registry.register(
+			"4.2.1", "4.2.2",
+			new com.liferay.segments.internal.upgrade.v4_2_2.
+				SegmentsExperienceUpgradeProcess(_ctEntryLocalService));
 	}
 
 	@Reference
 	private CounterLocalService _counterLocalService;
+
+	@Reference
+	private CTEntryLocalService _ctEntryLocalService;
 
 	@Reference
 	private LayoutLocalService _layoutLocalService;

@@ -73,7 +73,7 @@ DDMFormInstance selFormInstance = DDMFormInstanceServiceUtil.fetchFormInstance(f
 
 							<liferay-ui:search-container-row
 								className="com.liferay.dynamic.data.mapping.model.DDMFormInstance"
-								keyProperty="formInstanceId"
+								keyPropertyName="formInstanceId"
 								modelVar="formInstance"
 							>
 
@@ -182,7 +182,7 @@ DDMFormInstance selFormInstance = DDMFormInstanceServiceUtil.fetchFormInstance(f
 			if (displayFormInstanceId) {
 				displayFormInstanceId.textContent =
 					rowElement.dataset.formInstanceName +
-					' (<%= UnicodeLanguageUtil.get(request, "modified") %>)';
+					' (<%= UnicodeLanguageUtil.get(request, "modified[state]") %>)';
 
 				displayFormInstanceId.classList.add('modified');
 			}

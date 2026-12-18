@@ -6,6 +6,7 @@
 package com.liferay.portal.tools.db.migration.importer;
 
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.DateUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.tools.db.migration.importer.jdbc.ConnectionConfigUtil;
@@ -17,6 +18,7 @@ import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
 
 import java.util.Date;
+import java.util.TimeZone;
 
 import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.CommandLineParser;
@@ -31,10 +33,12 @@ import org.apache.commons.cli.ParseException;
 public class DBMigrationImport {
 
 	public static void main(String[] args) throws Exception {
+		TimeZone.setDefault(TimeZone.getTimeZone("GMT"));
+
 		Options options = _getOptions();
 
-		if ((args.length != 0) && args[0].equals("--help")) {
-			_printHelpAndExit(options);
+		if (ArrayUtil.contains(args, "--help")) {
+			_printHelpAndExit(_LIFERAY_COMMON_EXIT_CODE_OK, options);
 		}
 
 		CommandLineParser commandLineParser = new DefaultParser();
@@ -47,7 +51,7 @@ public class DBMigrationImport {
 		catch (ParseException parseException) {
 			System.err.println(parseException.getMessage());
 
-			_printHelpAndExit(options);
+			_printHelpAndExit(_LIFERAY_COMMON_EXIT_CODE_HELP, options);
 		}
 
 		if (!DataSourceFactoryUtil.isValidSourceDatabase(
@@ -57,7 +61,7 @@ public class DBMigrationImport {
 				"Source database must be DB2, MariaDB, MySQL, Oracle, or SQL " +
 					"Server.");
 
-			_printHelpAndExit(options);
+			_printHelpAndExit(_LIFERAY_COMMON_EXIT_CODE_HELP, options);
 		}
 
 		if (!DataSourceFactoryUtil.isValidTargetDatabase(
@@ -65,7 +69,7 @@ public class DBMigrationImport {
 
 			System.err.println("Target database must be PostgreSQL.");
 
-			_printHelpAndExit(options);
+			_printHelpAndExit(_LIFERAY_COMMON_EXIT_CODE_HELP, options);
 		}
 
 		try {
@@ -145,13 +149,17 @@ public class DBMigrationImport {
 		return options;
 	}
 
-	private static void _printHelpAndExit(Options options) {
-		new HelpFormatter(
-		).printHelp(
-			"Liferay Portal Tools Database Migration Importer", options
-		);
+	private static void _printHelpAndExit(int exitCode, Options options) {
+		HelpFormatter helpFormatter = new HelpFormatter();
 
-		System.exit(_LIFERAY_COMMON_EXIT_CODE_HELP);
+		helpFormatter.setSyntaxPrefix("Usage: ");
+
+		helpFormatter.printHelp(
+			System.getProperty("launcher", "db_migration_importer") +
+				" <parameters>",
+			"Liferay Portal Tools Database Migration Importer", options, null);
+
+		System.exit(exitCode);
 	}
 
 	/**

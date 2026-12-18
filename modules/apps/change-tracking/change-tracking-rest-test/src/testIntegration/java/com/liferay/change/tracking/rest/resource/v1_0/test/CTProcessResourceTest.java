@@ -7,23 +7,35 @@ package com.liferay.change.tracking.rest.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.change.tracking.model.CTCollection;
+import com.liferay.change.tracking.model.CTPreferences;
 import com.liferay.change.tracking.rest.client.dto.v1_0.CTProcess;
 import com.liferay.change.tracking.rest.client.pagination.Page;
 import com.liferay.change.tracking.rest.client.pagination.Pagination;
+import com.liferay.change.tracking.rest.client.resource.v1_0.CTProcessResource;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
+import com.liferay.change.tracking.service.CTPreferencesLocalService;
 import com.liferay.change.tracking.service.CTProcessLocalService;
 import com.liferay.dynamic.data.mapping.test.util.DDMStructureTestUtil;
 import com.liferay.journal.model.JournalArticle;
+import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
-import com.liferay.portal.kernel.test.rule.DataGuard;
+import com.liferay.portal.kernel.dao.orm.QueryUtil;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
+import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
 
+import jakarta.ws.rs.core.Response;
+
 import java.util.List;
 
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -31,9 +43,73 @@ import org.junit.runner.RunWith;
 /**
  * @author Pei-Jung Lan
  */
-@DataGuard(scope = DataGuard.Scope.METHOD)
 @RunWith(Arquillian.class)
 public class CTProcessResourceTest extends BaseCTProcessResourceTestCase {
+
+	@Before
+	@Override
+	public void setUp() throws Exception {
+		super.setUp();
+
+		_ctCollectionIds = TransformUtil.transform(
+			_ctCollectionLocalService.getCTCollections(
+				QueryUtil.ALL_POS, QueryUtil.ALL_POS),
+			CTCollection::getCtCollectionId);
+		_ctProcessIds = TransformUtil.transform(
+			_ctProcessLocalService.getCTProcesses(
+				QueryUtil.ALL_POS, QueryUtil.ALL_POS),
+			com.liferay.change.tracking.model.CTProcess::getCtProcessId);
+
+		String password = RandomTestUtil.randomString();
+
+		_user = UserTestUtil.addUser(testCompany, password);
+
+		_userCTProcessResource = CTProcessResource.builder(
+		).authentication(
+			_user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+	}
+
+	@After
+	@Override
+	public void tearDown() throws Exception {
+		CTPreferences ctPreferences =
+			_ctPreferencesLocalService.fetchCTPreferences(
+				TestPropsValues.getCompanyId(), TestPropsValues.getUserId());
+
+		if (ctPreferences != null) {
+			_ctPreferencesLocalService.deleteCTPreferences(ctPreferences);
+		}
+
+		for (com.liferay.change.tracking.model.CTProcess ctProcess :
+				_ctProcessLocalService.getCTProcesses(
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS)) {
+
+			if (_ctProcessIds.contains(ctProcess.getCtProcessId())) {
+				continue;
+			}
+
+			_ctProcessLocalService.deleteCTProcess(ctProcess);
+		}
+
+		for (CTCollection ctCollection :
+				_ctCollectionLocalService.getCTCollections(
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS)) {
+
+			if (_ctCollectionIds.contains(ctCollection.getCtCollectionId())) {
+				continue;
+			}
+
+			_ctCollectionLocalService.deleteCTCollection(ctCollection);
+		}
+
+		super.tearDown();
+	}
 
 	@Ignore
 	@Override
@@ -47,6 +123,14 @@ public class CTProcessResourceTest extends BaseCTProcessResourceTestCase {
 	@Test
 	public void testDeleteCTProcessBatch() throws Exception {
 		super.testDeleteCTProcessBatch();
+	}
+
+	@Override
+	@Test
+	public void testGetCTProcess() throws Exception {
+		super.testGetCTProcess();
+
+		_testGetCTProcessWithoutPermission();
 	}
 
 	@Override
@@ -137,9 +221,15 @@ public class CTProcessResourceTest extends BaseCTProcessResourceTestCase {
 	private CTProcess _addCTProcess(String name, String description)
 		throws Exception {
 
+		return _addCTProcess(name, description, TestPropsValues.getUserId());
+	}
+
+	private CTProcess _addCTProcess(
+			String name, String description, long userId)
+		throws Exception {
+
 		CTCollection ctCollection = _ctCollectionLocalService.addCTCollection(
-			null, TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
-			0, name, description);
+			null, TestPropsValues.getCompanyId(), userId, 0, name, description);
 
 		try (SafeCloseable safeCloseable =
 				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
@@ -157,10 +247,37 @@ public class CTProcessResourceTest extends BaseCTProcessResourceTestCase {
 			serviceBuilderCTProcess.getCtProcessId());
 	}
 
+	private void _testGetCTProcessWithoutPermission() throws Exception {
+		CTProcess ctProcess1 = _addCTProcess();
+
+		assertHttpResponseStatusCode(
+			Response.Status.NOT_FOUND.getStatusCode(),
+			_userCTProcessResource.getCTProcessHttpResponse(
+				ctProcess1.getId()));
+
+		CTProcess ctProcess2 = _addCTProcess(
+			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+			_user.getUserId());
+
+		assertEquals(
+			ctProcess2,
+			_userCTProcessResource.getCTProcess(ctProcess2.getId()));
+	}
+
+	private List<Long> _ctCollectionIds;
+
 	@Inject
 	private CTCollectionLocalService _ctCollectionLocalService;
 
 	@Inject
+	private CTPreferencesLocalService _ctPreferencesLocalService;
+
+	private List<Long> _ctProcessIds;
+
+	@Inject
 	private CTProcessLocalService _ctProcessLocalService;
+
+	private User _user;
+	private CTProcessResource _userCTProcessResource;
 
 }

@@ -7,8 +7,8 @@ package com.liferay.frontend.data.set.internal.renderer;
 
 import com.liferay.frontend.data.set.SystemFDSEntry;
 import com.liferay.frontend.data.set.SystemFDSEntryRegistry;
+import com.liferay.frontend.data.set.internal.serializer.CustomFDSSerializer;
 import com.liferay.frontend.data.set.serializer.FDSSerializer;
-import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
@@ -68,9 +68,11 @@ public class FDSRendererImplTest {
 		ReflectionTestUtil.setFieldValue(_fdsRendererImpl, "_portal", portal);
 
 		ReflectionTestUtil.setFieldValue(
-			_fdsRendererImpl, "_reactRenderer", _reactRenderer);
+			_fdsRendererImpl, "_customFDSSerializer", _customFDSSerializer);
 		ReflectionTestUtil.setFieldValue(
-			_fdsRendererImpl, "_serviceTrackerMap", _serviceTrackerMap);
+			_fdsRendererImpl, "_fdsSerializer", _fdsSerializer);
+		ReflectionTestUtil.setFieldValue(
+			_fdsRendererImpl, "_reactRenderer", _reactRenderer);
 		ReflectionTestUtil.setFieldValue(
 			_fdsRendererImpl, "_systemFDSEntryRegistry",
 			_systemFDSEntryRegistry);
@@ -84,18 +86,19 @@ public class FDSRendererImplTest {
 
 	@Test
 	public void testRenderWhenDataSetIsCustom() throws Exception {
-		_registerFDSSerializer(FDSSerializer.TYPE_CUSTOM);
+		_mockCustomFDSSerializer();
 
-		Map<String, Object> props = _render();
+		Map<String, Object> props = _render(true);
 
 		Assert.assertTrue((boolean)props.get("searchAsYouType"));
 		Assert.assertTrue((boolean)props.get("searchSuggestionsEnabled"));
+		Assert.assertTrue((boolean)props.get("showPagination"));
 		Assert.assertTrue((boolean)props.get("showSearch"));
 	}
 
 	@Test
 	public void testRenderWhenDataSetIsSystem() throws Exception {
-		_registerFDSSerializer(FDSSerializer.TYPE_SYSTEM);
+		_mockFDSSerializer(_fdsSerializer);
 
 		Mockito.when(
 			_systemFDSEntryRegistry.getSystemFDSEntry(_FDS_NAME)
@@ -103,33 +106,64 @@ public class FDSRendererImplTest {
 			Mockito.mock(SystemFDSEntry.class)
 		);
 
-		Map<String, Object> props = _render();
+		Map<String, Object> props = _render(true);
 
 		Assert.assertTrue((boolean)props.get("searchAsYouType"));
 		Assert.assertTrue((boolean)props.get("searchSuggestionsEnabled"));
+		Assert.assertTrue((boolean)props.get("showPagination"));
 		Assert.assertTrue((boolean)props.get("showSearch"));
 	}
 
 	@Test
 	public void testRenderWhenDataSetIsViewsOnly() throws Exception {
-		_registerFDSSerializer(FDSSerializer.TYPE_SYSTEM);
+		_mockFDSSerializer(_fdsSerializer);
 
-		Map<String, Object> props = _render();
+		Map<String, Object> props = _render(true);
 
 		Assert.assertFalse(props.containsKey("searchAsYouType"));
 		Assert.assertFalse(props.containsKey("searchSuggestionsEnabled"));
+		Assert.assertTrue((boolean)props.get("showPagination"));
 		Assert.assertFalse((boolean)props.get("showSearch"));
 	}
 
-	private void _registerFDSSerializer(String type) {
-		FDSSerializer fdsSerializer = Mockito.mock(FDSSerializer.class);
+	@Test
+	public void testRenderWhenPaginationIsHiddenByCode() throws Exception {
+		_mockCustomFDSSerializer();
+
+		Map<String, Object> props = _render(false);
+
+		Assert.assertFalse((boolean)props.get("showPagination"));
+	}
+
+	@Test
+	public void testRenderWhenPaginationIsHiddenByTheConfiguration()
+		throws Exception {
+
+		_mockCustomFDSSerializer();
 
 		Mockito.when(
-			fdsSerializer.isAvailable(_FDS_NAME, _httpServletRequest)
+			_customFDSSerializer.serializeShowPagination(
+				_FDS_NAME, _httpServletRequest)
+		).thenReturn(
+			false
+		);
+
+		Map<String, Object> props = _render(true);
+
+		Assert.assertFalse((boolean)props.get("showPagination"));
+	}
+
+	private void _mockCustomFDSSerializer() {
+		Mockito.when(
+			_customFDSSerializer.isAvailable(_FDS_NAME, _httpServletRequest)
 		).thenReturn(
 			true
 		);
 
+		_mockFDSSerializer(_customFDSSerializer);
+	}
+
+	private void _mockFDSSerializer(FDSSerializer fdsSerializer) {
 		Mockito.when(
 			fdsSerializer.serializeSearchAsYouType(
 				_FDS_NAME, _httpServletRequest)
@@ -145,21 +179,26 @@ public class FDSRendererImplTest {
 		);
 
 		Mockito.when(
-			fdsSerializer.serializeShowSearch(_FDS_NAME, _httpServletRequest)
+			fdsSerializer.serializeShowPagination(
+				_FDS_NAME, _httpServletRequest)
 		).thenReturn(
 			true
 		);
 
 		Mockito.when(
-			_serviceTrackerMap.getService(type)
+			fdsSerializer.serializeShowSearch(_FDS_NAME, _httpServletRequest)
 		).thenReturn(
-			fdsSerializer
+			true
 		);
 	}
 
-	private Map<String, Object> _render() throws Exception {
+	private Map<String, Object> _render(boolean showPagination)
+		throws Exception {
+
 		_fdsRendererImpl.render(
 			HashMapBuilder.<String, Object>put(
+				"showPagination", showPagination
+			).put(
 				"showSearch", false
 			).build(),
 			RandomTestUtil.randomString(), _FDS_NAME, _httpServletRequest, null,
@@ -180,13 +219,15 @@ public class FDSRendererImplTest {
 
 	private static final String _FDS_NAME = RandomTestUtil.randomString();
 
+	private final CustomFDSSerializer _customFDSSerializer = Mockito.mock(
+		CustomFDSSerializer.class);
 	private final FDSRendererImpl _fdsRendererImpl = new FDSRendererImpl();
+	private final FDSSerializer _fdsSerializer = Mockito.mock(
+		FDSSerializer.class);
 	private final HttpServletRequest _httpServletRequest = Mockito.mock(
 		HttpServletRequest.class);
 	private final ReactRenderer _reactRenderer = Mockito.mock(
 		ReactRenderer.class);
-	private final ServiceTrackerMap<String, FDSSerializer> _serviceTrackerMap =
-		Mockito.mock(ServiceTrackerMap.class);
 	private final SystemFDSEntryRegistry _systemFDSEntryRegistry = Mockito.mock(
 		SystemFDSEntryRegistry.class);
 

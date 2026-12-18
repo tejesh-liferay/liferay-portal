@@ -17,6 +17,7 @@ import {fromJS, List} from 'immutable';
 import {LanguageIds, ProjectStates, UserRoleNames} from 'shared/util/constants';
 import {Provider} from 'react-redux';
 import {render} from '@testing-library/react';
+import {WorkspacePage} from './mock-page-context';
 
 export function toRD(data) {
 	return new RemoteData({data, loading: false});
@@ -26,20 +27,6 @@ export const mockStoreData = fromJS({
 	accounts: {
 		test: toRD(new Account(fromJS(data.mockAccount('test'))))
 	},
-	cards: {
-		test: {
-			card1: {},
-			card2: {}
-		}
-	},
-	cardTemplates: {
-		card1: data.mockCardTemplate('card1'),
-		card2: data.mockCardTemplate('card2')
-	},
-	currentUser: new RemoteData({
-		data: '23',
-		loading: false
-	}),
 	dataSources: {
 		23: toRD(new DataSource(fromJS(data.mockLiferayDataSource(23)))),
 		24: toRD(new DataSource(fromJS(data.mockCSVDataSource(24)))),
@@ -56,18 +43,6 @@ export const mockStoreData = fromJS({
 	},
 	individuals: {
 		test: toRD(new Individual(fromJS(data.mockIndividual('test'))))
-	},
-	layouts: {
-		1: {
-			contactsCardData: {1: {id: 'cardData1'}, 2: {id: 'cardData2'}},
-			contactsLayoutTemplate: {
-				contactsCardTemplatesList: [['card1']],
-				headerContactsCardTemplates: ['card2'],
-				id: 'layout1',
-				name: 'layoutTemplate'
-			},
-			faroEntity: 'test'
-		}
 	},
 	preferences: {
 		group: {
@@ -177,8 +152,10 @@ export default function mockStore(
 
 export function renderWithStore(Component, props, mapStore = s => s) {
 	return render(
-		<Provider store={mockStore(mapStore(mockStoreData))}>
-			<Component key='child' {...props} />
-		</Provider>
+		<WorkspacePage>
+			<Provider store={mockStore(mapStore(mockStoreData))}>
+				<Component key='child' {...props} />
+			</Provider>
+		</WorkspacePage>
 	);
 }

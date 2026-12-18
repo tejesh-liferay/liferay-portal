@@ -88,10 +88,6 @@ public class RememberMeTokenLocalServiceUtil {
 		getService().deleteExpiredRememberMeTokens(expirationDate);
 	}
 
-	public static void deleteExpiredRememberMeTokens(long userId) {
-		getService().deleteExpiredRememberMeTokens(userId);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -133,6 +129,10 @@ public class RememberMeTokenLocalServiceUtil {
 		RememberMeToken rememberMeToken) {
 
 		return getService().deleteRememberMeToken(rememberMeToken);
+	}
+
+	public static void deleteUserRememberMeTokens(long userId) {
+		getService().deleteUserRememberMeTokens(userId);
 	}
 
 	public static <T> T dslQuery(DSLQuery dslQuery) {
@@ -328,4 +328,4 @@ public class RememberMeTokenLocalServiceUtil {
 	private static volatile RememberMeTokenLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1478070534
+// LIFERAY-SERVICE-BUILDER-HASH:55642396

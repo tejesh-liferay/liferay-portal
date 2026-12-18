@@ -12,9 +12,12 @@ import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.settings.CompanyServiceSettingsLocator;
 import com.liferay.portal.kernel.util.HttpUtil;
+import com.liferay.portal.kernel.util.InetAddressUtil;
 import com.liferay.portal.kernel.webcache.WebCacheItem;
 import com.liferay.portal.kernel.webcache.WebCachePoolUtil;
+import com.liferay.portal.security.key.secret.SecretContextFactory;
 import com.liferay.portal.security.key.secret.SecretResolverUtil;
 import com.liferay.search.experiences.blueprint.exception.InvalidWebCacheItemException;
 import com.liferay.search.experiences.blueprint.exception.PrivateIPAddressException;
@@ -22,7 +25,6 @@ import com.liferay.search.experiences.internal.configuration.IpstackConfiguratio
 
 import java.beans.ExceptionListener;
 
-import java.net.Inet4Address;
 import java.net.InetAddress;
 
 /**
@@ -87,7 +89,12 @@ public class IpstackWebCacheItem implements WebCacheItem {
 			String url = StringBundler.concat(
 				apiURL, _ipAddress, "?access_key=",
 				SecretResolverUtil.resolve(
-					_companyId, _ipstackConfiguration.apiKey()));
+					_companyId,
+					SecretContextFactory.fromSettings(
+						"apiKey",
+						new CompanyServiceSettingsLocator(
+							_companyId, IpstackConfiguration.class.getName())),
+					_ipstackConfiguration.apiKey()));
 
 			JSONObject jsonObject = JSONFactoryUtil.createJSONObject(
 				HttpUtil.URLtoString(url));
@@ -113,14 +120,10 @@ public class IpstackWebCacheItem implements WebCacheItem {
 	private static boolean _isPrivateIPAddress(String ipAddress)
 		throws Exception {
 
-		Inet4Address inet4Address = (Inet4Address)InetAddress.getByName(
-			ipAddress);
+		InetAddress inetAddress = InetAddress.getByName(ipAddress);
 
-		if (inet4Address.isAnyLocalAddress() ||
-			inet4Address.isLinkLocalAddress() ||
-			inet4Address.isLoopbackAddress() ||
-			inet4Address.isMulticastAddress() ||
-			inet4Address.isSiteLocalAddress()) {
+		if (InetAddressUtil.isLocalInetAddress(inetAddress) ||
+			inetAddress.isMulticastAddress()) {
 
 			throw new PrivateIPAddressException(
 				"Unable to resolve private IP address " + ipAddress);

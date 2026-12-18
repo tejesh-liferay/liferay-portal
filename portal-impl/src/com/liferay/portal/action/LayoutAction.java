@@ -5,11 +5,12 @@
 
 package com.liferay.portal.action;
 
+import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
+import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerListFactory;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.audit.AuditMessage;
 import com.liferay.portal.kernel.audit.AuditRouterUtil;
-import com.liferay.portal.kernel.json.JSONObject;
-import com.liferay.portal.kernel.json.JSONUtil;
+import com.liferay.portal.kernel.layout.response.header.contributor.LayoutResponseHeaderContributor;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.login.AuthLoginGroupSettingsUtil;
@@ -19,6 +20,7 @@ import com.liferay.portal.kernel.model.LayoutType;
 import com.liferay.portal.kernel.model.LayoutTypePortlet;
 import com.liferay.portal.kernel.model.Portlet;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.portlet.LiferayPortletRequest;
 import com.liferay.portal.kernel.portlet.PortletContainerUtil;
 import com.liferay.portal.kernel.portlet.PortletURLFactoryUtil;
@@ -245,24 +247,25 @@ public class LayoutAction implements Action {
 		for (Portlet curPortlet : allPortlets) {
 			String curPortletId = curPortlet.getPortletId();
 
-			if (curPortletId.equals(portletId) ||
-				curPortlet.isPartialActionServeResource()) {
+			if (!curPortletId.equals(portletId) &&
+				!curPortlet.isPartialActionServeResource()) {
 
-				BufferCacheServletResponse bufferCacheServletResponse =
-					new BufferCacheServletResponse(httpServletResponse);
-
-				PortletContainerUtil.preparePortlet(
-					httpServletRequest, curPortlet);
-
-				PortletContainerUtil.serveResource(
-					httpServletRequest, bufferCacheServletResponse, curPortlet);
-
-				RenderData renderData = new RenderData(
-					bufferCacheServletResponse.getContentType(),
-					bufferCacheServletResponse.getString());
-
-				renderDataMap.put(curPortletId, renderData);
+				continue;
 			}
+
+			BufferCacheServletResponse bufferCacheServletResponse =
+				new BufferCacheServletResponse(httpServletResponse);
+
+			PortletContainerUtil.preparePortlet(httpServletRequest, curPortlet);
+
+			PortletContainerUtil.serveResource(
+				httpServletRequest, bufferCacheServletResponse, curPortlet);
+
+			RenderData renderData = new RenderData(
+				bufferCacheServletResponse.getContentType(),
+				bufferCacheServletResponse.getString());
+
+			renderDataMap.put(curPortletId, renderData);
 		}
 
 		return RenderStateUtil.generateJSON(
@@ -306,26 +309,11 @@ public class LayoutAction implements Action {
 					AuditRouterUtil.isDeployed()) {
 
 					User realUser = themeDisplay.getRealUser();
-					User user = themeDisplay.getUser();
-
-					JSONObject additionalInfoJSONObject = null;
-
-					if (Validator.isNotNull(themeDisplay.getDoAsUserId()) &&
-						(realUser.getUserId() != user.getUserId())) {
-
-						additionalInfoJSONObject = JSONUtil.put(
-							"doAsUserEmailAddress", user.getEmailAddress()
-						).put(
-							"doAsUserId", user.getUserId()
-						).put(
-							"doAsUserName", user.getFullName()
-						);
-					}
 
 					AuditMessage auditMessage = new AuditMessage(
 						layout.getGroupId(), realUser.getCompanyId(),
 						realUser.getUserId(), realUser.getFullName(), null,
-						additionalInfoJSONObject, Layout.class.getName(),
+						null, Layout.class.getName(),
 						String.valueOf(layout.getPlid()), ActionKeys.VIEW,
 						null);
 
@@ -445,6 +433,9 @@ public class LayoutAction implements Action {
 
 					return null;
 				}
+
+				_contributeResponseHeaders(
+					httpServletRequest, httpServletResponse, layout);
 			}
 
 			return actionMapping.getActionForward("portal.layout");
@@ -479,6 +470,31 @@ public class LayoutAction implements Action {
 		}
 	}
 
+	private void _contributeResponseHeaders(
+		HttpServletRequest httpServletRequest,
+		HttpServletResponse httpServletResponse, Layout layout) {
+
+		for (LayoutResponseHeaderContributor layoutResponseHeaderContributor :
+				_layoutResponseHeaderContributors) {
+
+			try {
+				layoutResponseHeaderContributor.contribute(
+					httpServletRequest, httpServletResponse, layout);
+			}
+			catch (Exception exception) {
+				_log.error(
+					"Unable to contribute response headers for layout " +
+						layout.getPlid(),
+					exception);
+			}
+		}
+	}
+
 	private static final Log _log = LogFactoryUtil.getLog(LayoutAction.class);
+
+	private static final ServiceTrackerList<LayoutResponseHeaderContributor>
+		_layoutResponseHeaderContributors = ServiceTrackerListFactory.open(
+			SystemBundleUtil.getBundleContext(),
+			LayoutResponseHeaderContributor.class);
 
 }

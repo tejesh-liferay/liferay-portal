@@ -12,6 +12,7 @@ import com.liferay.account.service.AccountGroupRelService;
 import com.liferay.account.service.AccountRoleLocalService;
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
+import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
 import com.liferay.asset.link.service.AssetLinkLocalService;
 import com.liferay.asset.list.service.AssetListEntryLocalService;
 import com.liferay.batch.engine.language.LanguageKeyResolver;
@@ -79,11 +80,9 @@ import com.liferay.portal.kernel.service.ThemeLocalService;
 import com.liferay.portal.kernel.service.UserGroupLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
-import com.liferay.portal.kernel.settings.ArchivedSettingsFactory;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.StringUtil;
-import com.liferay.portal.kernel.zip.ZipWriterFactory;
 import com.liferay.portal.language.override.service.PLOEntryLocalService;
 import com.liferay.portal.security.service.access.policy.service.SAPEntryLocalService;
 import com.liferay.segments.service.SegmentsEntryLocalService;
@@ -135,9 +134,9 @@ public class SiteInitializerFactoryImpl implements SiteInitializerFactory {
 			_accountEntryLocalService, _accountEntryOrganizationRelLocalService,
 			_accountGroupLocalService, _accountGroupRelService,
 			_accountResourceFactory, _accountRoleLocalService,
-			_accountRoleResourceFactory, _archivedSettingsFactory,
-			_assetCategoryLocalService, _assetEntryLocalService,
-			_assetLinkLocalService, _assetListEntryLocalService,
+			_accountRoleResourceFactory, _assetCategoryLocalService,
+			_assetEntryLocalService, _assetLinkLocalService,
+			_assetListEntryLocalService, _assetVocabularyLocalService,
 			_blogPostingResourceFactory, _cetManager,
 			_clientExtensionEntryLocalService, _companyLocalService,
 			_configurationProvider, _dataDefinitionResourceFactory,
@@ -179,7 +178,7 @@ public class SiteInitializerFactoryImpl implements SiteInitializerFactory {
 			_themeLocalService, _userAccountResourceFactory,
 			_userGroupLocalService, _userLocalService,
 			_workflowDefinitionLinkLocalService,
-			_workflowDefinitionResourceFactory, _zipWriterFactory);
+			_workflowDefinitionResourceFactory);
 
 		bundleSiteInitializer.setServletContext(
 			ProxyUtil.newDelegateProxyInstance(
@@ -219,9 +218,6 @@ public class SiteInitializerFactoryImpl implements SiteInitializerFactory {
 	private AccountRoleResource.Factory _accountRoleResourceFactory;
 
 	@Reference
-	private ArchivedSettingsFactory _archivedSettingsFactory;
-
-	@Reference
 	private AssetCategoryLocalService _assetCategoryLocalService;
 
 	@Reference
@@ -232,6 +228,9 @@ public class SiteInitializerFactoryImpl implements SiteInitializerFactory {
 
 	@Reference
 	private AssetListEntryLocalService _assetListEntryLocalService;
+
+	@Reference
+	private AssetVocabularyLocalService _assetVocabularyLocalService;
 
 	@Reference
 	private BlogPostingResource.Factory _blogPostingResourceFactory;
@@ -478,8 +477,5 @@ public class SiteInitializerFactoryImpl implements SiteInitializerFactory {
 	@Reference
 	private WorkflowDefinitionResource.Factory
 		_workflowDefinitionResourceFactory;
-
-	@Reference
-	private ZipWriterFactory _zipWriterFactory;
 
 }

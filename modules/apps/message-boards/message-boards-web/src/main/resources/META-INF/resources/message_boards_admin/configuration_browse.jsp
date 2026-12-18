@@ -47,12 +47,11 @@ portletDisplay.setURLBackTitle("message-boards");
 			lg="9"
 		>
 			<h2>
-				<%= mbConfigurationDisplayContext.getTitle() %>
+				<%= HtmlUtil.escape(mbConfigurationDisplayContext.getTitle()) %>
 			</h2>
 
 			<liferay-portlet:actionURL portletConfiguration="<%= true %>" var="configurationActionURL">
 				<portlet:param name="navigation" value="<%= mbConfigurationDisplayContext.getNavigation() %>" />
-				<portlet:param name="serviceName" value="<%= MBConstants.SERVICE_NAME %>" />
 				<portlet:param name="settingsScope" value="group" />
 			</liferay-portlet:actionURL>
 

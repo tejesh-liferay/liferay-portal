@@ -5,15 +5,25 @@
 
 package com.liferay.layout.content.page.editor.web.internal.portlet.action;
 
+import com.liferay.asset.list.model.AssetListEntry;
+import com.liferay.asset.list.model.AssetListEntryAudienceEntryRel;
 import com.liferay.asset.list.model.AssetListEntrySegmentsEntryRel;
+import com.liferay.asset.list.service.AssetListEntryAudienceEntryRelLocalService;
+import com.liferay.asset.list.service.AssetListEntryLocalService;
 import com.liferay.asset.list.service.AssetListEntrySegmentsEntryRelLocalService;
+import com.liferay.audiences.model.AudiencesEntry;
+import com.liferay.audiences.service.AudiencesEntryLocalService;
 import com.liferay.layout.content.page.editor.constants.ContentPageEditorPortletKeys;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
+import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.portlet.JSONPortletResponseUtil;
 import com.liferay.portal.kernel.portlet.bridges.mvc.BaseMVCResourceCommand;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCResourceCommand;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
@@ -54,14 +64,84 @@ public class GetCollectionVariationsMVCResourceCommand
 			_getCollectionVariationsJSONArray(resourceRequest));
 	}
 
+	private JSONArray _getAudienceVariationsJSONArray(
+		long assetListEntryId, ThemeDisplay themeDisplay) {
+
+		List<AssetListEntryAudienceEntryRel> assetListEntryAudienceEntryRels =
+			_assetListEntryAudienceEntryRelLocalService.
+				getAssetListEntryAudienceEntryRels(
+					assetListEntryId, QueryUtil.ALL_POS, QueryUtil.ALL_POS);
+
+		if (assetListEntryAudienceEntryRels.isEmpty()) {
+			return _jsonFactory.createJSONArray();
+		}
+
+		JSONArray jsonArray = _jsonFactory.createJSONArray();
+
+		assetListEntryAudienceEntryRels = ListUtil.sort(
+			assetListEntryAudienceEntryRels,
+			Comparator.comparingInt(
+				AssetListEntryAudienceEntryRel::getPriority));
+
+		for (AssetListEntryAudienceEntryRel assetListEntryAudienceEntryRel :
+				assetListEntryAudienceEntryRels) {
+
+			jsonArray.put(
+				_getAudiencesEntryName(
+					assetListEntryAudienceEntryRel.getAudienceEntryERC(),
+					themeDisplay.getCompanyId()));
+		}
+
+		jsonArray.put(
+			SegmentsEntryConstants.getDefaultSegmentsEntryName(
+				themeDisplay.getLocale()));
+
+		return jsonArray;
+	}
+
+	private String _getAudiencesEntryName(
+		String audienceEntryERC, long companyId) {
+
+		AudiencesEntry audiencesEntry =
+			_audiencesEntryLocalService.
+				fetchAudiencesEntryByExternalReferenceCode(
+					audienceEntryERC, companyId);
+
+		if (audiencesEntry == null) {
+			return audienceEntryERC;
+		}
+
+		return audiencesEntry.getName();
+	}
+
 	private JSONArray _getCollectionVariationsJSONArray(
 			ResourceRequest resourceRequest)
 		throws Exception {
 
-		long assetListEntryId = ParamUtil.getLong(resourceRequest, "classPK");
+		AssetListEntry assetListEntry =
+			_assetListEntryLocalService.fetchAssetListEntry(
+				ParamUtil.getLong(resourceRequest, "classPK"));
 
-		if (assetListEntryId <= 0) {
+		ThemeDisplay themeDisplay = (ThemeDisplay)resourceRequest.getAttribute(
+			WebKeys.THEME_DISPLAY);
+
+		if ((assetListEntry == null) ||
+			!_assetListEntryModelResourcePermission.contains(
+				themeDisplay.getPermissionChecker(), assetListEntry,
+				ActionKeys.VIEW)) {
+
 			return _jsonFactory.createJSONArray();
+		}
+
+		long assetListEntryId = assetListEntry.getAssetListEntryId();
+
+		if (FeatureFlagManagerUtil.isEnabled(
+				themeDisplay.getCompanyId(), "LPD-109242") &&
+			!FeatureFlagManagerUtil.isEnabled(
+				CompanyConstants.SYSTEM, "LPD-78863")) {
+
+			return _getAudienceVariationsJSONArray(
+				assetListEntryId, themeDisplay);
 		}
 
 		List<AssetListEntrySegmentsEntryRel> assetListEntrySegmentsEntryRels =
@@ -74,9 +154,6 @@ public class GetCollectionVariationsMVCResourceCommand
 		}
 
 		JSONArray jsonArray = _jsonFactory.createJSONArray();
-
-		ThemeDisplay themeDisplay = (ThemeDisplay)resourceRequest.getAttribute(
-			WebKeys.THEME_DISPLAY);
 
 		assetListEntrySegmentsEntryRels = ListUtil.sort(
 			assetListEntrySegmentsEntryRels,
@@ -107,8 +184,24 @@ public class GetCollectionVariationsMVCResourceCommand
 	}
 
 	@Reference
+	private AssetListEntryAudienceEntryRelLocalService
+		_assetListEntryAudienceEntryRelLocalService;
+
+	@Reference
+	private AssetListEntryLocalService _assetListEntryLocalService;
+
+	@Reference(
+		target = "(model.class.name=com.liferay.asset.list.model.AssetListEntry)"
+	)
+	private ModelResourcePermission<AssetListEntry>
+		_assetListEntryModelResourcePermission;
+
+	@Reference
 	private AssetListEntrySegmentsEntryRelLocalService
 		_assetListEntrySegmentsEntryRelLocalService;
+
+	@Reference
+	private AudiencesEntryLocalService _audiencesEntryLocalService;
 
 	@Reference
 	private JSONFactory _jsonFactory;

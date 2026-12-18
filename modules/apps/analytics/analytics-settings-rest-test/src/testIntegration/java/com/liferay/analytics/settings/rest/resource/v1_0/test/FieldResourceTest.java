@@ -19,6 +19,7 @@ import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.search.test.util.IdempotentRetryAssert;
 import com.liferay.portal.test.rule.Inject;
 
+import java.util.Arrays;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.Assert;
@@ -100,6 +101,25 @@ public class FieldResourceTest extends BaseFieldResourceTestCase {
 			FieldPeopleConstants.FIELD_CONTACT_NAMES.length +
 				FieldPeopleConstants.FIELD_USER_NAMES.length,
 			totalCount);
+
+		Page<Field> page = fieldResource.getFieldsPeoplePage(
+			"EMAILADDRESS", Pagination.of(1, totalCount), null);
+
+		Assert.assertEquals(
+			Arrays.asList(
+				"emailAddress", "emailAddress", "emailAddressVerified"),
+			TransformUtil.transform(page.getItems(), Field::getName));
+
+		page = fieldResource.getFieldsPeoplePage(
+			".", Pagination.of(1, totalCount), null);
+
+		Assert.assertEquals(0, page.getTotalCount());
+
+		page = fieldResource.getFieldsPeoplePage(
+			"(.*)(.*)(.*)(.*)(.*)(.*)(.*)(.*)(.*)(.*)(.*)(.*)!",
+			Pagination.of(1, totalCount), null);
+
+		Assert.assertEquals(0, page.getTotalCount());
 	}
 
 	@Ignore
@@ -148,9 +168,11 @@ public class FieldResourceTest extends BaseFieldResourceTestCase {
 					int selectedCount = 0;
 
 					for (Field field : fieldsAccountsPage.getItems()) {
-						if (field.getSelected()) {
-							selectedCount += 1;
+						if (!field.getSelected()) {
+							continue;
 						}
+
+						selectedCount += 1;
 					}
 
 					Assert.assertEquals(
@@ -180,9 +202,11 @@ public class FieldResourceTest extends BaseFieldResourceTestCase {
 					int selectedCount = 0;
 
 					for (Field field : fieldsAccountsPage.getItems()) {
-						if (field.getSelected()) {
-							selectedCount += 1;
+						if (!field.getSelected()) {
+							continue;
 						}
+
+						selectedCount += 1;
 					}
 
 					Assert.assertEquals(
@@ -211,9 +235,11 @@ public class FieldResourceTest extends BaseFieldResourceTestCase {
 					int selectedCount = 0;
 
 					for (Field field : fieldsAccountsPage.getItems()) {
-						if (field.getSelected()) {
-							selectedCount += 1;
+						if (!field.getSelected()) {
+							continue;
 						}
+
+						selectedCount += 1;
 					}
 
 					Assert.assertEquals(
@@ -249,9 +275,11 @@ public class FieldResourceTest extends BaseFieldResourceTestCase {
 					int selectedCount = 0;
 
 					for (Field field : fieldsPeoplePage.getItems()) {
-						if (field.getSelected()) {
-							selectedCount += 1;
+						if (!field.getSelected()) {
+							continue;
 						}
+
+						selectedCount += 1;
 					}
 
 					Assert.assertEquals(
@@ -286,9 +314,11 @@ public class FieldResourceTest extends BaseFieldResourceTestCase {
 					int selectedCount = 0;
 
 					for (Field field : fieldsPeoplePage.getItems()) {
-						if (field.getSelected()) {
-							selectedCount += 1;
+						if (!field.getSelected()) {
+							continue;
 						}
+
+						selectedCount += 1;
 					}
 
 					Assert.assertEquals(
@@ -321,9 +351,11 @@ public class FieldResourceTest extends BaseFieldResourceTestCase {
 					int selectedCount = 0;
 
 					for (Field field : fieldsPeoplePage.getItems()) {
-						if (field.getSelected()) {
-							selectedCount += 1;
+						if (!field.getSelected()) {
+							continue;
 						}
+
+						selectedCount += 1;
 					}
 
 					Assert.assertEquals(

@@ -204,15 +204,6 @@ public class DLFileShortcutLocalServiceImpl
 	}
 
 	@Override
-	public void deleteFileShortcut(String externalReferenceCode, long groupId)
-		throws PortalException {
-
-		dlFileShortcutLocalService.deleteFileShortcut(
-			dlFileShortcutPersistence.findByERC_G(
-				externalReferenceCode, groupId));
-	}
-
-	@Override
 	public void deleteFileShortcuts(long toFileEntryId) throws PortalException {
 		List<DLFileShortcut> fileShortcuts =
 			dlFileShortcutPersistence.findByToFileEntryId(toFileEntryId);
@@ -220,13 +211,6 @@ public class DLFileShortcutLocalServiceImpl
 		for (DLFileShortcut fileShortcut : fileShortcuts) {
 			dlFileShortcutLocalService.deleteFileShortcut(fileShortcut);
 		}
-	}
-
-	@Override
-	public void deleteFileShortcuts(long groupId, long folderId)
-		throws PortalException {
-
-		deleteFileShortcuts(groupId, folderId, true);
 	}
 
 	@Override
@@ -240,11 +224,13 @@ public class DLFileShortcutLocalServiceImpl
 		for (DLFileShortcut fileShortcut : fileShortcuts) {
 			TrashHelper trashHelper = _trashHelperSnapshot.get();
 
-			if (includeTrashedEntries ||
-				!trashHelper.isInTrashExplicitly(fileShortcut)) {
+			if (!includeTrashedEntries &&
+				trashHelper.isInTrashExplicitly(fileShortcut)) {
 
-				dlFileShortcutLocalService.deleteFileShortcut(fileShortcut);
+				continue;
 			}
+
+			dlFileShortcutLocalService.deleteFileShortcut(fileShortcut);
 		}
 	}
 
@@ -302,33 +288,6 @@ public class DLFileShortcutLocalServiceImpl
 	@Override
 	public List<DLFileShortcut> getFileShortcuts(long groupId, long folderId) {
 		return dlFileShortcutPersistence.findByG_F(groupId, folderId);
-	}
-
-	@Override
-	public List<DLFileShortcut> getFileShortcuts(
-		long groupId, long folderId, boolean active, int status, int start,
-		int end) {
-
-		return dlFileShortcutPersistence.findByG_F_A_S(
-			groupId, folderId, active, status, start, end);
-	}
-
-	@Override
-	public int getFileShortcutsCount(
-		long groupId, long folderId, boolean active, int status) {
-
-		return dlFileShortcutPersistence.countByG_F_A_S(
-			groupId, folderId, active, status);
-	}
-
-	@Override
-	public List<DLFileShortcut> getGroupFileShortcuts(long groupId) {
-		return dlFileShortcutPersistence.findByGroupId(groupId);
-	}
-
-	@Override
-	public void rebuildTree(long companyId) throws PortalException {
-		_dlFolderLocalService.rebuildTree(companyId);
 	}
 
 	@Override

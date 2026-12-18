@@ -24,6 +24,7 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.OrderByComparator;
+import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.workflow.WorkflowException;
 import com.liferay.portal.workflow.constants.WorkflowDefinitionConstants;
@@ -259,49 +260,6 @@ public class KaleoDefinitionLocalServiceImpl
 	}
 
 	@Override
-	public List<KaleoDefinition> getKaleoDefinitions(
-		boolean active, int start, int end,
-		OrderByComparator<KaleoDefinition> orderByComparator,
-		ServiceContext serviceContext) {
-
-		return kaleoDefinitionPersistence.findByC_A(
-			serviceContext.getCompanyId(), active, start, end,
-			orderByComparator);
-	}
-
-	@Override
-	public List<KaleoDefinition> getKaleoDefinitions(
-		int start, int end,
-		OrderByComparator<KaleoDefinition> orderByComparator,
-		ServiceContext serviceContext) {
-
-		return kaleoDefinitionPersistence.findByCompanyId(
-			serviceContext.getCompanyId(), start, end, orderByComparator);
-	}
-
-	@Override
-	public int getKaleoDefinitionsCount(
-		boolean active, ServiceContext serviceContext) {
-
-		return kaleoDefinitionPersistence.countByC_A(
-			serviceContext.getCompanyId(), active);
-	}
-
-	@Override
-	public int getKaleoDefinitionsCount(ServiceContext serviceContext) {
-		return kaleoDefinitionPersistence.countByCompanyId(
-			serviceContext.getCompanyId());
-	}
-
-	@Override
-	public int getKaleoDefinitionsCount(
-		String name, boolean active, ServiceContext serviceContext) {
-
-		return kaleoDefinitionPersistence.countByC_N_A(
-			serviceContext.getCompanyId(), name, active);
-	}
-
-	@Override
 	public int getKaleoDefinitionsCount(
 		String name, ServiceContext serviceContext) {
 
@@ -392,7 +350,9 @@ public class KaleoDefinitionLocalServiceImpl
 		_validateGroupId(
 			serviceContext.getScopeGroupId(), kaleoDefinition.getScope());
 
-		kaleoDefinition.setExternalReferenceCode(externalReferenceCode);
+		if (Validator.isNotNull(externalReferenceCode)) {
+			kaleoDefinition.setExternalReferenceCode(externalReferenceCode);
+		}
 
 		if (!Objects.equals(
 				kaleoDefinition.getScope(),
@@ -423,8 +383,9 @@ public class KaleoDefinitionLocalServiceImpl
 		kaleoDefinition.setSystem(system);
 		kaleoDefinition.setStatus(
 			EmptyModelManagerUtil.solveEmptyModel(
-				externalReferenceCode, KaleoDefinition.class.getName(),
-				kaleoDefinition.getCompanyId(), 0, kaleoDefinition.getStatus(),
+				kaleoDefinition.getExternalReferenceCode(),
+				KaleoDefinition.class.getName(), kaleoDefinition.getCompanyId(),
+				0, kaleoDefinition.getStatus(),
 				() -> WorkflowConstants.STATUS_DRAFT));
 
 		kaleoDefinition = kaleoDefinitionPersistence.update(kaleoDefinition);

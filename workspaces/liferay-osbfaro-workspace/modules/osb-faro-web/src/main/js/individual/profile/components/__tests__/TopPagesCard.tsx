@@ -3,7 +3,6 @@ import mockStore from 'test/mock-store';
 import React from 'react';
 import TopPagesCard from '../TopPagesCard';
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {
 	mockSitesTopPagesReq,
@@ -13,8 +12,7 @@ import {
 import {Provider} from 'react-redux';
 import {RangeKeyTimeRanges} from 'shared/util/constants';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 const INDIVIDUAL_ID = 'ind-1';
 
@@ -36,9 +34,9 @@ const MOCK_CONTEXT = {
 
 const renderTopPagesCard = () =>
 	render(
-		<Provider store={mockStore()}>
-			<BasePage.Context.Provider value={MOCK_CONTEXT}>
-				<MemoryRouter>
+		<WorkspacePage>
+			<Provider store={mockStore()}>
+				<BasePage.Context.Provider value={MOCK_CONTEXT}>
 					<MockedProvider
 						addTypename={false}
 						mocks={[
@@ -58,9 +56,9 @@ const renderTopPagesCard = () =>
 					>
 						<TopPagesCard />
 					</MockedProvider>
-				</MemoryRouter>
-			</BasePage.Context.Provider>
-		</Provider>
+				</BasePage.Context.Provider>
+			</Provider>
+		</WorkspacePage>
 	);
 
 const mockEmptyIndividualTopPagesReq = () => ({
@@ -78,9 +76,9 @@ const mockEmptyIndividualTopPagesReq = () => ({
 
 const renderTopPagesCardWithoutPages = () =>
 	render(
-		<Provider store={mockStore()}>
-			<BasePage.Context.Provider value={MOCK_CONTEXT}>
-				<MemoryRouter>
+		<WorkspacePage>
+			<Provider store={mockStore()}>
+				<BasePage.Context.Provider value={MOCK_CONTEXT}>
 					<MockedProvider
 						addTypename={false}
 						mocks={[
@@ -91,9 +89,9 @@ const renderTopPagesCardWithoutPages = () =>
 					>
 						<TopPagesCard />
 					</MockedProvider>
-				</MemoryRouter>
-			</BasePage.Context.Provider>
-		</Provider>
+				</BasePage.Context.Provider>
+			</Provider>
+		</WorkspacePage>
 	);
 
 /**
@@ -103,24 +101,24 @@ const renderTopPagesCardWithoutPages = () =>
 
 const renderTopPagesCardWithoutIndividual = () =>
 	render(
-		<Provider store={mockStore()}>
-			<BasePage.Context.Provider
-				value={{
-					...MOCK_CONTEXT,
-					individualId: undefined,
-					individualName: undefined,
-				}}
-			>
-				<MemoryRouter>
+		<WorkspacePage>
+			<Provider store={mockStore()}>
+				<BasePage.Context.Provider
+					value={{
+						...MOCK_CONTEXT,
+						individualId: undefined,
+						individualName: undefined,
+					}}
+				>
 					<MockedProvider
 						addTypename={false}
 						mocks={[mockTimeRangeReq(), mockPreferenceReq()]}
 					>
 						<TopPagesCard />
 					</MockedProvider>
-				</MemoryRouter>
-			</BasePage.Context.Provider>
-		</Provider>
+				</BasePage.Context.Provider>
+			</Provider>
+		</WorkspacePage>
 	);
 
 describe('TopPagesCard', () => {
@@ -132,9 +130,9 @@ describe('TopPagesCard', () => {
 		await waitForLoadingToBeRemoved(container);
 
 		expect(screen.getByText('TOP PAGES')).toBeInTheDocument();
-		expect(screen.getByText('Visited Pages')).toBeInTheDocument();
-		expect(screen.getByText('Entrance Pages')).toBeInTheDocument();
-		expect(screen.getByText('Exit Pages')).toBeInTheDocument();
+		expect(screen.getByText(/^visited pages$/i)).toBeInTheDocument();
+		expect(screen.getByText(/^entrance pages$/i)).toBeInTheDocument();
+		expect(screen.getByText(/^exit pages$/i)).toBeInTheDocument();
 	});
 
 	it('should render the unique visitors of the pages of the individual', async () => {
@@ -156,11 +154,9 @@ describe('TopPagesCard', () => {
 			.closest('a')
 			?.getAttribute('href');
 
-		expect(href).toContain(
-			'/workspace/456/123/sites/pages/overview/123/My%20asset%20A'
+		expect(href).toBe(
+			'/page-overview?individualId=ind-1&individualName=Jane+Doe&title=My+asset+A&touchpoint=123'
 		);
-		expect(href).toContain('individualId=ind-1');
-		expect(href).toContain('individualName=Jane+Doe');
 	});
 
 	it('should sort by entrances on the entrance pages tab', async () => {
@@ -168,7 +164,7 @@ describe('TopPagesCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		fireEvent.click(screen.getByText('Entrance Pages'));
+		fireEvent.click(screen.getByText(/^entrance pages$/i));
 
 		expect(await screen.findByText('My asset A')).toBeInTheDocument();
 		expect(screen.getByText('10')).toBeInTheDocument();
@@ -179,16 +175,18 @@ describe('TopPagesCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		expect(screen.queryByText('View All')).toBeNull();
+		expect(screen.queryByText(/^view all$/i)).toBeNull();
 	});
 
 	it('should request nothing while the individual is unknown', async () => {
 		renderTopPagesCardWithoutIndividual();
 
 		expect(
-			await screen.findByText('No Pages Available')
+			await screen.findByText(/^no pages available$/i)
 		).toBeInTheDocument();
-		expect(screen.queryByText('An unexpected error occurred.')).toBeNull();
+		expect(
+			screen.queryByText(/^an unexpected error occurred\.$/i)
+		).toBeNull();
 	});
 
 	it('should render the empty state when the individual has no pages', async () => {
@@ -197,10 +195,10 @@ describe('TopPagesCard', () => {
 		await waitForLoadingToBeRemoved(container);
 
 		expect(
-			await screen.findByText('No Pages Available')
+			await screen.findByText(/^no pages available$/i)
 		).toBeInTheDocument();
 		expect(
-			screen.getByText('Pages will appear here when available.')
+			screen.getByText(/^pages will appear here when available\.$/i)
 		).toBeInTheDocument();
 	});
 });

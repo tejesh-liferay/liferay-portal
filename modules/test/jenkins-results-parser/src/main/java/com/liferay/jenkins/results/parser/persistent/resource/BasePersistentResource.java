@@ -121,7 +121,7 @@ public abstract class BasePersistentResource implements PersistentResource {
 
 			boolean allSucceeded = true;
 
-			String dataS3ObjectPath = _getDataS3ObjectPath();
+			String dataS3ObjectPath = getDataS3ObjectPath();
 
 			try {
 				if (CloudBucketUtil.isS3ObjectPathAvailable(dataS3ObjectPath)) {
@@ -225,7 +225,7 @@ public abstract class BasePersistentResource implements PersistentResource {
 			return _dataJSONObject;
 		}
 
-		String dataS3ObjectPath = _getDataS3ObjectPath();
+		String dataS3ObjectPath = getDataS3ObjectPath();
 
 		if (!CloudBucketUtil.isS3ObjectPathAvailable(dataS3ObjectPath)) {
 			return null;
@@ -238,6 +238,11 @@ public abstract class BasePersistentResource implements PersistentResource {
 		catch (Exception exception) {
 			throw new RuntimeException(exception);
 		}
+	}
+
+	protected String getDataS3ObjectPath() {
+		return JenkinsResultsParserUtil.combine(
+			getBaseS3ObjectPath(), "/data.json.gz");
 	}
 
 	protected synchronized Properties getStartProperties() {
@@ -310,6 +315,10 @@ public abstract class BasePersistentResource implements PersistentResource {
 		return _buildCachingEnabled;
 	}
 
+	protected boolean isBuildDiscarded(String buildURL) {
+		return !JenkinsAPIUtil.isBuildAvailable(buildURL);
+	}
+
 	protected boolean isController() {
 		return Objects.equals(
 			getCurrentTopLevelBuildURL(), getControllerBuildURL());
@@ -326,8 +335,19 @@ public abstract class BasePersistentResource implements PersistentResource {
 			return false;
 		}
 
-		JSONObject apiJSONObject = JenkinsAPIUtil.getAPIJSONObject(
-			controllerBuildURL, "result");
+		JSONObject apiJSONObject;
+
+		try {
+			apiJSONObject = JenkinsAPIUtil.getAPIJSONObject(
+				controllerBuildURL, "result");
+		}
+		catch (RuntimeException runtimeException) {
+			if (isBuildDiscarded(controllerBuildURL)) {
+				return true;
+			}
+
+			throw runtimeException;
+		}
 
 		return !JenkinsResultsParserUtil.isNullOrEmpty(
 			apiJSONObject.optString("result"));
@@ -380,7 +400,7 @@ public abstract class BasePersistentResource implements PersistentResource {
 
 		try {
 			CloudBucketUtil.uploadS3Object(
-				String.valueOf(dataJSONObject), _getDataS3ObjectPath());
+				String.valueOf(dataJSONObject), getDataS3ObjectPath());
 		}
 		catch (IOException ioException) {
 			throw new RuntimeException(ioException);
@@ -425,11 +445,6 @@ public abstract class BasePersistentResource implements PersistentResource {
 		}
 
 		return _artifacts;
-	}
-
-	private String _getDataS3ObjectPath() {
-		return JenkinsResultsParserUtil.combine(
-			getBaseS3ObjectPath(), "/data.json.gz");
 	}
 
 	private boolean _touchArtifacts() {

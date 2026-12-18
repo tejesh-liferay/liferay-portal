@@ -79,13 +79,17 @@ test(
 
 		await journalPage.changeView('table');
 
-		await expect(page.getByRole('cell', {name: 'Title'})).toBeVisible();
-
 		await expect(
-			page.getByRole('cell', {name: 'Description'})
+			page.getByRole('columnheader', {name: 'Title'})
 		).toBeVisible();
 
-		await expect(page.getByRole('cell', {name: 'Author'})).toBeVisible();
+		await expect(
+			page.getByRole('columnheader', {name: 'Description'})
+		).toBeVisible();
+
+		await expect(
+			page.getByRole('columnheader', {name: 'Author'})
+		).toBeVisible();
 
 		await expect(
 			page.getByRole('cell', {exact: true, name: 'Web Content'})
@@ -95,20 +99,24 @@ test(
 			page.getByRole('cell', {exact: true, name: 'Folders'})
 		).toBeVisible();
 
-		await expect(page.getByRole('cell', {name: 'Status'})).toBeVisible();
-
-		await expect(page.getByRole('cell', {name: 'Type'})).toBeVisible();
-
 		await expect(
-			page.getByRole('cell', {name: 'Modified Date'})
+			page.getByRole('columnheader', {name: 'Status'})
 		).toBeVisible();
 
 		await expect(
-			page.getByRole('cell', {name: 'Display Date'})
+			page.getByRole('columnheader', {name: 'Type'})
 		).toBeVisible();
 
 		await expect(
-			page.getByRole('cell', {name: 'Create Date'})
+			page.getByRole('columnheader', {name: 'Modified Date'})
+		).toBeVisible();
+
+		await expect(
+			page.getByRole('columnheader', {name: 'Display Date'})
+		).toBeVisible();
+
+		await expect(
+			page.getByRole('columnheader', {name: 'Create Date'})
 		).toBeVisible();
 	}
 );
@@ -577,3 +585,63 @@ test('Correct order must be applied when searching', async ({
 	await journalPage.assertJournalArticlePosition(1, title2);
 	await journalPage.assertJournalArticlePosition(2, title1);
 });
+
+test(
+	'Ensure the related asset type is shown as text',
+	{
+		tag: '@LPD-119552',
+	},
+	async ({apiHelpers, journalPage, page, site}) => {
+		const randomString = getRandomString();
+
+		const structureName = `<b>${randomString}</b>`;
+
+		await test.step('Add a web content related to a web content of a structure with markup in its name', async () => {
+			const structure = await apiHelpers.dataEngine.createStructure(
+				site.id,
+				getDataStructureDefinition({
+					defaultLanguageId: 'en_US',
+					fields: [{fieldType: 'text', name: 'Text'}],
+					name: structureName,
+				})
+			);
+
+			const relatedStructuredContent =
+				await apiHelpers.headlessDelivery.postStructuredContent({
+					contentStructureId: Number(structure.id),
+					datePublished: null,
+					siteId: site.id,
+					title: 'Related Web Content',
+				});
+
+			await apiHelpers.headlessDelivery.postStructuredContent({
+				contentStructureId:
+					await getBasicWebContentStructureId(apiHelpers),
+				datePublished: null,
+				relatedContents: [
+					{
+						contentType: 'StructuredContent',
+						id: relatedStructuredContent.id,
+						title: 'Related Web Content',
+					},
+				],
+				siteId: site.id,
+				title: 'Basic Web Content',
+			});
+		});
+
+		await test.step('Ensure the related asset type is shown as text', async () => {
+			await journalPage.goto(site.friendlyUrlPath);
+
+			await page.getByRole('link', {name: 'Basic Web Content'}).click();
+
+			await expect(
+				page.locator('.list-group-subtitle', {hasText: randomString})
+			).toHaveText(structureName);
+
+			await expect(
+				page.locator('b', {hasText: randomString})
+			).toHaveCount(0);
+		});
+	}
+);

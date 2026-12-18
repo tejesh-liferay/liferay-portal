@@ -1,7 +1,7 @@
 create index IX_F7FFBCCA on CDiscountCAccountGroupRel (commerceAccountGroupId);
 create unique index IX_9D768AF5 on CDiscountCAccountGroupRel (commerceDiscountId, commerceAccountGroupId);
 
-create unique index IX_A7A710FC on CommerceDiscount (companyId, couponCode[$COLUMN_LENGTH:75$], active_);
+create index IX_A7A710FC on CommerceDiscount (companyId, couponCode[$COLUMN_LENGTH:75$], active_);
 create unique index IX_D294CDB7 on CommerceDiscount (companyId, externalReferenceCode[$COLUMN_LENGTH:75$]);
 create index IX_1CCF5211 on CommerceDiscount (companyId, status, active_, levelType[$COLUMN_LENGTH:75$]);
 create index IX_52CB3DB8 on CommerceDiscount (status, displayDate);
@@ -23,4 +23,3 @@ create index IX_CB9E6769 on CommerceDiscountRule (commerceDiscountId);
 create unique index IX_5FF70F89 on CommerceDiscountRule (externalReferenceCode[$COLUMN_LENGTH:75$], companyId);
 
 create index IX_28CE20FF on CommerceDiscountUsageEntry (commerceDiscountId, commerceAccountId, commerceOrderId);
-create index IX_E40C6220 on CommerceDiscountUsageEntry (commerceDiscountId, commerceOrderId);

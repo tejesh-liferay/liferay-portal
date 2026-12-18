@@ -10,12 +10,16 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
 import com.liferay.portal.kernel.dao.orm.QueryDefinition;
+import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
+import com.liferay.portal.kernel.security.permission.resource.WorkflowedModelPermissionLogic;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.util.CalendarFactoryUtil;
@@ -31,10 +35,9 @@ import com.liferay.rss.model.SyndContent;
 import com.liferay.rss.model.SyndEntry;
 import com.liferay.rss.model.SyndFeed;
 import com.liferay.rss.model.SyndLink;
-import com.liferay.rss.model.SyndModelFactory;
 import com.liferay.rss.util.RSSUtil;
 import com.liferay.subscription.service.SubscriptionLocalService;
-import com.liferay.wiki.configuration.WikiGroupServiceOverriddenConfiguration;
+import com.liferay.wiki.configuration.WikiGroupServiceConfiguration;
 import com.liferay.wiki.constants.WikiConstants;
 import com.liferay.wiki.constants.WikiPageConstants;
 import com.liferay.wiki.constants.WikiPortletKeys;
@@ -231,6 +234,12 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 		_wikiNodeModelResourcePermission.check(
 			getPermissionChecker(), nodeId, ActionKeys.ADD_ATTACHMENT);
 
+		WikiPage templatePage = wikiPageLocalService.getPage(
+			templateNodeId, templateTitle);
+
+		_wikiPageModelResourcePermission.check(
+			getPermissionChecker(), templatePage, ActionKeys.VIEW);
+
 		wikiPageLocalService.copyPageAttachments(
 			getUserId(), templateNodeId, templateTitle, nodeId, title);
 	}
@@ -246,6 +255,8 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 
 		_wikiPageModelResourcePermission.check(
 			getPermissionChecker(), page, ActionKeys.DELETE);
+
+		_checkPermission(page);
 
 		wikiPageLocalService.deletePage(page);
 	}
@@ -433,11 +444,13 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 					break;
 				}
 
-				if (_wikiPageModelResourcePermission.contains(
+				if (!_wikiPageModelResourcePermission.contains(
 						getPermissionChecker(), page, ActionKeys.VIEW)) {
 
-					pages.add(page);
+					continue;
 				}
+
+				pages.add(page);
 			}
 		}
 
@@ -664,8 +677,23 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 				getPermissionChecker(), page, ActionKeys.VIEW);
 		}
 
-		List<WikiPage> pages = wikiPageLocalService.getPages(
-			nodeId, title, 0, max, PageCreateDateComparator.getInstance(true));
+		List<WikiPage> pages = new ArrayList<>();
+
+		for (WikiPage curPage :
+				wikiPageLocalService.getPages(
+					nodeId, title, QueryUtil.ALL_POS, QueryUtil.ALL_POS,
+					PageCreateDateComparator.getInstance(true))) {
+
+			if (pages.size() >= max) {
+				break;
+			}
+
+			if (!_hasPermission(curPage, getPermissionChecker())) {
+				continue;
+			}
+
+			pages.add(curPage);
+		}
 
 		return _exportToRSS(
 			title, title, type, version, displayStyle, feedURL, entryURL,
@@ -851,12 +879,12 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 			ServiceContext serviceContext)
 		throws PortalException {
 
-		WikiPage page = wikiPagePersistence.fetchByN_T_H_First(
-			nodeId, title, true, null);
+		WikiPage page = wikiPagePersistence.fetchByN_T_First(
+			nodeId, title, null);
 
 		if (page == null) {
 			_wikiNodeModelResourcePermission.check(
-				getPermissionChecker(), nodeId, ActionKeys.VIEW);
+				getPermissionChecker(), nodeId, ActionKeys.ADD_PAGE);
 		}
 		else {
 			_wikiPageModelResourcePermission.check(
@@ -868,6 +896,28 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 			format, parentTitle, redirectTitle, serviceContext);
 	}
 
+	private void _checkPermission(WikiPage page) throws PortalException {
+		for (WikiPage childPage :
+				wikiPagePersistence.findByN_P(
+					page.getNodeId(), page.getTitle())) {
+
+			_wikiPageModelResourcePermission.check(
+				getPermissionChecker(), childPage, ActionKeys.DELETE);
+
+			_checkPermission(childPage);
+		}
+
+		for (WikiPage redirectorPage :
+				wikiPagePersistence.findByN_R(
+					page.getNodeId(), page.getTitle())) {
+
+			_wikiPageModelResourcePermission.check(
+				getPermissionChecker(), redirectorPage, ActionKeys.DELETE);
+
+			_checkPermission(redirectorPage);
+		}
+	}
+
 	private String _exportToRSS(
 			String name, String description, String type, double version,
 			String displayStyle, String feedURL, String entryURL,
@@ -875,7 +925,7 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 			Locale locale)
 		throws PortalException {
 
-		SyndFeed syndFeed = _syndModelFactory.createSyndFeed();
+		SyndFeed syndFeed = new SyndFeed();
 
 		syndFeed.setDescription(description);
 
@@ -888,11 +938,11 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 		StringBundler sb = new StringBundler(6);
 
 		for (WikiPage page : pages) {
-			SyndEntry syndEntry = _syndModelFactory.createSyndEntry();
+			SyndEntry syndEntry = new SyndEntry();
 
 			syndEntry.setAuthor(_portal.getUserName(page));
 
-			SyndContent syndContent = _syndModelFactory.createSyndContent();
+			SyndContent syndContent = new SyndContent();
 
 			syndContent.setType(RSSUtil.ENTRY_TYPE_DEFAULT);
 
@@ -946,18 +996,17 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 				String value = null;
 
 				if (displayStyle.equals(RSSUtil.DISPLAY_STYLE_ABSTRACT)) {
-					WikiGroupServiceOverriddenConfiguration
-						wikiGroupServiceOverriddenConfiguration =
+					WikiGroupServiceConfiguration
+						wikiGroupServiceConfiguration =
 							_configurationProvider.getConfiguration(
-								WikiGroupServiceOverriddenConfiguration.class,
+								WikiGroupServiceConfiguration.class,
 								new GroupServiceSettingsLocator(
 									page.getGroupId(),
 									WikiConstants.SERVICE_NAME));
 
 					value = StringUtil.shorten(
 						_htmlParser.extractText(page.getContent()),
-						wikiGroupServiceOverriddenConfiguration.
-							rssAbstractLength(),
+						wikiGroupServiceConfiguration.rssAbstractLength(),
 						StringPool.BLANK);
 				}
 				else if (displayStyle.equals(RSSUtil.DISPLAY_STYLE_TITLE)) {
@@ -1002,7 +1051,7 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 
 		syndFeed.setLinks(syndLinks);
 
-		SyndLink syndLinkSelf = _syndModelFactory.createSyndLink();
+		SyndLink syndLinkSelf = new SyndLink();
 
 		syndLinks.add(syndLinkSelf);
 
@@ -1016,8 +1065,32 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 		return _rssExporter.export(syndFeed);
 	}
 
+	private boolean _hasPermission(
+			WikiPage page, PermissionChecker permissionChecker)
+		throws PortalException {
+
+		WorkflowedModelPermissionLogic<WikiPage>
+			workflowedModelPermissionLogic =
+				new WorkflowedModelPermissionLogic<>(
+					_wikiPageModelResourcePermission, _groupLocalService,
+					WikiPage::getResourcePrimKey);
+
+		Boolean permission = workflowedModelPermissionLogic.contains(
+			permissionChecker, WikiPage.class.getName(), page, ActionKeys.VIEW);
+
+		if (permission != null) {
+			return permission;
+		}
+
+		return _wikiPageModelResourcePermission.contains(
+			permissionChecker, page, ActionKeys.VIEW);
+	}
+
 	@Reference
 	private ConfigurationProvider _configurationProvider;
+
+	@Reference
+	private GroupLocalService _groupLocalService;
 
 	@Reference
 	private HtmlParser _htmlParser;
@@ -1033,9 +1106,6 @@ public class WikiPageServiceImpl extends WikiPageServiceBaseImpl {
 
 	@Reference
 	private SubscriptionLocalService _subscriptionLocalService;
-
-	@Reference
-	private SyndModelFactory _syndModelFactory;
 
 	@Reference
 	private WikiEngineRenderer _wikiEngineRenderer;

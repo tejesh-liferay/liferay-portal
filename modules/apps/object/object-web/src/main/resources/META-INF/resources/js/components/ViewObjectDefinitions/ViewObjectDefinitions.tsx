@@ -26,6 +26,7 @@ import ObjectFoldersSideBar from './ObjectFoldersSidebar';
 import {
 	canCreateInObjectFolder,
 	deleteObjectDefinition,
+	getDefaultObjectFolder,
 	getObjectDefinitionsFilter,
 	getObjectFolderActions,
 } from './objectDefinitionUtil';
@@ -290,7 +291,7 @@ export default function ViewObjectDefinitions({
 
 		window.history.replaceState(null, '', currentURL.href);
 
-		setSelectedObjectFolder(allObjectFolders.items[0]);
+		setSelectedObjectFolder(getDefaultObjectFolder(allObjectFolders.items));
 	};
 
 	useEffect(() => {
@@ -487,7 +488,7 @@ export default function ViewObjectDefinitions({
 											description: Liferay.Language.get(
 												'create-your-first-object-or-import-an-existing-one-to-start-working-with-object-folders'
 											),
-											image: '/states/empty_state.svg',
+											symbol: 'empty-state',
 											title: Liferay.Language.get(
 												'no-objects-created-yet'
 											),

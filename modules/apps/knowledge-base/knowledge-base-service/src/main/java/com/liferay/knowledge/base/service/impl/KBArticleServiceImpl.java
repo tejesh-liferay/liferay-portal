@@ -21,11 +21,13 @@ import com.liferay.knowledge.base.service.base.KBArticleServiceBaseImpl;
 import com.liferay.knowledge.base.util.KnowledgeBaseUtil;
 import com.liferay.knowledge.base.util.comparator.KBArticleModifiedDateComparator;
 import com.liferay.knowledge.base.util.comparator.KBArticlePriorityComparator;
+import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.dao.search.SearchContainer;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.lock.Lock;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
@@ -38,6 +40,8 @@ import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.security.permission.resource.PortletResourcePermission;
+import com.liferay.portal.kernel.security.permission.resource.WorkflowedModelPermissionLogic;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ArrayUtil;
@@ -55,7 +59,6 @@ import com.liferay.rss.model.SyndContent;
 import com.liferay.rss.model.SyndEntry;
 import com.liferay.rss.model.SyndFeed;
 import com.liferay.rss.model.SyndLink;
-import com.liferay.rss.model.SyndModelFactory;
 import com.liferay.rss.util.RSSUtil;
 
 import java.io.InputStream;
@@ -92,7 +95,9 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 			ServiceContext serviceContext)
 		throws PortalException {
 
-		_checkKBArticlePermissions(portletId, serviceContext);
+		_checkPortletResourcePermission(
+			KBActionKeys.ADD_KB_ARTICLE, serviceContext.getScopeGroupId(),
+			portletId);
 
 		return kbArticleLocalService.addKBArticle(
 			externalReferenceCode, getUserId(), parentResourceClassNameId,
@@ -169,10 +174,12 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 				kbArticleLocalService.getKBArticles(
 					resourcePrimKeys, WorkflowConstants.STATUS_ANY, null)) {
 
-			if (kbArticle.getGroupId() != groupId) {
-				_kbArticleModelResourcePermission.check(
-					getPermissionChecker(), kbArticle, KBActionKeys.DELETE);
+			if (kbArticle.getGroupId() == groupId) {
+				continue;
 			}
+
+			_kbArticleModelResourcePermission.check(
+				getPermissionChecker(), kbArticle, KBActionKeys.DELETE);
 		}
 
 		kbArticleLocalService.deleteKBArticles(resourcePrimKeys);
@@ -207,11 +214,11 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 	public KBArticle fetchFirstChildKBArticle(
 		long groupId, long parentResourcePrimKey) {
 
-		List<KBArticle> kbArticles =
+		List<KBArticle> kbArticles = _getViewableLatestKBArticles(
 			kbArticlePersistence.filterFindByG_P_L_NotS(
 				groupId, parentResourcePrimKey, true,
-				WorkflowConstants.STATUS_IN_TRASH, 0, 1,
-				KBArticlePriorityComparator.getInstance(true));
+				WorkflowConstants.STATUS_IN_TRASH),
+			KBArticlePriorityComparator.getInstance(true));
 
 		if (kbArticles.isEmpty()) {
 			return null;
@@ -261,14 +268,7 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 		KBArticle kbArticle = kbArticleLocalService.fetchLatestKBArticle(
 			resourcePrimKey, status);
 
-		if ((kbArticle != null) &&
-			_kbArticleModelResourcePermission.contains(
-				getPermissionChecker(), kbArticle, ActionKeys.VIEW)) {
-
-			return kbArticle;
-		}
-
-		return null;
+		return _getViewableKBArticle(kbArticle);
 	}
 
 	@Override
@@ -280,14 +280,7 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 			kbArticleLocalService.fetchLatestKBArticleByExternalReferenceCode(
 				groupId, externalReferenceCode);
 
-		if ((kbArticle != null) &&
-			_kbArticleModelResourcePermission.contains(
-				getPermissionChecker(), kbArticle, ActionKeys.VIEW)) {
-
-			return kbArticle;
-		}
-
-		return null;
+		return _getViewableKBArticle(kbArticle);
 	}
 
 	@Override
@@ -299,14 +292,7 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 			kbArticleLocalService.fetchLatestKBArticleByUrlTitle(
 				groupId, kbFolderId, urlTitle, status);
 
-		if ((kbArticle != null) &&
-			_kbArticleModelResourcePermission.contains(
-				getPermissionChecker(), kbArticle, ActionKeys.VIEW)) {
-
-			return kbArticle;
-		}
-
-		return null;
+		return _getViewableKBArticle(kbArticle);
 	}
 
 	@Override
@@ -347,9 +333,12 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 		OrderByComparator<KBArticle> orderByComparator) {
 
 		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.filterFindByG_L_NotS(
-				groupId, true, WorkflowConstants.STATUS_IN_TRASH, start, end,
-				orderByComparator);
+			return ListUtil.subList(
+				_getViewableLatestKBArticles(
+					kbArticlePersistence.filterFindByG_L_NotS(
+						groupId, true, WorkflowConstants.STATUS_IN_TRASH),
+					orderByComparator),
+				start, end);
 		}
 		else if (status == WorkflowConstants.STATUS_APPROVED) {
 			return kbArticlePersistence.filterFindByG_M_NotS(
@@ -357,22 +346,25 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 				orderByComparator);
 		}
 
-		return kbArticlePersistence.filterFindByG_S(
-			groupId, status, start, end, orderByComparator);
+		return ListUtil.subList(
+			_getViewableKBArticles(
+				kbArticlePersistence.filterFindByG_S(
+					groupId, status, QueryUtil.ALL_POS, QueryUtil.ALL_POS,
+					orderByComparator)),
+			start, end);
 	}
 
 	@Override
 	public int getGroupKBArticlesCount(long groupId, int status) {
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.filterCountByG_L_NotS(
-				groupId, true, WorkflowConstants.STATUS_IN_TRASH);
-		}
-		else if (status == WorkflowConstants.STATUS_APPROVED) {
+		if (status == WorkflowConstants.STATUS_APPROVED) {
 			return kbArticlePersistence.filterCountByG_M_NotS(
 				groupId, true, WorkflowConstants.STATUS_IN_TRASH);
 		}
 
-		return kbArticlePersistence.filterCountByG_S(groupId, status);
+		List<KBArticle> kbArticles = getGroupKBArticles(
+			groupId, status, QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
+
+		return kbArticles.size();
 	}
 
 	@Override
@@ -404,10 +396,21 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 	public KBArticle getKBArticle(long resourcePrimKey, int version)
 		throws PortalException {
 
-		_kbArticleModelResourcePermission.check(
-			getPermissionChecker(), resourcePrimKey, KBActionKeys.VIEW);
+		PermissionChecker permissionChecker = getPermissionChecker();
 
-		return kbArticleLocalService.getKBArticle(resourcePrimKey, version);
+		_kbArticleModelResourcePermission.check(
+			permissionChecker, resourcePrimKey, KBActionKeys.VIEW);
+
+		KBArticle kbArticle = kbArticleLocalService.getKBArticle(
+			resourcePrimKey, version);
+
+		if (!_hasPermission(kbArticle, permissionChecker)) {
+			throw new PrincipalException.MustHavePermission(
+				permissionChecker, KBArticle.class.getName(), resourcePrimKey,
+				KBActionKeys.VIEW);
+		}
+
+		return kbArticle;
 	}
 
 	@Override
@@ -538,26 +541,42 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 		OrderByComparator<KBArticle> orderByComparator) {
 
 		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.filterFindByR_G_NotS(
-				resourcePrimKey, groupId, WorkflowConstants.STATUS_IN_TRASH,
-				start, end, orderByComparator);
+			return ListUtil.subList(
+				_getViewableKBArticles(
+					kbArticlePersistence.filterFindByR_G_NotS(
+						resourcePrimKey, groupId,
+						WorkflowConstants.STATUS_IN_TRASH, QueryUtil.ALL_POS,
+						QueryUtil.ALL_POS, orderByComparator)),
+				start, end);
+		}
+		else if (status == WorkflowConstants.STATUS_APPROVED) {
+			return kbArticlePersistence.filterFindByR_G_S(
+				resourcePrimKey, groupId, status, start, end,
+				orderByComparator);
 		}
 
-		return kbArticlePersistence.filterFindByR_G_S(
-			resourcePrimKey, groupId, status, start, end, orderByComparator);
+		return ListUtil.subList(
+			_getViewableKBArticles(
+				kbArticlePersistence.filterFindByR_G_S(
+					resourcePrimKey, groupId, status, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, orderByComparator)),
+			start, end);
 	}
 
 	@Override
 	public int getKBArticleVersionsCount(
 		long groupId, long resourcePrimKey, int status) {
 
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.filterCountByR_G_NotS(
-				resourcePrimKey, groupId, WorkflowConstants.STATUS_IN_TRASH);
+		if (status == WorkflowConstants.STATUS_APPROVED) {
+			return kbArticlePersistence.filterCountByR_G_S(
+				resourcePrimKey, groupId, status);
 		}
 
-		return kbArticlePersistence.filterCountByR_G_S(
-			resourcePrimKey, groupId, status);
+		List<KBArticle> kbArticles = getKBArticleVersions(
+			groupId, resourcePrimKey, status, QueryUtil.ALL_POS,
+			QueryUtil.ALL_POS, null);
+
+		return kbArticles.size();
 	}
 
 	@Override
@@ -566,10 +585,13 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 		int end, OrderByComparator<KBArticle> orderByComparator) {
 
 		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.filterFindByG_P_L_NotS(
-				groupId, parentResourcePrimKey, true,
-				WorkflowConstants.STATUS_IN_TRASH, start, end,
-				orderByComparator);
+			return ListUtil.subList(
+				_getViewableLatestKBArticles(
+					kbArticlePersistence.filterFindByG_P_L_NotS(
+						groupId, parentResourcePrimKey, true,
+						WorkflowConstants.STATUS_IN_TRASH),
+					orderByComparator),
+				start, end);
 		}
 		else if (status == WorkflowConstants.STATUS_APPROVED) {
 			return kbArticlePersistence.filterFindByG_P_M_S(
@@ -578,9 +600,12 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 				orderByComparator);
 		}
 
-		return kbArticlePersistence.filterFindByG_P_S(
-			groupId, parentResourcePrimKey, status, start, end,
-			orderByComparator);
+		return ListUtil.subList(
+			_getViewableKBArticles(
+				kbArticlePersistence.filterFindByG_P_S(
+					groupId, parentResourcePrimKey, status, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, orderByComparator)),
+			start, end);
 	}
 
 	@Override
@@ -596,9 +621,11 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 			List<KBArticle> curKBArticles = null;
 
 			if (status == WorkflowConstants.STATUS_ANY) {
-				curKBArticles = kbArticlePersistence.filterFindByR_G_L_NotS(
-					ArrayUtil.toArray(params[1]), groupId, true,
-					WorkflowConstants.STATUS_IN_TRASH, start, end);
+				curKBArticles = _getViewableLatestKBArticles(
+					kbArticlePersistence.filterFindByR_G_L_NotS(
+						ArrayUtil.toArray(params[1]), groupId, true,
+						WorkflowConstants.STATUS_IN_TRASH),
+					null);
 			}
 			else if (status == WorkflowConstants.STATUS_APPROVED) {
 				curKBArticles = kbArticlePersistence.filterFindByR_G_M_NotS(
@@ -606,8 +633,9 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 					WorkflowConstants.STATUS_IN_TRASH, start, end);
 			}
 			else {
-				curKBArticles = kbArticlePersistence.filterFindByR_G_S(
-					ArrayUtil.toArray(params[1]), groupId, status, start, end);
+				curKBArticles = _getViewableKBArticles(
+					kbArticlePersistence.filterFindByR_G_S(
+						ArrayUtil.toArray(params[1]), groupId, status));
 			}
 
 			kbArticles.addAll(curKBArticles);
@@ -618,6 +646,10 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 		}
 		else {
 			kbArticles = KnowledgeBaseUtil.sort(resourcePrimKeys, kbArticles);
+		}
+
+		if (status != WorkflowConstants.STATUS_APPROVED) {
+			kbArticles = ListUtil.subList(kbArticles, start, end);
 		}
 
 		return Collections.unmodifiableList(kbArticles);
@@ -645,44 +677,39 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 	public int getKBArticlesCount(
 		long groupId, long parentResourcePrimKey, int status) {
 
-		if (status == WorkflowConstants.STATUS_ANY) {
-			return kbArticlePersistence.filterCountByG_P_L_NotS(
-				groupId, parentResourcePrimKey, true,
-				WorkflowConstants.STATUS_IN_TRASH);
-		}
-		else if (status == WorkflowConstants.STATUS_APPROVED) {
+		if (status == WorkflowConstants.STATUS_APPROVED) {
 			return kbArticlePersistence.filterCountByG_P_M_NotS(
 				groupId, parentResourcePrimKey, true,
 				WorkflowConstants.STATUS_IN_TRASH);
 		}
 
-		return kbArticlePersistence.filterCountByG_P_S(
-			groupId, parentResourcePrimKey, status);
+		List<KBArticle> kbArticles = getKBArticles(
+			groupId, parentResourcePrimKey, status, QueryUtil.ALL_POS,
+			QueryUtil.ALL_POS, null);
+
+		return kbArticles.size();
 	}
 
 	@Override
 	public int getKBArticlesCount(
 		long groupId, long[] resourcePrimKeys, int status) {
 
+		if (status != WorkflowConstants.STATUS_APPROVED) {
+			List<KBArticle> kbArticles = getKBArticles(
+				groupId, resourcePrimKeys, status, QueryUtil.ALL_POS,
+				QueryUtil.ALL_POS, null);
+
+			return kbArticles.size();
+		}
+
 		int count = 0;
 
 		Long[][] params = {ArrayUtil.toArray(resourcePrimKeys)};
 
 		while ((params = KnowledgeBaseUtil.getParams(params[0])) != null) {
-			if (status == WorkflowConstants.STATUS_ANY) {
-				count += kbArticlePersistence.filterCountByR_G_L_NotS(
-					ArrayUtil.toArray(params[1]), groupId, true,
-					WorkflowConstants.STATUS_IN_TRASH);
-			}
-			else if (status == WorkflowConstants.STATUS_APPROVED) {
-				count += kbArticlePersistence.filterCountByR_G_M_NotS(
-					ArrayUtil.toArray(params[1]), groupId, true,
-					WorkflowConstants.STATUS_IN_TRASH);
-			}
-			else {
-				count += kbArticlePersistence.filterCountByR_G_S(
-					ArrayUtil.toArray(params[1]), groupId, status);
-			}
+			count += kbArticlePersistence.filterCountByR_G_M_NotS(
+				ArrayUtil.toArray(params[1]), groupId, true,
+				WorkflowConstants.STATUS_IN_TRASH);
 		}
 
 		return count;
@@ -692,21 +719,28 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 	public KBArticle getLatestKBArticle(long resourcePrimKey)
 		throws PortalException {
 
-		_kbArticleModelResourcePermission.check(
-			getPermissionChecker(), resourcePrimKey, KBActionKeys.VIEW);
-
-		return kbArticleLocalService.getLatestKBArticle(resourcePrimKey);
+		return getLatestKBArticle(
+			resourcePrimKey, WorkflowConstants.STATUS_ANY);
 	}
 
 	@Override
 	public KBArticle getLatestKBArticle(long resourcePrimKey, int status)
 		throws PortalException {
 
+		PermissionChecker permissionChecker = getPermissionChecker();
+
 		_kbArticleModelResourcePermission.check(
-			getPermissionChecker(), resourcePrimKey, KBActionKeys.VIEW);
+			permissionChecker, resourcePrimKey, KBActionKeys.VIEW);
+
+		KBArticle kbArticle = kbArticleLocalService.getLatestKBArticle(
+			resourcePrimKey, status);
+
+		if (_hasPermission(kbArticle, permissionChecker)) {
+			return kbArticle;
+		}
 
 		return kbArticleLocalService.getLatestKBArticle(
-			resourcePrimKey, status);
+			resourcePrimKey, WorkflowConstants.STATUS_APPROVED);
 	}
 
 	@Override
@@ -718,10 +752,17 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 			kbArticleLocalService.getLatestKBArticleByExternalReferenceCode(
 				groupId, externalReferenceCode);
 
-		_kbArticleModelResourcePermission.check(
-			getPermissionChecker(), kbArticle, KBActionKeys.VIEW);
+		PermissionChecker permissionChecker = getPermissionChecker();
 
-		return kbArticle;
+		_kbArticleModelResourcePermission.check(
+			permissionChecker, kbArticle, KBActionKeys.VIEW);
+
+		if (_hasPermission(kbArticle, permissionChecker)) {
+			return kbArticle;
+		}
+
+		return kbArticleLocalService.getLatestKBArticle(
+			kbArticle.getResourcePrimKey(), WorkflowConstants.STATUS_APPROVED);
 	}
 
 	@Override
@@ -849,14 +890,8 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 	public void subscribeGroupKBArticles(long groupId, String portletId)
 		throws PortalException {
 
-		if (portletId.equals(KBPortletKeys.KNOWLEDGE_BASE_ADMIN)) {
-			_adminPortletResourcePermission.check(
-				getPermissionChecker(), groupId, KBActionKeys.SUBSCRIBE);
-		}
-		else if (portletId.equals(KBPortletKeys.KNOWLEDGE_BASE_DISPLAY)) {
-			_displayPortletResourcePermission.check(
-				getPermissionChecker(), groupId, KBActionKeys.SUBSCRIBE);
-		}
+		_checkPortletResourcePermission(
+			KBActionKeys.SUBSCRIBE, groupId, portletId);
 
 		kbArticleLocalService.subscribeGroupKBArticles(getUserId(), groupId);
 	}
@@ -884,14 +919,8 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 	public void unsubscribeGroupKBArticles(long groupId, String portletId)
 		throws PortalException {
 
-		if (portletId.equals(KBPortletKeys.KNOWLEDGE_BASE_ADMIN)) {
-			_adminPortletResourcePermission.check(
-				getPermissionChecker(), groupId, KBActionKeys.SUBSCRIBE);
-		}
-		else if (portletId.equals(KBPortletKeys.KNOWLEDGE_BASE_DISPLAY)) {
-			_displayPortletResourcePermission.check(
-				getPermissionChecker(), groupId, KBActionKeys.SUBSCRIBE);
-		}
+		_checkPortletResourcePermission(
+			KBActionKeys.SUBSCRIBE, groupId, portletId);
 
 		kbArticleLocalService.unsubscribeGroupKBArticles(getUserId(), groupId);
 	}
@@ -1026,19 +1055,20 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 		return kbFolder.getGroupId();
 	}
 
-	private void _checkKBArticlePermissions(
-			String portletId, ServiceContext serviceContext)
+	private void _checkPortletResourcePermission(
+			String actionId, long groupId, String portletId)
 		throws PortalException {
 
 		if (portletId.equals(KBPortletKeys.KNOWLEDGE_BASE_ADMIN)) {
 			_adminPortletResourcePermission.check(
-				getPermissionChecker(), serviceContext.getScopeGroupId(),
-				KBActionKeys.ADD_KB_ARTICLE);
+				getPermissionChecker(), groupId, actionId);
 		}
 		else if (portletId.equals(KBPortletKeys.KNOWLEDGE_BASE_DISPLAY)) {
 			_displayPortletResourcePermission.check(
-				getPermissionChecker(), serviceContext.getScopeGroupId(),
-				KBActionKeys.ADD_KB_ARTICLE);
+				getPermissionChecker(), groupId, actionId);
+		}
+		else {
+			throw new PrincipalException("Invalid portlet ID " + portletId);
 		}
 	}
 
@@ -1047,7 +1077,7 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 		List<KBArticle> kbArticles, String type, double version,
 		String displayStyle, ThemeDisplay themeDisplay) {
 
-		SyndFeed syndFeed = _syndModelFactory.createSyndFeed();
+		SyndFeed syndFeed = new SyndFeed();
 
 		syndFeed.setDescription(description);
 
@@ -1056,11 +1086,11 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 		syndFeed.setEntries(syndEntries);
 
 		for (KBArticle kbArticle : kbArticles) {
-			SyndEntry syndEntry = _syndModelFactory.createSyndEntry();
+			SyndEntry syndEntry = new SyndEntry();
 
 			syndEntry.setAuthor(_portal.getUserName(kbArticle));
 
-			SyndContent syndContent = _syndModelFactory.createSyndContent();
+			SyndContent syndContent = new SyndContent();
 
 			syndContent.setType(RSSUtil.ENTRY_TYPE_DEFAULT);
 
@@ -1111,7 +1141,7 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 
 		syndFeed.setLinks(syndLinks);
 
-		SyndLink selfSyndLink = _syndModelFactory.createSyndLink();
+		SyndLink selfSyndLink = new SyndLink();
 
 		syndLinks.add(selfSyndLink);
 
@@ -1132,21 +1162,23 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 		List<KBArticle> curKBArticles = null;
 
 		if (status == WorkflowConstants.STATUS_ANY) {
-			curKBArticles = kbArticlePersistence.filterFindByG_P_L_NotS(
-				groupId, resourcePrimKey, true,
-				WorkflowConstants.STATUS_IN_TRASH, QueryUtil.ALL_POS,
-				QueryUtil.ALL_POS, orderByComparator);
+			curKBArticles = _getViewableLatestKBArticles(
+				kbArticlePersistence.filterFindByG_P_L_NotS(
+					groupId, resourcePrimKey, true,
+					WorkflowConstants.STATUS_IN_TRASH),
+				orderByComparator);
 		}
 		else if (status == WorkflowConstants.STATUS_APPROVED) {
-			curKBArticles = kbArticlePersistence.findByG_P_M_NotS(
+			curKBArticles = kbArticlePersistence.filterFindByG_P_M_NotS(
 				groupId, resourcePrimKey, true,
 				WorkflowConstants.STATUS_IN_TRASH, QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS, orderByComparator);
 		}
 		else {
-			curKBArticles = kbArticlePersistence.findByG_P_S(
-				groupId, resourcePrimKey, status, QueryUtil.ALL_POS,
-				QueryUtil.ALL_POS, orderByComparator);
+			curKBArticles = _getViewableKBArticles(
+				kbArticlePersistence.filterFindByG_P_S(
+					groupId, resourcePrimKey, status, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, orderByComparator));
 		}
 
 		for (KBArticle curKBArticle : curKBArticles) {
@@ -1206,6 +1238,101 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 		return kbArticle;
 	}
 
+	private KBArticle _getViewableKBArticle(KBArticle kbArticle)
+		throws PortalException {
+
+		if (kbArticle == null) {
+			return null;
+		}
+
+		PermissionChecker permissionChecker = getPermissionChecker();
+
+		if (!_kbArticleModelResourcePermission.contains(
+				permissionChecker, kbArticle, ActionKeys.VIEW)) {
+
+			return null;
+		}
+
+		if (_hasPermission(kbArticle, permissionChecker)) {
+			return kbArticle;
+		}
+
+		return kbArticleLocalService.fetchLatestKBArticle(
+			kbArticle.getResourcePrimKey(), WorkflowConstants.STATUS_APPROVED);
+	}
+
+	private List<KBArticle> _getViewableKBArticles(List<KBArticle> kbArticles) {
+		try {
+			PermissionChecker permissionChecker = getPermissionChecker();
+
+			return TransformUtil.transform(
+				kbArticles,
+				kbArticle -> {
+					if (_hasPermission(kbArticle, permissionChecker)) {
+						return kbArticle;
+					}
+
+					return null;
+				});
+		}
+		catch (PortalException portalException) {
+			throw new SystemException(portalException);
+		}
+	}
+
+	private List<KBArticle> _getViewableLatestKBArticles(
+		List<KBArticle> kbArticles,
+		OrderByComparator<KBArticle> orderByComparator) {
+
+		try {
+			PermissionChecker permissionChecker = getPermissionChecker();
+
+			List<KBArticle> viewableKBArticles = TransformUtil.transform(
+				kbArticles,
+				kbArticle -> {
+					if (_hasPermission(kbArticle, permissionChecker)) {
+						return kbArticle;
+					}
+
+					return kbArticleLocalService.fetchLatestKBArticle(
+						kbArticle.getResourcePrimKey(),
+						WorkflowConstants.STATUS_APPROVED);
+				});
+
+			if (orderByComparator != null) {
+				viewableKBArticles = ListUtil.sort(
+					viewableKBArticles, orderByComparator);
+			}
+
+			return viewableKBArticles;
+		}
+		catch (PortalException portalException) {
+			throw new SystemException(portalException);
+		}
+	}
+
+	private boolean _hasPermission(
+			KBArticle kbArticle, PermissionChecker permissionChecker)
+		throws PortalException {
+
+		WorkflowedModelPermissionLogic<KBArticle>
+			workflowedModelPermissionLogic =
+				new WorkflowedModelPermissionLogic<>(
+					_kbArticleModelResourcePermission, _groupLocalService,
+					KBArticle::getResourcePrimKey);
+
+		Boolean permission = workflowedModelPermissionLogic.contains(
+			permissionChecker, KBArticle.class.getName(), kbArticle,
+			ActionKeys.VIEW);
+
+		if (permission != null) {
+			return permission;
+		}
+
+		return _kbArticleModelResourcePermission.contains(
+			permissionChecker, kbArticle, KBActionKeys.VIEW);
+	}
+
 	private boolean _isAttachmentsFolder(Folder folder, KBArticle kbArticle) {
 		Repository repository = _portletFileRepository.fetchPortletRepository(
 			kbArticle.getGroupId(), KBConstants.SERVICE_NAME);
@@ -1233,6 +1360,9 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 	private PortletResourcePermission _displayPortletResourcePermission;
 
 	@Reference
+	private GroupLocalService _groupLocalService;
+
+	@Reference
 	private HtmlParser _htmlParser;
 
 	@Reference(
@@ -1252,8 +1382,5 @@ public class KBArticleServiceImpl extends KBArticleServiceBaseImpl {
 
 	@Reference
 	private RSSExporter _rssExporter;
-
-	@Reference
-	private SyndModelFactory _syndModelFactory;
 
 }

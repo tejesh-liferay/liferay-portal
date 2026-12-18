@@ -19,17 +19,18 @@ import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.servlet.ServletResponseUtil;
 import com.liferay.portal.kernel.struts.StrutsAction;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HtmlUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -47,6 +48,8 @@ public class FindLayoutsStrutsAction implements StrutsAction {
 			HttpServletRequest httpServletRequest,
 			HttpServletResponse httpServletResponse)
 		throws Exception {
+
+		httpServletResponse.setContentType(ContentTypes.APPLICATION_JSON);
 
 		JSONObject jsonObject = _jsonFactory.createJSONObject();
 
@@ -72,6 +75,18 @@ public class FindLayoutsStrutsAction implements StrutsAction {
 		boolean searchOnlyByTitle = ParamUtil.getBoolean(
 			httpServletRequest, "searchOnlyByTitle");
 
+		int[] statuses = new int[0];
+
+		boolean includeDraftLayouts = ParamUtil.getBoolean(
+			httpServletRequest, "includeDraftLayouts");
+
+		if (includeDraftLayouts) {
+			statuses = new int[] {
+				WorkflowConstants.STATUS_APPROVED,
+				WorkflowConstants.STATUS_DRAFT
+			};
+		}
+
 		int layoutsCount = _layoutLocalService.searchCount(
 			group, privateLayout, keywords, searchOnlyByTitle,
 			new String[] {
@@ -79,7 +94,8 @@ public class FindLayoutsStrutsAction implements StrutsAction {
 				LayoutConstants.TYPE_FULL_PAGE_APPLICATION,
 				LayoutConstants.TYPE_LINK_TO_LAYOUT, LayoutConstants.TYPE_PANEL,
 				LayoutConstants.TYPE_PORTLET, LayoutConstants.TYPE_URL
-			});
+			},
+			statuses);
 
 		boolean hasMoreElements = false;
 
@@ -119,7 +135,7 @@ public class FindLayoutsStrutsAction implements StrutsAction {
 					LayoutConstants.TYPE_PANEL, LayoutConstants.TYPE_PORTLET,
 					LayoutConstants.TYPE_URL
 				},
-				start, end, null);
+				statuses, start, end, null);
 
 			boolean checkDisplayPage = ParamUtil.getBoolean(
 				httpServletRequest, "checkDisplayPage");
@@ -197,9 +213,7 @@ public class FindLayoutsStrutsAction implements StrutsAction {
 
 		List<Layout> ancestorLayouts = layout.getAncestors();
 
-		Collections.reverse(ancestorLayouts);
-
-		for (Layout ancestorLayout : ancestorLayouts) {
+		for (Layout ancestorLayout : ancestorLayouts.reversed()) {
 			jsonArray.put(HtmlUtil.escape(ancestorLayout.getName(locale)));
 		}
 

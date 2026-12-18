@@ -1,10 +1,33 @@
 release:
     name: my-release
     namespace: argocd-system
+set:
+    gitops.repository.url: https://git.example.com/gitops.git
+    networkPolicy.apiServerSources:
+        kubernetes-endpoints:
+            -   ipBlock:
+                    cidr: 10.0.0.0/16
 suite: Liferay Gateway
 templates:
     -   templates/gateway.yaml
 tests:
+    -   asserts:
+            -   documentIndex: 0
+                equal:
+                    path: metadata.name
+                    value: envoy-gateway-proxy
+            -   documentIndex: 1
+                equal:
+                    path: metadata.name
+                    value: envoy-gateway-l4
+            -   documentIndex: 1
+                equal:
+                    path: spec.parametersRef.name
+                    value: envoy-gateway-proxy
+        it: Adopts an existing gateway class and proxy configuration by name
+        set:
+            gateway.className: envoy-gateway-l4
+            gateway.envoyProxy.name: envoy-gateway-proxy
     -   asserts:
             -   documentIndex: 0
                 equal:
@@ -27,13 +50,25 @@ tests:
                     value: custom-system
         it: Follows the Envoy Gateway namespace
         set:
-            operatorApplications.envoyGateway.namespace: custom-system
+            envoyGateway.namespace: custom-system
+    -   asserts:
+            -   documentIndex: 0
+                equal:
+                    path: spec.provider.kubernetes.envoyService.annotations
+                    value:
+                        example.com/scheme: internal
+        it: Lets the service annotations override the proxy defaults
+        set:
+            envoyProxyDefaults.serviceAnnotations:
+                example.com/scheme: external
+            gateway.envoyProxy.serviceAnnotations:
+                example.com/scheme: internal
     -   asserts:
             -   hasDocuments:
                     count: 0
         it: Omits the gateway when the Envoy Gateway operator is disabled
         set:
-            operatorApplications.envoyGateway.enabled: false
+            envoyGateway.enabled: false
     -   asserts:
             -   documentIndex: 0
                 equal:
@@ -69,16 +104,16 @@ tests:
                     value: envoy
             -   documentIndex: 0
                 equal:
-                    path: spec.provider.kubernetes.envoyDeployment.replicas
-                    value: 3
-            -   documentIndex: 0
-                equal:
                     path: spec.provider.kubernetes.envoyHpa.maxReplicas
                     value: 10
             -   documentIndex: 0
                 equal:
                     path: spec.provider.kubernetes.envoyHpa.minReplicas
-                    value: 3
+                    value: 2
+            -   documentIndex: 0
+                equal:
+                    path: spec.provider.kubernetes.envoyPDB.maxUnavailable
+                    value: 1
             -   documentIndex: 0
                 equal:
                     path: spec.provider.kubernetes.envoyService.externalTrafficPolicy
@@ -90,6 +125,9 @@ tests:
             -   documentIndex: 0
                 notExists:
                     path: spec.provider.kubernetes.envoyDeployment.pod.annotations
+            -   documentIndex: 0
+                notExists:
+                    path: spec.provider.kubernetes.envoyDeployment.replicas
             -   documentIndex: 0
                 notExists:
                     path: spec.provider.kubernetes.envoyService.annotations
@@ -113,3 +151,29 @@ tests:
                     path: spec.parametersRef.namespace
                     value: envoy-gateway-system
         it: Renders the Envoy proxy configuration and the gateway class
+    -   asserts:
+            -   documentIndex: 0
+                equal:
+                    path: spec.provider.kubernetes.envoyHpa.maxReplicas
+                    value: 5
+            -   documentIndex: 0
+                equal:
+                    path: spec.provider.kubernetes.envoyHpa.minReplicas
+                    value: 1
+        it: Scales the Envoy proxies between the configured replica bounds
+        set:
+            gateway.envoyProxy.maxReplicas: 5
+            gateway.envoyProxy.minReplicas: 1
+    -   asserts:
+            -   documentIndex: 0
+                equal:
+                    path: spec.provider.kubernetes.envoyService.annotations
+                    value:
+                        example.com/scheme: external
+                        example.com/tags: DeploymentName=example
+        it: Starts the Envoy service annotations from the proxy defaults
+        set:
+            envoyProxyDefaults.serviceAnnotations:
+                example.com/scheme: external
+            gateway.envoyProxy.serviceAnnotations:
+                example.com/tags: DeploymentName=example

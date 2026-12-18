@@ -289,7 +289,7 @@ public abstract class BaseSitePageResourceImpl
 	 * curl -X 'GET' 'http://localhost:8080/o/headless-admin-site/v1.0/sites/{siteExternalReferenceCode}/site-pages/{sitePageExternalReferenceCode}/site-pages'  -u 'test@liferay.com:test'
 	 */
 	@io.swagger.v3.oas.annotations.Operation(
-		description = "Retrieves the child pages of a page. Results can be paginated and flattened. Without flatten, only the direct child pages are returned."
+		description = "Retrieves the child pages of a page. Results can be paginated, filtered, and flattened. Without flatten, only the direct child pages are returned."
 	)
 	@io.swagger.v3.oas.annotations.Parameters(
 		value = {
@@ -304,6 +304,10 @@ public abstract class BaseSitePageResourceImpl
 			@io.swagger.v3.oas.annotations.Parameter(
 				in = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY,
 				name = "fields"
+			),
+			@io.swagger.v3.oas.annotations.Parameter(
+				in = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY,
+				name = "filter"
 			),
 			@io.swagger.v3.oas.annotations.Parameter(
 				in = io.swagger.v3.oas.annotations.enums.ParameterIn.QUERY,
@@ -348,6 +352,8 @@ public abstract class BaseSitePageResourceImpl
 			@io.swagger.v3.oas.annotations.Parameter(hidden = true)
 			@jakarta.ws.rs.QueryParam("flatten")
 			Boolean flatten,
+			@jakarta.ws.rs.core.Context
+				com.liferay.portal.kernel.search.filter.Filter filter,
 			@jakarta.ws.rs.core.Context Pagination pagination)
 		throws Exception {
 
@@ -1095,9 +1101,12 @@ public abstract class BaseSitePageResourceImpl
 			"createStrategy", "INSERT");
 
 		if (StringUtil.equalsIgnoreCase(createStrategy, "INSERT")) {
-			if (parameters.containsKey("siteExternalReferenceCode")) {
+			Serializable siteExternalReferenceCode = parameters.get(
+				"siteExternalReferenceCode");
+
+			if (siteExternalReferenceCode != null) {
 				sitePageUnsafeFunction = sitePage -> postSiteSitePage(
-					(String)parameters.get("siteExternalReferenceCode"),
+					(String)siteExternalReferenceCode,
 					_parseBoolean((String)parameters.get("privateLayout")),
 					sitePage);
 			}
@@ -1112,12 +1121,15 @@ public abstract class BaseSitePageResourceImpl
 				"updateStrategy", "UPDATE");
 
 			if (StringUtil.equalsIgnoreCase(updateStrategy, "UPDATE")) {
+				Serializable siteExternalReferenceCode = parameters.get(
+					"siteExternalReferenceCode");
+
 				sitePageUnsafeFunction = sitePage -> {
 					SitePage persistedSitePage = null;
 
-					if (parameters.containsKey("siteExternalReferenceCode")) {
+					if (siteExternalReferenceCode != null) {
 						persistedSitePage = putSiteSitePage(
-							(String)parameters.get("siteExternalReferenceCode"),
+							(String)siteExternalReferenceCode,
 							sitePage.getExternalReferenceCode(),
 							_parseBoolean(
 								(String)parameters.get("privateLayout")),
@@ -1160,11 +1172,14 @@ public abstract class BaseSitePageResourceImpl
 			Map<String, Serializable> parameters)
 		throws Exception {
 
+		Serializable siteExternalReferenceCode = parameters.get(
+			"siteExternalReferenceCode");
+
 		UnsafeFunction<SitePage, SitePage, Exception> sitePageUnsafeFunction =
 			sitePage -> {
-				if (parameters.containsKey("siteExternalReferenceCode")) {
+				if (siteExternalReferenceCode != null) {
 					deleteSiteSitePage(
-						(String)parameters.get("siteExternalReferenceCode"),
+						(String)siteExternalReferenceCode,
 						sitePage.getExternalReferenceCode());
 
 					return sitePage;
@@ -1221,9 +1236,12 @@ public abstract class BaseSitePageResourceImpl
 			Map<String, Serializable> parameters, String search)
 		throws Exception {
 
-		if (parameters.containsKey("siteExternalReferenceCode")) {
+		Serializable siteExternalReferenceCode = parameters.get(
+			"siteExternalReferenceCode");
+
+		if (siteExternalReferenceCode != null) {
 			return getSiteSitePagesPage(
-				(String)parameters.get("siteExternalReferenceCode"),
+				(String)siteExternalReferenceCode,
 				_parseBoolean((String)parameters.get("flatten")),
 				_parseBoolean((String)parameters.get("privateLayout")), search,
 				null, filter, pagination, sorts);
@@ -2013,4 +2031,4 @@ public abstract class BaseSitePageResourceImpl
 		LogFactoryUtil.getLog(BaseSitePageResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:-737296687
+// LIFERAY-REST-BUILDER-HASH:-1749156028

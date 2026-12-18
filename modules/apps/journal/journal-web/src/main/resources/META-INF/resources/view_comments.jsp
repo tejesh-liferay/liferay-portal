@@ -36,7 +36,7 @@
 					colspan="<%= 2 %>"
 				>
 					<div class="h6 text-default">
-						<%= HtmlParserUtil.extractText(content) %>
+						<%= HtmlUtil.escape(HtmlParserUtil.extractText(content)) %>
 					</div>
 
 					<div class="h6 text-default">
@@ -56,14 +56,14 @@
 			<c:otherwise>
 				<liferay-ui:search-container-column-text
 					name="author"
-					property="userName"
 					truncate="<%= true %>"
+					value="<%= HtmlUtil.escape(mbMessage.getUserName()) %>"
 				/>
 
 				<liferay-ui:search-container-column-text
 					name="message"
 					truncate="<%= true %>"
-					value="<%= HtmlParserUtil.extractText(content) %>"
+					value="<%= HtmlUtil.escape(HtmlParserUtil.extractText(content)) %>"
 				/>
 
 				<liferay-ui:search-container-column-date

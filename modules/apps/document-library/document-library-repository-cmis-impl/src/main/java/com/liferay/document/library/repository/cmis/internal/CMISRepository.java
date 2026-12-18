@@ -536,9 +536,7 @@ public class CMISRepository extends BaseCmisRepository {
 
 	@Override
 	public int getFileEntriesCount(long folderId, long fileEntryTypeId) {
-		List<FileEntry> fileEntries = getFileEntries(folderId, fileEntryTypeId);
-
-		return fileEntries.size();
+		return 0;
 	}
 
 	@Override
@@ -1551,10 +1549,6 @@ public class CMISRepository extends BaseCmisRepository {
 		return _cmisModelCache.getFileEntries(folderId);
 	}
 
-	protected List<FileEntry> getFileEntries(long folderId, long repositoryId) {
-		return new ArrayList<>();
-	}
-
 	protected FileVersion getFileVersion(
 			Session session, FileEntry fileEntry, long fileVersionId)
 		throws PortalException {
@@ -1641,13 +1635,14 @@ public class CMISRepository extends BaseCmisRepository {
 
 			subfolderIds.add(subfolderId);
 
-			if (recurse) {
-				List<Folder> subSubFolders = getFolders(
-					subfolderId, false, QueryUtil.ALL_POS, QueryUtil.ALL_POS,
-					null);
-
-				getSubfolderIds(subfolderIds, subSubFolders, recurse);
+			if (!recurse) {
+				continue;
 			}
+
+			List<Folder> subSubFolders = getFolders(
+				subfolderId, false, QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
+
+			getSubfolderIds(subfolderIds, subSubFolders, recurse);
 		}
 	}
 
@@ -1968,9 +1963,11 @@ public class CMISRepository extends BaseCmisRepository {
 			for (int i = 0; i < mimeTypes.length; i++) {
 				sb.append(StringUtil.quote(mimeTypes[i]));
 
-				if ((i + 1) < mimeTypes.length) {
-					sb.append(", ");
+				if ((i + 1) >= mimeTypes.length) {
+					continue;
 				}
+
+				sb.append(", ");
 			}
 
 			sb.append(StringPool.CLOSE_PARENTHESIS);

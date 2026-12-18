@@ -338,17 +338,12 @@ public class Test {
 		}
 	}
 
-	protected void setURLReaderOutput(
-			long delayMillis, String standardOut, String url)
+	protected void setURLReaderOutput(String standardOut, String url)
 		throws Exception {
 
 		for (BaseURLReader<?> baseURLReader : _baseURLReaders) {
 			Mockito.doAnswer(
-				invocation -> {
-					JenkinsResultsParserUtil.sleep(delayMillis);
-
-					return mockURLConnection(standardOut, 200);
-				}
+				invocation -> mockURLConnection(standardOut, 200)
 			).when(
 				baseURLReader
 			).openURLConnection(
@@ -358,12 +353,6 @@ public class Test {
 					readURL -> (readURL != null) && readURL.contains(url))
 			);
 		}
-	}
-
-	protected void setURLReaderOutput(String standardOut, String url)
-		throws Exception {
-
-		setURLReaderOutput(0, standardOut, url);
 	}
 
 	protected void setURLReaderOutputAfterException(
@@ -448,9 +437,11 @@ public class Test {
 
 				String readURL = invocation.getArgument(6);
 
-				if ((readURL != null) && readURL.contains(url)) {
-					count++;
+				if ((readURL == null) || !readURL.contains(url)) {
+					continue;
 				}
+
+				count++;
 			}
 		}
 
@@ -459,6 +450,13 @@ public class Test {
 
 	protected void verifyURLReaderRead(
 		boolean checkCache, int maxRetries, int timeoutMillis) {
+
+		verifyURLReaderRead(checkCache, 1, maxRetries, timeoutMillis);
+	}
+
+	protected void verifyURLReaderRead(
+		boolean checkCache, int expectedCount, int maxRetries,
+		int timeoutMillis) {
 
 		int count = 0;
 
@@ -495,7 +493,7 @@ public class Test {
 			}
 		}
 
-		testEquals(1, count);
+		testEquals(expectedCount, count);
 	}
 
 	protected void verifyURLReaderSleepDurations(List<Long> expectedDurations) {

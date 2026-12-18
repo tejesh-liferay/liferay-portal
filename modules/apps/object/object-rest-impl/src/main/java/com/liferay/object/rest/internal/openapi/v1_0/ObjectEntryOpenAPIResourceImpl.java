@@ -7,7 +7,6 @@ package com.liferay.object.rest.internal.openapi.v1_0;
 
 import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.constants.ObjectFieldSettingConstants;
-import com.liferay.object.constants.ObjectRelationshipConstants;
 import com.liferay.object.field.setting.util.ObjectFieldSettingUtil;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectField;
@@ -324,10 +323,7 @@ public class ObjectEntryOpenAPIResourceImpl
 		}
 		else if (Objects.equals(
 					objectField.getBusinessType(),
-					ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP) &&
-				 Objects.equals(
-					 objectField.getRelationshipType(),
-					 ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+					ObjectFieldConstants.BUSINESS_TYPE_RELATIONSHIP)) {
 
 			ObjectRelationship objectRelationship =
 				_objectRelationshipLocalService.
@@ -416,18 +412,20 @@ public class ObjectEntryOpenAPIResourceImpl
 
 			dtoProperties.addAll(_getDTOProperties(objectField));
 
-			if (objectField.isLocalized()) {
-				dtoProperties.add(
-					new DTOProperty(
-						Collections.singletonMap("x-parent-map", "properties"),
-						objectField.getI18nObjectFieldName(),
-						Map.class.getSimpleName()) {
-
-						{
-							setRequired(objectField.isRequired());
-						}
-					});
+			if (!objectField.isLocalized()) {
+				continue;
 			}
+
+			dtoProperties.add(
+				new DTOProperty(
+					Collections.singletonMap("x-parent-map", "properties"),
+					objectField.getI18nObjectFieldName(),
+					Map.class.getSimpleName()) {
+
+					{
+						setRequired(objectField.isRequired());
+					}
+				});
 		}
 
 		dtoProperty.setDTOProperties(dtoProperties);

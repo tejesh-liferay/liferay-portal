@@ -1,0 +1,241 @@
+@import 'cadmin-variables';
+
+@mixin unified-sidebar-shimmer {
+	overflow: hidden;
+	position: relative;
+
+	&::after {
+		animation: unified-sidebar-shimmer 1.6s infinite;
+		background: linear-gradient(
+			90deg,
+			rgb(from var(--skeleton-shimmer-color) r g b / 0) 0%,
+			rgb(from var(--skeleton-shimmer-color) r g b / 0.6) 50%,
+			rgb(from var(--skeleton-shimmer-color) r g b / 0) 100%
+		);
+		content: '';
+		inset: 0;
+		position: absolute;
+		transform: translateX(-100%);
+	}
+}
+
+html#{$cadmin-selector} {
+	&[data-color-scheme='dark'] .unified-sidebar input:not(:focus-within) {
+		background-image: clay-icon(search, #a2a2b9);
+	}
+
+	.c-slideout .sidebar.unified-sidebar.sidebar-light {
+		background-color: $cadmin-light-l1;
+		border-right: 1px solid $cadmin-c-divider-color;
+		overflow: hidden;
+
+		&:focus {
+			outline: 0;
+		}
+
+		// Clay hides the closed panel a further tbar width past its own. This
+		// panel has no tbar, so it hides at its width and moves with the page,
+		// which shifts by the same width.
+
+		@include media-breakpoint-up(md) {
+			&:not(.c-slideout-show) {
+				left: calc(#{$cadmin-c-slideout-sidebar-width} * -1);
+			}
+		}
+
+		.menubar-primary .nav-link {
+			padding-bottom: 0.5rem;
+			padding-top: 0.5rem;
+		}
+
+		.menubar-primary .unified-sidebar-section-item > .nav-link {
+			padding-bottom: 4px;
+			padding-top: 4px;
+		}
+
+		.sidebar-body {
+			flex: 1;
+			min-height: 0;
+			overflow: auto;
+			padding-top: 0;
+		}
+
+		.unified-sidebar-header.sidebar-header {
+			background-color: transparent;
+		}
+	}
+
+	.c-slideout-push .sidebar.unified-sidebar.sidebar-light {
+		box-shadow: none;
+	}
+
+	// Consumers change the width by setting --unified-sidebar-width on any
+	// ancestor. A consumer that pushes the page must shift it by the same
+	// width.
+	//
+	// The search field sits on the light-l1 surface, where the default
+	// gray-300 border fades, so it takes gray-400 inside and outside a .cadmin
+	// host.
+
+	.unified-sidebar {
+		--cadmin-c-slideout-sidebar-width: var(--unified-sidebar-width, 280px);
+		--cadmin-input-border-color: #{$cadmin-gray-400};
+		--input-border-color: var(--gray-400);
+		--skeleton-shimmer-color: #{$cadmin-light-l1};
+
+		a.nav-link {
+			--menubar-primary-collapse-icon-font-size: 0.875rem;
+			--menubar-primary-collapse-icon-font-weight: 400;
+			--menubar-primary-collapse-icon-text-transform: none;
+
+			.collapse-icon-closed,
+			.collapse-icon-open {
+				display: none;
+			}
+		}
+
+		a.nav-link + .nav .nav-link {
+			padding-left: 2rem;
+		}
+
+		input::-webkit-search-cancel-button {
+			display: none;
+		}
+
+		input:not(:focus-within) {
+			background-image: clay-icon(search, #6b6c7e);
+			background-position: 15px;
+			background-repeat: no-repeat;
+			background-size: 16px;
+			padding-left: 40px;
+		}
+
+		.menubar-primary a.nav-link {
+			&.active {
+				background-color: var(
+					--menubar-primary-nav-link-active-class-background-color,
+					#{$cadmin-blue-l5}
+				);
+
+				&::before {
+					background-color: var(
+						--menubar-primary-nav-link-active-class-highlight-background-color,
+						#{$cadmin-blue-d1}
+					);
+				}
+			}
+		}
+
+		.menubar-primary .unified-sidebar-section-item > a.nav-link {
+			align-items: flex-start;
+			display: flex;
+			flex-direction: column;
+			line-height: 1rem;
+		}
+
+		.unified-sidebar-results-skeleton {
+			@include unified-sidebar-shimmer;
+
+			svg {
+				aspect-ratio: 320 / 530;
+				color: $cadmin-secondary-l3;
+				width: 100%;
+			}
+		}
+
+		.unified-sidebar-scroll {
+			display: flex;
+			flex: 1;
+			flex-direction: column;
+			min-height: 0;
+			position: relative;
+		}
+
+		.unified-sidebar-scroll-shadow {
+			background-image: linear-gradient(
+				rgb(from #{$cadmin-black} r g b / 0.08),
+				rgb(from #{$cadmin-black} r g b / 0)
+			);
+			height: 1.5rem;
+			left: 0;
+			opacity: 0;
+			pointer-events: none;
+			position: absolute;
+			right: 0;
+			top: var(--unified-sidebar-shadow-offset, 0px);
+			transition: opacity 0.15s ease-out;
+			z-index: 2;
+
+			&::before {
+				background-color: $cadmin-light-l1;
+				bottom: 100%;
+				content: '';
+				height: var(--unified-sidebar-shadow-offset, 0px);
+				position: absolute;
+				right: 0;
+				width: $cadmin-scrollbar-size;
+			}
+		}
+
+		.unified-sidebar-scroll-stuck .unified-sidebar-scroll-shadow {
+			opacity: 1;
+		}
+
+		.unified-sidebar-section-item-context {
+			color: $cadmin-secondary;
+			font-size: 0.75rem;
+			line-height: 0.75rem;
+			margin-top: 4px;
+		}
+	}
+
+	// The spacing between rows outranks the cadmin reset but stays below the
+	// consumers' own rules, so a consumer with extra rows, like the scopes in
+	// the Control Panel, can space them differently.
+
+	.unified-sidebar .nav[role='menu'] > li {
+		margin-top: 0.25rem;
+	}
+
+	.unified-sidebar .nav[role='menubar'] {
+		$row: 'li:where(:not(:empty))';
+
+		> #{$row} + #{$row} {
+			margin-top: 0.25rem;
+		}
+
+		> #{$row} + #{$row}:where(:has(> .collapse-icon)),
+		> #{$row}:where(:has(> .collapse-icon)) + #{$row} {
+			margin-top: 0.5rem;
+		}
+	}
+
+	.unified-sidebar-header-toggler {
+		.unified-sidebar-header-toggler-category-image {
+			height: 20px;
+			object-fit: contain;
+			width: 20px;
+		}
+
+		.unified-sidebar-header-toggler-category-image ~ .lexicon-icon {
+			display: none;
+		}
+
+		&:focus-visible,
+		&:hover {
+			.unified-sidebar-header-toggler-category-image {
+				display: none;
+			}
+
+			.unified-sidebar-header-toggler-category-image ~ .lexicon-icon {
+				display: inline-block;
+			}
+		}
+	}
+}
+
+@keyframes unified-sidebar-shimmer {
+	100% {
+		transform: translateX(100%);
+	}
+}

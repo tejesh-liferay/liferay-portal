@@ -29,7 +29,6 @@ import com.liferay.portal.kernel.search.Field;
 import com.liferay.portal.kernel.search.Indexer;
 import com.liferay.portal.kernel.search.SearchEngine;
 import com.liferay.portal.kernel.search.SearchEngineHelper;
-import com.liferay.portal.kernel.search.facet.faceted.searcher.FacetedSearcherManager;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
@@ -40,7 +39,6 @@ import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.search.filter.ComplexQueryPart;
-import com.liferay.portal.search.filter.ComplexQueryPartBuilderFactory;
 import com.liferay.portal.search.query.MatchQuery;
 import com.liferay.portal.search.query.QueriesUtil;
 import com.liferay.portal.search.query.Query;
@@ -48,7 +46,6 @@ import com.liferay.portal.search.searcher.SearchRequestBuilder;
 import com.liferay.portal.search.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.searcher.SearchResponse;
 import com.liferay.portal.search.searcher.Searcher;
-import com.liferay.portal.search.sort.Sorts;
 import com.liferay.portal.search.test.rule.SearchTestRule;
 import com.liferay.portal.search.test.util.DocumentsAssert;
 import com.liferay.portal.test.rule.Inject;
@@ -297,7 +294,7 @@ public class IndexerClausesComplexQueryPartTest {
 	}
 
 	protected ComplexQueryPart getComplexQueryPart(Query query) {
-		return _complexQueryPartBuilderFactory.builder(
+		return new ComplexQueryPart.Builder(
 		).occur(
 			"must"
 		).query(
@@ -325,7 +322,7 @@ public class IndexerClausesComplexQueryPartTest {
 		String occur, Query query) {
 
 		return searchRequestBuilder -> searchRequestBuilder.addComplexQueryPart(
-			_complexQueryPartBuilderFactory.builder(
+			new ComplexQueryPart.Builder(
 			).occur(
 				occur
 			).query(
@@ -337,7 +334,7 @@ public class IndexerClausesComplexQueryPartTest {
 		String occur, Query query) {
 
 		return searchRequestBuilder -> searchRequestBuilder.addComplexQueryPart(
-			_complexQueryPartBuilderFactory.builder(
+			new ComplexQueryPart.Builder(
 			).additive(
 				true
 			).occur(
@@ -400,15 +397,7 @@ public class IndexerClausesComplexQueryPartTest {
 	private List<BlogsEntry> _blogsEntries;
 
 	private BlogsEntrySearchFixture _blogsEntrySearchFixture;
-
-	@Inject
-	private ComplexQueryPartBuilderFactory _complexQueryPartBuilderFactory;
-
 	private Consumer<SearchRequestBuilder> _consumer;
-
-	@Inject
-	private FacetedSearcherManager _facetedSearcherManager;
-
 	private Group _group;
 
 	@DeleteAfterTestRun
@@ -424,12 +413,6 @@ public class IndexerClausesComplexQueryPartTest {
 	@Inject
 	private SearchEngineHelper _searchEngineHelper;
 
-	@Inject
-	private Sorts _sorts;
-
 	private User _user;
-
-	@DeleteAfterTestRun
-	private List<User> _users;
 
 }

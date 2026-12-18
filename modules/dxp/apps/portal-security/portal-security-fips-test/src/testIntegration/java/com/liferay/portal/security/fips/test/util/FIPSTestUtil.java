@@ -6,27 +6,16 @@
 package com.liferay.portal.security.fips.test.util;
 
 import com.liferay.osgi.util.ServiceTrackerFactory;
-import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.reflect.ReflectionUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.instance.lifecycle.PortalInstanceLifecycleListener;
-import com.liferay.portal.kernel.json.JSONFactoryUtil;
-import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.module.util.SystemBundleUtil;
+import com.liferay.portal.kernel.test.util.BundleContextTestUtil;
 import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
 import com.liferay.portal.kernel.util.ArrayUtil;
-import com.liferay.portal.kernel.util.PropsValues;
 
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-
-import java.time.LocalDate;
-import java.time.ZoneOffset;
-
-import java.util.List;
 import java.util.concurrent.TimeoutException;
 
 import org.osgi.framework.Bundle;
@@ -63,20 +52,6 @@ public class FIPSTestUtil {
 		};
 	}
 
-	public static List<JSONObject> getAuditLogJSONObjects() throws Exception {
-		return TransformUtil.unsafeTransform(
-			Files.readAllLines(getAuditLogPath()),
-			JSONFactoryUtil::createJSONObject);
-	}
-
-	public static Path getAuditLogPath() {
-		LocalDate localDate = LocalDate.now(ZoneOffset.UTC);
-
-		return Paths.get(
-			PropsValues.LIFERAY_HOME, "logs",
-			StringBundler.concat("fips-audit.", localDate, ".ndjson"));
-	}
-
 	public static void portalInstanceRegistered(Company company)
 		throws Exception {
 
@@ -89,7 +64,8 @@ public class FIPSTestUtil {
 		ServiceTracker
 			<PortalInstanceLifecycleListener, PortalInstanceLifecycleListener>
 				serviceTracker = ServiceTrackerFactory.open(
-					SystemBundleUtil.getBundleContext(), filterString);
+					BundleContextTestUtil.getBundleContext(FIPSTestUtil.class),
+					filterString);
 
 		try {
 			int timeout = 10000;
@@ -127,7 +103,8 @@ public class FIPSTestUtil {
 			boolean enabled, ServiceComponentRuntime serviceComponentRuntime)
 		throws Exception {
 
-		BundleContext bundleContext = SystemBundleUtil.getBundleContext();
+		BundleContext bundleContext = BundleContextTestUtil.getBundleContext(
+			FIPSTestUtil.class);
 
 		for (Bundle bundle : bundleContext.getBundles()) {
 			if (!ArrayUtil.contains(

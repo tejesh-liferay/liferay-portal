@@ -27,6 +27,7 @@ import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -95,6 +96,42 @@ public class ObjectEntryResourceTest {
 				ServiceContextTestUtil.getServiceContext());
 	}
 
+	@FeatureFlag("LPD-107678")
+	@Test
+	public void testPatchCMPTaskObjectEntry() throws Exception {
+		JSONObject cmpProjectObjectEntryJSONObject =
+			_postCMPProjectObjectEntry();
+
+		JSONObject cmpTaskObjectEntryJSONObject1 = _postCMPTaskObjectEntry(
+			cmpProjectObjectEntryJSONObject, 0);
+		JSONObject cmpTaskObjectEntryJSONObject2 = _postCMPTaskObjectEntry(
+			cmpProjectObjectEntryJSONObject, 0);
+
+		Assert.assertEquals(
+			400,
+			_patchCMPTaskObjectEntry(
+				cmpTaskObjectEntryJSONObject2,
+				cmpTaskObjectEntryJSONObject1.getLong("id")));
+
+		JSONObject cmpTaskObjectEntryJSONObject3 = _postCMPTaskObjectEntry(
+			cmpProjectObjectEntryJSONObject,
+			cmpTaskObjectEntryJSONObject1.getLong("id"));
+
+		Assert.assertEquals(
+			400, _patchCMPTaskObjectEntry(cmpTaskObjectEntryJSONObject3, 0));
+		Assert.assertEquals(
+			400,
+			_patchCMPTaskObjectEntry(
+				cmpTaskObjectEntryJSONObject3,
+				cmpTaskObjectEntryJSONObject2.getLong("id")));
+
+		Assert.assertEquals(
+			200,
+			_patchCMPTaskObjectEntry(
+				cmpTaskObjectEntryJSONObject3,
+				cmpTaskObjectEntryJSONObject1.getLong("id")));
+	}
+
 	@Test
 	public void testPostCMPProjectLinkObjectEntry() throws Exception {
 
@@ -154,6 +191,28 @@ public class ObjectEntryResourceTest {
 	}
 
 	@Test
+	public void testPostCMPProjectObjectEntryWithRichTextDescription()
+		throws Exception {
+
+		JSONObject cmpProjectObjectEntryJSONObject =
+			HTTPTestUtil.invokeToJSONObject(
+				JSONUtil.put(
+					"description", "<p>Hello <strong>World</strong></p>"
+				).put(
+					"title", RandomTestUtil.randomString()
+				).toString(),
+				_cmpProjectObjectDefinition.getRESTContextPath(),
+				Http.Method.POST);
+
+		Assert.assertEquals(
+			"<p>Hello <strong>World</strong></p>",
+			cmpProjectObjectEntryJSONObject.getString("description"));
+		Assert.assertEquals(
+			"Hello World",
+			cmpProjectObjectEntryJSONObject.getString("descriptionRawText"));
+	}
+
+	@Test
 	public void testPostCMPTaskLinkObjectEntry() throws Exception {
 
 		// Link basic web content in a task
@@ -165,6 +224,7 @@ public class ObjectEntryResourceTest {
 		_testPostCMPTaskLinkObjectEntry();
 	}
 
+	@FeatureFlag("LPD-107678")
 	@Test
 	public void testPostCMPTaskObjectEntry() throws Exception {
 		JSONObject cmpProjectObjectEntryJSONObject =
@@ -197,6 +257,23 @@ public class ObjectEntryResourceTest {
 					depotEntry.getGroupId(),
 				Http.Method.POST));
 
+		Assert.assertEquals(
+			404,
+			HTTPTestUtil.invokeToHttpCode(
+				JSONUtil.put(
+					"r_cmpProjectToCMPTasks_c_cmpProjectERC",
+					cmpProjectObjectEntryJSONObject.getString(
+						"externalReferenceCode")
+				).put(
+					"r_cmpTaskToCMPTasks_c_cmpTaskERC",
+					RandomTestUtil.randomString()
+				).put(
+					"title", RandomTestUtil.randomString()
+				).toString(),
+				_cmpTaskObjectDefinition.getRESTContextPath() + "/scopes/" +
+					cmpProjectObjectEntryJSONObject.getLong("scopeId"),
+				Http.Method.POST));
+
 		JSONObject cmpTaskObjectEntryJSONObject =
 			HTTPTestUtil.invokeToJSONObject(
 				JSONUtil.put(
@@ -217,6 +294,36 @@ public class ObjectEntryResourceTest {
 		Assert.assertEquals(
 			cmpProjectObjectEntryJSONObject.getLong("scopeId"),
 			cmpTaskObjectEntryJSONObject.getLong("scopeId"));
+	}
+
+	@Test
+	public void testPostCMPTaskObjectEntryWithRichTextDescription()
+		throws Exception {
+
+		JSONObject cmpProjectObjectEntryJSONObject =
+			_postCMPProjectObjectEntry();
+
+		JSONObject cmpTaskObjectEntryJSONObject =
+			HTTPTestUtil.invokeToJSONObject(
+				JSONUtil.put(
+					"description", "<p>Hello <strong>World</strong></p>"
+				).put(
+					"r_cmpProjectToCMPTasks_c_cmpProjectERC",
+					cmpProjectObjectEntryJSONObject.getString(
+						"externalReferenceCode")
+				).put(
+					"title", RandomTestUtil.randomString()
+				).toString(),
+				_cmpTaskObjectDefinition.getRESTContextPath() + "/scopes/" +
+					cmpProjectObjectEntryJSONObject.getLong("scopeId"),
+				Http.Method.POST);
+
+		Assert.assertEquals(
+			"<p>Hello <strong>World</strong></p>",
+			cmpTaskObjectEntryJSONObject.getString("description"));
+		Assert.assertEquals(
+			"Hello World",
+			cmpTaskObjectEntryJSONObject.getString("descriptionRawText"));
 	}
 
 	private DepotEntry _addDepotEntry(int type) throws Exception {
@@ -247,6 +354,20 @@ public class ObjectEntryResourceTest {
 		);
 	}
 
+	private int _patchCMPTaskObjectEntry(
+			JSONObject cmpTaskObjectEntryJSONObject,
+			long parentCMPTaskObjectEntryId)
+		throws Exception {
+
+		return HTTPTestUtil.invokeToHttpCode(
+			JSONUtil.put(
+				"r_cmpTaskToCMPTasks_c_cmpTaskId", parentCMPTaskObjectEntryId
+			).toString(),
+			_cmpTaskObjectDefinition.getRESTContextPath() + "/" +
+				cmpTaskObjectEntryJSONObject.getLong("id"),
+			Http.Method.PATCH);
+	}
+
 	private JSONObject _postCMPProjectObjectEntry() throws Exception {
 		return HTTPTestUtil.invokeToJSONObject(
 			JSONUtil.put(
@@ -264,6 +385,26 @@ public class ObjectEntryResourceTest {
 				"r_cmpProjectToCMPTasks_c_cmpProjectERC",
 				cmpProjectObjectEntryJSONObject.getString(
 					"externalReferenceCode")
+			).put(
+				"title", RandomTestUtil.randomString()
+			).toString(),
+			_cmpTaskObjectDefinition.getRESTContextPath() + "/scopes/" +
+				cmpProjectObjectEntryJSONObject.getLong("scopeId"),
+			Http.Method.POST);
+	}
+
+	private JSONObject _postCMPTaskObjectEntry(
+			JSONObject cmpProjectObjectEntryJSONObject,
+			long parentCMPTaskObjectEntryId)
+		throws Exception {
+
+		return HTTPTestUtil.invokeToJSONObject(
+			JSONUtil.put(
+				"r_cmpProjectToCMPTasks_c_cmpProjectERC",
+				cmpProjectObjectEntryJSONObject.getString(
+					"externalReferenceCode")
+			).put(
+				"r_cmpTaskToCMPTasks_c_cmpTaskId", parentCMPTaskObjectEntryId
 			).put(
 				"title", RandomTestUtil.randomString()
 			).toString(),

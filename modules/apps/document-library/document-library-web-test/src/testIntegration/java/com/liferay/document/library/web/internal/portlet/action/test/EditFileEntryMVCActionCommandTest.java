@@ -8,6 +8,11 @@ package com.liferay.document.library.web.internal.portlet.action.test;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.document.library.configuration.DLFileEntryMimeTypeConfiguration;
 import com.liferay.document.library.constants.DLPortletKeys;
+import com.liferay.document.library.kernel.exception.FileEntryExpirationDateException;
+import com.liferay.document.library.kernel.exception.FileExtensionException;
+import com.liferay.document.library.kernel.exception.FileNameException;
+import com.liferay.document.library.kernel.exception.RequiredFileException;
+import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.model.DLFileEntryMetadata;
 import com.liferay.document.library.kernel.model.DLFileEntryType;
 import com.liferay.document.library.kernel.model.DLFolderConstants;
@@ -15,11 +20,19 @@ import com.liferay.document.library.kernel.model.DLVersionNumberIncrease;
 import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.document.library.kernel.service.DLAppService;
 import com.liferay.document.library.kernel.service.DLFileEntryTypeService;
+import com.liferay.document.library.kernel.service.DLTrashLocalService;
 import com.liferay.document.library.test.util.DLAppTestUtil;
+import com.liferay.dynamic.data.mapping.kernel.DDMFormFieldValue;
+import com.liferay.dynamic.data.mapping.kernel.DDMFormValues;
+import com.liferay.dynamic.data.mapping.kernel.Value;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
+import com.liferay.dynamic.data.mapping.model.DDMFormField;
 import com.liferay.dynamic.data.mapping.model.DDMStructure;
+import com.liferay.dynamic.data.mapping.service.DDMStructureLocalService;
 import com.liferay.dynamic.data.mapping.test.util.DDMFormTestUtil;
 import com.liferay.dynamic.data.mapping.test.util.DDMStructureTestUtil;
+import com.liferay.friendly.url.model.FriendlyURLEntry;
+import com.liferay.friendly.url.service.FriendlyURLEntryLocalService;
 import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
@@ -28,17 +41,26 @@ import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.LiferayPortletRequest;
 import com.liferay.portal.kernel.portlet.PortletConfigFactoryUtil;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.repository.model.FileVersion;
 import com.liferay.portal.kernel.repository.model.Folder;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.service.PortletLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.servlet.SessionErrors;
+import com.liferay.portal.kernel.servlet.SessionMessages;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletActionRequest;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletActionResponse;
 import com.liferay.portal.kernel.test.portlet.MockPortletSession;
@@ -73,7 +95,9 @@ import jakarta.portlet.PortletException;
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 
+import java.util.Calendar;
 import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -111,7 +135,9 @@ public class EditFileEntryMVCActionCommandTest {
 		throws Exception {
 
 		Folder folder = DLAppTestUtil.addFolder(_group.getGroupId());
-		DLFileEntryType dlFileEntryType = _addFileEntryTypeWithRequiredField();
+		DLFileEntryType dlFileEntryType = _addFileEntryType(
+			DDMFormTestUtil.createLocalizedTextDDMFormField(
+				RandomTestUtil.randomString(), false, true, LocaleUtil.US));
 
 		_dlAppLocalService.updateFolder(
 			folder.getFolderId(), folder.getParentFolderId(), folder.getName(),
@@ -309,6 +335,128 @@ public class EditFileEntryMVCActionCommandTest {
 	}
 
 	@Test
+	@TestInfo("LPD-113625")
+	public void testProcessActionAddMultipleFileEntriesViewableByOwner()
+		throws Exception {
+
+		FileEntry tempFileEntry1 = TempFileEntryUtil.addTempFileEntry(
+			_group.getGroupId(), TestPropsValues.getUserId(), _TEMP_FOLDER_NAME,
+			TempFileEntryUtil.getTempFileName("test.jpg"), _getInputStream(),
+			ContentTypes.IMAGE_JPEG);
+		FileEntry tempFileEntry2 = TempFileEntryUtil.addTempFileEntry(
+			_group.getGroupId(), TestPropsValues.getUserId(), _TEMP_FOLDER_NAME,
+			TempFileEntryUtil.getTempFileName("test.gif"), _getInputStream(),
+			ContentTypes.IMAGE_GIF);
+
+		_processAction(
+			_getMockLiferayPortletActionRequest(
+				HashMapBuilder.putAll(
+					_getParameters(
+						Constants.ADD_MULTIPLE, tempFileEntry1.getFolderId(),
+						tempFileEntry1.getRepositoryId(),
+						new String[] {
+							tempFileEntry1.getFileName(),
+							tempFileEntry2.getFileName()
+						})
+				).put(
+					"inputPermissionsViewRole",
+					new String[] {RoleConstants.OWNER}
+				).build()),
+			new MockLiferayPortletActionResponse());
+
+		FileEntry gifFileEntry = _dlAppLocalService.getFileEntryByFileName(
+			_group.getGroupId(), tempFileEntry1.getFolderId(), "test.gif");
+
+		_assertNoViewPermission(gifFileEntry, RoleConstants.GUEST);
+		_assertNoViewPermission(gifFileEntry, RoleConstants.SITE_MEMBER);
+
+		FileEntry jpgFileEntry = _dlAppLocalService.getFileEntryByFileName(
+			_group.getGroupId(), tempFileEntry1.getFolderId(), "test.jpg");
+
+		_assertNoViewPermission(jpgFileEntry, RoleConstants.GUEST);
+		_assertNoViewPermission(jpgFileEntry, RoleConstants.SITE_MEMBER);
+	}
+
+	@Test
+	public void testProcessActionAddMultipleFileEntriesWithFileEntryType()
+		throws Exception {
+
+		String fieldName = RandomTestUtil.randomString();
+
+		DLFileEntryType dlFileEntryType = _addFileEntryType(
+			DDMFormTestUtil.createLocalizedTextDDMFormField(
+				fieldName, false, false, LocaleUtil.US));
+
+		DDMStructure ddmStructure = _ddmStructureLocalService.getStructure(
+			dlFileEntryType.getDataDefinitionId());
+
+		FileEntry tempFileEntry1 = TempFileEntryUtil.addTempFileEntry(
+			_group.getGroupId(), TestPropsValues.getUserId(), _TEMP_FOLDER_NAME,
+			TempFileEntryUtil.getTempFileName("test1.txt"), _getInputStream(),
+			ContentTypes.TEXT_PLAIN);
+		FileEntry tempFileEntry2 = TempFileEntryUtil.addTempFileEntry(
+			_group.getGroupId(), TestPropsValues.getUserId(), _TEMP_FOLDER_NAME,
+			TempFileEntryUtil.getTempFileName("test2.txt"), _getInputStream(),
+			ContentTypes.TEXT_PLAIN);
+
+		String valueString = RandomTestUtil.randomString();
+
+		_processAction(
+			_getMockLiferayPortletActionRequest(
+				HashMapBuilder.putAll(
+					_getParameters(
+						Constants.ADD_MULTIPLE,
+						DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+						_group.getGroupId(),
+						new String[] {
+							tempFileEntry1.getFileName(),
+							tempFileEntry2.getFileName()
+						})
+				).put(
+					StringBundler.concat(
+						ddmStructure.getStructureId(), "_ddm$$", fieldName, "$",
+						RandomTestUtil.randomString(), "$0$$",
+						LocaleUtil.toLanguageId(LocaleUtil.US)),
+					new String[] {valueString}
+				).put(
+					"fileEntryTypeId",
+					new String[] {
+						String.valueOf(dlFileEntryType.getFileEntryTypeId())
+					}
+				).build()),
+			new MockLiferayPortletActionResponse());
+
+		for (String fileName : new String[] {"test1.txt", "test2.txt"}) {
+			FileEntry fileEntry = _dlAppLocalService.getFileEntryByFileName(
+				_group.getGroupId(), DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+				fileName);
+
+			DLFileEntry dlFileEntry = (DLFileEntry)fileEntry.getModel();
+
+			FileVersion fileVersion = fileEntry.getFileVersion();
+
+			Map<String, DDMFormValues> ddmFormValuesMap =
+				dlFileEntry.getDDMFormValuesMap(fileVersion.getFileVersionId());
+
+			DDMFormValues ddmFormValues = ddmFormValuesMap.get(
+				ddmStructure.getStructureKey());
+
+			Map<String, List<DDMFormFieldValue>> ddmFormFieldValuesMap =
+				ddmFormValues.getDDMFormFieldValuesMap();
+
+			List<DDMFormFieldValue> ddmFormFieldValues =
+				ddmFormFieldValuesMap.get(fieldName);
+
+			DDMFormFieldValue ddmFormFieldValue = ddmFormFieldValues.get(0);
+
+			Value value = ddmFormFieldValue.getValue();
+
+			Assert.assertEquals(
+				fileName, valueString, value.getString(LocaleUtil.US));
+		}
+	}
+
+	@Test
 	public void testProcessActionAddMultipleFileEntriesWithInvalidMimetype()
 		throws Exception {
 
@@ -393,45 +541,111 @@ public class EditFileEntryMVCActionCommandTest {
 	}
 
 	@Test
-	public void testProcessActionCheckIn()
-		throws PortalException, PortletException {
+	public void testProcessActionAddWithDuplicateURLTitle() throws Exception {
+		String urlTitle = StringUtil.toLowerCase(RandomTestUtil.randomString());
 
+		_addFileEntry(urlTitle);
+
+		_assertURLTitleChangedMessage(urlTitle);
+
+		FileEntry fileEntry = _addFileEntry(
+			StringUtil.toLowerCase(RandomTestUtil.randomString()));
+
+		_dlTrashLocalService.moveFileEntryToTrash(
+			TestPropsValues.getUserId(), fileEntry.getRepositoryId(),
+			fileEntry.getFileEntryId());
+
+		_assertURLTitleChangedMessage(_getURLTitle(fileEntry.getFileEntryId()));
+	}
+
+	@Test
+	public void testProcessActionAddWithInvalidExpirationDate()
+		throws Exception {
+
+		Calendar calendar = Calendar.getInstance();
+
+		MockLiferayPortletActionRequest mockLiferayPortletActionRequest =
+			_getMockLiferayPortletActionRequest(
+				_CONTENT_BYTES, RandomTestUtil.randomString() + ".txt",
+				HashMapBuilder.putAll(
+					_getParameters(
+						Constants.ADD, 0, _group.getGroupId(), new String[0])
+				).put(
+					"expirationDateAmPm",
+					new String[] {String.valueOf(Calendar.AM)}
+				).put(
+					"expirationDateDay",
+					new String[] {
+						String.valueOf(calendar.get(Calendar.DAY_OF_MONTH))
+					}
+				).put(
+					"expirationDateHour", new String[] {"11"}
+				).put(
+					"expirationDateMinute", new String[] {"00"}
+				).put(
+					"expirationDateMonth",
+					new String[] {String.valueOf(calendar.get(Calendar.MONTH))}
+				).put(
+					"expirationDateYear",
+					new String[] {
+						String.valueOf(calendar.get(Calendar.YEAR) - 1)
+					}
+				).put(
+					"neverExpire", new String[] {Boolean.FALSE.toString()}
+				).put(
+					"title", new String[] {RandomTestUtil.randomString()}
+				).build());
+
+		PortletException portletException = Assert.assertThrows(
+			PortletException.class,
+			() -> _processAction(
+				mockLiferayPortletActionRequest,
+				new MockLiferayPortletActionResponse()));
+
+		Assert.assertTrue(
+			portletException.getCause() instanceof
+				FileEntryExpirationDateException);
+
+		Assert.assertTrue(
+			SessionErrors.contains(
+				mockLiferayPortletActionRequest,
+				FileEntryExpirationDateException.class));
+	}
+
+	@Test
+	public void testProcessActionAddWithInvalidFileName() throws Exception {
+		_assertFileNameExtensionException("", "Document_1.jpg");
+		_assertFileNameExtensionException("Document_1", "Document_1.jpg");
+		_assertSessionErrors(
+			FileExtensionException.MismatchExtension.class,
+			"document_1_Edit.jpg", "Document_1.txt");
+		_assertSessionErrors(
+			FileNameException.class, ":\"?.doc", "Document_1.doc");
+		_assertSessionErrors(
+			FileNameException.class, "<>.txt", "Document_1.txt");
+		_assertSessionErrors(
+			FileNameException.class, "\\\\\\///.jpg", "Document_1.jpg");
+	}
+
+	@Test
+	public void testProcessActionCheckIn() throws Exception {
 		FileEntry initialFileEntry = _dlAppLocalService.addFileEntry(
 			null, TestPropsValues.getUserId(), _group.getGroupId(),
 			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
 			RandomTestUtil.randomString(), ContentTypes.TEXT_PLAIN, null, null,
 			null, null, ServiceContextTestUtil.getServiceContext());
 
-		_dlAppService.checkOutFileEntry(
-			initialFileEntry.getFileEntryId(),
-			ServiceContextTestUtil.getServiceContext());
-
-		_editFileEntryMVCActionCommand.processAction(
-			_getMockLiferayPortletActionRequest(
-				HashMapBuilder.putAll(
-					_getParameters(
-						Constants.CHECKIN, initialFileEntry.getFolderId(),
-						initialFileEntry.getRepositoryId(),
-						new String[] {initialFileEntry.getFileName()})
-				).put(
-					"changeLog", new String[] {"New Version"}
-				).put(
-					"rowIdsFileEntry",
-					new String[] {
-						String.valueOf(initialFileEntry.getFileEntryId())
-					}
-				).put(
-					"versionIncrease",
-					new String[] {String.valueOf(DLVersionNumberIncrease.MAJOR)}
-				).build()),
-			new MockLiferayPortletActionResponse());
-
-		FileEntry actualFileEntry = _dlAppLocalService.getFileEntry(
-			initialFileEntry.getFileEntryId());
-
-		FileVersion fileVersion = actualFileEntry.getFileVersion();
+		FileVersion fileVersion = _checkInFileEntry(
+			"New Version", DLVersionNumberIncrease.MAJOR, initialFileEntry);
 
 		Assert.assertEquals("New Version", fileVersion.getChangeLog());
+		Assert.assertEquals("2.0", fileVersion.getVersion());
+
+		fileVersion = _checkInFileEntry(
+			RandomTestUtil.randomString(), DLVersionNumberIncrease.NONE,
+			initialFileEntry);
+
+		Assert.assertEquals("2.0", fileVersion.getVersion());
 	}
 
 	@Test
@@ -465,17 +679,24 @@ public class EditFileEntryMVCActionCommandTest {
 		Assert.assertTrue(actualFileEntry.isCheckedOut());
 	}
 
-	private DLFileEntryType _addFileEntryTypeWithRequiredField()
+	private FileEntry _addFileEntry(String urlTitle) throws Exception {
+		return _dlAppLocalService.addFileEntry(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			RandomTestUtil.randomString() + ".txt", ContentTypes.TEXT_PLAIN,
+			RandomTestUtil.randomString(), urlTitle, StringPool.BLANK,
+			StringPool.BLANK, _CONTENT_BYTES, null, null, null,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+	}
+
+	private DLFileEntryType _addFileEntryType(DDMFormField ddmFormField)
 		throws Exception {
 
 		DDMForm ddmForm = DDMFormTestUtil.createDDMForm(
 			DDMFormTestUtil.createAvailableLocales(LocaleUtil.US),
 			LocaleUtil.US);
 
-		DDMFormTestUtil.addDDMFormFields(
-			ddmForm,
-			DDMFormTestUtil.createLocalizedTextDDMFormField(
-				RandomTestUtil.randomString(), false, true, LocaleUtil.US));
+		DDMFormTestUtil.addDDMFormFields(ddmForm, ddmFormField);
 
 		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
 			_group.getGroupId(), DLFileEntryMetadata.class.getName(), ddmForm);
@@ -488,6 +709,133 @@ public class EditFileEntryMVCActionCommandTest {
 				LocaleUtil.US, RandomTestUtil.randomString()),
 			ServiceContextTestUtil.getServiceContext(
 				_group, TestPropsValues.getUserId()));
+	}
+
+	private void _assertFileNameExtensionException(
+			String fileName, String sourceFileName)
+		throws Exception {
+
+		MockLiferayPortletActionRequest mockLiferayPortletActionRequest =
+			_getMockLiferayPortletActionRequest(fileName, sourceFileName);
+
+		PortletException portletException = Assert.assertThrows(
+			PortletException.class,
+			() -> _processAction(
+				mockLiferayPortletActionRequest,
+				new MockLiferayPortletActionResponse()));
+
+		Throwable throwable = portletException.getCause();
+
+		Class<?> clazz = throwable.getClass();
+
+		Assert.assertEquals(
+			"com.liferay.document.library.web.internal.exception." +
+				"FileNameExtensionException",
+			clazz.getName());
+
+		Assert.assertTrue(
+			SessionErrors.contains(
+				mockLiferayPortletActionRequest, RequiredFileException.class));
+	}
+
+	private void _assertNoViewPermission(FileEntry fileEntry, String roleName)
+		throws Exception {
+
+		Role role = _roleLocalService.getRole(_group.getCompanyId(), roleName);
+
+		Assert.assertFalse(
+			_resourcePermissionLocalService.hasResourcePermission(
+				_group.getCompanyId(), DLFileEntry.class.getName(),
+				ResourceConstants.SCOPE_INDIVIDUAL,
+				String.valueOf(fileEntry.getFileEntryId()), role.getRoleId(),
+				ActionKeys.VIEW));
+	}
+
+	private void _assertSessionErrors(
+			Class<?> exceptionClass, String fileName, String sourceFileName)
+		throws Exception {
+
+		MockLiferayPortletActionRequest mockLiferayPortletActionRequest =
+			_getMockLiferayPortletActionRequest(fileName, sourceFileName);
+
+		_processAction(
+			mockLiferayPortletActionRequest,
+			new MockLiferayPortletActionResponse());
+
+		Assert.assertTrue(
+			SessionErrors.contains(
+				mockLiferayPortletActionRequest, exceptionClass));
+		Assert.assertTrue(
+			SessionErrors.contains(
+				mockLiferayPortletActionRequest, RequiredFileException.class));
+	}
+
+	private void _assertURLTitleChangedMessage(String urlTitle)
+		throws Exception {
+
+		String fileName = RandomTestUtil.randomString() + ".txt";
+
+		MockLiferayPortletActionRequest mockLiferayPortletActionRequest =
+			_getMockLiferayPortletActionRequest(
+				_CONTENT_BYTES, fileName,
+				HashMapBuilder.putAll(
+					_getParameters(
+						Constants.ADD, 0, _group.getGroupId(), new String[0])
+				).put(
+					"title", new String[] {RandomTestUtil.randomString()}
+				).put(
+					"urlTitle", new String[] {urlTitle}
+				).build());
+
+		_processAction(
+			mockLiferayPortletActionRequest,
+			new MockLiferayPortletActionResponse());
+
+		FileEntry fileEntry = _dlAppLocalService.getFileEntryByFileName(
+			_group.getGroupId(), 0, fileName);
+
+		Assert.assertEquals(
+			StringBundler.concat(
+				"The friendly URL <strong>", urlTitle,
+				"</strong> was changed to <strong>", urlTitle,
+				"-1</strong> to ensure uniqueness."),
+			SessionMessages.get(
+				_portal.getHttpServletRequest(mockLiferayPortletActionRequest),
+				"friendlyURLChanged_requestProcessedWarning"));
+		Assert.assertEquals(
+			urlTitle + "-1", _getURLTitle(fileEntry.getFileEntryId()));
+	}
+
+	private FileVersion _checkInFileEntry(
+			String changeLog, DLVersionNumberIncrease dlVersionNumberIncrease,
+			FileEntry fileEntry)
+		throws Exception {
+
+		_dlAppService.checkOutFileEntry(
+			fileEntry.getFileEntryId(),
+			ServiceContextTestUtil.getServiceContext());
+
+		_editFileEntryMVCActionCommand.processAction(
+			_getMockLiferayPortletActionRequest(
+				HashMapBuilder.putAll(
+					_getParameters(
+						Constants.CHECKIN, fileEntry.getFolderId(),
+						fileEntry.getRepositoryId(),
+						new String[] {fileEntry.getFileName()})
+				).put(
+					"changeLog", new String[] {changeLog}
+				).put(
+					"rowIdsFileEntry",
+					new String[] {String.valueOf(fileEntry.getFileEntryId())}
+				).put(
+					"versionIncrease",
+					new String[] {String.valueOf(dlVersionNumberIncrease)}
+				).build()),
+			new MockLiferayPortletActionResponse());
+
+		fileEntry = _dlAppLocalService.getFileEntry(fileEntry.getFileEntryId());
+
+		return fileEntry.getFileVersion();
 	}
 
 	private MockMultipartHttpServletRequest
@@ -625,6 +973,22 @@ public class EditFileEntryMVCActionCommandTest {
 		return mockLiferayPortletActionRequest;
 	}
 
+	private MockLiferayPortletActionRequest _getMockLiferayPortletActionRequest(
+			String fileName, String sourceFileName)
+		throws Exception {
+
+		return _getMockLiferayPortletActionRequest(
+			_CONTENT_BYTES, sourceFileName,
+			HashMapBuilder.putAll(
+				_getParameters(
+					Constants.ADD, 0, _group.getGroupId(), new String[0])
+			).put(
+				"fileName", new String[] {fileName}
+			).put(
+				"title", new String[] {RandomTestUtil.randomString()}
+			).build());
+	}
+
 	private Map<String, String[]> _getParameters(
 		String cmd, long folderId, long repositoryId,
 		String[] tempFileEntryNames) {
@@ -682,6 +1046,14 @@ public class EditFileEntryMVCActionCommandTest {
 		themeDisplay.setUser(TestPropsValues.getUser());
 
 		return themeDisplay;
+	}
+
+	private String _getURLTitle(long fileEntryId) {
+		FriendlyURLEntry friendlyURLEntry =
+			_friendlyURLEntryLocalService.fetchMainFriendlyURLEntry(
+				_portal.getClassNameId(FileEntry.class), fileEntryId);
+
+		return friendlyURLEntry.getUrlTitle();
 	}
 
 	private void _processAction(
@@ -746,6 +1118,9 @@ public class EditFileEntryMVCActionCommandTest {
 	private CompanyLocalService _companyLocalService;
 
 	@Inject
+	private DDMStructureLocalService _ddmStructureLocalService;
+
+	@Inject
 	private DLAppLocalService _dlAppLocalService;
 
 	@Inject
@@ -754,8 +1129,14 @@ public class EditFileEntryMVCActionCommandTest {
 	@Inject
 	private DLFileEntryTypeService _dlFileEntryTypeService;
 
+	@Inject
+	private DLTrashLocalService _dlTrashLocalService;
+
 	@Inject(filter = "mvc.command.name=/document_library/edit_file_entry")
 	private MVCActionCommand _editFileEntryMVCActionCommand;
+
+	@Inject
+	private FriendlyURLEntryLocalService _friendlyURLEntryLocalService;
 
 	@DeleteAfterTestRun
 	private Group _group;
@@ -767,5 +1148,11 @@ public class EditFileEntryMVCActionCommandTest {
 
 	@Inject
 	private PortletLocalService _portletLocalService;
+
+	@Inject
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
 
 }

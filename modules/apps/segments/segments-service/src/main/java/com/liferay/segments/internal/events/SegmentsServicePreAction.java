@@ -11,8 +11,10 @@ import com.liferay.portal.kernel.events.Action;
 import com.liferay.portal.kernel.events.ActionException;
 import com.liferay.portal.kernel.events.LifecycleAction;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
@@ -44,7 +46,6 @@ import org.osgi.service.component.annotations.Reference;
  * @author Eduardo García
  */
 @Component(
-	configurationPid = "com.liferay.segments.configuration.SegmentsConfiguration",
 	property = "key=servlet.service.events.pre", service = LifecycleAction.class
 )
 public class SegmentsServicePreAction extends Action {
@@ -56,7 +57,9 @@ public class SegmentsServicePreAction extends Action {
 		throws ActionException {
 
 		try {
-			if (!_segmentsConfigurationProvider.isSegmentationEnabled(
+			if (FeatureFlagManagerUtil.isEnabled(
+					CompanyConstants.SYSTEM, "LPD-78863") &&
+				!_segmentsConfigurationProvider.isSegmentationEnabled(
 					_portal.getCompanyId(httpServletRequest))) {
 
 				return;
@@ -99,9 +102,11 @@ public class SegmentsServicePreAction extends Action {
 
 				long segmentsEntryId = segmentsExperience.getSegmentsEntryId();
 
-				if (segmentsEntryId != SegmentsEntryConstants.ID_MISSING) {
-					segmentsExperienceIdsSegmentsEntryIds.add(segmentsEntryId);
+				if (segmentsEntryId == SegmentsEntryConstants.ID_MISSING) {
+					continue;
 				}
+
+				segmentsExperienceIdsSegmentsEntryIds.add(segmentsEntryId);
 			}
 
 			long[] cachedSegmentsEntryIds =
@@ -165,27 +170,28 @@ public class SegmentsServicePreAction extends Action {
 		PermissionChecker permissionChecker =
 			themeDisplay.getPermissionChecker();
 
-		String portletNamespace = _portal.getPortletNamespace(
-			ContentPageEditorPortletKeys.CONTENT_PAGE_EDITOR_PORTLET);
-
-		SegmentsExperience segmentsExperience =
-			_segmentsExperienceLocalService.fetchSegmentsExperience(
-				ParamUtil.getLong(
-					httpServletRequest,
-					portletNamespace + "segmentsExperienceId"));
-
 		if (permissionChecker.isGroupAdmin(themeDisplay.getScopeGroupId()) &&
 			Objects.equals(
 				ParamUtil.getString(
 					httpServletRequest, "p_l_mode", Constants.VIEW),
-				Constants.EDIT) &&
-			(segmentsExperience != null)) {
+				Constants.EDIT)) {
 
-			httpServletRequest.setAttribute(
-				SegmentsWebKeys.SEGMENTS_EXPERIENCE_IDS,
-				new long[] {segmentsExperience.getSegmentsExperienceId()});
+			String portletNamespace = _portal.getPortletNamespace(
+				ContentPageEditorPortletKeys.CONTENT_PAGE_EDITOR_PORTLET);
 
-			return;
+			SegmentsExperience segmentsExperience =
+				_segmentsExperienceLocalService.fetchSegmentsExperience(
+					ParamUtil.getLong(
+						httpServletRequest,
+						portletNamespace + "segmentsExperienceId"));
+
+			if (segmentsExperience != null) {
+				httpServletRequest.setAttribute(
+					SegmentsWebKeys.SEGMENTS_EXPERIENCE_IDS,
+					new long[] {segmentsExperience.getSegmentsExperienceId()});
+
+				return;
+			}
 		}
 
 		if (!themeDisplay.isLifecycleRender()) {

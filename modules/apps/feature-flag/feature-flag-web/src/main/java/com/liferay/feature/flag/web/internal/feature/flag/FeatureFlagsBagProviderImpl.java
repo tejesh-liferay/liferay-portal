@@ -10,6 +10,7 @@ import com.liferay.feature.flag.web.internal.model.DependencyAwareFeatureFlag;
 import com.liferay.feature.flag.web.internal.model.FeatureFlagImpl;
 import com.liferay.feature.flag.web.internal.model.LanguageAwareFeatureFlag;
 import com.liferay.feature.flag.web.internal.model.PreferenceAwareFeatureFlag;
+import com.liferay.osgi.service.tracker.collections.ActivationScope;
 import com.liferay.osgi.service.tracker.collections.EagerServiceTrackerCustomizer;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMapFactory;
@@ -30,6 +31,7 @@ import com.liferay.portal.kernel.module.framework.ModuleServiceLifecycle;
 import com.liferay.portal.kernel.module.framework.service.IdentifiableOSGiService;
 import com.liferay.portal.kernel.module.framework.service.IdentifiableOSGiServiceUtil;
 import com.liferay.portal.kernel.service.CompanyLocalService;
+import com.liferay.portal.kernel.service.PortalPreferencesLocalService;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.ListUtil;
@@ -53,7 +55,6 @@ import java.util.function.Predicate;
 
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceReference;
-import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -127,8 +128,12 @@ public class FeatureFlagsBagProviderImpl
 
 	@Activate
 	protected void activate(BundleContext bundleContext) {
-		_serviceRegistration = bundleContext.registerService(
-			IdentifiableOSGiService.class, this, null);
+		_featureFlagPreferencesManager = new FeatureFlagPreferencesManager(
+			_portalPreferencesLocalService);
+
+		_activationScope.add(
+			bundleContext.registerService(
+				IdentifiableOSGiService.class, this, null));
 
 		_initSystemFeatureFlags(false);
 
@@ -143,32 +148,31 @@ public class FeatureFlagsBagProviderImpl
 			}
 		}
 
-		_serviceTrackerMap = ServiceTrackerMapFactory.openMultiValueMap(
-			bundleContext, FeatureFlagListener.class, null,
-			(serviceReference, emitter) -> {
-				List<String> keys = _getFeatureFlagKeys(serviceReference);
+		_serviceTrackerMap = _activationScope.add(
+			ServiceTrackerMapFactory.openMultiValueMap(
+				bundleContext, FeatureFlagListener.class, null,
+				(serviceReference, emitter) -> {
+					List<String> keys = _getFeatureFlagKeys(serviceReference);
 
-				if (keys == null) {
-					_log.error(
-						"No feature flag keys specified for " +
-							serviceReference);
+					if (keys == null) {
+						_log.error(
+							"No feature flag keys specified for " +
+								serviceReference);
 
-					return;
-				}
+						return;
+					}
 
-				for (String key : keys) {
-					emitter.emit(key);
-				}
-			},
-			new FeatureFlagListenerEagerServiceTrackerCustomizer(
-				bundleContext));
+					for (String key : keys) {
+						emitter.emit(key);
+					}
+				},
+				new FeatureFlagListenerEagerServiceTrackerCustomizer(
+					bundleContext)));
 	}
 
 	@Deactivate
 	protected void deactivate() {
-		_serviceTrackerMap.close();
-
-		_serviceRegistration.unregister();
+		_activationScope.close();
 	}
 
 	private static void _setEnabled(
@@ -236,14 +240,16 @@ public class FeatureFlagsBagProviderImpl
 		for (String stringPropertyName :
 				_featureFlagProperties.stringPropertyNames()) {
 
-			if (stringPropertyName.endsWith(".system") &&
-				GetterUtil.getBoolean(
+			if (!stringPropertyName.endsWith(".system") ||
+				!GetterUtil.getBoolean(
 					_featureFlagProperties.getProperty(stringPropertyName))) {
 
-				_systemFeatureFlags.add(
-					stringPropertyName.substring(
-						0, stringPropertyName.length() - 7));
+				continue;
 			}
+
+			_systemFeatureFlags.add(
+				stringPropertyName.substring(
+					0, stringPropertyName.length() - 7));
 		}
 	}
 
@@ -288,19 +294,19 @@ public class FeatureFlagsBagProviderImpl
 
 			boolean system = _systemFeatureFlags.contains(stringPropertyName);
 
-			if ((system && (companyId == CompanyConstants.SYSTEM)) ||
-				(!system && (companyId != CompanyConstants.SYSTEM))) {
+			if ((!system || (companyId != CompanyConstants.SYSTEM)) &&
+				(system || (companyId == CompanyConstants.SYSTEM))) {
 
-				FeatureFlag featureFlag = new FeatureFlagImpl(
-					stringPropertyName);
-
-				featureFlag = new LanguageAwareFeatureFlag(
-					featureFlag, _language);
-				featureFlag = new PreferenceAwareFeatureFlag(
-					companyId, featureFlag, _featureFlagPreferencesManager);
-
-				featureFlags.put(featureFlag.getKey(), featureFlag);
+				continue;
 			}
+
+			FeatureFlag featureFlag = new FeatureFlagImpl(stringPropertyName);
+
+			featureFlag = new LanguageAwareFeatureFlag(featureFlag, _language);
+			featureFlag = new PreferenceAwareFeatureFlag(
+				companyId, featureFlag, _featureFlagPreferencesManager);
+
+			featureFlags.put(featureFlag.getKey(), featureFlag);
 		}
 
 		for (Map.Entry<String, FeatureFlag> entry : featureFlags.entrySet()) {
@@ -337,28 +343,32 @@ public class FeatureFlagsBagProviderImpl
 						dependencyKey);
 				}
 
-				if (dependencyFeatureFlag != null) {
-					if (!ArrayUtil.contains(
-							dependencyFeatureFlag.getDependencyKeys(),
-							featureFlag.getKey())) {
+				if (dependencyFeatureFlag == null) {
+					continue;
+				}
 
-						dependencyFeatureFlags.add(dependencyFeatureFlag);
-					}
-					else {
-						_log.error(
-							StringBundler.concat(
-								"Skipping circular dependency ", dependencyKey,
-								" for feature flag ", featureFlag.getKey()));
-					}
+				if (!ArrayUtil.contains(
+						dependencyFeatureFlag.getDependencyKeys(),
+						featureFlag.getKey())) {
+
+					dependencyFeatureFlags.add(dependencyFeatureFlag);
+				}
+				else {
+					_log.error(
+						StringBundler.concat(
+							"Skipping circular dependency ", dependencyKey,
+							" for feature flag ", featureFlag.getKey()));
 				}
 			}
 
-			if (ListUtil.isNotEmpty(dependencyFeatureFlags)) {
-				entry.setValue(
-					new DependencyAwareFeatureFlag(
-						featureFlag,
-						dependencyFeatureFlags.toArray(new FeatureFlag[0])));
+			if (ListUtil.isEmpty(dependencyFeatureFlags)) {
+				continue;
 			}
+
+			entry.setValue(
+				new DependencyAwareFeatureFlag(
+					featureFlag,
+					dependencyFeatureFlags.toArray(new FeatureFlag[0])));
 		}
 	}
 
@@ -400,15 +410,15 @@ public class FeatureFlagsBagProviderImpl
 		FeatureFlagsBagProviderImpl.class, "_setEnabled", long.class,
 		String.class, boolean.class, String.class);
 
+	private final ActivationScope _activationScope = new ActivationScope();
+
 	@Reference
 	private ClusterExecutor _clusterExecutor;
 
 	@Reference
 	private CompanyLocalService _companyLocalService;
 
-	@Reference
 	private FeatureFlagPreferencesManager _featureFlagPreferencesManager;
-
 	private final Properties _featureFlagProperties = PropsUtil.getProperties(
 		FeatureFlagConstants.PORTAL_PROPERTY_KEY_FEATURE_FLAG +
 			StringPool.PERIOD,
@@ -422,7 +432,9 @@ public class FeatureFlagsBagProviderImpl
 	@Reference(target = ModuleServiceLifecycle.PORTAL_INITIALIZED)
 	private ModuleServiceLifecycle _moduleServiceLifecycle;
 
-	private ServiceRegistration<IdentifiableOSGiService> _serviceRegistration;
+	@Reference
+	private PortalPreferencesLocalService _portalPreferencesLocalService;
+
 	private ServiceTrackerMap<String, List<FeatureFlagListener>>
 		_serviceTrackerMap;
 	private final Set<String> _systemFeatureFlags = new HashSet<>();

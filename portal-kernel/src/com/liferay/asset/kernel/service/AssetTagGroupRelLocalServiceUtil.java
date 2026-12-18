@@ -123,6 +123,14 @@ public class AssetTagGroupRelLocalServiceUtil {
 		getService().deleteAssetTagGroupRelsByTagId(tagId);
 	}
 
+	public static void deleteAssetTagGroupRelsByTagIdAndDepotEntryType(
+			long tagId, int depotEntryType)
+		throws PortalException {
+
+		getService().deleteAssetTagGroupRelsByTagIdAndDepotEntryType(
+			tagId, depotEntryType);
+	}
+
 	/**
 	 * @throws PortalException
 	 */
@@ -289,24 +297,12 @@ public class AssetTagGroupRelLocalServiceUtil {
 		return getService().getAssetTagGroupRels(start, end);
 	}
 
-	public static List<AssetTagGroupRel> getAssetTagGroupRelsByGroupId(
-		long groupId) {
-
-		return getService().getAssetTagGroupRelsByGroupId(groupId);
-	}
-
 	public static List<AssetTagGroupRel>
 		getAssetTagGroupRelsByGroupIdAndDepotEntryType(
 			long groupId, int depotEntryType) {
 
 		return getService().getAssetTagGroupRelsByGroupIdAndDepotEntryType(
 			groupId, depotEntryType);
-	}
-
-	public static List<AssetTagGroupRel> getAssetTagGroupRelsByTagId(
-		long tagId) {
-
-		return getService().getAssetTagGroupRelsByTagId(tagId);
 	}
 
 	public static List<AssetTagGroupRel>
@@ -417,4 +413,4 @@ public class AssetTagGroupRelLocalServiceUtil {
 	private static volatile AssetTagGroupRelLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-307302363
+// LIFERAY-SERVICE-BUILDER-HASH:-1734202391

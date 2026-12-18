@@ -16,6 +16,8 @@ import com.liferay.portal.kernel.util.UnicodeFormatter;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -41,7 +43,7 @@ public class JS {
 		// Decode URL
 
 		try {
-			s = URLDecoder.decode(s, StringPool.UTF8);
+			s = URLDecoder.decode(s, StandardCharsets.UTF_8);
 		}
 		catch (Exception exception) {
 			if (_log.isDebugEnabled()) {
@@ -57,7 +59,7 @@ public class JS {
 		// Encode URL
 
 		try {
-			s = URLEncoder.encode(s, StringPool.UTF8);
+			s = URLEncoder.encode(s, StandardCharsets.UTF_8);
 		}
 		catch (Exception exception) {
 			if (_log.isDebugEnabled()) {
@@ -116,9 +118,11 @@ public class JS {
 			sb.append(UnicodeFormatter.toString(array[i]));
 			sb.append(StringPool.APOSTROPHE);
 
-			if ((i + 1) < array.length) {
-				sb.append(StringPool.COMMA);
+			if ((i + 1) >= array.length) {
+				continue;
 			}
+
+			sb.append(StringPool.COMMA);
 		}
 
 		sb.append(StringPool.CLOSE_BRACKET);

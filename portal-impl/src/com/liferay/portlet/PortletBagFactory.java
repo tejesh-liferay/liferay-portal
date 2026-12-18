@@ -11,6 +11,7 @@ import com.liferay.exportimport.kernel.lar.PortletDataHandler;
 import com.liferay.exportimport.kernel.lar.StagedModelDataHandler;
 import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.petra.function.UnsafeRunnable;
+import com.liferay.petra.reflect.ReflectionUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.configuration.Configuration;
 import com.liferay.portal.kernel.configuration.ConfigurationFactoryUtil;
@@ -185,7 +186,7 @@ public class PortletBagFactory {
 			bundleContext, portlet, properties, serviceRegistrations);
 
 		_registerWorkflowHandlerInstances(
-			bundleContext, portlet, properties, serviceRegistrations);
+			bundleContext, portlet, serviceRegistrations);
 
 		_registerPreferencesValidatorInstances(
 			bundleContext, portlet, properties, serviceRegistrations);
@@ -252,9 +253,7 @@ public class PortletBagFactory {
 		return xml;
 	}
 
-	private String _getPluginPropertyValue(String propertyKey)
-		throws Exception {
-
+	private String _getPluginPropertyValue(String propertyKey) {
 		if (_configuration == null) {
 			_configuration = ConfigurationFactoryUtil.getConfiguration(
 				_classLoader, "portlet");
@@ -279,7 +278,8 @@ public class PortletBagFactory {
 			return null;
 		}
 
-		return (jakarta.portlet.Portlet)portletClass.newInstance();
+		return (jakarta.portlet.Portlet)ReflectionUtil.newInstance(
+			portletClass);
 	}
 
 	private <T> T _newInstance(
@@ -293,7 +293,7 @@ public class PortletBagFactory {
 
 		Class<?> clazz = _classLoader.loadClass(implClassName);
 
-		return (T)clazz.newInstance();
+		return (T)ReflectionUtil.newInstance(clazz);
 	}
 
 	private void _registerAssetRendererFactoryInstances(
@@ -322,21 +322,23 @@ public class PortletBagFactory {
 			boolean assetRendererEnabledValue = GetterUtil.getBoolean(
 				assetRendererEnabledPropertyValue, true);
 
-			if (assetRendererEnabledValue) {
-				AssetRendererFactory<?> assetRendererFactory = _newInstance(
-					AssetRendererFactory.class, assetRendererFactoryClass);
-
-				assetRendererFactory.setClassName(
-					assetRendererFactory.getClassName());
-				assetRendererFactory.setPortletId(portlet.getPortletId());
-
-				ServiceRegistration<?> serviceRegistration =
-					bundleContext.registerService(
-						AssetRendererFactory.class, assetRendererFactory,
-						properties);
-
-				serviceRegistrations.add(serviceRegistration);
+			if (!assetRendererEnabledValue) {
+				continue;
 			}
+
+			AssetRendererFactory<?> assetRendererFactory = _newInstance(
+				AssetRendererFactory.class, assetRendererFactoryClass);
+
+			assetRendererFactory.setClassName(
+				assetRendererFactory.getClassName());
+			assetRendererFactory.setPortletId(portlet.getPortletId());
+
+			ServiceRegistration<?> serviceRegistration =
+				bundleContext.registerService(
+					AssetRendererFactory.class, assetRendererFactory,
+					properties);
+
+			serviceRegistrations.add(serviceRegistration);
 		}
 	}
 
@@ -853,7 +855,6 @@ public class PortletBagFactory {
 
 	private void _registerWorkflowHandlerInstances(
 			BundleContext bundleContext, Portlet portlet,
-			Dictionary<String, Object> properties,
 			List<ServiceRegistration<?>> serviceRegistrations)
 		throws Exception {
 
@@ -865,7 +866,13 @@ public class PortletBagFactory {
 
 			ServiceRegistration<?> serviceRegistration =
 				bundleContext.registerService(
-					WorkflowHandler.class, workflowHandlerInstance, properties);
+					WorkflowHandler.class, workflowHandlerInstance,
+					HashMapDictionaryBuilder.<String, Object>put(
+						"jakarta.portlet.name", portlet.getPortletName()
+					).put(
+						"model.class.name",
+						workflowHandlerInstance.getClassName()
+					).build());
 
 			serviceRegistrations.add(serviceRegistration);
 		}

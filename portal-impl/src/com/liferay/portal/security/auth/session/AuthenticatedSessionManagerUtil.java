@@ -316,8 +316,7 @@ public class AuthenticatedSessionManagerUtil {
 	}
 
 	public static HttpSession renewSession(
-			HttpServletRequest httpServletRequest, HttpSession httpSession)
-		throws Exception {
+		HttpServletRequest httpServletRequest, HttpSession httpSession) {
 
 		// Invalidate the previous session to prevent session fixation attacks
 
@@ -357,7 +356,7 @@ public class AuthenticatedSessionManagerUtil {
 		return httpSession;
 	}
 
-	public static void signOutSimultaneousLogins(long userId) throws Exception {
+	public static void signOutSimultaneousLogins(long userId) {
 		long companyId = CompanyLocalServiceUtil.getCompanyIdByUserId(userId);
 
 		Map<String, UserTracker> sessionUsers = LiveUsers.getSessionUsers(
@@ -420,7 +419,13 @@ public class AuthenticatedSessionManagerUtil {
 			throw new AuthException();
 		}
 
+		int authResult = Authenticator.FAILURE;
+
 		Company company = PortalUtil.getCompany(httpServletRequest);
+
+		if (Validator.isNull(authType)) {
+			authType = company.getAuthType();
+		}
 
 		Map<String, String[]> headerMap = new HashMap<>();
 
@@ -446,12 +451,6 @@ public class AuthenticatedSessionManagerUtil {
 		Map<String, String[]> parameterMap =
 			httpServletRequest.getParameterMap();
 		Map<String, Object> resultsMap = new HashMap<>();
-
-		if (Validator.isNull(authType)) {
-			authType = company.getAuthType();
-		}
-
-		int authResult = Authenticator.FAILURE;
 
 		if (authType.equals(CompanyConstants.AUTH_TYPE_EA)) {
 			authResult = UserLocalServiceUtil.authenticateByEmailAddress(

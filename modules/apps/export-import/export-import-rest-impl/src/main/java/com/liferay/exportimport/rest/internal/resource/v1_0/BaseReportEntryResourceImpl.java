@@ -76,7 +76,7 @@ public abstract class BaseReportEntryResourceImpl
 	 * curl -X 'GET' 'http://localhost:8080/o/export-import/v1.0/import-processes/{importProcessId}/report-entries'  -u 'test@liferay.com:test'
 	 */
 	@io.swagger.v3.oas.annotations.Operation(
-		description = "Retrieves the report entries associated with the specified import process ID."
+		description = "Retrieves the report entries of the import process with the specified ID."
 	)
 	@io.swagger.v3.oas.annotations.Parameters(
 		value = {
@@ -149,7 +149,7 @@ public abstract class BaseReportEntryResourceImpl
 	 * curl -X 'GET' 'http://localhost:8080/o/export-import/v1.0/publish-processes/{publishProcessId}/report-entries'  -u 'test@liferay.com:test'
 	 */
 	@io.swagger.v3.oas.annotations.Operation(
-		description = "Retrieves the report entries associated with the specified publish process ID."
+		description = "Retrieves the report entries of the publish process with the specified ID."
 	)
 	@io.swagger.v3.oas.annotations.Parameters(
 		value = {
@@ -219,7 +219,7 @@ public abstract class BaseReportEntryResourceImpl
 	/**
 	 * Invoke this method with the command line:
 	 *
-	 * curl -X 'GET' 'http://localhost:8080/o/export-import/v1.0/report-entry/{reportEntryId}'  -u 'test@liferay.com:test'
+	 * curl -X 'GET' 'http://localhost:8080/o/export-import/v1.0/report-entries/{reportEntryId}'  -u 'test@liferay.com:test'
 	 */
 	@io.swagger.v3.oas.annotations.Operation(
 		description = "Retrieves the report entry with the specified ID."
@@ -248,7 +248,7 @@ public abstract class BaseReportEntryResourceImpl
 		value = {@io.swagger.v3.oas.annotations.tags.Tag(name = "ReportEntry")}
 	)
 	@jakarta.ws.rs.GET
-	@jakarta.ws.rs.Path("/report-entry/{reportEntryId}")
+	@jakarta.ws.rs.Path("/report-entries/{reportEntryId}")
 	@jakarta.ws.rs.Produces({"application/json", "application/xml"})
 	@Override
 	public ReportEntry getReportEntry(
@@ -494,15 +494,19 @@ public abstract class BaseReportEntryResourceImpl
 			Map<String, Serializable> parameters, String search)
 		throws Exception {
 
-		if (parameters.containsKey("importProcessId")) {
+		Serializable importProcessId = parameters.get("importProcessId");
+
+		Serializable publishProcessId = parameters.get("publishProcessId");
+
+		if (importProcessId != null) {
 			return getImportProcessReportEntriesPage(
-				_parseLong((String)parameters.get("importProcessId")), search,
-				filter, pagination, sorts);
+				_parseLong((String)importProcessId), search, filter, pagination,
+				sorts);
 		}
-		else if (parameters.containsKey("publishProcessId")) {
+		else if (publishProcessId != null) {
 			return getPublishProcessReportEntriesPage(
-				_parseLong((String)parameters.get("publishProcessId")), search,
-				filter, pagination, sorts);
+				_parseLong((String)publishProcessId), search, filter,
+				pagination, sorts);
 		}
 		else {
 			throw new NotSupportedException(
@@ -1125,4 +1129,4 @@ public abstract class BaseReportEntryResourceImpl
 		LogFactoryUtil.getLog(BaseReportEntryResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:-920572900
+// LIFERAY-REST-BUILDER-HASH:556329668

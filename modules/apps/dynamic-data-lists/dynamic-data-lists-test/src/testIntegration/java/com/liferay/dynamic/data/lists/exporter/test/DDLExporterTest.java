@@ -127,22 +127,24 @@ public class DDLExporterTest {
 
 		createDDMFormFieldValues(ddmFormValues);
 
-		DDLRecordSetTestHelper recordSetTestHelper = new DDLRecordSetTestHelper(
-			_group);
+		DDLRecordSetTestHelper ddlRecordSetTestHelper =
+			new DDLRecordSetTestHelper(_group);
 
-		DDLRecordSet recordSet = recordSetTestHelper.addRecordSet(ddmForm);
+		DDLRecordSet ddlRecordSet = ddlRecordSetTestHelper.addRecordSet(
+			ddmForm);
 
-		DDLRecordTestHelper recordTestHelper = new DDLRecordTestHelper(
-			_group, recordSet);
+		DDLRecordTestHelper ddlRecordTestHelper = new DDLRecordTestHelper(
+			_group, ddlRecordSet);
 
-		DDLRecord record = recordTestHelper.addRecord(
+		DDLRecord ddlRecord = ddlRecordTestHelper.addRecord(
 			ddmFormValues, WorkflowConstants.ACTION_PUBLISH);
 
-		DDLRecordVersion recordVersion = record.getRecordVersion();
+		DDLRecordVersion ddlRecordVersion = ddlRecord.getRecordVersion();
 
 		DDLExporter ddlExporter = _ddlExporterFactory.getDDLExporter("csv");
 
-		byte[] bytes = ddlExporter.export(recordSet.getRecordSetId());
+		byte[] bytes = ddlExporter.export(
+			ddlRecordSet.getRecordSetId(), LocaleUtil.getSiteDefault());
 
 		try (ByteArrayInputStream byteArrayInputStream =
 				new ByteArrayInputStream(bytes);
@@ -165,8 +167,8 @@ public class DDLExporterTest {
 					"False,1/1/1970,1,file.txt,\"Latitude: -8.035, Longitude: ",
 					"-34.918\",2,Link to Page content,3,Option 1,Option 1,",
 					"Text content,Text Area content,Text HTML content,",
-					"Approved,", formatDate(recordVersion.getStatusDate()),
-					CharPool.COMMA, recordVersion.getUserName()),
+					"Approved,", formatDate(ddlRecordVersion.getStatusDate()),
+					CharPool.COMMA, ddlRecordVersion.getUserName()),
 				data);
 		}
 	}
@@ -192,18 +194,19 @@ public class DDLExporterTest {
 			DDMFormValuesTestUtil.createDDMFormFieldValue(
 				"field1", createDDMFormFieldValue("Value 1")));
 
-		DDLRecordSetTestHelper recordSetTestHelper = new DDLRecordSetTestHelper(
-			_group);
+		DDLRecordSetTestHelper ddlRecordSetTestHelper =
+			new DDLRecordSetTestHelper(_group);
 
-		DDLRecordSet recordSet = recordSetTestHelper.addRecordSet(ddmForm);
+		DDLRecordSet ddlRecordSet = ddlRecordSetTestHelper.addRecordSet(
+			ddmForm);
 
-		DDLRecordTestHelper recordTestHelper = new DDLRecordTestHelper(
-			_group, recordSet);
+		DDLRecordTestHelper ddlRecordTestHelper = new DDLRecordTestHelper(
+			_group, ddlRecordSet);
 
-		DDLRecord record0 = recordTestHelper.addRecord(
+		DDLRecord ddlRecord0 = ddlRecordTestHelper.addRecord(
 			ddmFormValues, WorkflowConstants.ACTION_PUBLISH);
 
-		DDLRecordVersion recordVersion0 = record0.getRecordVersion();
+		DDLRecordVersion ddlRecordVersion0 = ddlRecord0.getRecordVersion();
 
 		List<DDMFormField> ddmFormFields = ddmForm.getDDMFormFields();
 
@@ -230,7 +233,7 @@ public class DDLExporterTest {
 			DDMFormValuesTestUtil.createDDMFormFieldValue(
 				"field3", new UnlocalizedValue("text2")));
 
-		DDMStructure ddmStructure = recordSet.getDDMStructure();
+		DDMStructure ddmStructure = ddlRecordSet.getDDMStructure();
 
 		DDMStructureTestHelper ddmStructureTestHelper =
 			new DDMStructureTestHelper(
@@ -239,19 +242,20 @@ public class DDLExporterTest {
 		ddmStructure = ddmStructureTestHelper.updateStructure(
 			ddmStructure.getStructureId(), ddmForm);
 
-		recordSet = recordSetTestHelper.updateRecordSet(
-			recordSet.getRecordSetId(), ddmStructure);
+		ddlRecordSet = ddlRecordSetTestHelper.updateRecordSet(
+			ddlRecordSet.getRecordSetId(), ddmStructure);
 
-		recordTestHelper = new DDLRecordTestHelper(_group, recordSet);
+		ddlRecordTestHelper = new DDLRecordTestHelper(_group, ddlRecordSet);
 
-		DDLRecord record1 = recordTestHelper.addRecord(
+		DDLRecord ddlRecord1 = ddlRecordTestHelper.addRecord(
 			ddmFormValues, WorkflowConstants.ACTION_PUBLISH);
 
-		DDLRecordVersion recordVersion1 = record1.getRecordVersion();
+		DDLRecordVersion ddlRecordVersion1 = ddlRecord1.getRecordVersion();
 
 		DDLExporter ddlExporter = _ddlExporterFactory.getDDLExporter("csv");
 
-		byte[] bytes = ddlExporter.export(recordSet.getRecordSetId());
+		byte[] bytes = ddlExporter.export(
+			ddlRecordSet.getRecordSetId(), LocaleUtil.getSiteDefault());
 
 		try (ByteArrayInputStream byteArrayInputStream =
 				new ByteArrayInputStream(bytes);
@@ -270,8 +274,8 @@ public class DDLExporterTest {
 			Assert.assertEquals(
 				StringBundler.concat(
 					",,text1,text2,Approved,",
-					formatDate(recordVersion1.getStatusDate()), CharPool.COMMA,
-					recordVersion1.getUserName()),
+					formatDate(ddlRecordVersion1.getStatusDate()),
+					CharPool.COMMA, ddlRecordVersion1.getUserName()),
 				row2);
 
 			String row1 = bufferedReader.readLine();
@@ -279,10 +283,39 @@ public class DDLExporterTest {
 			Assert.assertEquals(
 				StringBundler.concat(
 					"text0,Option 1,,,Approved,",
-					formatDate(recordVersion0.getStatusDate()), CharPool.COMMA,
-					recordVersion0.getUserName()),
+					formatDate(ddlRecordVersion0.getStatusDate()),
+					CharPool.COMMA, ddlRecordVersion0.getUserName()),
 				row1);
 		}
+	}
+
+	@Test
+	public void testExportWithDifferentLocales() throws Exception {
+		DDMForm ddmForm = DDMFormTestUtil.createDDMForm(
+			_availableLocales, _defaultLocale);
+
+		ddmForm.addDDMFormField(
+			DDMFormTestUtil.createTextDDMFormField(
+				"field0", false, false, false));
+
+		DDLRecordSetTestHelper ddlRecordSetTestHelper =
+			new DDLRecordSetTestHelper(_group);
+
+		DDLRecordSet ddlRecordSet = ddlRecordSetTestHelper.addRecordSet(
+			ddmForm);
+
+		DDLExporter ddlExporter = _ddlExporterFactory.getDDLExporter("csv");
+
+		byte[] spainBytes = ddlExporter.export(
+			ddlRecordSet.getRecordSetId(), LocaleUtil.SPAIN);
+		byte[] usBytes = ddlExporter.export(
+			ddlRecordSet.getRecordSetId(), LocaleUtil.US);
+
+		Assert.assertEquals(
+			"field0,Estado,Fecha de modificación,Autor\n",
+			new String(spainBytes));
+		Assert.assertEquals(
+			"field0,Status,Modified Date,Author\n", new String(usBytes));
 	}
 
 	@Test
@@ -301,22 +334,24 @@ public class DDLExporterTest {
 			DDMFormValuesTestUtil.createDDMFormFieldValue(
 				"field0", new UnlocalizedValue("I'm \"good\"")));
 
-		DDLRecordSetTestHelper recordSetTestHelper = new DDLRecordSetTestHelper(
-			_group);
+		DDLRecordSetTestHelper ddlRecordSetTestHelper =
+			new DDLRecordSetTestHelper(_group);
 
-		DDLRecordSet recordSet = recordSetTestHelper.addRecordSet(ddmForm);
+		DDLRecordSet ddlRecordSet = ddlRecordSetTestHelper.addRecordSet(
+			ddmForm);
 
-		DDLRecordTestHelper recordTestHelper = new DDLRecordTestHelper(
-			_group, recordSet);
+		DDLRecordTestHelper ddlRecordTestHelper = new DDLRecordTestHelper(
+			_group, ddlRecordSet);
 
-		DDLRecord record0 = recordTestHelper.addRecord(
+		DDLRecord ddlRecord0 = ddlRecordTestHelper.addRecord(
 			ddmFormValues, WorkflowConstants.ACTION_PUBLISH);
 
-		DDLRecordVersion recordVersion0 = record0.getRecordVersion();
+		DDLRecordVersion ddlRecordVersion0 = ddlRecord0.getRecordVersion();
 
 		DDLExporter ddlExporter = _ddlExporterFactory.getDDLExporter("csv");
 
-		byte[] bytes = ddlExporter.export(recordSet.getRecordSetId());
+		byte[] bytes = ddlExporter.export(
+			ddlRecordSet.getRecordSetId(), LocaleUtil.getSiteDefault());
 
 		try (ByteArrayInputStream byteArrayInputStream =
 				new ByteArrayInputStream(bytes);
@@ -333,8 +368,8 @@ public class DDLExporterTest {
 			Assert.assertEquals(
 				StringBundler.concat(
 					"\"I'm \"\"good\"\"\",Approved,",
-					formatDate(recordVersion0.getStatusDate()), CharPool.COMMA,
-					recordVersion0.getUserName()),
+					formatDate(ddlRecordVersion0.getStatusDate()),
+					CharPool.COMMA, ddlRecordVersion0.getUserName()),
 				row0);
 		}
 	}
@@ -351,18 +386,19 @@ public class DDLExporterTest {
 
 		createDDMFormFieldValues(ddmFormValues);
 
-		DDLRecordSetTestHelper recordSetTestHelper = new DDLRecordSetTestHelper(
-			_group);
+		DDLRecordSetTestHelper ddlRecordSetTestHelper =
+			new DDLRecordSetTestHelper(_group);
 
-		DDLRecordSet recordSet = recordSetTestHelper.addRecordSet(ddmForm);
+		DDLRecordSet ddlRecordSet = ddlRecordSetTestHelper.addRecordSet(
+			ddmForm);
 
-		DDLRecordTestHelper recordTestHelper = new DDLRecordTestHelper(
-			_group, recordSet);
+		DDLRecordTestHelper ddlRecordTestHelper = new DDLRecordTestHelper(
+			_group, ddlRecordSet);
 
-		DDLRecord record = recordTestHelper.addRecord(
+		DDLRecord ddlRecord = ddlRecordTestHelper.addRecord(
 			ddmFormValues, WorkflowConstants.ACTION_PUBLISH);
 
-		DDLRecordVersion recordVersion = record.getRecordVersion();
+		DDLRecordVersion ddlRecordVersion = ddlRecord.getRecordVersion();
 
 		DDLExporter ddlExporter = _ddlExporterFactory.getDDLExporter("xls");
 
@@ -371,7 +407,9 @@ public class DDLExporterTest {
 
 			ByteArrayInputStream byteArrayInputStream =
 				new ByteArrayInputStream(
-					ddlExporter.export(recordSet.getRecordSetId()));
+					ddlExporter.export(
+						ddlRecordSet.getRecordSetId(),
+						LocaleUtil.getSiteDefault()));
 
 			HSSFWorkbook hssfWorkbook = new HSSFWorkbook(byteArrayInputStream);
 
@@ -451,13 +489,13 @@ public class DDLExporterTest {
 			cell = row.getCell(14);
 
 			Assert.assertEquals(
-				formatDate(recordVersion.getStatusDate()),
+				formatDate(ddlRecordVersion.getStatusDate()),
 				cell.getStringCellValue());
 
 			cell = row.getCell(15);
 
 			Assert.assertEquals(
-				recordVersion.getUserName(), cell.getStringCellValue());
+				ddlRecordVersion.getUserName(), cell.getStringCellValue());
 		}
 	}
 
@@ -473,22 +511,24 @@ public class DDLExporterTest {
 
 		createDDMFormFieldValues(ddmFormValues);
 
-		DDLRecordSetTestHelper recordSetTestHelper = new DDLRecordSetTestHelper(
-			_group);
+		DDLRecordSetTestHelper ddlRecordSetTestHelper =
+			new DDLRecordSetTestHelper(_group);
 
-		DDLRecordSet recordSet = recordSetTestHelper.addRecordSet(ddmForm);
+		DDLRecordSet ddlRecordSet = ddlRecordSetTestHelper.addRecordSet(
+			ddmForm);
 
-		DDLRecordTestHelper recordTestHelper = new DDLRecordTestHelper(
-			_group, recordSet);
+		DDLRecordTestHelper ddlRecordTestHelper = new DDLRecordTestHelper(
+			_group, ddlRecordSet);
 
-		DDLRecord record = recordTestHelper.addRecord(
+		DDLRecord ddlRecord = ddlRecordTestHelper.addRecord(
 			ddmFormValues, WorkflowConstants.ACTION_PUBLISH);
 
-		DDLRecordVersion recordVersion = record.getRecordVersion();
+		DDLRecordVersion ddlRecordVersion = ddlRecord.getRecordVersion();
 
 		DDLExporter ddlExporter = _ddlExporterFactory.getDDLExporter("xml");
 
-		byte[] bytes = ddlExporter.export(recordSet.getRecordSetId());
+		byte[] bytes = ddlExporter.export(
+			ddlRecordSet.getRecordSetId(), LocaleUtil.getSiteDefault());
 
 		Document document = SAXReaderUtil.createDocument();
 
@@ -513,8 +553,9 @@ public class DDLExporterTest {
 		addFieldElement(fieldsElement, "Status", "Approved");
 		addFieldElement(
 			fieldsElement, "Modified Date",
-			formatDate(recordVersion.getStatusDate()));
-		addFieldElement(fieldsElement, "Author", recordVersion.getUserName());
+			formatDate(ddlRecordVersion.getStatusDate()));
+		addFieldElement(
+			fieldsElement, "Author", ddlRecordVersion.getUserName());
 
 		String xml = document.asXML();
 

@@ -8,7 +8,7 @@ package com.liferay.portal.background.task.internal.lock.helper;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTask;
 import com.liferay.portal.kernel.backgroundtask.BackgroundTaskExecutor;
-import com.liferay.portal.kernel.backgroundtask.BackgroundTaskExecutorRegistryUtil;
+import com.liferay.portal.kernel.backgroundtask.BackgroundTaskExecutorRegistry;
 import com.liferay.portal.kernel.backgroundtask.constants.BackgroundTaskConstants;
 import com.liferay.portal.kernel.lock.Lock;
 import com.liferay.portal.kernel.lock.LockManager;
@@ -18,39 +18,17 @@ import com.liferay.portal.kernel.lock.LockManager;
  */
 public class BackgroundTaskLockHelper {
 
-	public BackgroundTaskLockHelper(LockManager lockManager) {
+	public BackgroundTaskLockHelper(
+		BackgroundTaskExecutorRegistry backgroundTaskExecutorRegistry,
+		LockManager lockManager) {
+
+		_backgroundTaskExecutorRegistry = backgroundTaskExecutorRegistry;
 		_lockManager = lockManager;
 	}
 
-	public boolean isLockedBackgroundTask(BackgroundTask backgroundTask) {
-		return _lockManager.isLocked(
-			BackgroundTaskExecutor.class.getName(),
-			_getLockKey(backgroundTask));
-	}
-
-	public Lock lockBackgroundTask(BackgroundTask backgroundTask) {
-		String owner =
-			backgroundTask.getName() + StringPool.POUND +
-				backgroundTask.getBackgroundTaskId();
-
-		return _lockManager.lock(
-			BackgroundTaskExecutor.class.getName(), _getLockKey(backgroundTask),
-			owner);
-	}
-
-	public void unlockBackgroundTask(BackgroundTask backgroundTask) {
-		String owner =
-			backgroundTask.getName() + StringPool.POUND +
-				backgroundTask.getBackgroundTaskId();
-
-		_lockManager.unlock(
-			BackgroundTaskExecutor.class.getName(), _getLockKey(backgroundTask),
-			owner);
-	}
-
-	private String _getLockKey(BackgroundTask backgroundTask) {
+	public String getLockKey(BackgroundTask backgroundTask) {
 		BackgroundTaskExecutor backgroundTaskExecutor =
-			BackgroundTaskExecutorRegistryUtil.getBackgroundTaskExecutor(
+			_backgroundTaskExecutorRegistry.getBackgroundTaskExecutor(
 				backgroundTask.getTaskExecutorClassName());
 
 		String lockKey = StringPool.BLANK;
@@ -95,6 +73,33 @@ public class BackgroundTaskLockHelper {
 		return lockKey;
 	}
 
+	public boolean isLockedBackgroundTask(BackgroundTask backgroundTask) {
+		return _lockManager.isLocked(
+			BackgroundTaskExecutor.class.getName(), getLockKey(backgroundTask));
+	}
+
+	public Lock lockBackgroundTask(BackgroundTask backgroundTask) {
+		String owner =
+			backgroundTask.getName() + StringPool.POUND +
+				backgroundTask.getBackgroundTaskId();
+
+		return _lockManager.lock(
+			BackgroundTaskExecutor.class.getName(), getLockKey(backgroundTask),
+			owner);
+	}
+
+	public void unlockBackgroundTask(BackgroundTask backgroundTask) {
+		String owner =
+			backgroundTask.getName() + StringPool.POUND +
+				backgroundTask.getBackgroundTaskId();
+
+		_lockManager.unlock(
+			BackgroundTaskExecutor.class.getName(), getLockKey(backgroundTask),
+			owner);
+	}
+
+	private final BackgroundTaskExecutorRegistry
+		_backgroundTaskExecutorRegistry;
 	private final LockManager _lockManager;
 
 }

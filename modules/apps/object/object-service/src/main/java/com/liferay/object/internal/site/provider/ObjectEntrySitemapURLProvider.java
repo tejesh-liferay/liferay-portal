@@ -71,7 +71,10 @@ import org.osgi.service.component.annotations.Reference;
 /**
  * @author João Victor Alves
  */
-@Component(service = SitemapURLProvider.class)
+@Component(
+	property = "model.class.name=com.liferay.object.model.ObjectEntry",
+	service = SitemapURLProvider.class
+)
 public class ObjectEntrySitemapURLProvider implements SitemapURLProvider {
 
 	@Override
@@ -268,9 +271,11 @@ public class ObjectEntrySitemapURLProvider implements SitemapURLProvider {
 
 			Locale locale = LocaleUtil.fromLanguageId(availableLanguageId);
 
-			if (siteAvailableLocales.contains(locale)) {
-				availableLocales.add(locale);
+			if (!siteAvailableLocales.contains(locale)) {
+				continue;
 			}
+
+			availableLocales.add(locale);
 		}
 
 		return availableLocales;

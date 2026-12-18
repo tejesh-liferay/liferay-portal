@@ -19,7 +19,9 @@ import com.liferay.object.exception.NoSuchObjectDefinitionException;
 import com.liferay.object.field.business.type.ObjectFieldBusinessType;
 import com.liferay.object.field.business.type.ObjectFieldBusinessTypeRegistry;
 import com.liferay.object.service.ObjectRelationshipLocalServiceUtil;
+import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
 import com.liferay.petra.string.StringBundler;
+import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
@@ -42,6 +44,7 @@ import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.vulcan.pagination.Page;
+import com.liferay.portal.vulcan.pagination.Pagination;
 import com.liferay.site.cms.site.initializer.contributor.CMSStructureObjectFolderContributor;
 import com.liferay.site.cms.site.initializer.internal.util.DefaultLanguageLabelsUtil;
 
@@ -59,7 +62,7 @@ import java.util.Objects;
 public class StructureBuilderDisplayContext {
 
 	public StructureBuilderDisplayContext(
-		List<CMSStructureObjectFolderContributor>
+		ServiceTrackerList<CMSStructureObjectFolderContributor>
 			cmsStructureObjectFolderContributors,
 		HttpServletRequest httpServletRequest, JSONFactory jsonFactory,
 		ObjectDefinitionResource.Factory objectDefinitionResourceFactory,
@@ -189,9 +192,9 @@ public class StructureBuilderDisplayContext {
 			"defaultLanguageLabels",
 			DefaultLanguageLabelsUtil.getDefaultLanguageLabelsJSONObject(
 				_themeDisplay, "boolean", "date", "date-and-time", "decimal",
-				"file", "group", "long-text", "numeric", "repeatable-group",
-				"rich-text", "select-from-list", "select-related-content",
-				"text", "title", "upload")
+				"file", "group", "location[place]", "long-text", "numeric",
+				"repeatable-group", "rich-text", "select-from-list",
+				"select-related-content", "text", "title", "upload")
 		).put(
 			"state",
 			JSONUtil.put(
@@ -365,7 +368,7 @@ public class StructureBuilderDisplayContext {
 				null, null,
 				objectDefinitionResource.toFilter(
 					sb.toString(), Collections.emptyMap()),
-				null, null);
+				Pagination.of(QueryUtil.ALL_POS, QueryUtil.ALL_POS), null);
 
 		_objectDefinitions = new ArrayList<>(page.getItems());
 
@@ -385,12 +388,13 @@ public class StructureBuilderDisplayContext {
 			JSONObject objectDefinitionJSONObject =
 				_getObjectDefinitionJSONObject(objectDefinition);
 
-			if (objectDefinitionJSONObject != null) {
-				jsonObject.put(
-					objectDefinitionJSONObject.getString(
-						"externalReferenceCode"),
-					objectDefinitionJSONObject);
+			if (objectDefinitionJSONObject == null) {
+				continue;
 			}
+
+			jsonObject.put(
+				objectDefinitionJSONObject.getString("externalReferenceCode"),
+				objectDefinitionJSONObject);
 		}
 
 		return jsonObject;
@@ -480,7 +484,7 @@ public class StructureBuilderDisplayContext {
 	private static final Log _log = LogFactoryUtil.getLog(
 		StructureBuilderDisplayContext.class);
 
-	private final List<CMSStructureObjectFolderContributor>
+	private final ServiceTrackerList<CMSStructureObjectFolderContributor>
 		_cmsStructureObjectFolderContributors;
 	private final HttpServletRequest _httpServletRequest;
 	private final JSONFactory _jsonFactory;

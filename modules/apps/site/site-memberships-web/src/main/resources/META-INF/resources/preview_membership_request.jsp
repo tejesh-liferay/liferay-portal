@@ -18,9 +18,7 @@ if (Validator.isNull(redirect)) {
 	).buildString();
 }
 
-long membershipRequestId = ParamUtil.getLong(request, "membershipRequestId");
-
-MembershipRequest membershipRequest = MembershipRequestLocalServiceUtil.getMembershipRequest(membershipRequestId);
+MembershipRequest membershipRequest = (MembershipRequest)request.getAttribute(WebKeys.MEMBERSHIP_REQUEST);
 
 String userName = PortalUtil.getUserName(membershipRequest.getUserId(), StringPool.BLANK);
 
@@ -38,7 +36,7 @@ renderResponse.setTitle(userName);
 		<div class="panel-group panel-group-flush">
 			<aui:fieldset>
 				<div class="h4 text-default">
-					<liferay-ui:message arguments="<%= userName %>" key="requested-by-x" />
+					<liferay-ui:message arguments="<%= HtmlUtil.escape(userName) %>" key="requested-by-x" />
 				</div>
 
 				<div class="nameplate">

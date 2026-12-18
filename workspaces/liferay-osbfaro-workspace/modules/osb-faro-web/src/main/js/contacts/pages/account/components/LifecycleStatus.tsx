@@ -2,71 +2,65 @@ import * as API from 'shared/api';
 import Card from 'shared/components/Card';
 import classNames from 'classnames';
 import ClayEmptyState from '@clayui/empty-state';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClaySticker from '@clayui/sticker';
+import LifecyclePicker from './LifecyclePicker';
 import MultiStepNav from '@clayui/multi-step-nav';
 import React from 'react';
 import StatesRenderer from 'shared/components/states-renderer/StatesRenderer';
 import {formatUTCDate, getCustomDateFormat} from 'shared/util/date';
-import {
-	IAccountLifecycleStageStatus,
-	IAccountLifecycleStatus,
-} from 'shared/api/lifecycle';
-import {
-	LifecycleStages,
-	lifecycleStagesLabelMap,
-} from 'contacts/pages/account/utils/constants';
+import {IAccountLifecycleStatus} from 'shared/api/lifecycle';
 import {sub} from 'shared/util/lang';
 import {Text} from '@clayui/core';
-import {useParams} from 'react-router-dom';
+import {useLifecycleSelection} from 'shared/hooks/useLifecycleSelection';
 import {useRequest} from 'shared/hooks/useRequest';
+import {sortBy} from 'lodash';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 interface LifecycleStatusProps {
 	className?: string;
 }
 
-const getStageLabel = (stage: IAccountLifecycleStageStatus) => {
-	const entry = lifecycleStagesLabelMap[stage.stageType as LifecycleStages];
-
-	return entry?.label ?? stage.description ?? stage.stageType;
-};
+const AT_RISK_STAGE_NAME = 'At Risk';
 
 const LifecycleStatus: React.FC<LifecycleStatusProps> = ({className}) => {
-	const {groupId = '', id: accountId = ''} = useParams<{
-		groupId: string;
-		id: string;
-	}>();
+	const {
+		channelId,
+		groupId = '',
+		params: {id: accountId = ''},
+	} = usePageConfig();
 
-	const {data: lifecyclesData, loading: lifecyclesLoading} = useRequest({
-		dataSourceFn: API.lifecycle.fetchAccountLifecycles,
-		variables: {groupId},
-	});
-
-	const accountLifecycle = lifecyclesData?.[0];
+	const {
+		lifecycles,
+		loading: lifecyclesLoading,
+		selectedLifecycleId,
+		setSelectedLifecycleId,
+	} = useLifecycleSelection({channelId, groupId});
 
 	const {data: statusData, loading: statusLoading} = useRequest({
 		dataSourceFn: API.accounts.fetchLifecycleStatus,
-		skipRequest: !accountLifecycle,
+		skipRequest: !selectedLifecycleId,
 		variables: {
 			accountId,
-			accountLifecycleId: accountLifecycle?.id ?? '',
+			accountLifecycleId: selectedLifecycleId ?? '',
 			groupId,
 		},
 	});
 
 	const isLoading =
-		lifecyclesLoading || (Boolean(accountLifecycle?.id) && statusLoading);
+		lifecyclesLoading || (Boolean(selectedLifecycleId) && statusLoading);
 
 	const lifecycle: IAccountLifecycleStatus | undefined = statusData;
-	const stages = (lifecycle?.accountLifecycleStageStatuses ?? [])
-		.slice()
-		.sort((a, b) => a.displayOrder - b.displayOrder);
+	const stages = sortBy(
+		lifecycle?.accountLifecycleStageStatuses ?? [],
+		'position'
+	);
 
 	const progressionStages = stages.filter(
-		(stage) => stage.stageType !== LifecycleStages.AT_RISK
+		(stage) => stage.name !== AT_RISK_STAGE_NAME
 	);
 	const atRiskStage = stages.find(
-		(stage) => stage.stageType === LifecycleStages.AT_RISK
+		(stage) => stage.name === AT_RISK_STAGE_NAME
 	);
 
 	const activeIndex = progressionStages.reduce(
@@ -81,17 +75,26 @@ const LifecycleStatus: React.FC<LifecycleStatusProps> = ({className}) => {
 
 	return (
 		<Card className={classNames(className, 'p-3')} minHeight={260}>
-			<Card.Title>
-				<Text weight="semi-bold">
-					{Liferay.Language.get('lifecycle-status').toUpperCase()}
-				</Text>
-				<p>
-					<Text color="secondary" size={3} weight="normal">
-						{Liferay.Language.get(
-							'shows-the-current-stage-progression-for-this-account'
-						)}
+			<Card.Title className="align-items-start d-flex justify-content-between">
+				<div>
+					<Text weight="semi-bold">
+						{Liferay.Language.get('lifecycle-status').toUpperCase()}
 					</Text>
-				</p>
+					<p>
+						<Text color="secondary" size={3} weight="normal">
+							{Liferay.Language.get(
+								'shows-the-current-stage-progression-for-this-account'
+							)}
+						</Text>
+					</p>
+				</div>
+				<div className="ml-3">
+					<LifecyclePicker
+						lifecycles={lifecycles}
+						onSelectionChange={setSelectedLifecycleId}
+						selectedLifecycleId={selectedLifecycleId}
+					/>
+				</div>
 			</Card.Title>
 			<Card.Body
 				alignCenter={isLoading || isEmpty}
@@ -130,7 +133,7 @@ const LifecycleStatus: React.FC<LifecycleStatusProps> = ({className}) => {
 										}
 									>
 										<MultiStepNav.Title>
-											{getStageLabel(stage)}
+											{stage.name}
 										</MultiStepNav.Title>
 										<MultiStepNav.Divider />
 										<MultiStepNav.Indicator
@@ -151,7 +154,7 @@ const LifecycleStatus: React.FC<LifecycleStatusProps> = ({className}) => {
 								<MultiStepNav center className="ml-3 pb-0">
 									<MultiStepNav.Item>
 										<MultiStepNav.Title>
-											{getStageLabel(atRiskStage)}
+											{atRiskStage.name}
 										</MultiStepNav.Title>
 										<MultiStepNav.Divider />
 										<ClaySticker
@@ -186,7 +189,7 @@ const LifecycleStatus: React.FC<LifecycleStatusProps> = ({className}) => {
 												size={3}
 												weight="semi-bold"
 											>
-												{getStageLabel(activeStage)}
+												{activeStage.name}
 											</Text>
 											<Text color="secondary" size={3}>
 												{sub(

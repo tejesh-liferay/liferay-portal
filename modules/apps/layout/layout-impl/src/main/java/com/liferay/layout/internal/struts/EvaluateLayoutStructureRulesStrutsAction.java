@@ -22,6 +22,7 @@ import com.liferay.portal.kernel.servlet.ServletResponseUtil;
 import com.liferay.portal.kernel.struts.StrutsAction;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ArrayUtil;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.StringUtil;
@@ -87,6 +88,8 @@ public class EvaluateLayoutStructureRulesStrutsAction implements StrutsAction {
 					themeDisplay.getScopeGroupId(), themeDisplay.getUserId(),
 					_requestContextMapper.map(httpServletRequest)));
 
+		httpServletResponse.setContentType(ContentTypes.APPLICATION_JSON);
+
 		ServletResponseUtil.write(httpServletResponse, jsonArray.toString());
 
 		return null;
@@ -108,15 +111,17 @@ public class EvaluateLayoutStructureRulesStrutsAction implements StrutsAction {
 				LayoutStructureItem layoutStructureItem =
 					layoutStructure.getLayoutStructureItem(entry.getKey());
 
-				if (layoutStructureItem instanceof
-						FragmentStyledLayoutStructureItem) {
+				if (!(layoutStructureItem instanceof
+						FragmentStyledLayoutStructureItem)) {
 
-					String formattedItemId = StringUtil.replace(
-						layoutStructureItem.getItemId(), CharPool.DASH,
-						CharPool.UNDERLINE);
-
-					map.put(_INPUT_PREFIX + formattedItemId, entry.getValue());
+					continue;
 				}
+
+				String formattedItemId = StringUtil.replace(
+					layoutStructureItem.getItemId(), CharPool.DASH,
+					CharPool.UNDERLINE);
+
+				map.put(_INPUT_PREFIX + formattedItemId, entry.getValue());
 			}
 
 			return map;

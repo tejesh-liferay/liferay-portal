@@ -53,6 +53,9 @@ public class OrganizationModelListenerTest extends BaseModelListenerTestCase {
 			User.class.getName(), EventTypes.ASSIGN);
 
 		Assert.assertEquals(_user.getCompanyId(), auditMessage.getCompanyId());
+		Assert.assertEquals(
+			"instance.organization.assign", auditMessage.getResourceAction());
+		Assert.assertEquals("organization", auditMessage.getResourceType());
 	}
 
 	@Test

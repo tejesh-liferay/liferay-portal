@@ -57,9 +57,9 @@ public class LayoutStructure {
 		List<FormStyledLayoutStructureItem> formStyledLayoutStructureItems =
 			new ArrayList<>();
 		Map<Long, LayoutStructureItem> fragmentLayoutStructureItems =
-			new HashMap<>(itemsJSONObject.length());
-		Map<String, LayoutStructureItem> layoutStructureItems = new HashMap<>(
-			itemsJSONObject.length());
+			HashMap.newHashMap(itemsJSONObject.length());
+		Map<String, LayoutStructureItem> layoutStructureItems =
+			HashMap.newHashMap(itemsJSONObject.length());
 
 		for (String key : itemsJSONObject.keySet()) {
 			LayoutStructureItem layoutStructureItem = LayoutStructureItem.of(
@@ -81,7 +81,7 @@ public class LayoutStructure {
 		}
 
 		Map<String, DeletedLayoutStructureItem> deletedLayoutStructureItems =
-			new HashMap<>(deletedLayoutStructureItemJSONArray.length());
+			HashMap.newHashMap(deletedLayoutStructureItemJSONArray.length());
 
 		deletedLayoutStructureItemJSONArray.forEach(
 			deletedLayoutStructureItemJSONObject -> {
@@ -887,16 +887,18 @@ public class LayoutStructure {
 			LayoutStructureItem layoutStructureItem = _layoutStructureItems.get(
 				itemId);
 
-			if (Validator.isNotNull(layoutStructureItem.getParentItemId())) {
-				LayoutStructureItem parentLayoutStructureItem =
-					_layoutStructureItems.get(
-						layoutStructureItem.getParentItemId());
-
-				List<String> childrenItemIds =
-					parentLayoutStructureItem.getChildrenItemIds();
-
-				childrenItemIds.remove(layoutStructureItem.getItemId());
+			if (Validator.isNull(layoutStructureItem.getParentItemId())) {
+				continue;
 			}
+
+			LayoutStructureItem parentLayoutStructureItem =
+				_layoutStructureItems.get(
+					layoutStructureItem.getParentItemId());
+
+			List<String> childrenItemIds =
+				parentLayoutStructureItem.getChildrenItemIds();
+
+			childrenItemIds.remove(layoutStructureItem.getItemId());
 		}
 
 		_deletedPortletIds.addAll(portletIds);

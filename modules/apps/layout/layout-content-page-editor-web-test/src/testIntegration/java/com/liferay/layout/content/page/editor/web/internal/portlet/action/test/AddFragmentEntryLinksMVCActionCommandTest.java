@@ -47,19 +47,28 @@ import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCActionCommand;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.service.CompanyLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
+import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletActionRequest;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletActionResponse;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
+import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
@@ -101,9 +110,7 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 
-import org.junit.After;
 import org.junit.Assert;
-import org.junit.Before;
 import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
@@ -122,8 +129,14 @@ public class AddFragmentEntryLinksMVCActionCommandTest {
 			new LiferayIntegrationTestRule(),
 			PermissionCheckerMethodTestRule.INSTANCE);
 
-	@Before
-	public void setUp() throws Exception {
+	@Test
+	@TestInfo(
+		{
+			"LPD-46069", "LPD-61879", "LPD-65377", "LPD-98690", "LPD-117585",
+			"LPD-120968"
+		}
+	)
+	public void testDoTransactionalCommand() throws Exception {
 		_group = GroupTestUtil.addGroup();
 
 		_company = _companyLocalService.getCompany(_group.getCompanyId());
@@ -135,188 +148,15 @@ public class AddFragmentEntryLinksMVCActionCommandTest {
 		ServiceContextThreadLocal.pushServiceContext(
 			ServiceContextTestUtil.getServiceContext(
 				_group, TestPropsValues.getUserId()));
-	}
 
-	@After
-	public void tearDown() throws Exception {
+		_testDoTransactionalCommand();
+		_testDoTransactionalCommandWithFormStyledLayoutStructureItem();
+		_testDoTransactionalCommandWithFragmentDropZoneLayoutStructureItem();
+		_testDoTransactionalCommandWithInputFragmentEntryLink();
+		_testDoTransactionalCommandWithNamespaceInEditableID();
+		_testDoTransactionalCommandWithoutPermissions();
+
 		ServiceContextThreadLocal.popServiceContext();
-	}
-
-	@Test
-	public void testAddDropZoneFragmentEntryLinks() throws Exception {
-		int numberOfFragmentEntryLinks = RandomTestUtil.randomInt(1, 3);
-
-		_testAddFragmentEntryLinks(
-			StringPool.BLANK, "<div><lfr-drop-zone></lfr-drop-zone></div>",
-			numberOfFragmentEntryLinks);
-	}
-
-	@Test
-	@TestInfo({"LPD-61879", "LPD-65377"})
-	public void testAddFragmentCompositionWithNamespaceInEditableID()
-		throws Exception {
-
-		JSONObject editableValuesJSONObject1 = JSONUtil.put(
-			FragmentEntryProcessorConstants.
-				KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR,
-			JSONUtil.put(
-				"[$NAMESPACE$]-element-text",
-				JSONUtil.put(
-					LocaleUtil.toLanguageId(
-						_portal.getSiteDefaultLocale(_group)),
-					RandomTestUtil.randomString()))
-		).put(
-			FragmentEntryProcessorConstants.
-				KEY_FREEMARKER_FRAGMENT_ENTRY_PROCESSOR,
-			JSONUtil.put(
-				RandomTestUtil.randomString(), RandomTestUtil.randomString())
-		);
-
-		FragmentComposition fragmentComposition = _addFragmentComposition(
-			editableValuesJSONObject1.toString(), null,
-			FragmentConstants.TYPE_COMPONENT,
-			"<div> data-lfr-editable-id=\"${fragmentEntryLinkNamespace}-" +
-				"element-text\"\n\tdata-lfr-editable-type=\"text\">\n" +
-					"\tHeading Example</div>",
-			1);
-
-		JSONObject jsonObject = ReflectionTestUtil.invoke(
-			_mvcActionCommand, "doTransactionalCommand",
-			new Class<?>[] {ActionRequest.class, ActionResponse.class},
-			_getMockLiferayPortletActionRequest(
-				fragmentComposition.getFragmentCompositionKey(), null,
-				TestPropsValues.getUser()),
-			new MockLiferayPortletActionResponse());
-
-		JSONObject fragmentEntryLinksJSONObject = jsonObject.getJSONObject(
-			"fragmentEntryLinks");
-
-		Set<String> fragmentEntryLinkIds =
-			fragmentEntryLinksJSONObject.keySet();
-
-		for (String fragmentEntryLinkId : fragmentEntryLinkIds) {
-			FragmentEntryLink fragmentEntryLink =
-				_fragmentEntryLinkLocalService.getFragmentEntryLink(
-					GetterUtil.getLong(fragmentEntryLinkId));
-
-			Assert.assertNotNull(fragmentEntryLink);
-
-			String editableValues = fragmentEntryLink.getEditableValues();
-
-			Assert.assertTrue(
-				editableValues.contains(
-					fragmentEntryLink.getNamespace() + "-element-text"));
-
-			JSONObject editableProcessorJSONObject1 =
-				editableValuesJSONObject1.getJSONObject(
-					FragmentEntryProcessorConstants.
-						KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR);
-
-			JSONObject editableValuesJSONObject2 =
-				fragmentEntryLink.getEditableValuesJSONObject();
-
-			JSONObject editableProcessorJSONObject2 =
-				editableValuesJSONObject2.getJSONObject(
-					FragmentEntryProcessorConstants.
-						KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR);
-
-			Assert.assertEquals(
-				editableProcessorJSONObject1.length(),
-				editableProcessorJSONObject2.length());
-		}
-	}
-
-	@Test
-	@TestInfo("LPD-98690")
-	public void testAddFragmentEntryLinks() throws Exception {
-		int numberOfFragmentEntryLinks = RandomTestUtil.randomInt(1, 3);
-
-		_testAddFragmentEntryLinks(
-			StringPool.BLANK, RandomTestUtil.randomString(),
-			numberOfFragmentEntryLinks);
-
-		DepotEntry depotEntry = _depotEntryLocalService.addDepotEntry(
-			HashMapBuilder.put(
-				LocaleUtil.getDefault(), RandomTestUtil.randomString()
-			).build(),
-			Collections.emptyMap(), DepotConstants.TYPE_DESIGN_LIBRARY,
-			ServiceContextThreadLocal.getServiceContext());
-
-		FragmentComposition fragmentComposition =
-			_addFragmentCompositionWithFragmentEntries(
-				depotEntry.getGroupId(), _group.getGroupId());
-
-		try (PropsTemporarySwapper propsTemporarySwapper =
-				new PropsTemporarySwapper(
-					FeatureFlagConstants.getKey("LPD-57283"),
-					Boolean.TRUE.toString())) {
-
-			_testAddFragmentEntryLinks(
-				Collections.singletonList(
-					"was ignored because its design library is not connected " +
-						"to this site."),
-				fragmentComposition.getFragmentCompositionKey(),
-				_group.getGroupId());
-
-			_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
-				depotEntry.getDepotEntryId(), _group.getGroupId());
-
-			_testAddFragmentEntryLinks(
-				Collections.emptyList(),
-				fragmentComposition.getFragmentCompositionKey(),
-				_group.getGroupId(), depotEntry.getGroupId());
-		}
-
-		try (PropsTemporarySwapper propsTemporarySwapper =
-				new PropsTemporarySwapper(
-					FeatureFlagConstants.getKey("LPD-57283"),
-					Boolean.FALSE.toString())) {
-
-			_testAddFragmentEntryLinks(
-				Collections.singletonList(
-					"was ignored because it does not exist."),
-				fragmentComposition.getFragmentCompositionKey(),
-				_group.getGroupId());
-		}
-	}
-
-	@Test
-	@TestInfo("LPD-46069")
-	public void testAddInputFragmentEntryLinks() throws Exception {
-		FragmentComposition fragmentComposition = _addFragmentComposition(
-			StringPool.BLANK, SetUtil.fromArray("text"),
-			FragmentConstants.TYPE_INPUT, "<div></div>", 1);
-
-		_testErrorMessage(fragmentComposition.getFragmentCompositionKey());
-
-		ObjectDefinition objectDefinition =
-			ObjectDefinitionTestUtil.publishObjectDefinition(
-				Collections.singletonList(
-					ObjectFieldUtil.createObjectField(
-						ObjectFieldConstants.BUSINESS_TYPE_TEXT,
-						ObjectFieldConstants.DB_TYPE_STRING, "First Name",
-						"firstName")),
-				false);
-
-		JSONObject jsonObject = ContentLayoutTestUtil.addFormToLayout(
-			false,
-			String.valueOf(
-				_portal.getClassNameId(objectDefinition.getClassName())),
-			"0", _layout, _layoutStructureProvider,
-			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
-				_layout.getPlid()));
-
-		_testProcessAddFragmentEntryLinks(
-			fragmentComposition.getFragmentCompositionKey(), 1,
-			jsonObject.getString("addedItemId"), TestPropsValues.getUser());
-
-		fragmentComposition = _addFragmentComposition(
-			StringPool.BLANK, SetUtil.fromArray("localizationSelect"),
-			FragmentConstants.TYPE_INPUT, "<div>localizationSelect</div>", 1);
-
-		_testProcessAddFragmentEntryLinks(
-			fragmentComposition.getFragmentCompositionKey(), 1, null,
-			TestPropsValues.getUser());
 	}
 
 	private FragmentComposition _addFragmentComposition(
@@ -647,7 +487,59 @@ public class AddFragmentEntryLinksMVCActionCommandTest {
 		return element.outerHtml();
 	}
 
-	private void _testAddFragmentEntryLinks(
+	private void _testDoTransactionalCommand() throws Exception {
+		int numberOfFragmentEntryLinks = RandomTestUtil.randomInt(1, 3);
+
+		_testDoTransactionalCommand(
+			StringPool.BLANK, RandomTestUtil.randomString(),
+			numberOfFragmentEntryLinks);
+
+		DepotEntry depotEntry = _depotEntryLocalService.addDepotEntry(
+			HashMapBuilder.put(
+				LocaleUtil.getDefault(), RandomTestUtil.randomString()
+			).build(),
+			Collections.emptyMap(), DepotConstants.TYPE_DESIGN_LIBRARY,
+			ServiceContextThreadLocal.getServiceContext());
+
+		FragmentComposition fragmentComposition =
+			_addFragmentCompositionWithFragmentEntries(
+				depotEntry.getGroupId(), _group.getGroupId());
+
+		try (PropsTemporarySwapper propsTemporarySwapper =
+				new PropsTemporarySwapper(
+					FeatureFlagConstants.getKey("LPD-57283"),
+					Boolean.TRUE.toString())) {
+
+			_testDoTransactionalCommand(
+				Collections.singletonList(
+					"was ignored because its design library is not connected " +
+						"to this site."),
+				fragmentComposition.getFragmentCompositionKey(),
+				_group.getGroupId());
+
+			_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+				depotEntry.getDepotEntryId(), _group.getGroupId());
+
+			_testDoTransactionalCommand(
+				Collections.emptyList(),
+				fragmentComposition.getFragmentCompositionKey(),
+				_group.getGroupId(), depotEntry.getGroupId());
+		}
+
+		try (PropsTemporarySwapper propsTemporarySwapper =
+				new PropsTemporarySwapper(
+					FeatureFlagConstants.getKey("LPD-57283"),
+					Boolean.FALSE.toString())) {
+
+			_testDoTransactionalCommand(
+				Collections.singletonList(
+					"was ignored because it does not exist."),
+				fragmentComposition.getFragmentCompositionKey(),
+				_group.getGroupId());
+		}
+	}
+
+	private void _testDoTransactionalCommand(
 			List<String> expectedMessageSuffixes, String fragmentCompositionKey,
 			long... groupIds)
 		throws Exception {
@@ -693,70 +585,7 @@ public class AddFragmentEntryLinksMVCActionCommandTest {
 			actualGroupIds.length);
 	}
 
-	private void _testAddFragmentEntryLinks(
-			String editableValues, String html, int numberOfFragmentEntryLinks)
-		throws Exception {
-
-		FragmentComposition fragmentComposition = _addFragmentComposition(
-			editableValues, html, numberOfFragmentEntryLinks);
-
-		User user = UserTestUtil.addCompanyAdminUser(_company);
-
-		try {
-			ServiceContextThreadLocal.pushServiceContext(
-				ServiceContextTestUtil.getServiceContext(
-					_group, user.getUserId()));
-
-			UserTestUtil.setUser(user);
-
-			_layoutLockManager.getLock(_layout, user.getUserId());
-
-			_testProcessAddFragmentEntryLinks(
-				fragmentComposition.getFragmentCompositionKey(),
-				numberOfFragmentEntryLinks, null, user);
-		}
-		finally {
-			_layoutLockManager.unlock(_layout, user.getUserId());
-
-			ServiceContextThreadLocal.popServiceContext();
-
-			UserTestUtil.setUser(TestPropsValues.getUser());
-		}
-	}
-
-	private void _testErrorMessage(String fragmentCompositionKey)
-		throws Exception {
-
-		MockLiferayPortletActionRequest mockLiferayPortletActionRequest =
-			_getMockLiferayPortletActionRequest(
-				fragmentCompositionKey, null, TestPropsValues.getUser());
-
-		try {
-			ReflectionTestUtil.invoke(
-				_mvcActionCommand, "_processAddFragmentEntryLinks",
-				new Class<?>[] {ActionRequest.class, ActionResponse.class},
-				mockLiferayPortletActionRequest,
-				new MockLiferayPortletActionResponse());
-
-			Assert.fail();
-		}
-		catch (Exception exception) {
-			JSONObject jsonObject = ReflectionTestUtil.invoke(
-				_mvcActionCommand, "processException",
-				new Class<?>[] {ActionRequest.class, Exception.class},
-				mockLiferayPortletActionRequest, exception);
-
-			Assert.assertEquals(jsonObject.toString(), 1, jsonObject.length());
-			Assert.assertEquals(
-				_language.get(
-					_portal.getSiteDefaultLocale(_group),
-					"this-form-component-can-only-be-placed-inside-a-mapped-" +
-						"form-container"),
-				jsonObject.getString("error"));
-		}
-	}
-
-	private void _testProcessAddFragmentEntryLinks(
+	private void _testDoTransactionalCommand(
 			String fragmentCompositionKey, int numberOfFragmentEntryLinks,
 			String parentItemId, User user)
 		throws Exception {
@@ -772,7 +601,7 @@ public class AddFragmentEntryLinksMVCActionCommandTest {
 			new MockLiferayPortletActionResponse();
 
 		JSONObject jsonObject = ReflectionTestUtil.invoke(
-			_mvcActionCommand, "_processAddFragmentEntryLinks",
+			_mvcActionCommand, "doTransactionalCommand",
 			new Class<?>[] {ActionRequest.class, ActionResponse.class},
 			mockLiferayPortletActionRequest, mockLiferayPortletActionResponse);
 
@@ -797,6 +626,314 @@ public class AddFragmentEntryLinksMVCActionCommandTest {
 			mockLiferayPortletActionResponse);
 
 		_assertLayoutData(jsonObject);
+	}
+
+	private void _testDoTransactionalCommand(
+			String editableValues, String html, int numberOfFragmentEntryLinks)
+		throws Exception {
+
+		FragmentComposition fragmentComposition = _addFragmentComposition(
+			editableValues, html, numberOfFragmentEntryLinks);
+
+		User user = UserTestUtil.addCompanyAdminUser(_company);
+
+		try {
+			ServiceContextThreadLocal.pushServiceContext(
+				ServiceContextTestUtil.getServiceContext(
+					_group, user.getUserId()));
+
+			UserTestUtil.setUser(user);
+
+			_layoutLockManager.getLock(_layout, user.getUserId());
+
+			_testDoTransactionalCommand(
+				fragmentComposition.getFragmentCompositionKey(),
+				numberOfFragmentEntryLinks, null, user);
+		}
+		finally {
+			_layoutLockManager.unlock(_layout, user.getUserId());
+
+			ServiceContextThreadLocal.popServiceContext();
+
+			UserTestUtil.setUser(TestPropsValues.getUser());
+		}
+	}
+
+	private void _testDoTransactionalCommandWithException(
+			String fragmentCompositionKey)
+		throws Exception {
+
+		MockLiferayPortletActionRequest mockLiferayPortletActionRequest =
+			_getMockLiferayPortletActionRequest(
+				fragmentCompositionKey, null, TestPropsValues.getUser());
+
+		try {
+			ReflectionTestUtil.invoke(
+				_mvcActionCommand, "doTransactionalCommand",
+				new Class<?>[] {ActionRequest.class, ActionResponse.class},
+				mockLiferayPortletActionRequest,
+				new MockLiferayPortletActionResponse());
+
+			Assert.fail();
+		}
+		catch (Exception exception) {
+			JSONObject jsonObject = ReflectionTestUtil.invoke(
+				_mvcActionCommand, "processException",
+				new Class<?>[] {ActionRequest.class, Exception.class},
+				mockLiferayPortletActionRequest, exception);
+
+			Assert.assertEquals(
+				_language.get(
+					_portal.getSiteDefaultLocale(_group),
+					"this-form-component-can-only-be-placed-inside-a-mapped-" +
+						"form-container"),
+				jsonObject.getString("error"));
+
+			Assert.assertEquals(jsonObject.toString(), 1, jsonObject.length());
+		}
+	}
+
+	private void _testDoTransactionalCommandWithFormStyledLayoutStructureItem()
+		throws Exception {
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		LayoutStructure layoutStructure = new LayoutStructure();
+
+		LayoutStructureItem rootLayoutStructureItem =
+			layoutStructure.addRootLayoutStructureItem();
+
+		LayoutStructureItem containerStyledLayoutStructureItem =
+			layoutStructure.addContainerStyledLayoutStructureItem(
+				rootLayoutStructureItem.getItemId(), 0);
+
+		LayoutStructureItem formStyledLayoutStructureItem =
+			layoutStructure.addFormStyledLayoutStructureItem(
+				containerStyledLayoutStructureItem.getItemId(), 0);
+
+		FragmentEntry fragmentEntry = _addFragmentEntry(
+			SetUtil.fromArray("text"), FragmentConstants.TYPE_INPUT,
+			"<div></div>", ServiceContextThreadLocal.getServiceContext());
+
+		long segmentsExperienceId =
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				layout.getPlid());
+
+		_addFragmentStyledLayoutStructureItems(
+			layout, layoutStructure,
+			containerStyledLayoutStructureItem.getItemId(),
+			segmentsExperienceId, fragmentEntry);
+		_addFragmentStyledLayoutStructureItems(
+			layout, layoutStructure, formStyledLayoutStructureItem.getItemId(),
+			segmentsExperienceId, fragmentEntry);
+
+		_layoutPageTemplateStructureLocalService.
+			updateLayoutPageTemplateStructureData(
+				TestPropsValues.getUserId(), _group.getGroupId(),
+				layout.getPlid(), segmentsExperienceId,
+				layoutStructure.toString());
+
+		FragmentComposition fragmentComposition =
+			_fragmentCompositionLocalService.addFragmentComposition(
+				null, TestPropsValues.getUserId(), _group.getGroupId(),
+				fragmentEntry.getFragmentCollectionId(),
+				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString(),
+				_layoutStructureItemJSONSerializer.toJSONString(
+					layout, formStyledLayoutStructureItem.getItemId(), true,
+					true, segmentsExperienceId),
+				0, WorkflowConstants.STATUS_APPROVED,
+				ServiceContextThreadLocal.getServiceContext());
+
+		_testDoTransactionalCommand(
+			fragmentComposition.getFragmentCompositionKey(), 1, null,
+			TestPropsValues.getUser());
+
+		fragmentComposition =
+			_fragmentCompositionLocalService.addFragmentComposition(
+				null, TestPropsValues.getUserId(), _group.getGroupId(),
+				fragmentEntry.getFragmentCollectionId(),
+				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString(),
+				_layoutStructureItemJSONSerializer.toJSONString(
+					layout, containerStyledLayoutStructureItem.getItemId(),
+					true, true, segmentsExperienceId),
+				0, WorkflowConstants.STATUS_APPROVED,
+				ServiceContextThreadLocal.getServiceContext());
+
+		_testDoTransactionalCommandWithException(
+			fragmentComposition.getFragmentCompositionKey());
+	}
+
+	private void _testDoTransactionalCommandWithFragmentDropZoneLayoutStructureItem()
+		throws Exception {
+
+		int numberOfFragmentEntryLinks = RandomTestUtil.randomInt(1, 3);
+
+		_testDoTransactionalCommand(
+			StringPool.BLANK, "<div><lfr-drop-zone></lfr-drop-zone></div>",
+			numberOfFragmentEntryLinks);
+	}
+
+	private void _testDoTransactionalCommandWithInputFragmentEntryLink()
+		throws Exception {
+
+		FragmentComposition fragmentComposition = _addFragmentComposition(
+			StringPool.BLANK, SetUtil.fromArray("text"),
+			FragmentConstants.TYPE_INPUT, "<div></div>", 1);
+
+		_testDoTransactionalCommandWithException(
+			fragmentComposition.getFragmentCompositionKey());
+
+		ObjectDefinition objectDefinition =
+			ObjectDefinitionTestUtil.publishObjectDefinition(
+				Collections.singletonList(
+					ObjectFieldUtil.createObjectField(
+						ObjectFieldConstants.BUSINESS_TYPE_TEXT,
+						ObjectFieldConstants.DB_TYPE_STRING, "First Name",
+						"firstName")),
+				false);
+
+		JSONObject jsonObject = ContentLayoutTestUtil.addFormToLayout(
+			false,
+			String.valueOf(
+				_portal.getClassNameId(objectDefinition.getClassName())),
+			"0", _layout, _layoutStructureProvider,
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				_layout.getPlid()));
+
+		_testDoTransactionalCommand(
+			fragmentComposition.getFragmentCompositionKey(), 1,
+			jsonObject.getString("addedItemId"), TestPropsValues.getUser());
+
+		fragmentComposition = _addFragmentComposition(
+			StringPool.BLANK, SetUtil.fromArray("localizationSelect"),
+			FragmentConstants.TYPE_INPUT, "<div>localizationSelect</div>", 1);
+
+		_testDoTransactionalCommand(
+			fragmentComposition.getFragmentCompositionKey(), 1, null,
+			TestPropsValues.getUser());
+	}
+
+	private void _testDoTransactionalCommandWithNamespaceInEditableID()
+		throws Exception {
+
+		JSONObject editableValuesJSONObject1 = JSONUtil.put(
+			FragmentEntryProcessorConstants.
+				KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR,
+			JSONUtil.put(
+				"[$NAMESPACE$]-element-text",
+				JSONUtil.put(
+					LocaleUtil.toLanguageId(
+						_portal.getSiteDefaultLocale(_group)),
+					RandomTestUtil.randomString()))
+		).put(
+			FragmentEntryProcessorConstants.
+				KEY_FREEMARKER_FRAGMENT_ENTRY_PROCESSOR,
+			JSONUtil.put(
+				RandomTestUtil.randomString(), RandomTestUtil.randomString())
+		);
+
+		FragmentComposition fragmentComposition = _addFragmentComposition(
+			editableValuesJSONObject1.toString(), null,
+			FragmentConstants.TYPE_COMPONENT,
+			"<div> data-lfr-editable-id=\"${fragmentEntryLinkNamespace}-" +
+				"element-text\"\n\tdata-lfr-editable-type=\"text\">\n" +
+					"\tHeading Example</div>",
+			1);
+
+		JSONObject jsonObject = ReflectionTestUtil.invoke(
+			_mvcActionCommand, "doTransactionalCommand",
+			new Class<?>[] {ActionRequest.class, ActionResponse.class},
+			_getMockLiferayPortletActionRequest(
+				fragmentComposition.getFragmentCompositionKey(), null,
+				TestPropsValues.getUser()),
+			new MockLiferayPortletActionResponse());
+
+		JSONObject fragmentEntryLinksJSONObject = jsonObject.getJSONObject(
+			"fragmentEntryLinks");
+
+		Set<String> fragmentEntryLinkIds =
+			fragmentEntryLinksJSONObject.keySet();
+
+		for (String fragmentEntryLinkId : fragmentEntryLinkIds) {
+			FragmentEntryLink fragmentEntryLink =
+				_fragmentEntryLinkLocalService.getFragmentEntryLink(
+					GetterUtil.getLong(fragmentEntryLinkId));
+
+			String editableValues = fragmentEntryLink.getEditableValues();
+
+			Assert.assertTrue(
+				editableValues.contains(
+					fragmentEntryLink.getNamespace() + "-element-text"));
+
+			JSONObject editableProcessorJSONObject1 =
+				editableValuesJSONObject1.getJSONObject(
+					FragmentEntryProcessorConstants.
+						KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR);
+
+			JSONObject editableValuesJSONObject2 =
+				fragmentEntryLink.getEditableValuesJSONObject();
+
+			JSONObject editableProcessorJSONObject2 =
+				editableValuesJSONObject2.getJSONObject(
+					FragmentEntryProcessorConstants.
+						KEY_EDITABLE_FRAGMENT_ENTRY_PROCESSOR);
+
+			Assert.assertEquals(
+				editableProcessorJSONObject1.length(),
+				editableProcessorJSONObject2.length());
+		}
+	}
+
+	private void _testDoTransactionalCommandWithoutPermissions()
+		throws Exception {
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			_company.getCompanyId(), Layout.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(_layout.getClassPK()), role.getRoleId(),
+			new String[] {ActionKeys.UPDATE_LAYOUT_CONTENT, ActionKeys.VIEW});
+		_resourcePermissionLocalService.setResourcePermissions(
+			_company.getCompanyId(), Layout.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(_layout.getPlid()), role.getRoleId(),
+			new String[] {ActionKeys.UPDATE_LAYOUT_CONTENT, ActionKeys.VIEW});
+
+		User user = UserTestUtil.addUser();
+
+		_roleLocalService.addUserRole(user.getUserId(), role);
+
+		FragmentComposition fragmentComposition = _addFragmentComposition(
+			StringPool.BLANK, RandomTestUtil.randomString(), 1);
+
+		List<FragmentEntryLink> originalFragmentEntryLinks =
+			_fragmentEntryLinkLocalService.getFragmentEntryLinksByPlid(
+				_group.getGroupId(), _layout.getPlid());
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			Assert.assertThrows(
+				PrincipalException.MustHavePermission.class,
+				() -> ReflectionTestUtil.invoke(
+					_mvcActionCommand, "doTransactionalCommand",
+					new Class<?>[] {ActionRequest.class, ActionResponse.class},
+					_getMockLiferayPortletActionRequest(
+						fragmentComposition.getFragmentCompositionKey(), null,
+						user),
+					new MockLiferayPortletActionResponse()));
+		}
+
+		List<FragmentEntryLink> fragmentEntryLinks =
+			_fragmentEntryLinkLocalService.getFragmentEntryLinksByPlid(
+				_group.getGroupId(), _layout.getPlid());
+
+		Assert.assertEquals(
+			fragmentEntryLinks.toString(), originalFragmentEntryLinks.size(),
+			fragmentEntryLinks.size());
 	}
 
 	private Company _company;
@@ -854,6 +991,12 @@ public class AddFragmentEntryLinksMVCActionCommandTest {
 
 	@Inject
 	private Portal _portal;
+
+	@Inject
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
 
 	@Inject
 	private SegmentsExperienceLocalService _segmentsExperienceLocalService;

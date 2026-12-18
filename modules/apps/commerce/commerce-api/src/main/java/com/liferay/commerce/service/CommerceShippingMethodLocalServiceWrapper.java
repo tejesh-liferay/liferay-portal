@@ -311,31 +311,20 @@ public class CommerceShippingMethodLocalServiceWrapper
 	}
 
 	@Override
+	public com.liferay.commerce.model.CommerceShippingMethod
+		fetchCommerceShippingMethodByExternalReferenceCode(
+			String externalReferenceCode, long companyId) {
+
+		return _commerceShippingMethodLocalService.
+			fetchCommerceShippingMethodByExternalReferenceCode(
+				externalReferenceCode, companyId);
+	}
+
+	@Override
 	public com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery
 		getActionableDynamicQuery() {
 
 		return _commerceShippingMethodLocalService.getActionableDynamicQuery();
-	}
-
-	@Override
-	public java.util.List<com.liferay.commerce.model.CommerceAddressRestriction>
-		getCommerceAddressRestrictions(
-			long commerceShippingMethodId, int start, int end,
-			com.liferay.portal.kernel.util.OrderByComparator
-				<com.liferay.commerce.model.CommerceAddressRestriction>
-					orderByComparator) {
-
-		return _commerceShippingMethodLocalService.
-			getCommerceAddressRestrictions(
-				commerceShippingMethodId, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getCommerceAddressRestrictionsCount(
-		long commerceShippingMethodId) {
-
-		return _commerceShippingMethodLocalService.
-			getCommerceAddressRestrictionsCount(commerceShippingMethodId);
 	}
 
 	/**
@@ -352,6 +341,17 @@ public class CommerceShippingMethodLocalServiceWrapper
 
 		return _commerceShippingMethodLocalService.getCommerceShippingMethod(
 			commerceShippingMethodId);
+	}
+
+	@Override
+	public com.liferay.commerce.model.CommerceShippingMethod
+			getCommerceShippingMethodByExternalReferenceCode(
+				String externalReferenceCode, long companyId)
+		throws com.liferay.portal.kernel.exception.PortalException {
+
+		return _commerceShippingMethodLocalService.
+			getCommerceShippingMethodByExternalReferenceCode(
+				externalReferenceCode, companyId);
 	}
 
 	/**
@@ -415,12 +415,6 @@ public class CommerceShippingMethodLocalServiceWrapper
 	public int getCommerceShippingMethodsCount() {
 		return _commerceShippingMethodLocalService.
 			getCommerceShippingMethodsCount();
-	}
-
-	@Override
-	public int getCommerceShippingMethodsCount(long groupId) {
-		return _commerceShippingMethodLocalService.
-			getCommerceShippingMethodsCount(groupId);
 	}
 
 	@Override
@@ -525,4 +519,4 @@ public class CommerceShippingMethodLocalServiceWrapper
 		_commerceShippingMethodLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:895523900
+// LIFERAY-SERVICE-BUILDER-HASH:-2111938073

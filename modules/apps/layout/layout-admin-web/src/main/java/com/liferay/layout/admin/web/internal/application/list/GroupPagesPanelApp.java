@@ -36,13 +36,13 @@ import org.osgi.service.component.annotations.Reference;
 public class GroupPagesPanelApp extends BasePanelApp {
 
 	@Override
-	public Portlet getPortlet() {
-		return _portlet;
+	public String getIcon() {
+		return "sheets";
 	}
 
 	@Override
-	public String getPortletId() {
-		return LayoutAdminPortletKeys.GROUP_PAGES;
+	public Portlet getPortlet() {
+		return _portlet;
 	}
 
 	@Override

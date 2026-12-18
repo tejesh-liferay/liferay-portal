@@ -74,6 +74,28 @@ public class AssetListEntryAssetEntryRelLocalServiceUtil {
 			assetListEntryId, assetEntryId, segmentsEntryId, serviceContext);
 	}
 
+	public static AssetListEntryAssetEntryRel addAssetListEntryAssetEntryRel(
+			long assetListEntryId, long assetEntryId, String audienceEntryERC,
+			long segmentsEntryId, int position,
+			com.liferay.portal.kernel.service.ServiceContext serviceContext)
+		throws PortalException {
+
+		return getService().addAssetListEntryAssetEntryRel(
+			assetListEntryId, assetEntryId, audienceEntryERC, segmentsEntryId,
+			position, serviceContext);
+	}
+
+	public static AssetListEntryAssetEntryRel addAssetListEntryAssetEntryRel(
+			long assetListEntryId, long assetEntryId, String audienceEntryERC,
+			long segmentsEntryId,
+			com.liferay.portal.kernel.service.ServiceContext serviceContext)
+		throws PortalException {
+
+		return getService().addAssetListEntryAssetEntryRel(
+			assetListEntryId, assetEntryId, audienceEntryERC, segmentsEntryId,
+			serviceContext);
+	}
+
 	/**
 	 * Creates a new asset list entry asset entry rel with the primary key. Does not add the asset list entry asset entry rel to the database.
 	 *
@@ -136,11 +158,12 @@ public class AssetListEntryAssetEntryRelLocalServiceUtil {
 	}
 
 	public static AssetListEntryAssetEntryRel deleteAssetListEntryAssetEntryRel(
-			long assetListEntryId, long segmentsEntryId, int position)
+			long assetListEntryId, String audienceEntryERC,
+			long segmentsEntryId, int position)
 		throws PortalException {
 
 		return getService().deleteAssetListEntryAssetEntryRel(
-			assetListEntryId, segmentsEntryId, position);
+			assetListEntryId, audienceEntryERC, segmentsEntryId, position);
 	}
 
 	public static void deleteAssetListEntryAssetEntryRelByAssetEntryId(
@@ -296,13 +319,6 @@ public class AssetListEntryAssetEntryRelLocalServiceUtil {
 			assetListEntryAssetEntryRelId);
 	}
 
-	public static List<AssetListEntryAssetEntryRel>
-		getAssetListEntryAssetEntryRelByAssetEntryId(long assetEntryId) {
-
-		return getService().getAssetListEntryAssetEntryRelByAssetEntryId(
-			assetEntryId);
-	}
-
 	/**
 	 * Returns the asset list entry asset entry rel matching the UUID and group.
 	 *
@@ -362,6 +378,15 @@ public class AssetListEntryAssetEntryRelLocalServiceUtil {
 			assetListEntryId, segmentsEntryIds, start, end);
 	}
 
+	public static List<AssetListEntryAssetEntryRel>
+		getAssetListEntryAssetEntryRels(
+			long assetListEntryId, String audienceEntryERC,
+			long segmentsEntryId, int start, int end) {
+
+		return getService().getAssetListEntryAssetEntryRels(
+			assetListEntryId, audienceEntryERC, segmentsEntryId, start, end);
+	}
+
 	/**
 	 * Returns all the asset list entry asset entry rels matching the UUID and company.
 	 *
@@ -406,24 +431,10 @@ public class AssetListEntryAssetEntryRelLocalServiceUtil {
 	}
 
 	public static int getAssetListEntryAssetEntryRelsCount(
-		long assetListEntryId) {
+		long assetListEntryId, String audienceEntryERC, long segmentsEntryId) {
 
 		return getService().getAssetListEntryAssetEntryRelsCount(
-			assetListEntryId);
-	}
-
-	public static int getAssetListEntryAssetEntryRelsCount(
-		long assetListEntryId, long segmentsEntryId) {
-
-		return getService().getAssetListEntryAssetEntryRelsCount(
-			assetListEntryId, segmentsEntryId);
-	}
-
-	public static int getAssetListEntryAssetEntryRelsCount(
-		long assetListEntryId, long[] segmentsEntryIds) {
-
-		return getService().getAssetListEntryAssetEntryRelsCount(
-			assetListEntryId, segmentsEntryIds);
+			assetListEntryId, audienceEntryERC, segmentsEntryId);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
@@ -460,12 +471,13 @@ public class AssetListEntryAssetEntryRelLocalServiceUtil {
 	}
 
 	public static AssetListEntryAssetEntryRel moveAssetListEntryAssetEntryRel(
-			long assetListEntryId, long segmentsEntryId, int position,
-			int newPosition)
+			long assetListEntryId, String audienceEntryERC,
+			long segmentsEntryId, int position, int newPosition)
 		throws PortalException {
 
 		return getService().moveAssetListEntryAssetEntryRel(
-			assetListEntryId, segmentsEntryId, position, newPosition);
+			assetListEntryId, audienceEntryERC, segmentsEntryId, position,
+			newPosition);
 	}
 
 	/**
@@ -487,12 +499,13 @@ public class AssetListEntryAssetEntryRelLocalServiceUtil {
 
 	public static AssetListEntryAssetEntryRel updateAssetListEntryAssetEntryRel(
 			long assetListEntryAssetEntryRelId, long assetListEntryId,
-			long assetEntryId, long segmentsEntryId, int position)
+			long assetEntryId, String audienceEntryERC, long segmentsEntryId,
+			int position)
 		throws PortalException {
 
 		return getService().updateAssetListEntryAssetEntryRel(
 			assetListEntryAssetEntryRelId, assetListEntryId, assetEntryId,
-			segmentsEntryId, position);
+			audienceEntryERC, segmentsEntryId, position);
 	}
 
 	public static AssetListEntryAssetEntryRelLocalService getService() {
@@ -505,4 +518,4 @@ public class AssetListEntryAssetEntryRelLocalServiceUtil {
 			AssetListEntryAssetEntryRelLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1879876173
+// LIFERAY-SERVICE-BUILDER-HASH:-1147083857

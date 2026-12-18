@@ -1,4 +1,4 @@
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClaySticker from '@clayui/sticker';
 import getCN from 'classnames';
 import React from 'react';
@@ -20,6 +20,7 @@ import {sub} from 'shared/util/lang';
 const TYPE_ICON_MAP = {
 	[PropertyTypes.Behavior]: 'click',
 	[PropertyTypes.Boolean]: 'check',
+	[PropertyTypes.Campaign]: 'check',
 	[PropertyTypes.AccountDate]: 'date',
 	[PropertyTypes.AccountSelectText]: 'text',
 	[PropertyTypes.AccountNumber]: 'integer',
@@ -80,6 +81,9 @@ export const beginDrag = ({
 		// an asset type (or Page) before the segment can be saved.
 
 		valid = {asset: false, dateFilter: true, occurenceCount: true};
+	}
+	else if (type === PropertyTypes.Campaign) {
+		valid = !!property.id;
 	}
 	else if (type === PropertyTypes.Event) {
 		touched = {occurenceCount: false};
@@ -154,6 +158,8 @@ interface ICriteriaSidebarItemProps {
 export class CriteriaSidebarItem extends React.Component<ICriteriaSidebarItemProps> {
 	static contextType = KeyboardMovementContext;
 
+	declare context: React.ContextType<typeof KeyboardMovementContext>;
+
 	constructor(props: ICriteriaSidebarItemProps) {
 		super(props);
 
@@ -167,8 +173,6 @@ export class CriteriaSidebarItem extends React.Component<ICriteriaSidebarItemPro
 			connectDragPreview(getEmptyImage(), {captureDraggingState: true});
 		}
 	}
-
-	declare context: React.ContextType<typeof KeyboardMovementContext>;
 
 	handleKeyDown(event: React.KeyboardEvent<HTMLLIElement>) {
 		const {startMovement} = this.context;

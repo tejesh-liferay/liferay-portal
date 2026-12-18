@@ -6,7 +6,9 @@
 package com.liferay.jenkins.results.parser;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -16,7 +18,12 @@ public abstract class BaseTestClassReport implements TestClassReport {
 
 	@Override
 	public void addTestReport(TestReport testReport) {
-		_testReports.add(testReport);
+		synchronized (_testReportsMap) {
+			List<TestReport> testReports = _testReportsMap.computeIfAbsent(
+				testReport.getTestName(), testName -> new ArrayList<>());
+
+			testReports.add(testReport);
+		}
 	}
 
 	@Override
@@ -59,15 +66,21 @@ public abstract class BaseTestClassReport implements TestClassReport {
 		DownstreamBuildReport downstreamBuildReport =
 			getDownstreamBuildReport();
 
-		long overheadDuration = downstreamBuildReport.getDuration();
+		StopWatchRecord stopWatchRecord = null;
 
 		StopWatchRecordsGroup stopWatchRecordsGroup =
 			downstreamBuildReport.getStopWatchRecordsGroup();
 
-		StopWatchRecord stopWatchRecord = stopWatchRecordsGroup.get(
-			"test.execution.duration");
+		if (stopWatchRecordsGroup != null) {
+			stopWatchRecord = stopWatchRecordsGroup.get(
+				"test.execution.duration");
+		}
 
-		if (stopWatchRecord != null) {
+		long overheadDuration = downstreamBuildReport.getDuration();
+
+		if ((stopWatchRecord != null) &&
+			(stopWatchRecord.getDuration() != null)) {
+
 			overheadDuration -= stopWatchRecord.getDuration();
 		}
 		else {
@@ -87,20 +100,32 @@ public abstract class BaseTestClassReport implements TestClassReport {
 
 	@Override
 	public String getStatus() {
-		for (TestReport testReport : getTestReports()) {
+		List<TestReport> testReports = getTestReports();
+
+		boolean skipped = !testReports.isEmpty();
+
+		for (TestReport testReport : testReports) {
 			String status = testReport.getStatus();
 
 			if (status.equals("REGRESSION") || status.equals("FAILED")) {
 				return "FAILED";
 			}
 
-			if (status.equals("FIXED") || status.equals("PASSED") ||
-				status.equals("SKIPPED")) {
+			if (status.equals("FIXED") || status.equals("PASSED")) {
+				skipped = false;
 
 				continue;
 			}
 
+			if (status.equals("SKIPPED")) {
+				continue;
+			}
+
 			throw new RuntimeException("Invalid status " + status);
+		}
+
+		if (skipped) {
+			return "SKIPPED";
 		}
 
 		return "PASSED";
@@ -112,23 +137,62 @@ public abstract class BaseTestClassReport implements TestClassReport {
 	}
 
 	@Override
+	public TestReport getTestReport(String testName) {
+		synchronized (_testReportsMap) {
+			List<TestReport> testReports = _testReportsMap.get(testName);
+
+			if (testReports == null) {
+				return null;
+			}
+
+			return testReports.get(0);
+		}
+	}
+
+	@Override
 	public List<TestReport> getTestReports() {
-		return _testReports;
+		List<TestReport> testReports = new ArrayList<>();
+
+		synchronized (_testReportsMap) {
+			for (Map.Entry<String, List<TestReport>> testReportsEntry :
+					_testReportsMap.entrySet()) {
+
+				testReports.addAll(testReportsEntry.getValue());
+			}
+		}
+
+		return testReports;
 	}
 
 	@Override
 	public String getTestTaskName() {
-		if (_testReports.isEmpty()) {
+		synchronized (_testReportsMap) {
+			if (_testTaskName != null) {
+				return _testTaskName;
+			}
+
+			if (_testReportsMap.isEmpty()) {
+				return null;
+			}
+
+			for (List<TestReport> testReports : _testReportsMap.values()) {
+				if ((testReports == null) || testReports.isEmpty()) {
+					continue;
+				}
+
+				for (TestReport testReport : testReports) {
+					if (testReport == null) {
+						continue;
+					}
+
+					_testTaskName = testReport.getTestTaskName();
+
+					return _testTaskName;
+				}
+			}
+
 			return null;
 		}
-
-		TestReport testReport = _testReports.get(0);
-
-		if (testReport == null) {
-			return null;
-		}
-
-		return testReport.getTestTaskName();
 	}
 
 	@Override
@@ -159,6 +223,8 @@ public abstract class BaseTestClassReport implements TestClassReport {
 
 	private final DownstreamBuildReport _downstreamBuildReport;
 	private final String _testClassName;
-	private final List<TestReport> _testReports = new ArrayList<>();
+	private final Map<String, List<TestReport>> _testReportsMap =
+		new LinkedHashMap<>();
+	private String _testTaskName;
 
 }

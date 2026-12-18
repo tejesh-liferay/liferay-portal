@@ -28,7 +28,6 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.Validator;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.searcher.Searcher;
 import com.liferay.portal.search.web.internal.display.context.PortletRequestThemeDisplaySupplier;
 import com.liferay.portal.search.web.internal.display.context.ThemeDisplaySupplier;
@@ -41,7 +40,6 @@ import com.liferay.portal.search.web.internal.search.request.SearchResponseImpl;
 import com.liferay.portal.search.web.portlet.shared.search.PortletSharedSearchContributor;
 import com.liferay.portal.search.web.portlet.shared.search.PortletSharedSearchRequest;
 import com.liferay.portal.search.web.portlet.shared.search.PortletSharedSearchResponse;
-import com.liferay.portal.search.web.portlet.shared.task.PortletSharedTaskExecutor;
 import com.liferay.portal.search.web.search.request.SearchSettings;
 import com.liferay.portal.search.web.search.request.SearchSettingsContributor;
 import com.liferay.segments.manager.SegmentsExperienceManager;
@@ -55,6 +53,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.function.Supplier;
 
 import org.osgi.framework.BundleContext;
 import org.osgi.service.component.annotations.Activate;
@@ -71,9 +72,9 @@ public class PortletSharedSearchRequestImpl
 
 	@Override
 	public PortletSharedSearchResponse search(RenderRequest renderRequest) {
-		return portletSharedTaskExecutor.executeOnlyOnce(
-			() -> _search(renderRequest),
-			PortletSharedSearchResponse.class.getSimpleName(), renderRequest);
+		return _executeOnlyOnce(
+			PortletSharedSearchResponse.class.getSimpleName(), renderRequest,
+			() -> _search(renderRequest));
 	}
 
 	@Activate
@@ -106,12 +107,6 @@ public class PortletSharedSearchRequestImpl
 
 	@Reference
 	protected PortletSharedRequestHelper portletSharedRequestHelper;
-
-	@Reference
-	protected PortletSharedTaskExecutor portletSharedTaskExecutor;
-
-	@Reference
-	protected SearchRequestBuilderFactory searchRequestBuilderFactory;
 
 	@Reference
 	protected Searcher searcher;
@@ -172,8 +167,33 @@ public class PortletSharedSearchRequestImpl
 				searchSettings, renderRequest);
 
 		return new SearchRequestImpl(
-			searchContextBuilder, searchContainerBuilder, searcher,
-			searchRequestBuilderFactory);
+			searchContextBuilder, searchContainerBuilder, searcher);
+	}
+
+	private <T> T _executeOnlyOnce(
+		String attributeSuffix, RenderRequest renderRequest,
+		Supplier<T> supplier) {
+
+		String attributeName = "LIFERAY_SHARED_" + attributeSuffix;
+
+		FutureTask<T> futureTask = portletSharedRequestHelper.getAttribute(
+			attributeName, renderRequest);
+
+		if (futureTask == null) {
+			futureTask = new FutureTask<>(supplier::get);
+
+			portletSharedRequestHelper.setAttribute(
+				attributeName, futureTask, renderRequest);
+
+			futureTask.run();
+		}
+
+		try {
+			return futureTask.get();
+		}
+		catch (ExecutionException | InterruptedException exception) {
+			throw new RuntimeException(exception);
+		}
 	}
 
 	private List<Portlet> _getInstantiatedPortlets(
@@ -211,9 +231,11 @@ public class PortletSharedSearchRequestImpl
 			layout, segmentsExperienceId);
 
 		for (Portlet instantiatedPortlet : instantiatedPortlets) {
-			if (!portlets.contains(instantiatedPortlet)) {
-				portlets.add(instantiatedPortlet);
+			if (portlets.contains(instantiatedPortlet)) {
+				continue;
 			}
+
+			portlets.add(instantiatedPortlet);
 		}
 
 		if ((!layout.isTypeAssetDisplay() && !layout.isTypeContent()) ||
@@ -233,9 +255,11 @@ public class PortletSharedSearchRequestImpl
 			masterLayout, segmentsExperienceId);
 
 		for (Portlet instantiatedPortlet : instantiatedPortlets) {
-			if (!portlets.contains(instantiatedPortlet)) {
-				portlets.add(instantiatedPortlet);
+			if (portlets.contains(instantiatedPortlet)) {
+				continue;
 			}
+
+			portlets.add(instantiatedPortlet);
 		}
 
 		return portlets;

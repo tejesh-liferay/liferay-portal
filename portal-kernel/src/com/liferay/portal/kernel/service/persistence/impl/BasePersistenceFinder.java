@@ -83,9 +83,11 @@ public abstract class BasePersistenceFinder
 		List<Integer> blankIndexes = new ArrayList<>();
 
 		for (int i = 0; i < finderColumns.length; i++) {
-			if (finderColumns[i].isBlankEquality(values[i])) {
-				blankIndexes.add(i);
+			if (!finderColumns[i].isBlankEquality(values[i])) {
+				continue;
 			}
+
+			blankIndexes.add(i);
 		}
 
 		StringBundler sb = new StringBundler((finderColumns.length * 2) + 2);
@@ -147,7 +149,7 @@ public abstract class BasePersistenceFinder
 			basePersistenceImpl.getCTPersistenceHelper();
 
 		if (ctPersistenceHelper == null) {
-			return _NO_OP_SAFE_CLOSEABLE;
+			return SafeCloseable.EMPTY;
 		}
 
 		return ctPersistenceHelper.setCTCollectionIdWithSafeCloseable(
@@ -196,8 +198,5 @@ public abstract class BasePersistenceFinder
 
 		return sb.toString();
 	}
-
-	private static final SafeCloseable _NO_OP_SAFE_CLOSEABLE = () -> {
-	};
 
 }

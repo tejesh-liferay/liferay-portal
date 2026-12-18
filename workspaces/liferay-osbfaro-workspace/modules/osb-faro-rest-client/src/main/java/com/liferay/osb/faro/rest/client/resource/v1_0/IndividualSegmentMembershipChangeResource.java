@@ -36,16 +36,16 @@ public interface IndividualSegmentMembershipChangeResource {
 
 	public Page<IndividualSegmentMembershipChange>
 			getWorkspaceGroupIndividualSegmentMembershipChangesPage(
-				Long groupId, String individualSegmentId, String operation,
-				String rangeEnd, String rangeKey, String rangeStart,
-				String search, Pagination pagination, String sortString)
+				Long groupId, String individualSegmentId, String rangeEnd,
+				String rangeKey, String rangeStart, String search,
+				Pagination pagination, String sortString)
 		throws Exception;
 
 	public HttpInvoker.HttpResponse
 			getWorkspaceGroupIndividualSegmentMembershipChangesPageHttpResponse(
-				Long groupId, String individualSegmentId, String operation,
-				String rangeEnd, String rangeKey, String rangeStart,
-				String search, Pagination pagination, String sortString)
+				Long groupId, String individualSegmentId, String rangeEnd,
+				String rangeKey, String rangeStart, String search,
+				Pagination pagination, String sortString)
 		throws Exception;
 
 	public static class Builder {
@@ -139,6 +139,12 @@ public interface IndividualSegmentMembershipChangeResource {
 			return this;
 		}
 
+		public Builder timeout(int timeout) {
+			_timeout = timeout;
+
+			return this;
+		}
+
 		private Builder() {
 		}
 
@@ -151,6 +157,7 @@ public interface IndividualSegmentMembershipChangeResource {
 		private Map<String, String> _parameters = new LinkedHashMap<>();
 		private int _port = 8080;
 		private String _scheme = "http";
+		private int _timeout;
 
 	}
 
@@ -159,14 +166,14 @@ public interface IndividualSegmentMembershipChangeResource {
 
 		public Page<IndividualSegmentMembershipChange>
 				getWorkspaceGroupIndividualSegmentMembershipChangesPage(
-					Long groupId, String individualSegmentId, String operation,
-					String rangeEnd, String rangeKey, String rangeStart,
-					String search, Pagination pagination, String sortString)
+					Long groupId, String individualSegmentId, String rangeEnd,
+					String rangeKey, String rangeStart, String search,
+					Pagination pagination, String sortString)
 			throws Exception {
 
 			HttpInvoker.HttpResponse httpResponse =
 				getWorkspaceGroupIndividualSegmentMembershipChangesPageHttpResponse(
-					groupId, individualSegmentId, operation, rangeEnd, rangeKey,
+					groupId, individualSegmentId, rangeEnd, rangeKey,
 					rangeStart, search, pagination, sortString);
 
 			String content = httpResponse.getContent();
@@ -231,9 +238,9 @@ public interface IndividualSegmentMembershipChangeResource {
 
 		public HttpInvoker.HttpResponse
 				getWorkspaceGroupIndividualSegmentMembershipChangesPageHttpResponse(
-					Long groupId, String individualSegmentId, String operation,
-					String rangeEnd, String rangeKey, String rangeStart,
-					String search, Pagination pagination, String sortString)
+					Long groupId, String individualSegmentId, String rangeEnd,
+					String rangeKey, String rangeStart, String search,
+					Pagination pagination, String sortString)
 			throws Exception {
 
 			HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
@@ -255,11 +262,9 @@ public interface IndividualSegmentMembershipChangeResource {
 				httpInvoker.parameter(entry.getKey(), entry.getValue());
 			}
 
-			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
+			httpInvoker.timeout(_builder._timeout);
 
-			if (operation != null) {
-				httpInvoker.parameter("operation", String.valueOf(operation));
-			}
+			httpInvoker.httpMethod(HttpInvoker.HttpMethod.GET);
 
 			if (rangeEnd != null) {
 				httpInvoker.parameter("rangeEnd", String.valueOf(rangeEnd));
@@ -316,4 +321,4 @@ public interface IndividualSegmentMembershipChangeResource {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:1572279261
+// LIFERAY-REST-BUILDER-HASH:-742061030

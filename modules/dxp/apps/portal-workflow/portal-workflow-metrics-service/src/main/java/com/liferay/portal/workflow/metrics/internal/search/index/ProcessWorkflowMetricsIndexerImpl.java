@@ -5,8 +5,8 @@
 
 package com.liferay.portal.workflow.metrics.internal.search.index;
 
+import com.liferay.portal.kernel.search.IndexWriterHelperUtil;
 import com.liferay.portal.kernel.util.MapUtil;
-import com.liferay.portal.kernel.util.PortalRunMode;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.search.document.Document;
 import com.liferay.portal.search.document.DocumentBuilder;
@@ -47,14 +47,12 @@ public class ProcessWorkflowMetricsIndexerImpl
 
 		bulkDocumentRequest.addBulkableDocumentRequest(
 			new IndexDocumentRequest(
-				WorkflowMetricsIndex.getIndexName(
-					_indexNameBuilder,
-					WorkflowMetricsIndexNameConstants.SUFFIX_INSTANCE,
-					document.getLong("companyId")),
+				WorkflowMetricsIndexUtil.getIndexName(
+					document.getLong("companyId"), _indexNameBuilder,
+					WorkflowMetricsIndexNameConstants.SUFFIX_INSTANCE),
 				_createWorkflowMetricsInstanceDocument(
 					document.getLong("companyId"),
 					document.getLong("processId"))));
-
 		bulkDocumentRequest.addBulkableDocumentRequest(
 			new IndexDocumentRequest(
 				_slaInstanceResultWorkflowMetricsIndexer.getIndexName(
@@ -62,18 +60,14 @@ public class ProcessWorkflowMetricsIndexerImpl
 				_slaInstanceResultWorkflowMetricsIndexer.createDefaultDocument(
 					document.getLong("companyId"),
 					document.getLong("processId"))));
-
 		bulkDocumentRequest.addBulkableDocumentRequest(
 			new IndexDocumentRequest(
-				WorkflowMetricsIndex.getIndexName(
-					_indexNameBuilder,
-					WorkflowMetricsIndexNameConstants.SUFFIX_PROCESS,
-					document.getLong("companyId")),
+				WorkflowMetricsIndexUtil.getIndexName(
+					document.getLong("companyId"), _indexNameBuilder,
+					WorkflowMetricsIndexNameConstants.SUFFIX_PROCESS),
 				document));
-
-		if (PortalRunMode.isTestMode()) {
-			bulkDocumentRequest.setRefresh(true);
-		}
+		bulkDocumentRequest.setRefresh(
+			IndexWriterHelperUtil.isIndexCommitImmediately());
 
 		searchEngineAdapter.execute(bulkDocumentRequest);
 	}
@@ -142,9 +136,9 @@ public class ProcessWorkflowMetricsIndexerImpl
 
 	@Override
 	public String getIndexName(long companyId) {
-		return WorkflowMetricsIndex.getIndexName(
-			_indexNameBuilder, WorkflowMetricsIndexNameConstants.SUFFIX_PROCESS,
-			companyId);
+		return WorkflowMetricsIndexUtil.getIndexName(
+			companyId, _indexNameBuilder,
+			WorkflowMetricsIndexNameConstants.SUFFIX_PROCESS);
 	}
 
 	@Override
@@ -225,9 +219,8 @@ public class ProcessWorkflowMetricsIndexerImpl
 							ScriptType.INLINE
 						).build());
 
-				if (PortalRunMode.isTestMode()) {
-					updateDocumentRequest.setRefresh(true);
-				}
+				updateDocumentRequest.setRefresh(
+					IndexWriterHelperUtil.isIndexCommitImmediately());
 
 				searchEngineAdapter.execute(updateDocumentRequest);
 			});

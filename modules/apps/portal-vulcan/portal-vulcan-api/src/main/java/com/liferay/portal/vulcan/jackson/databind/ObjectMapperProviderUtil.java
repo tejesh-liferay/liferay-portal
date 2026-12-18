@@ -15,7 +15,6 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import com.fasterxml.jackson.databind.ser.impl.SimpleBeanPropertyFilter;
 import com.fasterxml.jackson.databind.ser.impl.SimpleFilterProvider;
-import com.fasterxml.jackson.databind.util.ISO8601DateFormat;
 
 import com.liferay.petra.function.UnsafeSupplier;
 import com.liferay.portal.kernel.json.JSONArray;
@@ -37,16 +36,17 @@ public class ObjectMapperProviderUtil {
 
 	public static ObjectMapper getBatchEngineObjectMapper() {
 		if ((_batchEngineObjectMapper != null) &&
-			(_jsonStringMaxLength != null) &&
-			_jsonStringMaxLength.equals(PropsValues.JSON_STRING_MAX_LENGTH)) {
+			(_batchEngineJSONStringMaxLength != null) &&
+			_batchEngineJSONStringMaxLength.equals(
+				PropsValues.JSON_STRING_MAX_LENGTH)) {
 
 			return _batchEngineObjectMapper;
 		}
 
-		_jsonStringMaxLength = PropsValues.JSON_STRING_MAX_LENGTH;
+		_batchEngineJSONStringMaxLength = PropsValues.JSON_STRING_MAX_LENGTH;
 
 		_batchEngineObjectMapper = new ObjectMapper(
-			_getJsonFactory(_jsonStringMaxLength)) {
+			_getJsonFactory(_batchEngineJSONStringMaxLength)) {
 
 			{
 				disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
@@ -105,7 +105,7 @@ public class ObjectMapperProviderUtil {
 								new UnsafeSupplierJsonSerializer());
 						}
 					});
-				setDateFormat(new ISO8601DateFormat());
+				setDateFormat(new VulcanISO8601DateFormat());
 				setFilterProvider(
 					new SimpleFilterProvider() {
 						{
@@ -131,6 +131,7 @@ public class ObjectMapperProviderUtil {
 		).build();
 	}
 
+	private static Integer _batchEngineJSONStringMaxLength;
 	private static volatile ObjectMapper _batchEngineObjectMapper;
 	private static Integer _jsonStringMaxLength;
 	private static volatile ObjectMapper _objectMapper;

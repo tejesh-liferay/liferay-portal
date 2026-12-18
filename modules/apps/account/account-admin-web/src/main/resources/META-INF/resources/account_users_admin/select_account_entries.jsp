@@ -21,13 +21,13 @@ SearchContainer<AccountEntryDisplay> accountEntryDisplaySearchContainer = Accoun
 	>
 		<liferay-ui:search-container-row
 			className="com.liferay.account.admin.web.internal.display.AccountEntryDisplay"
-			keyProperty="accountEntryId"
+			keyPropertyName="accountEntryId"
 			modelVar="accountEntryDisplay"
 		>
 			<liferay-ui:search-container-column-text
 				cssClass="table-cell-expand table-title"
 				name="name"
-				property="name"
+				value="<%= HtmlUtil.escape(accountEntryDisplay.getName()) %>"
 			/>
 
 			<liferay-ui:search-container-column-text

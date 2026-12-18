@@ -29,9 +29,6 @@ public @interface Details {
 
 	public static final String OSGI_WEBRESOURCE = "osgi.webresource";
 
-	@Meta.AD(deflt = "true", name = "apply-versioning", required = false)
-	public boolean applyVersioning();
-
 	@Meta.AD(deflt = "false", name = "explain-resolutions", required = false)
 	public boolean explainResolutions();
 
@@ -44,6 +41,12 @@ public @interface Details {
 		required = false
 	)
 	public String logLevel();
+
+	@Meta.AD(
+		deflt = "262144", description = "max-request-length-help",
+		name = "max-request-length", required = false
+	)
+	public long maxRequestLength();
 
 	@Meta.AD(deflt = "60", name = "wait-timeout", required = false)
 	public int waitTimeout();

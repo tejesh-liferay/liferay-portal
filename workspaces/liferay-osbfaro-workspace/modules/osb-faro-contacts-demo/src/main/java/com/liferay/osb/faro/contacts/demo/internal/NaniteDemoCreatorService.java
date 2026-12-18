@@ -101,9 +101,9 @@ public class NaniteDemoCreatorService extends DemoCreatorService {
 
 		poll(
 			() -> contactsEngineClient.getIndividuals(
-				faroProject, null, null, null, channelId, null, null, null,
-				false, null, null, null, null, null, null, null, null, 1, 0,
-				null),
+				faroProject, null, null, null, null, channelId, null, null,
+				null, false, null, null, null, null, null, null, null, null, 1,
+				0, null),
 			_LIFERAY_INDIVIDUALS_COUNT,
 			_LIFERAY_INDIVIDUALS_COUNT * 2 * Time.SECOND, "individuals");
 
@@ -155,8 +155,8 @@ public class NaniteDemoCreatorService extends DemoCreatorService {
 		}
 
 		return contactsEngineClient.addDataSource(
-			faroProject, credentials, new Author(), name, url, provider, null,
-			DataSource.Status.ACTIVE.name());
+			faroProject, null, credentials, new Author(), name, url, provider,
+			null, null, null, DataSource.Status.ACTIVE.name());
 	}
 
 	protected void createIdentities(

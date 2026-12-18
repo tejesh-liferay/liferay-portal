@@ -4,6 +4,7 @@
  */
 
 import {ClayButtonWithIcon} from '@clayui/button';
+import ClayEmptyState from '@clayui/empty-state';
 import {BarChart, BarDatum, ChartState} from '@liferay/frontend-js-charts-web';
 import classNames from 'classnames';
 import React, {useContext, useEffect, useRef, useState} from 'react';
@@ -42,13 +43,15 @@ function getBars({contributors, totalCount}: Contributors): BarDatum[] {
 		});
 	}
 
+	bars.sort((a, b) => b.value - a.value);
+
 	const othersCount = totalCount - contributorsCount;
 
 	if (othersCount > 0) {
 		bars.push({label: Liferay.Language.get('others'), value: othersCount});
 	}
 
-	return bars.sort((a, b) => b.value - a.value);
+	return bars;
 }
 
 export function ContributorConcentration({
@@ -60,7 +63,7 @@ export function ContributorConcentration({
 	const [error, setError] = useState<string | null>(null);
 	const [chartWidth, setChartWidth] = useState<number>();
 	const [showPercentages, setShowPercentages] = useState(false);
-	const {space} = useContext(GovernanceContext);
+	const {groupIds} = useContext(GovernanceContext);
 
 	const chartContainerRef = useRef<HTMLDivElement>(null);
 
@@ -77,7 +80,7 @@ export function ContributorConcentration({
 
 			const {data, error} = await GovernanceService.getContributors(
 				additionalProps.contentProgressFilter,
-				space.siteId
+				groupIds
 			);
 
 			if (stale) {
@@ -93,7 +96,7 @@ export function ContributorConcentration({
 		return () => {
 			stale = true;
 		};
-	}, [additionalProps.contentProgressFilter, space.siteId]);
+	}, [additionalProps.contentProgressFilter, groupIds]);
 
 	const bars = contributors ? getBars(contributors) : [];
 
@@ -117,7 +120,7 @@ export function ContributorConcentration({
 					title={percentagesLabel}
 				/>
 			}
-			className="cms-contributor-concentration custom-empty-state"
+			className="cms-contributor-concentration custom-empty-state h-100"
 			description={Liferay.Language.get(
 				'this-is-the-share-of-content-created-by-each-contributor-across-the-selected-spaces'
 			)}
@@ -125,24 +128,34 @@ export function ContributorConcentration({
 			uppercaseTitle={false}
 		>
 			<div ref={chartContainerRef}>
-				<ChartState
-					empty={!bars.length}
-					error={error}
-					height={chartHeight}
-					loading={!contributors && !error}
-				>
-					<BarChart
-						data={bars}
-						height={chartHeight}
-						legend={showPercentages ? 'list' : 'none'}
-						legendValue="percent"
-						orientation="horizontal"
-						rounded
-						size="inline"
-						title=""
-						width={chartWidth}
+				{contributors && !bars.length ? (
+					<ClayEmptyState
+						description={Liferay.Language.get(
+							'there-is-no-contributor-activity-to-measure-concentration-against'
+						)}
+						imgSrc={`${Liferay.ThemeDisplay.getPathThemeImages()}/states/cms_empty_state.svg`}
+						imgSrcReducedMotion={null}
+						title={Liferay.Language.get('nothing-to-compare-yet')}
 					/>
-				</ChartState>
+				) : (
+					<ChartState
+						error={error}
+						height={chartHeight}
+						loading={!contributors && !error}
+					>
+						<BarChart
+							data={bars}
+							height={chartHeight}
+							legend={showPercentages ? 'list' : 'none'}
+							legendValue="percent"
+							orientation="horizontal"
+							rounded
+							size="inline"
+							title=""
+							width={chartWidth}
+						/>
+					</ChartState>
+				)}
 			</div>
 		</BaseCard>
 	);

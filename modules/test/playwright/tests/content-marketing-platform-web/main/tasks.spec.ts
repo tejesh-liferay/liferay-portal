@@ -6,11 +6,15 @@
 import {expect, mergeTests} from '@playwright/test';
 
 import {dataApiHelpersTest} from '../../../fixtures/dataApiHelpersTest';
+import {featureFlagsTest} from '../../../fixtures/featureFlagsTest';
 import {globalMenuPagesTest} from '../../../fixtures/globalMenuPagesTest';
 import {loginTest} from '../../../fixtures/loginTest';
 import {workflowPagesTest} from '../../../fixtures/workflowPagesTest';
+import {DataApiHelpers} from '../../../helpers/ApiHelpers';
 import {addSpaceUser} from '../../../utils/addSpaceUser';
+import {applyFDSSelectionFilter} from '../../../utils/applyFDSSelectionFilter';
 import {clickAndExpectToBeVisible} from '../../../utils/clickAndExpectToBeVisible';
+import dragAndDropElement from '../../../utils/dragAndDropElement';
 import getRandomString from '../../../utils/getRandomString';
 import {performUserSwitch} from '../../../utils/performLogin';
 import {waitForAlert} from '../../../utils/waitForAlert';
@@ -28,11 +32,98 @@ const test = mergeTests(
 	workflowPagesTest
 );
 
+const governanceDashboardTest = mergeTests(
+	featureFlagsTest({
+		'LPD-82226': {enabled: true},
+	}),
+	test
+);
+
 const cmpProject = 'cmp/projects';
 const cmpTask = 'cmp/tasks';
 let project;
 const tasks = [];
 let taskNames: string[] = [];
+
+async function addBasicWebContent(
+	apiHelpers: DataApiHelpers,
+	spaceName: string,
+	title: string
+) {
+	return apiHelpers.objectEntry.postObjectEntry(
+		{
+			objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
+			title,
+		},
+		'cms/basic-web-contents',
+		spaceName
+	);
+}
+
+async function addSpaceWithWorkflowTaskAssignedToMe(
+	apiHelpers: DataApiHelpers,
+	title: string
+) {
+	const space = await apiHelpers.headlessAssetLibrary.createSpace();
+
+	const objectDefinition =
+		await apiHelpers.objectAdmin.getObjectDefinitionByName(
+			'CMSBasicWebContent'
+		);
+
+	const workflowDefinition =
+		await apiHelpers.headlessAdminWorkflow.getWorkflowDefinitionByName(
+			'Single Approver'
+		);
+
+	await apiHelpers.headlessAdminWorkflow.postWorkflowDefinitionLink(
+		objectDefinition.className,
+		space.siteId,
+		workflowDefinition.id,
+		workflowDefinition.name,
+		Number(workflowDefinition.version)
+	);
+
+	const objectEntry = await addBasicWebContent(apiHelpers, space.name, title);
+
+	let workflowTask;
+
+	await expect(async () => {
+		workflowTask =
+			await apiHelpers.headlessAdminWorkflow.getWorkflowTaskByAsset(
+				objectDefinition.className,
+				String(objectEntry.id)
+			);
+
+		expect(workflowTask).toBeTruthy();
+	}).toPass();
+
+	const userAccount = await apiHelpers.headlessAdminUser.getMyUserAccount();
+
+	await apiHelpers.headlessAdminWorkflow.postAssignTaskToUser(
+		workflowTask.id,
+		userAccount.id
+	);
+
+	return {space, workflowTask};
+}
+
+async function addSpaceWithOverdueWorkflowTask(
+	apiHelpers: DataApiHelpers,
+	title: string
+) {
+	const {space, workflowTask} = await addSpaceWithWorkflowTaskAssignedToMe(
+		apiHelpers,
+		title
+	);
+
+	await apiHelpers.headlessAdminWorkflow.postWorkflowTaskUpdateDueDate(
+		workflowTask.id,
+		new Date(Date.parse(workflowTask.dateCreated) + 1000)
+	);
+
+	return space;
+}
 
 /**
  * Formats a date as its long month name and year.
@@ -65,13 +156,6 @@ test.beforeEach(async ({apiHelpers}) => {
 });
 
 test.afterEach(async ({apiHelpers}) => {
-	if (project) {
-		await apiHelpers.objectEntry.deleteObjectEntry(
-			cmpProject,
-			String(project.id)
-		);
-	}
-
 	const bulkActionTasks = 'cms/bulk-action-tasks';
 
 	const bulkTasks =
@@ -94,11 +178,7 @@ test(
 	{tag: ['@LPD-99451']},
 	async ({apiHelpers, page, tasksPage}) => {
 		const defaultSpace =
-			await apiHelpers.headlessAssetLibrary.createAssetLibrary({
-				name: `Space ${getRandomString()}`,
-				settings: {},
-				type: 'Space',
-			});
+			await apiHelpers.headlessAssetLibrary.createSpace();
 
 		const user = await addSpaceUser(
 			apiHelpers,
@@ -1443,6 +1523,65 @@ test(
 );
 
 test(
+	'Kanban view can drag tasks to update their state as a project manager',
+	{tag: ['@LPD-112742']},
+	async ({apiHelpers, page, projectPage, projectsPage, tasksPage}) => {
+		const defaultSpace =
+			await apiHelpers.headlessAssetLibrary.createSpace();
+
+		const user = await addSpaceUser(
+			apiHelpers,
+			project.systemProperties.scope.externalReferenceCode,
+			'Project Manager'
+		);
+
+		await apiHelpers.headlessAssetLibrary.putAssetLibraryUserAccount(
+			defaultSpace.externalReferenceCode,
+			user.externalReferenceCode
+		);
+
+		await performUserSwitch(page, user.alternateName);
+
+		await test.step('View the project and open its kanban view', async () => {
+			await projectsPage.goto();
+
+			await projectsPage.getProject(project.title).click();
+
+			await projectPage.tasksTab.click();
+
+			await tasksPage.tableViewButton.click();
+
+			await tasksPage.kanbanView.viewOption.click();
+
+			await expect(
+				tasksPage
+					.getKanbanColumn('Not Started')
+					.getByText(taskNames[0], {exact: true})
+			).toBeVisible();
+		});
+
+		await test.step('Dragging the task to In Progress updates its state', async () => {
+			await dragAndDropElement({
+				dragTarget: tasksPage
+					.getKanbanColumn('Not Started')
+					.getByText(taskNames[0], {exact: true}),
+				dropTarget: tasksPage.getKanbanColumn('In Progress'),
+			});
+
+			await waitForAlert(page, 'State was successfully updated.');
+
+			await expect(
+				tasksPage
+					.getKanbanColumn('In Progress')
+					.getByText(taskNames[0], {exact: true})
+			).toBeVisible();
+		});
+
+		await performUserSwitch(page, 'test');
+	}
+);
+
+test(
 	'Table view updates a task due date from the kebab menu',
 	{tag: ['@LPD-69885', '@LPD-98671']},
 	async ({apiHelpers, page, projectPage, projectsPage, tasksPage}) => {
@@ -1989,5 +2128,155 @@ test(
 		);
 
 		await expect(page.locator('.fc-daygrid-day')).toHaveCount(7);
+	}
+);
+
+governanceDashboardTest(
+	'Opens the workflow tasks of the selected space from the Overdue Tasks View All of the Governance dashboard',
+	{tag: ['@LPD-109713']},
+	async ({apiHelpers, page, tasksPage}) => {
+		const overdueTitle = getRandomString();
+		const otherSpaceOverdueTitle = getRandomString();
+
+		const space = await addSpaceWithOverdueWorkflowTask(
+			apiHelpers,
+			overdueTitle
+		);
+
+		await addSpaceWithOverdueWorkflowTask(
+			apiHelpers,
+			otherSpaceOverdueTitle
+		);
+
+		await page.clock.install({time: Date.now() + 2 * 60 * 1000});
+
+		await test.step('Open the overdue tasks of the space in the Governance dashboard', async () => {
+			const overdueTasksCard = page.getByRole('button', {
+				name: /^Overdue Tasks/,
+			});
+
+			await expect(async () => {
+				await page.goto('/web/cms/dashboard');
+
+				const searchInput = page.getByRole('textbox', {name: 'Search'});
+
+				await page
+					.getByRole('combobox', {name: 'Filter by Spaces'})
+					.click();
+
+				await searchInput.fill(space.name);
+
+				await page.getByRole('option', {name: space.name}).click();
+
+				await expect(overdueTasksCard).toContainText(
+					'100% of 1 Workflow Tasks'
+				);
+			}).toPass();
+
+			await overdueTasksCard.click();
+
+			await page
+				.getByRole('link', {name: 'View All Overdue Tasks'})
+				.click();
+		});
+
+		await test.step('Show the overdue workflow tasks of the space', async () => {
+			await expect(tasksPage.workflowTasksTab).toHaveAttribute(
+				'aria-selected',
+				'true'
+			);
+
+			for (const name of [
+				`Space: ${space.name}`,
+				'Status: Pending',
+				/^Due Date: To /,
+			]) {
+				await expect(
+					page.getByRole('tabpanel').getByRole('button', {name})
+				).toBeVisible();
+			}
+
+			await expect(tasksPage.getItem(overdueTitle)).toBeVisible();
+			await expect(
+				tasksPage.getItem(otherSpaceOverdueTitle)
+			).toBeHidden();
+		});
+	}
+);
+
+test(
+	'Opens the pending workflow tasks assigned to the user from the My Tasks View All of Home',
+	{tag: ['@LPD-116311']},
+	async ({apiHelpers, homePage, page, tasksPage}) => {
+		const myTaskTitle = getRandomString();
+		const roleTaskTitle = getRandomString();
+
+		const {space} = await addSpaceWithWorkflowTaskAssignedToMe(
+			apiHelpers,
+			myTaskTitle
+		);
+
+		await addBasicWebContent(apiHelpers, space.name, roleTaskTitle);
+
+		await homePage.goto();
+
+		await page.getByRole('link', {name: 'View All My Tasks'}).click();
+
+		await expect(tasksPage.workflowTasksTab).toHaveAttribute(
+			'aria-selected',
+			'true'
+		);
+
+		for (const name of [/^Assignee: /, 'Status: Pending']) {
+			await expect(
+				page.getByRole('tabpanel').getByRole('button', {name})
+			).toBeVisible();
+		}
+
+		await expect(tasksPage.getItem(myTaskTitle)).toBeVisible();
+		await expect(tasksPage.getItem(roleTaskTitle)).toBeHidden();
+	}
+);
+
+test(
+	'Filters all the tasks by space',
+	{tag: ['@LPD-109713']},
+	async ({apiHelpers, page, tasksPage}) => {
+		const overdueTitle = getRandomString();
+		const otherSpaceOverdueTitle = getRandomString();
+
+		const space = await addSpaceWithOverdueWorkflowTask(
+			apiHelpers,
+			overdueTitle
+		);
+
+		await addSpaceWithOverdueWorkflowTask(
+			apiHelpers,
+			otherSpaceOverdueTitle
+		);
+
+		await tasksPage.goto();
+
+		await tasksPage.allTasksTab.click();
+
+		const itemsPerPageButton = page
+			.getByRole('tabpanel')
+			.getByLabel('Items Per Page');
+
+		await itemsPerPageButton.click();
+
+		await page.getByRole('option', {exact: true, name: '60 Items'}).click();
+
+		await expect(tasksPage.getItem(overdueTitle)).toBeVisible();
+		await expect(tasksPage.getItem(otherSpaceOverdueTitle)).toBeVisible();
+
+		await applyFDSSelectionFilter(page, {
+			filter: 'Space',
+			value: space.name,
+		});
+
+		await expect(tasksPage.getItem(overdueTitle)).toBeVisible();
+		await expect(tasksPage.getItem(otherSpaceOverdueTitle)).toBeHidden();
+		await expect(tasksPage.getItem(taskNames[0])).toBeHidden();
 	}
 );

@@ -17,15 +17,15 @@ jobs:
             -   push-rc-bootstrap-aws
             -   push-rc-bootstrap-azure
             -   push-rc-bootstrap-gcp
+            -   push-rc-client-extension
             -   push-rc-default
             -   push-rc-dxp-operator
             -   push-rc-gcp
-            -   push-rc-gcp-infrastructure
             -   push-rc-gcp-infrastructure-provider
             -   push-rc-image-dxp-operator
             -   push-rc-infrastructure
             -   push-rc-observability
-            -   push-rc-platform
+            -   push-rc-observability-paas
             -   push-rc-platform-components
             -   update-staging-charts
         runs-on: ubuntu-latest
@@ -93,6 +93,15 @@ jobs:
         uses: ./.github/workflows/ci-reusable-check-bootstrap-version.yaml
         with:
             provider: gcp
+    check-client-extension:
+        needs:
+            -   test-cloud-helm-chart
+            -   test-cloud-helm-chart-smoke
+            -   test-cloud-terraform
+        uses: ./.github/workflows/ci-reusable-check-helm-chart-version.yaml
+        with:
+            chart_name: liferay-client-extension
+            working_directory: ./cloud/helm/client-extension
     check-default:
         needs:
             -   test-cloud-helm-chart
@@ -120,15 +129,6 @@ jobs:
         with:
             chart_name: liferay-gcp
             working_directory: ./cloud/helm/gcp
-    check-gcp-infrastructure:
-        needs:
-            -   test-cloud-helm-chart
-            -   test-cloud-helm-chart-smoke
-            -   test-cloud-terraform
-        uses: ./.github/workflows/ci-reusable-check-helm-chart-version.yaml
-        with:
-            chart_name: liferay-gcp-infrastructure
-            working_directory: ./cloud/helm/gcp-infrastructure
     check-gcp-infrastructure-provider:
         needs:
             -   test-cloud-helm-chart
@@ -161,15 +161,15 @@ jobs:
         with:
             chart_name: observability
             working_directory: ./cloud/helm/observability
-    check-platform:
+    check-observability-paas:
         needs:
             -   test-cloud-helm-chart
             -   test-cloud-helm-chart-smoke
             -   test-cloud-terraform
         uses: ./.github/workflows/ci-reusable-check-helm-chart-version.yaml
         with:
-            chart_name: liferay-platform
-            working_directory: ./cloud/helm/platform
+            chart_name: observability-paas
+            working_directory: ./cloud/helm/observability-paas
     check-platform-components:
         needs:
             -   test-cloud-helm-chart
@@ -218,22 +218,14 @@ jobs:
         uses: ./.github/workflows/ci-reusable-promote-helm-chart.yaml
         with:
             source_image_ref: ${{needs.push-rc-azure-infrastructure-provider.outputs.image_ref}}
-    promote-rc-bootstrap-aws:
-        if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-bootstrap-aws.result == 'success'}}
+    promote-rc-client-extension:
+        if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-client-extension.result == 'success'}}
         needs:
             -   approve-release
-            -   push-rc-bootstrap-aws
-        uses: ./.github/workflows/ci-reusable-promote-bootstrap-tarball.yaml
+            -   push-rc-client-extension
+        uses: ./.github/workflows/ci-reusable-promote-helm-chart.yaml
         with:
-            source_object_name: ${{needs.push-rc-bootstrap-aws.outputs.object_name}}
-    promote-rc-bootstrap-gcp:
-        if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-bootstrap-gcp.result == 'success'}}
-        needs:
-            -   approve-release
-            -   push-rc-bootstrap-gcp
-        uses: ./.github/workflows/ci-reusable-promote-bootstrap-tarball.yaml
-        with:
-            source_object_name: ${{needs.push-rc-bootstrap-gcp.outputs.object_name}}
+            source_image_ref: ${{needs.push-rc-client-extension.outputs.image_ref}}
     promote-rc-default:
         if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-default.result == 'success'}}
         needs:
@@ -259,14 +251,6 @@ jobs:
         uses: ./.github/workflows/ci-reusable-promote-helm-chart.yaml
         with:
             source_image_ref: ${{needs.push-rc-gcp.outputs.image_ref}}
-    promote-rc-gcp-infrastructure:
-        if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-gcp-infrastructure.result == 'success'}}
-        needs:
-            -   approve-release
-            -   push-rc-gcp-infrastructure
-        uses: ./.github/workflows/ci-reusable-promote-helm-chart.yaml
-        with:
-            source_image_ref: ${{needs.push-rc-gcp-infrastructure.outputs.image_ref}}
     promote-rc-gcp-infrastructure-provider:
         if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-gcp-infrastructure-provider.result == 'success'}}
         needs:
@@ -301,14 +285,14 @@ jobs:
         uses: ./.github/workflows/ci-reusable-promote-helm-chart.yaml
         with:
             source_image_ref: ${{needs.push-rc-observability.outputs.image_ref}}
-    promote-rc-platform:
-        if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-platform.result == 'success'}}
+    promote-rc-observability-paas:
+        if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-observability-paas.result == 'success'}}
         needs:
             -   approve-release
-            -   push-rc-platform
+            -   push-rc-observability-paas
         uses: ./.github/workflows/ci-reusable-promote-helm-chart.yaml
         with:
-            source_image_ref: ${{needs.push-rc-platform.outputs.image_ref}}
+            source_image_ref: ${{needs.push-rc-observability-paas.outputs.image_ref}}
     promote-rc-platform-components:
         if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-platform-components.result == 'success'}}
         needs:
@@ -409,6 +393,15 @@ jobs:
 
                     main "${@}"
                 working-directory: ./cloud/helm/aws-marketplace
+    publish-bootstrap-aws:
+        if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-bootstrap-aws.result == 'success'}}
+        needs:
+            -   approve-release
+            -   push-rc-bootstrap-aws
+        uses: ./.github/workflows/ci-reusable-push-bootstrap-tarball.yaml
+        with:
+            is_production: true
+            provider: aws
     publish-bootstrap-azure:
         if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-bootstrap-azure.result == 'success'}}
         needs:
@@ -418,6 +411,15 @@ jobs:
         with:
             is_production: true
             provider: azure
+    publish-bootstrap-gcp:
+        if: ${{!cancelled() && needs.approve-release.result == 'success' && needs.push-rc-bootstrap-gcp.result == 'success'}}
+        needs:
+            -   approve-release
+            -   push-rc-bootstrap-gcp
+        uses: ./.github/workflows/ci-reusable-push-bootstrap-tarball.yaml
+        with:
+            is_production: true
+            provider: gcp
     push-rc-aws:
         if: ${{needs.check-aws.outputs.should_release == 'true'}}
         needs: check-aws
@@ -447,8 +449,16 @@ jobs:
             chart_name: liferay-azure-infrastructure-provider
             working_directory: ./cloud/helm/azure-infrastructure-provider
     push-rc-bootstrap-aws:
-        if: ${{needs.check-bootstrap-aws.outputs.should_release == 'true'}}
-        needs: check-bootstrap-aws
+        if: ${{!cancelled() && !failure() && needs.check-bootstrap-aws.outputs.should_release == 'true'}}
+        needs:
+            -   check-bootstrap-aws
+            -   push-rc-aws
+            -   push-rc-aws-infrastructure-provider
+            -   push-rc-dxp-operator
+            -   push-rc-image-dxp-operator
+            -   push-rc-infrastructure
+            -   push-rc-observability
+            -   push-rc-platform-components
         uses: ./.github/workflows/ci-reusable-push-bootstrap-tarball.yaml
         with:
             provider: aws
@@ -462,17 +472,31 @@ jobs:
             -   push-rc-image-dxp-operator
             -   push-rc-infrastructure
             -   push-rc-observability
-            -   push-rc-platform
             -   push-rc-platform-components
         uses: ./.github/workflows/ci-reusable-push-bootstrap-tarball.yaml
         with:
             provider: azure
     push-rc-bootstrap-gcp:
-        if: ${{needs.check-bootstrap-gcp.outputs.should_release == 'true'}}
-        needs: check-bootstrap-gcp
+        if: ${{!cancelled() && !failure() && needs.check-bootstrap-gcp.outputs.should_release == 'true'}}
+        needs:
+            -   check-bootstrap-gcp
+            -   push-rc-dxp-operator
+            -   push-rc-gcp
+            -   push-rc-gcp-infrastructure-provider
+            -   push-rc-image-dxp-operator
+            -   push-rc-infrastructure
+            -   push-rc-observability
+            -   push-rc-platform-components
         uses: ./.github/workflows/ci-reusable-push-bootstrap-tarball.yaml
         with:
             provider: gcp
+    push-rc-client-extension:
+        if: ${{needs.check-client-extension.outputs.should_release == 'true'}}
+        needs: check-client-extension
+        uses: ./.github/workflows/ci-reusable-push-helm-chart.yaml
+        with:
+            chart_name: liferay-client-extension
+            working_directory: ./cloud/helm/client-extension
     push-rc-default:
         if: ${{needs.check-default.outputs.should_release == 'true'}}
         needs: check-default
@@ -494,13 +518,6 @@ jobs:
         with:
             chart_name: liferay-gcp
             working_directory: ./cloud/helm/gcp
-    push-rc-gcp-infrastructure:
-        if: ${{needs.check-gcp-infrastructure.outputs.should_release == 'true'}}
-        needs: check-gcp-infrastructure
-        uses: ./.github/workflows/ci-reusable-push-helm-chart.yaml
-        with:
-            chart_name: liferay-gcp-infrastructure
-            working_directory: ./cloud/helm/gcp-infrastructure
     push-rc-gcp-infrastructure-provider:
         if: ${{needs.check-gcp-infrastructure-provider.outputs.should_release == 'true'}}
         needs: check-gcp-infrastructure-provider
@@ -532,13 +549,13 @@ jobs:
         with:
             chart_name: observability
             working_directory: ./cloud/helm/observability
-    push-rc-platform:
-        if: ${{needs.check-platform.outputs.should_release == 'true'}}
-        needs: check-platform
+    push-rc-observability-paas:
+        if: ${{needs.check-observability-paas.outputs.should_release == 'true'}}
+        needs: check-observability-paas
         uses: ./.github/workflows/ci-reusable-push-helm-chart.yaml
         with:
-            chart_name: liferay-platform
-            working_directory: ./cloud/helm/platform
+            chart_name: observability-paas
+            working_directory: ./cloud/helm/observability-paas
     push-rc-platform-components:
         if: ${{needs.check-platform-components.outputs.should_release == 'true'}}
         needs: check-platform-components
@@ -554,20 +571,20 @@ jobs:
             -   promote-rc-aws-infrastructure-provider
             -   promote-rc-azure
             -   promote-rc-azure-infrastructure-provider
-            -   promote-rc-bootstrap-aws
-            -   promote-rc-bootstrap-gcp
+            -   promote-rc-client-extension
             -   promote-rc-default
             -   promote-rc-dxp-operator
             -   promote-rc-gcp
-            -   promote-rc-gcp-infrastructure
             -   promote-rc-gcp-infrastructure-provider
             -   promote-rc-image-dxp-operator
             -   promote-rc-infrastructure
             -   promote-rc-observability
-            -   promote-rc-platform
+            -   promote-rc-observability-paas
             -   promote-rc-platform-components
             -   publish-aws-marketplace
+            -   publish-bootstrap-aws
             -   publish-bootstrap-azure
+            -   publish-bootstrap-gcp
             -   push-rc-aws
             -   push-rc-aws-infrastructure-provider
             -   push-rc-azure
@@ -575,15 +592,15 @@ jobs:
             -   push-rc-bootstrap-aws
             -   push-rc-bootstrap-azure
             -   push-rc-bootstrap-gcp
+            -   push-rc-client-extension
             -   push-rc-default
             -   push-rc-dxp-operator
             -   push-rc-gcp
-            -   push-rc-gcp-infrastructure
             -   push-rc-gcp-infrastructure-provider
             -   push-rc-image-dxp-operator
             -   push-rc-infrastructure
             -   push-rc-observability
-            -   push-rc-platform
+            -   push-rc-observability-paas
             -   push-rc-platform-components
         permissions:
             contents: write
@@ -597,9 +614,9 @@ jobs:
                     show-progress: false
                     sparse-checkout: .github
             -   env:
-                    BOOTSTRAP_SHA256_aws: ${{needs.promote-rc-bootstrap-aws.outputs.sha256}}
+                    BOOTSTRAP_SHA256_aws: ${{needs.publish-bootstrap-aws.outputs.sha256}}
                     BOOTSTRAP_SHA256_azure: ${{needs.publish-bootstrap-azure.outputs.sha256}}
-                    BOOTSTRAP_SHA256_gcp: ${{needs.promote-rc-bootstrap-gcp.outputs.sha256}}
+                    BOOTSTRAP_SHA256_gcp: ${{needs.publish-bootstrap-gcp.outputs.sha256}}
                     BOOTSTRAP_VERSION_aws: ${{needs.push-rc-bootstrap-aws.outputs.version}}
                     BOOTSTRAP_VERSION_azure: ${{needs.push-rc-bootstrap-azure.outputs.version}}
                     BOOTSTRAP_VERSION_gcp: ${{needs.push-rc-bootstrap-gcp.outputs.version}}
@@ -607,30 +624,30 @@ jobs:
                     DIGEST_liferay_aws_infrastructure_provider: ${{needs.promote-rc-aws-infrastructure-provider.outputs.image_digest}}
                     DIGEST_liferay_azure: ${{needs.promote-rc-azure.outputs.image_digest}}
                     DIGEST_liferay_azure_infrastructure_provider: ${{needs.promote-rc-azure-infrastructure-provider.outputs.image_digest}}
+                    DIGEST_liferay_client_extension: ${{needs.promote-rc-client-extension.outputs.image_digest}}
                     DIGEST_liferay_default: ${{needs.promote-rc-default.outputs.image_digest}}
                     DIGEST_liferay_dxp_operator: ${{needs.promote-rc-dxp-operator.outputs.image_digest}}
                     DIGEST_liferay_gcp: ${{needs.promote-rc-gcp.outputs.image_digest}}
-                    DIGEST_liferay_gcp_infrastructure: ${{needs.promote-rc-gcp-infrastructure.outputs.image_digest}}
                     DIGEST_liferay_gcp_infrastructure_provider: ${{needs.promote-rc-gcp-infrastructure-provider.outputs.image_digest}}
                     DIGEST_liferay_infrastructure: ${{needs.promote-rc-infrastructure.outputs.image_digest}}
-                    DIGEST_liferay_platform: ${{needs.promote-rc-platform.outputs.image_digest}}
                     DIGEST_liferay_platform_components: ${{needs.promote-rc-platform-components.outputs.image_digest}}
                     DIGEST_observability: ${{needs.promote-rc-observability.outputs.image_digest}}
+                    DIGEST_observability_paas: ${{needs.promote-rc-observability-paas.outputs.image_digest}}
                     IMAGE_DIGEST_liferay_dxp_operator: ${{needs.promote-rc-image-dxp-operator.outputs.image_digest}}
                     IMAGE_VERSION_liferay_dxp_operator: ${{needs.push-rc-image-dxp-operator.outputs.version}}
                     VERSION_liferay_aws: ${{needs.push-rc-aws.outputs.chart_version}}
                     VERSION_liferay_aws_infrastructure_provider: ${{needs.push-rc-aws-infrastructure-provider.outputs.chart_version}}
                     VERSION_liferay_azure: ${{needs.push-rc-azure.outputs.chart_version}}
                     VERSION_liferay_azure_infrastructure_provider: ${{needs.push-rc-azure-infrastructure-provider.outputs.chart_version}}
+                    VERSION_liferay_client_extension: ${{needs.push-rc-client-extension.outputs.chart_version}}
                     VERSION_liferay_default: ${{needs.push-rc-default.outputs.chart_version}}
                     VERSION_liferay_dxp_operator: ${{needs.push-rc-dxp-operator.outputs.chart_version}}
                     VERSION_liferay_gcp: ${{needs.push-rc-gcp.outputs.chart_version}}
-                    VERSION_liferay_gcp_infrastructure: ${{needs.push-rc-gcp-infrastructure.outputs.chart_version}}
                     VERSION_liferay_gcp_infrastructure_provider: ${{needs.push-rc-gcp-infrastructure-provider.outputs.chart_version}}
                     VERSION_liferay_infrastructure: ${{needs.push-rc-infrastructure.outputs.chart_version}}
-                    VERSION_liferay_platform: ${{needs.push-rc-platform.outputs.chart_version}}
                     VERSION_liferay_platform_components: ${{needs.push-rc-platform-components.outputs.chart_version}}
                     VERSION_observability: ${{needs.push-rc-observability.outputs.chart_version}}
+                    VERSION_observability_paas: ${{needs.push-rc-observability-paas.outputs.chart_version}}
                 name: Record the release
                 run: |
                     set -o errexit
@@ -722,15 +739,15 @@ jobs:
                             liferay-aws-infrastructure-provider \
                             liferay-azure \
                             liferay-azure-infrastructure-provider \
+                            liferay-client-extension \
                             liferay-default \
                             liferay-dxp-operator \
                             liferay-gcp \
-                            liferay-gcp-infrastructure \
                             liferay-gcp-infrastructure-provider \
                             liferay-infrastructure \
-                            liferay-platform \
                             liferay-platform-components \
-                            observability
+                            observability \
+                            observability-paas
                         do
                             local digest_key="DIGEST_${chart//-/_}"
                             local version_key="VERSION_${chart//-/_}"
@@ -900,7 +917,6 @@ jobs:
                 needs.check-repository.result == 'success' &&
                 (
                     needs.push-rc-gcp-infrastructure-provider.result == 'success' ||
-                    needs.push-rc-gcp-infrastructure.result == 'success' ||
                     needs.push-rc-gcp.result == 'success'
                 )
             }}
@@ -912,7 +928,6 @@ jobs:
             -   push-rc-bootstrap-gcp
             -   push-rc-default
             -   push-rc-gcp
-            -   push-rc-gcp-infrastructure
             -   push-rc-gcp-infrastructure-provider
             -   test-cloud-helm-chart
             -   test-cloud-helm-chart-smoke
@@ -921,7 +936,6 @@ jobs:
         uses: ./.github/workflows/ci-reusable-update-paas-staging-environment-charts.yaml
         with:
             liferay_gcp_image_ref: ${{needs.push-rc-gcp.outputs.image_ref}}
-            liferay_gcp_infrastructure_image_ref: ${{needs.push-rc-gcp-infrastructure.outputs.image_ref}}
             liferay_gcp_infrastructure_provider_image_ref: ${{needs.push-rc-gcp-infrastructure-provider.outputs.image_ref}}
 on:
     push:

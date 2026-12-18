@@ -296,33 +296,11 @@ public class AccountGroupLocalServiceUtil {
 		return getService().getAccountGroups(start, end);
 	}
 
-	public static List<AccountGroup> getAccountGroups(
-		long companyId, int start, int end,
-		OrderByComparator<AccountGroup> orderByComparator) {
-
-		return getService().getAccountGroups(
-			companyId, start, end, orderByComparator);
-	}
-
-	public static List<AccountGroup> getAccountGroups(
-		long companyId, String name, int start, int end,
-		OrderByComparator<AccountGroup> orderByComparator) {
-
-		return getService().getAccountGroups(
-			companyId, name, start, end, orderByComparator);
-	}
-
 	public static List<AccountGroup> getAccountGroupsByAccountEntryId(
 		long accountEntryId, int start, int end) {
 
 		return getService().getAccountGroupsByAccountEntryId(
 			accountEntryId, start, end);
-	}
-
-	public static List<AccountGroup> getAccountGroupsByAccountGroupId(
-		long[] accountGroupIds) {
-
-		return getService().getAccountGroupsByAccountGroupId(accountGroupIds);
 	}
 
 	/**
@@ -334,31 +312,10 @@ public class AccountGroupLocalServiceUtil {
 		return getService().getAccountGroupsCount();
 	}
 
-	public static int getAccountGroupsCount(long companyId) {
-		return getService().getAccountGroupsCount(companyId);
-	}
-
-	public static long getAccountGroupsCount(long companyId, String name) {
-		return getService().getAccountGroupsCount(companyId, name);
-	}
-
-	public static int getAccountGroupsCountByAccountEntryId(
-		long accountEntryId) {
-
-		return getService().getAccountGroupsCountByAccountEntryId(
-			accountEntryId);
-	}
-
 	public static com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery
 		getActionableDynamicQuery() {
 
 		return getService().getActionableDynamicQuery();
-	}
-
-	public static AccountGroup getDefaultAccountGroup(long companyId)
-		throws PortalException {
-
-		return getService().getDefaultAccountGroup(companyId);
 	}
 
 	public static com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
@@ -405,15 +362,6 @@ public class AccountGroupLocalServiceUtil {
 
 	public static boolean hasDefaultAccountGroup(long companyId) {
 		return getService().hasDefaultAccountGroup(companyId);
-	}
-
-	public static com.liferay.portal.kernel.search.BaseModelSearchResult
-		<AccountGroup> searchAccountGroups(
-			long companyId, String keywords, int start, int end,
-			OrderByComparator<AccountGroup> orderByComparator) {
-
-		return getService().searchAccountGroups(
-			companyId, keywords, start, end, orderByComparator);
 	}
 
 	public static com.liferay.portal.kernel.search.BaseModelSearchResult
@@ -476,4 +424,4 @@ public class AccountGroupLocalServiceUtil {
 			AccountGroupLocalServiceUtil.class, AccountGroupLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-565231272
+// LIFERAY-SERVICE-BUILDER-HASH:1203214619

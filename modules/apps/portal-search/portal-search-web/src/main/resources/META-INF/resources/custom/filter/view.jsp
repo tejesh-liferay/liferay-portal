@@ -34,7 +34,7 @@ CustomFilterPortletInstanceConfiguration customFilterPortletInstanceConfiguratio
 %>
 
 <c:if test="<%= !customFilterDisplayContext.isRenderNothing() %>">
-	<form action="<%= customFilterDisplayContext.getSearchURL() %>" id="<portlet:namespace />fm" method="get" name="<portlet:namespace />fm">
+	<form action="<%= HtmlUtil.escapeAttribute(customFilterDisplayContext.getSearchURL()) %>" id="<portlet:namespace />fm" method="get" name="<portlet:namespace />fm">
 		<liferay-ddm:template-renderer
 			className="<%= CustomFilterDisplayContext.class.getName() %>"
 			contextObjects='<%=
@@ -62,7 +62,7 @@ CustomFilterPortletInstanceConfiguration customFilterPortletInstanceConfiguratio
 					persistState="<%= true %>"
 					title="<%= HtmlUtil.escapeAttribute(customFilterDisplayContext.getHeading()) %>"
 				>
-					<aui:input cssClass="custom-filter-value-input" data-qa-id="customFilterValueInput" disabled="<%= customFilterDisplayContext.isImmutable() %>" id="<%= liferayPortletResponse.getNamespace() + StringUtil.randomId() %>" label="" name="<%= HtmlUtil.escapeAttribute(customFilterDisplayContext.getParameterName()) %>" useNamespace="<%= false %>" value="<%= HtmlUtil.escapeAttribute(customFilterDisplayContext.getFilterValue()) %>" />
+					<aui:input cssClass="custom-filter-value-input" data-qa-id="customFilterValueInput" disabled="<%= customFilterDisplayContext.isImmutable() %>" id="<%= liferayPortletResponse.getNamespace() + StringUtil.randomId() %>" label="" name="<%= HtmlUtil.escapeAttribute(customFilterDisplayContext.getParameterName()) %>" useNamespace="<%= false %>" value="<%= customFilterDisplayContext.getFilterValue() %>" />
 
 					<clay:button
 						aria-label='<%= LanguageUtil.get(request, "apply") %>'

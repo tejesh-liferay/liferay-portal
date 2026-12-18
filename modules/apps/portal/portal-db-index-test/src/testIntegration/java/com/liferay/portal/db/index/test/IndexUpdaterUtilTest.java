@@ -7,6 +7,7 @@ package com.liferay.portal.db.index.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.petra.string.StringBundler;
+import com.liferay.petra.string.StringPool;
 import com.liferay.portal.db.index.IndexUpdaterUtil;
 import com.liferay.portal.db.partition.util.DBPartitionUtil;
 import com.liferay.portal.events.StartupHelperUtil;
@@ -17,7 +18,6 @@ import com.liferay.portal.kernel.dao.db.DuplicateUniqueFinderRowsCleaner;
 import com.liferay.portal.kernel.dao.db.IndexMetadata;
 import com.liferay.portal.kernel.dao.jdbc.DataAccess;
 import com.liferay.portal.kernel.db.DBResourceUtil;
-import com.liferay.portal.kernel.service.CompanyLocalService;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.util.ArrayUtil;
@@ -25,7 +25,6 @@ import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LogEntry;
 import com.liferay.portal.test.log.LoggerTestUtil;
-import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 
 import java.sql.Connection;
@@ -183,8 +182,74 @@ public class IndexUpdaterUtilTest {
 	}
 
 	@Test
+	public void testUpdateIndexNoPrimaryKey() throws Exception {
+		_createTestTable(false);
+
+		try {
+			_db.runSQL("insert into TestTable values(1, 2, 3, 4, '5', '6')");
+			_db.runSQL("insert into TestTable values(7, 9, 10, 11, '5', '6')");
+
+			boolean upgrading = StartupHelperUtil.isUpgrading();
+
+			StartupHelperUtil.setUpgrading(true);
+
+			try (AutoCloseable autoCloseable =
+					() -> StartupHelperUtil.setUpgrading(upgrading);
+				LogCapture duplicateUniqueFinderRowsCleanerLogCapture =
+					LoggerTestUtil.configureLog4JLogger(
+						DuplicateUniqueFinderRowsCleaner.class.getName(),
+						LoggerTestUtil.ERROR);
+				LogCapture indexUpdaterUtilLogCapture =
+					LoggerTestUtil.configureLog4JLogger(
+						IndexUpdaterUtil.class.getName(),
+						LoggerTestUtil.ERROR)) {
+
+				ReflectionTestUtil.invoke(
+					IndexUpdaterUtil.class, "_updateIndexes",
+					new Class<?>[] {String.class, String.class}, "TestTable",
+					"create unique index IX_TestTable on TestTable(column3" +
+						"[$COLUMN_LENGTH:255$], column4[$COLUMN_LENGTH:255$])");
+
+				List<LogEntry> logEntries =
+					duplicateUniqueFinderRowsCleanerLogCapture.getLogEntries();
+
+				LogEntry logEntry = logEntries.get(0);
+
+				Assert.assertEquals(
+					"Unable to delete duplicate records in table TestTable " +
+						"because it does not have a primary key",
+					logEntry.getMessage());
+
+				Assert.assertEquals(
+					logEntries.toString(), 1, logEntries.size());
+
+				logEntries = indexUpdaterUtilLogCapture.getLogEntries();
+
+				Assert.assertEquals(
+					logEntries.toString(), 1, logEntries.size());
+			}
+
+			try (Connection connection = DataAccess.getConnection();
+
+				PreparedStatement preparedStatement =
+					connection.prepareStatement(
+						"select count(*) as count from TestTable")) {
+
+				try (ResultSet resultSet = preparedStatement.executeQuery()) {
+					Assert.assertTrue(resultSet.next());
+
+					Assert.assertEquals(2, resultSet.getLong("count"));
+				}
+			}
+		}
+		finally {
+			_dropTestTable();
+		}
+	}
+
+	@Test
 	public void testUpdateIndexRetry() throws Exception {
-		_createTestTable();
+		_createTestTable(true);
 
 		try {
 			_db.runSQL("insert into TestTable values(1, 2, 3, 4, '5', '6')");
@@ -214,9 +279,6 @@ public class IndexUpdaterUtilTest {
 				List<LogEntry> logEntries =
 					duplicateUniqueFinderRowsCleanerLogCapture.getLogEntries();
 
-				Assert.assertEquals(
-					logEntries.toString(), 1, logEntries.size());
-
 				LogEntry logEntry = logEntries.get(0);
 
 				Assert.assertTrue(
@@ -225,10 +287,10 @@ public class IndexUpdaterUtilTest {
 						"Deleted row from table TestTable due to duplicate " +
 							"values in finder columns column3, column4"));
 
-				logEntries = indexUpdaterUtilLogCapture.getLogEntries();
-
 				Assert.assertEquals(
 					logEntries.toString(), 1, logEntries.size());
+
+				logEntries = indexUpdaterUtilLogCapture.getLogEntries();
 
 				logEntry = logEntries.get(0);
 
@@ -236,6 +298,9 @@ public class IndexUpdaterUtilTest {
 					"Deleted duplicate records from table TestTable before " +
 						"retrying unique index creation",
 					logEntry.getMessage());
+
+				Assert.assertEquals(
+					logEntries.toString(), 1, logEntries.size());
 			}
 
 			try (Connection connection = DataAccess.getConnection();
@@ -264,7 +329,7 @@ public class IndexUpdaterUtilTest {
 
 	@Test
 	public void testUpdateIndexUnpopulatedColumn() throws Exception {
-		_createTestTable();
+		_createTestTable(true);
 
 		try {
 			_db.runSQL("insert into TestTable values(1, 2, 3, 4, '', '6')");
@@ -364,13 +429,15 @@ public class IndexUpdaterUtilTest {
 		_portalTableIndexName = _getTableIndexName(portalIndexesSQL);
 	}
 
-	private void _createTestTable() throws Exception {
+	private void _createTestTable(boolean primaryKey) throws Exception {
 		DBPartitionUtil.forEachCompanyId(
 			companyId -> _db.runSQL(
 				StringBundler.concat(
 					"create table TestTable (id1 INTEGER, id2 INTEGER, ",
 					"column1 INTEGER, column2 INTEGER, column3 VARCHAR(255), ",
-					"column4 VARCHAR(255), primary key (id1, id2))")));
+					"column4 VARCHAR(255)",
+					primaryKey ? ", primary key (id1, id2)" : StringPool.BLANK,
+					")")));
 	}
 
 	private void _dropIndex(String tableName, String indexName)
@@ -393,8 +460,5 @@ public class IndexUpdaterUtilTest {
 	private static String _moduleTableIndexName;
 	private static String _portalIndexName;
 	private static String _portalTableIndexName;
-
-	@Inject
-	private CompanyLocalService _companyLocalService;
 
 }

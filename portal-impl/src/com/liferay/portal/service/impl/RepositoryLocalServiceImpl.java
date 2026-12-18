@@ -14,16 +14,13 @@ import com.liferay.expando.kernel.service.ExpandoValueLocalService;
 import com.liferay.petra.sql.dsl.DSLQueryFactoryUtil;
 import com.liferay.portal.kernel.bean.BeanReference;
 import com.liferay.portal.kernel.exception.InvalidRepositoryException;
-import com.liferay.portal.kernel.exception.NoSuchRepositoryException;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
-import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Repository;
 import com.liferay.portal.kernel.model.RepositoryTable;
 import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
-import com.liferay.portal.kernel.repository.InvalidRepositoryIdException;
 import com.liferay.portal.kernel.repository.LocalRepository;
 import com.liferay.portal.kernel.repository.RepositoryException;
 import com.liferay.portal.kernel.repository.RepositoryFactoryUtil;
@@ -32,7 +29,6 @@ import com.liferay.portal.kernel.repository.capabilities.RepositoryEventTriggerC
 import com.liferay.portal.kernel.repository.event.RepositoryEventType;
 import com.liferay.portal.kernel.search.ReindexCacheThreadLocal;
 import com.liferay.portal.kernel.service.ServiceContext;
-import com.liferay.portal.kernel.service.persistence.GroupPersistence;
 import com.liferay.portal.kernel.service.persistence.RepositoryEntryPersistence;
 import com.liferay.portal.kernel.service.persistence.UserPersistence;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
@@ -94,23 +90,6 @@ public class RepositoryLocalServiceImpl extends RepositoryLocalServiceBaseImpl {
 		}
 
 		return repository;
-	}
-
-	@Override
-	public void checkRepository(long repositoryId) {
-		Group group = _groupPersistence.fetchByPrimaryKey(repositoryId);
-
-		if (group != null) {
-			return;
-		}
-
-		try {
-			repositoryPersistence.findByPrimaryKey(repositoryId);
-		}
-		catch (NoSuchRepositoryException noSuchRepositoryException) {
-			throw new InvalidRepositoryIdException(
-				noSuchRepositoryException.getMessage());
-		}
 	}
 
 	@Override
@@ -331,9 +310,6 @@ public class RepositoryLocalServiceImpl extends RepositoryLocalServiceBaseImpl {
 
 	@BeanReference(type = ExpandoValueLocalService.class)
 	private ExpandoValueLocalService _expandoValueLocalService;
-
-	@BeanReference(type = GroupPersistence.class)
-	private GroupPersistence _groupPersistence;
 
 	@BeanReference(type = RepositoryEntryPersistence.class)
 	private RepositoryEntryPersistence _repositoryEntryPersistence;

@@ -3,24 +3,23 @@ import BasePage from 'settings/components/base-page/BasePage';
 import Card from 'shared/components/Card';
 import ClayButton from '@clayui/button';
 import ClayLink from '@clayui/link';
+import DataValue from 'shared/components/DataValue';
 import NoResultsDisplay from 'shared/components/NoResultsDisplay';
-import React from 'react';
+import IndividualAttributesModal from 'shared/components/modals/IndividualAttributesModal';
+import React, {useState} from 'react';
 import SearchableEntityTable from 'shared/components/SearchableEntityTable';
 import URLConstants from 'shared/util/url-constants';
 import withStatefulPagination from 'shared/hoc/StatefulPagination';
 import {applyTimeZone, formatRelativeTime} from 'shared/util/date';
-import {close, modalTypes, open} from 'shared/actions/modals';
-import {compose} from 'shared/hoc';
-import {connect, ConnectedProps} from 'react-redux';
 import {createOrderIOMap} from 'shared/util/pagination';
 import {getDefinitions} from 'shared/util/breadcrumbs';
 import {omit} from 'lodash';
-import {Routes, toRoute} from 'shared/util/router';
 import {Sizes} from 'shared/util/constants';
 import {sub} from 'shared/util/lang';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
+import {useModal} from '@clayui/modal';
 import {User} from 'shared/util/records';
 import {useTimeZone} from 'shared/hooks/useTimeZone';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 const SearchableEntityTableHOC = withStatefulPagination(
 	SearchableEntityTable,
@@ -30,33 +29,32 @@ const SearchableEntityTableHOC = withStatefulPagination(
 	(props: {[key: string]: any}) => omit(props, 'onSearchValueChange')
 );
 
-const connector = connect(null, {close, open});
-
-type PropsFromRedux = ConnectedProps<typeof connector>;
-
-interface IIndividualAttributesProps
-	extends PropsFromRedux,
-		React.HTMLAttributes<HTMLElement> {
+interface IIndividualAttributesProps extends React.HTMLAttributes<HTMLElement> {
 	currentUser: User;
 	groupId: string;
 }
 
 const IndividualAttributes: React.FC<IIndividualAttributesProps> = ({
-	close,
 	groupId,
-	open,
 }) => {
-	const currentUser = useCurrentUser();
+	const config = usePageConfig();
+
+	const {currentUser, dataSourcesURL, ldpEnabled} = config;
 	const {timeZoneId} = useTimeZone();
+
+	const attributesModal = useModal();
+
+	const [selectedAttribute, setSelectedAttribute] = useState<{
+		dataSources: any;
+		fieldName: any;
+	}>();
 
 	const openModal =
 		({dataSources, fieldName}: {dataSources: any; fieldName: any}) =>
 		() => {
-			open(modalTypes.INDIVIDUAL_ATTRIBUTES_MODAL, {
-				dataSources,
-				fieldName,
-				onClose: close,
-			});
+			setSelectedAttribute({dataSources, fieldName});
+
+			attributesModal.onOpenChange(true);
 		};
 
 	const authorized = currentUser.isAdmin();
@@ -82,16 +80,22 @@ const IndividualAttributes: React.FC<IIndividualAttributesProps> = ({
 	return (
 		<BasePage
 			breadcrumbItems={[
-				getDefinitions({groupId}),
+				getDefinitions(config),
 				{
 					active: true,
 					label: Liferay.Language.get('individual-attributes'),
 				},
 			]}
 			className="individual-attributes-root"
-			pageDescription={Liferay.Language.get(
-				'this-is-the-data-model-of-an-individual.-analytics-cloud-will-take-and-store-the-newest-data-from-all-your-sources'
-			)}
+			pageDescription={
+				ldpEnabled
+					? Liferay.Language.get(
+							'this-is-the-data-model-of-an-individual.-liferay-data-platform-will-take-and-store-the-newest-data-from-all-your-sources'
+						)
+					: Liferay.Language.get(
+							'this-is-the-data-model-of-an-individual.-analytics-cloud-will-take-and-store-the-newest-data-from-all-your-sources'
+						)
+			}
 			pageTitle={Liferay.Language.get('individual-attributes')}
 		>
 			<Card>
@@ -107,11 +111,15 @@ const IndividualAttributes: React.FC<IIndividualAttributesProps> = ({
 							accessor: 'dataSources',
 							className: 'pr-6',
 							dataFormatter: (dataSources: any[]) =>
-								dataSources.length > 1
-									? sub(Liferay.Language.get('x-sources'), [
-											dataSources.length,
-										])
-									: dataSources[0]?.dataSourceName,
+								dataSources.length > 1 ? (
+									sub(Liferay.Language.get('x-sources'), [
+										dataSources.length,
+									])
+								) : (
+									<DataValue
+										value={dataSources[0]?.dataSourceName}
+									/>
+								),
 							label: Liferay.Language.get('sources'),
 						},
 						{
@@ -152,12 +160,7 @@ const IndividualAttributes: React.FC<IIndividualAttributesProps> = ({
 											button
 											className="button-root"
 											displayType="primary"
-											href={toRoute(
-												Routes.SETTINGS_DATA_SOURCE_LIST,
-												{
-													groupId,
-												}
-											)}
+											href={dataSourcesURL}
 										>
 											{Liferay.Language.get(
 												'connect-data-source'
@@ -173,7 +176,7 @@ const IndividualAttributes: React.FC<IIndividualAttributesProps> = ({
 							}}
 							spacer
 							title={Liferay.Language.get(
-								'no-individuals-synced-from-data-sources'
+								'no-individuals-have-been-synced-from-data-sources'
 							)}
 						/>
 					)}
@@ -182,8 +185,16 @@ const IndividualAttributes: React.FC<IIndividualAttributesProps> = ({
 					showPagination={false}
 				/>
 			</Card>
+
+			{attributesModal.open && selectedAttribute && (
+				<IndividualAttributesModal
+					dataSources={selectedAttribute.dataSources}
+					fieldName={selectedAttribute.fieldName}
+					observer={attributesModal.observer}
+				/>
+			)}
 		</BasePage>
 	);
 };
 
-export default compose<any>(connector)(IndividualAttributes);
+export default IndividualAttributes;

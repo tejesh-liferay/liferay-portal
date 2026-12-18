@@ -20,12 +20,7 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.upgrade.MockPortletPreferences;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.WebKeys;
-import com.liferay.portal.search.context.SearchContextFactory;
-import com.liferay.portal.search.internal.legacy.searcher.SearchRequestBuilderFactoryImpl;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
-import com.liferay.portal.search.legacy.searcher.SearchResponseBuilderFactory;
 import com.liferay.portal.search.searcher.SearchResponse;
-import com.liferay.portal.search.searcher.SearchResponseBuilder;
 import com.liferay.portal.search.searcher.Searcher;
 import com.liferay.portal.search.summary.SummaryBuilderFactory;
 import com.liferay.portal.search.web.constants.SearchPortletParameterNames;
@@ -81,9 +76,7 @@ public class SearchDisplayContextTest {
 		_setUpHttpServletRequest();
 		_setUpPortletURLFactory();
 		_setUpRenderRequest();
-		_setUpSearchContextFactory();
 		_setUpSearcher();
-		_setUpSearchResponseBuilderFactory();
 	}
 
 	@Test
@@ -122,16 +115,8 @@ public class SearchDisplayContextTest {
 	protected PortletURLFactory portletURLFactory = Mockito.mock(
 		PortletURLFactory.class);
 	protected RenderRequest renderRequest = Mockito.mock(RenderRequest.class);
-	protected SearchContextFactory searchContextFactory = Mockito.mock(
-		SearchContextFactory.class);
-	protected SearchRequestBuilderFactory searchRequestBuilderFactory =
-		new SearchRequestBuilderFactoryImpl();
 	protected SearchResponse searchResponse = Mockito.mock(
 		SearchResponse.class);
-	protected SearchResponseBuilder searchResponseBuilder = Mockito.mock(
-		SearchResponseBuilder.class);
-	protected SearchResponseBuilderFactory searchResponseBuilderFactory =
-		Mockito.mock(SearchResponseBuilderFactory.class);
 	protected Searcher searcher = Mockito.mock(Searcher.class);
 	protected ThemeDisplay themeDisplay;
 
@@ -252,10 +237,8 @@ public class SearchDisplayContextTest {
 
 		return new SearchDisplayContext(
 			renderRequest, portletPreferences, _createPortal(renderRequest),
-			Mockito.mock(Language.class), searcher,
-			Mockito.mock(IndexSearchPropsValues.class), portletURLFactory,
-			Mockito.mock(SummaryBuilderFactory.class), searchContextFactory,
-			searchRequestBuilderFactory, _createJSONFactory());
+			Mockito.mock(Language.class), searcher, portletURLFactory,
+			Mockito.mock(SummaryBuilderFactory.class), _createJSONFactory());
 	}
 
 	private ThemeDisplay _createThemeDisplay() throws Exception {
@@ -311,34 +294,6 @@ public class SearchDisplayContextTest {
 		).getParameter(
 			SearchPortletParameterNames.KEYWORDS
 		);
-	}
-
-	private void _setUpSearchContextFactory() throws Exception {
-		Mockito.doReturn(
-			new SearchContext()
-		).when(
-			searchContextFactory
-		).getSearchContext(
-			Mockito.any(), Mockito.any(), Mockito.anyLong(), Mockito.any(),
-			Mockito.any(), Mockito.any(), Mockito.any(), Mockito.anyLong(),
-			Mockito.any(), Mockito.anyLong()
-		);
-	}
-
-	private void _setUpSearchResponseBuilderFactory() {
-		Mockito.doReturn(
-			searchResponseBuilder
-		).when(
-			searchResponseBuilderFactory
-		).builder(
-			Mockito.any()
-		);
-
-		Mockito.doReturn(
-			searchResponse
-		).when(
-			searchResponseBuilder
-		).build();
 	}
 
 	private void _setUpSearcher() throws Exception {

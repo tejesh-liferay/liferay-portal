@@ -11,12 +11,16 @@ import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.asset.list.asset.entry.provider.AssetListAssetEntryProvider;
 import com.liferay.asset.list.constants.AssetListEntryTypeConstants;
 import com.liferay.asset.list.model.AssetListEntry;
+import com.liferay.asset.list.model.AssetListEntrySegmentsEntryRel;
+import com.liferay.asset.list.service.AssetListEntryAudienceEntryRelLocalService;
 import com.liferay.asset.list.service.AssetListEntryLocalService;
 import com.liferay.asset.list.service.AssetListEntrySegmentsEntryRelLocalService;
 import com.liferay.asset.publisher.constants.AssetPublisherPortletKeys;
 import com.liferay.asset.publisher.test.util.AssetPublisherTestUtil;
 import com.liferay.asset.publisher.util.AssetPublisherHelper;
 import com.liferay.asset.util.AssetHelper;
+import com.liferay.audiences.model.AudiencesEntry;
+import com.liferay.audiences.service.AudiencesEntryLocalService;
 import com.liferay.blogs.model.BlogsEntry;
 import com.liferay.blogs.service.BlogsEntryLocalService;
 import com.liferay.info.collection.provider.CollectionQuery;
@@ -29,7 +33,6 @@ import com.liferay.portal.configuration.module.configuration.ConfigurationProvid
 import com.liferay.portal.configuration.test.util.ConfigurationTemporarySwapper;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
-import com.liferay.portal.kernel.module.util.BundleUtil;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.GroupLocalService;
@@ -47,10 +50,15 @@ import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.test.rule.FeatureFlag;
+import com.liferay.portal.test.rule.FeatureFlags;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.segments.configuration.provider.SegmentsConfigurationProvider;
+import com.liferay.segments.constants.SegmentsEntryConstants;
+import com.liferay.segments.model.SegmentsEntry;
+import com.liferay.segments.test.util.SegmentsTestUtil;
 
 import jakarta.portlet.PortletPreferences;
 
@@ -111,6 +119,49 @@ public class AssetEntriesCheckerHelperTest {
 
 		_assertAssetEntries(
 			Arrays.asList(assetEntry1, assetEntry2),
+			ReflectionTestUtil.invoke(
+				_assetEntriesCheckerHelper, "_getAssetEntries",
+				new Class<?>[] {PortletPreferences.class, Layout.class},
+				LayoutTestUtil.getPortletPreferences(_layout, _portletId),
+				_layout));
+	}
+
+	@FeatureFlag(enable = false, value = "LPD-109242")
+	@Test
+	public void testGetAssetEntriesFromAssetListSelectionAssetPublisherWithVariationsWhenFeatureFlagIsDisabled()
+		throws Exception {
+
+		AssetEntry assetEntry = _addAssetEntry();
+
+		_setAssetListSelectionStylePreference(
+			_addAssetEntry(), _addAssetEntry(), assetEntry);
+
+		_assertAssetEntries(
+			Arrays.asList(assetEntry),
+			ReflectionTestUtil.invoke(
+				_assetEntriesCheckerHelper, "_getAssetEntries",
+				new Class<?>[] {PortletPreferences.class, Layout.class},
+				LayoutTestUtil.getPortletPreferences(_layout, _portletId),
+				_layout));
+	}
+
+	@FeatureFlags(
+		featureFlags = {
+			@FeatureFlag("LPD-109242"),
+			@FeatureFlag(enable = false, value = "LPD-78863")
+		}
+	)
+	@Test
+	public void testGetAssetEntriesFromAssetListSelectionAssetPublisherWithVariationsWhenFeatureFlagIsEnabled()
+		throws Exception {
+
+		AssetEntry assetEntry = _addAssetEntry();
+
+		_setAssetListSelectionStylePreference(
+			assetEntry, _addAssetEntry(), _addAssetEntry());
+
+		_assertAssetEntries(
+			Arrays.asList(assetEntry),
 			ReflectionTestUtil.invoke(
 				_assetEntriesCheckerHelper, "_getAssetEntries",
 				new Class<?>[] {PortletPreferences.class, Layout.class},
@@ -242,6 +293,13 @@ public class AssetEntriesCheckerHelperTest {
 			_group.getGroupId(), blogsEntry.getUuid());
 	}
 
+	private AudiencesEntry _addAudiencesEntry() throws Exception {
+		return _audiencesEntryLocalService.addAudiencesEntry(
+			RandomTestUtil.randomString(), TestPropsValues.getUserId(),
+			"{\"conjunction\": \"AND\", \"rules\": []}",
+			RandomTestUtil.randomString(), null);
+	}
+
 	private void _assertAssetEntries(
 		List<AssetEntry> expectedAssetEntries,
 		List<AssetEntry> actualAssetEntries) {
@@ -300,6 +358,79 @@ public class AssetEntriesCheckerHelperTest {
 		portletPreferences.store();
 	}
 
+	private void _setAssetListSelectionStylePreference(
+			AssetEntry assetEntry, AssetEntry audienceAssetEntry,
+			AssetEntry segmentsAssetEntry)
+		throws Exception {
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), TestPropsValues.getUserId());
+
+		AssetListEntry assetListEntry =
+			_assetListEntryLocalService.addAssetListEntry(
+				null, TestPropsValues.getUserId(), _group.getGroupId(),
+				RandomTestUtil.randomString(),
+				AssetListEntryTypeConstants.TYPE_MANUAL, serviceContext);
+
+		_assetListEntryLocalService.addAssetEntrySelection(
+			assetListEntry.getAssetListEntryId(), assetEntry.getEntryId(),
+			SegmentsEntryConstants.ID_DEFAULT, serviceContext);
+
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
+
+		_assetListEntryAudienceEntryRelLocalService.
+			addAssetListEntryAudienceEntryRel(
+				TestPropsValues.getUserId(), _group.getGroupId(),
+				assetListEntry.getAssetListEntryId(), audienceEntryERC, 0, null,
+				serviceContext);
+
+		_assetListEntryLocalService.addAssetEntrySelections(
+			assetListEntry.getAssetListEntryId(),
+			new long[] {audienceAssetEntry.getEntryId()}, audienceEntryERC,
+			serviceContext);
+
+		SegmentsEntry segmentsEntry = SegmentsTestUtil.addSegmentsEntry(
+			_group.getGroupId());
+
+		_assetListEntryLocalService.addAssetEntrySelection(
+			assetListEntry.getAssetListEntryId(),
+			segmentsAssetEntry.getEntryId(), segmentsEntry.getSegmentsEntryId(),
+			serviceContext);
+
+		AssetListEntrySegmentsEntryRel assetListEntrySegmentsEntryRel =
+			_assetListEntrySegmentsEntryRelLocalService.
+				fetchAssetListEntrySegmentsEntryRel(
+					assetListEntry.getAssetListEntryId(),
+					segmentsEntry.getSegmentsEntryId());
+
+		AssetListEntrySegmentsEntryRel defaultAssetListEntrySegmentsEntryRel =
+			_assetListEntrySegmentsEntryRelLocalService.
+				fetchAssetListEntrySegmentsEntryRel(
+					assetListEntry.getAssetListEntryId(),
+					SegmentsEntryConstants.ID_DEFAULT);
+
+		_assetListEntrySegmentsEntryRelLocalService.updateVariationsPriority(
+			new long[] {
+				assetListEntrySegmentsEntryRel.
+					getAssetListEntrySegmentsEntryRelId(),
+				defaultAssetListEntrySegmentsEntryRel.
+					getAssetListEntrySegmentsEntryRelId()
+			});
+
+		PortletPreferences portletPreferences =
+			LayoutTestUtil.getPortletPreferences(_layout, _portletId);
+
+		portletPreferences.setValue(
+			"assetListEntryExternalReferenceCode",
+			assetListEntry.getExternalReferenceCode());
+		portletPreferences.setValue("selectionStyle", "asset-list");
+
+		portletPreferences.store();
+	}
+
 	private void _setDynamicSelectionStylePreference() throws Exception {
 		PortletPreferences portletPreferences =
 			LayoutTestUtil.getPortletPreferences(_layout, _portletId);
@@ -338,10 +469,11 @@ public class AssetEntriesCheckerHelperTest {
 			String assetEntryXml = AssetPublisherTestUtil.getAssetEntryXml(
 				assetEntry);
 
-			if (!ArrayUtil.contains(assetEntryXmls, assetEntryXml)) {
-				assetEntryXmls = ArrayUtil.append(
-					assetEntryXmls, assetEntryXml);
+			if (ArrayUtil.contains(assetEntryXmls, assetEntryXml)) {
+				continue;
 			}
+
+			assetEntryXmls = ArrayUtil.append(assetEntryXmls, assetEntryXml);
 		}
 
 		portletPreferences.setValues("assetEntryXml", assetEntryXmls);
@@ -351,16 +483,9 @@ public class AssetEntriesCheckerHelperTest {
 
 	private void _setUpAssetEntriesCheckerHelper() throws Exception {
 		Bundle bundle = FrameworkUtil.getBundle(
-			AssetEntriesCheckerHelperTest.class);
+			_assetPublisherHelper.getClass());
 
-		Bundle assetPublisherWebBundle = BundleUtil.getBundle(
-			bundle.getBundleContext(), "com.liferay.asset.publisher.web");
-
-		Assert.assertNotNull(
-			"Unable to find asset-publisher-web bundle",
-			assetPublisherWebBundle);
-
-		Class<?> clazz = assetPublisherWebBundle.loadClass(
+		Class<?> clazz = bundle.loadClass(
 			"com.liferay.asset.publisher.web.internal.scheduler.helper." +
 				"AssetEntriesCheckerHelper");
 
@@ -413,6 +538,10 @@ public class AssetEntriesCheckerHelperTest {
 	private AssetListAssetEntryProvider _assetListAssetEntryProvider;
 
 	@Inject
+	private AssetListEntryAudienceEntryRelLocalService
+		_assetListEntryAudienceEntryRelLocalService;
+
+	@Inject
 	private AssetListEntryLocalService _assetListEntryLocalService;
 
 	@Inject
@@ -421,6 +550,9 @@ public class AssetEntriesCheckerHelperTest {
 
 	@Inject
 	private AssetPublisherHelper _assetPublisherHelper;
+
+	@Inject
+	private AudiencesEntryLocalService _audiencesEntryLocalService;
 
 	@Inject
 	private BlogsEntryLocalService _blogsEntryLocalService;

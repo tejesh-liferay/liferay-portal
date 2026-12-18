@@ -101,8 +101,7 @@ type: 'warning'
 },
 ],
 },
-FeatureFlags: {
-},
+FeatureFlags: {'LPD-00042': true, 'LPD-00042': true, },
 Language: {
 	_cache:
 		window?.Liferay?.Language?._cache
@@ -155,6 +154,8 @@ getCompanyId: () => '0',
 getDefaultLanguageId: () => 'en',
 getDoAsUserIdEncoded: () => '',
 getLanguageId: () => 'en_US',
+getLaunchSetId: () => '0',
+getLaunchSetMode: () => '',
 getParentGroupId: () => '0',
 getParentSiteGroupId: () => '0',
 getPathContext: () => '',

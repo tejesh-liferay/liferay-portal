@@ -155,9 +155,9 @@ public class WabProcessorTest {
 
 			Parameters bundleClassPath = domain.getBundleClassPath();
 
-			Assert.assertEquals(4, bundleClassPath.size());
 			Assert.assertTrue(
 				bundleClassPath.containsKey("ext/WEB-INF/classes"));
+			Assert.assertEquals(4, bundleClassPath.size());
 
 			for (String bundleClassPathEntry : bundleClassPath.keySet()) {
 				if (bundleClassPathEntry.equals("ext/WEB-INF/classes")) {
@@ -709,7 +709,7 @@ public class WabProcessorTest {
 		}
 
 		private TestWabProcessor(File file, Map<String, String[]> parameters) {
-			super(TestWabProcessor.class.getClassLoader(), file, parameters);
+			super(file, parameters);
 
 			_file = file;
 		}

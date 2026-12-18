@@ -12,25 +12,39 @@ import com.liferay.account.service.AccountEntryLocalService;
 import com.liferay.commerce.constants.CommerceOrderActionKeys;
 import com.liferay.commerce.constants.CommerceOrderConstants;
 import com.liferay.commerce.model.CommerceOrder;
+import com.liferay.commerce.order.CommerceOrderHttpHelper;
 import com.liferay.commerce.product.model.CommerceChannel;
 import com.liferay.commerce.product.service.CommerceChannelLocalService;
 import com.liferay.commerce.service.CommerceOrderLocalService;
 import com.liferay.commerce.util.CommerceChannelConfigurationUtil;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.cookies.CookiesManagerUtil;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.module.service.Snapshot;
+import com.liferay.portal.kernel.security.access.control.AccessControlUtil;
+import com.liferay.portal.kernel.security.auth.AccessControlContext;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermissionLogic;
 import com.liferay.portal.kernel.security.permission.resource.PortletResourcePermission;
 import com.liferay.portal.kernel.service.GroupLocalService;
+import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.UserGroupRoleLocalService;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.PortalUtil;
+import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.Validator;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * @author Andrea Di Giorgi
@@ -90,22 +104,52 @@ public class CommerceOrderModelResourcePermissionLogic
 				return false;
 			}
 
+			if (actionId.equals(ActionKeys.DELETE)) {
+				return _hasPermission(
+					permissionChecker, 0,
+					CommerceOrderActionKeys.DELETE_COMMERCE_ORDERS);
+			}
+
 			return _hasPermission(
 				permissionChecker, 0,
 				CommerceOrderActionKeys.MANAGE_COMMERCE_ORDERS);
 		}
 
+		if (actionId.equals(
+				CommerceOrderActionKeys.ADD_COMMERCE_ORDER_ATTACHMENT) ||
+			actionId.equals(
+				CommerceOrderActionKeys.
+					VIEW_RESTRICTED_COMMERCE_ORDER_ATTACHMENTS)) {
+
+			if ((accountEntry.getAccountEntryId() !=
+					AccountConstants.ACCOUNT_ENTRY_ID_GUEST) &&
+				_hasAncestorPermission(
+					permissionChecker, accountEntry.getAccountEntryGroupId(),
+					actionId)) {
+
+				return true;
+			}
+
+			return _hasPermission(
+				permissionChecker, commerceOrder.getGroupId(), actionId);
+		}
+
 		if (permissionChecker.isCompanyAdmin(commerceOrder.getCompanyId()) ||
-			permissionChecker.isGroupAdmin(commerceOrder.getGroupId()) ||
-			((accountEntry.getAccountEntryId() !=
+			permissionChecker.isGroupAdmin(commerceOrder.getGroupId())) {
+
+			return true;
+		}
+
+		if (!actionId.equals(ActionKeys.DELETE) &&
+			(accountEntry.getAccountEntryId() !=
 				AccountConstants.ACCOUNT_ENTRY_ID_GUEST) &&
-			 (_hasAncestorPermission(
+			(_hasAncestorPermission(
+				permissionChecker, accountEntry.getAccountEntryGroupId(),
+				CommerceOrderActionKeys.
+					MANAGE_ACCOUNTS_SCOPED_COMMERCE_ORDERS) ||
+			 _hasAncestorPermission(
 				 permissionChecker, accountEntry.getAccountEntryGroupId(),
-				 CommerceOrderActionKeys.MANAGE_COMMERCE_ORDERS) ||
-			  _hasAncestorPermission(
-				  permissionChecker, accountEntry.getAccountEntryGroupId(),
-				  CommerceOrderActionKeys.
-					  MANAGE_ACCOUNTS_SCOPED_COMMERCE_ORDERS)))) {
+				 CommerceOrderActionKeys.MANAGE_COMMERCE_ORDERS))) {
 
 			return true;
 		}
@@ -115,6 +159,12 @@ public class CommerceOrderModelResourcePermissionLogic
 			_hasRoleAccountSupplier(permissionChecker, commerceOrder)) {
 
 			return true;
+		}
+
+		if (commerceOrder.isGuestOrder() &&
+			!_hasValidCommerceOrderUUID(commerceOrder)) {
+
+			return false;
 		}
 
 		if ((accountEntry.getAccountEntryId() !=
@@ -377,7 +427,7 @@ public class CommerceOrderModelResourcePermissionLogic
 		User user = permissionChecker.getUser();
 
 		if (user.isGuestUser() && commerceOrder.isGuestOrder()) {
-			return true;
+			return commerceOrder.isOpen();
 		}
 
 		AccountEntry accountEntry = commerceOrder.getAccountEntry();
@@ -597,6 +647,73 @@ public class CommerceOrderModelResourcePermissionLogic
 
 		return false;
 	}
+
+	private boolean _hasValidCommerceOrderUUID(CommerceOrder commerceOrder) {
+		HttpServletRequest httpServletRequest = null;
+
+		AccessControlContext accessControlContext =
+			AccessControlUtil.getAccessControlContext();
+
+		if (accessControlContext != null) {
+			httpServletRequest = accessControlContext.getRequest();
+		}
+
+		if (httpServletRequest == null) {
+			ServiceContext serviceContext =
+				ServiceContextThreadLocal.getServiceContext();
+
+			if (serviceContext != null) {
+				httpServletRequest = serviceContext.getRequest();
+			}
+		}
+
+		if (httpServletRequest == null) {
+			return true;
+		}
+
+		CommerceOrderHttpHelper commerceOrderHttpHelper =
+			_commerceOrderHttpHelperSnapshot.get();
+
+		String cookieName = commerceOrderHttpHelper.getCookieName(
+			commerceOrder.getGroupId());
+
+		if (Objects.equals(
+				commerceOrder.getUuid(),
+				httpServletRequest.getAttribute(cookieName))) {
+
+			return true;
+		}
+
+		String commerceOrderUUID = httpServletRequest.getHeader(
+			"Commerce-Cart-UUID");
+
+		if (Validator.isNotNull(commerceOrderUUID)) {
+			return Objects.equals(commerceOrder.getUuid(), commerceOrderUUID);
+		}
+
+		HttpServletRequest originalHttpServletRequest =
+			PortalUtil.getOriginalServletRequest(httpServletRequest);
+
+		HttpSession httpSession = originalHttpServletRequest.getSession(false);
+
+		if (httpSession != null) {
+			commerceOrderUUID = (String)httpSession.getAttribute(cookieName);
+		}
+
+		if (Validator.isNull(commerceOrderUUID)) {
+			commerceOrderUUID = StringUtil.extractFirst(
+				CookiesManagerUtil.getCookieValue(
+					cookieName, httpServletRequest, true),
+				StringPool.PIPE);
+		}
+
+		return Objects.equals(commerceOrder.getUuid(), commerceOrderUUID);
+	}
+
+	private static final Snapshot<CommerceOrderHttpHelper>
+		_commerceOrderHttpHelperSnapshot = new Snapshot<>(
+			CommerceOrderModelResourcePermissionLogic.class,
+			CommerceOrderHttpHelper.class);
 
 	private final AccountEntryLocalService _accountEntryLocalService;
 	private final CommerceChannelLocalService _commerceChannelLocalService;

@@ -3,29 +3,43 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import ClayLayout from '@clayui/layout';
 import {useFormikContext} from 'formik';
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef} from 'react';
 
+import SectionHeader from '../../../components/SectionHeader';
 import {FormikFieldText} from '../../../components/forms/formik';
 import {FormikFieldFileSelector} from '../../../components/forms/formik/FormikFieldFileSelector';
-import {postImportPreview} from '../../../services/postImportPreview';
+import {ABORTED_ERROR} from '../../../services/ApiHelper';
+import ImportUploadService from '../../../services/ImportUploadService';
+import {uploadImportFile} from '../../../services/uploadImportFile';
 import {ImportPreview} from '../../../types/exportImportPreview';
+import {UploadProgress} from '../../../types/importUpload';
+
+function isSameFile(file1: File, file2: File) {
+	return (
+		file1.lastModified === file2.lastModified &&
+		file1.name === file2.name &&
+		file1.size === file2.size
+	);
+}
 
 export default function FileSelectionStep({
-	importPreviewAPIURL,
+	importUploadAPIURL,
 	setImportPreview,
 }: {
-	importPreviewAPIURL: string;
+	importUploadAPIURL: string;
 	setImportPreview: (importPreview?: ImportPreview) => void;
 }) {
-	const [progress, setProgress] = useState<number>();
-
 	const {setFieldTouched, setFieldValue, values} = useFormikContext<{
 		fileSelector?: File;
+		importUploadId?: string;
 		name: string;
 	}>();
 	const autoFilledFileRef = useRef<File | undefined>(undefined);
+	const importUploadIdRef = useRef<string | undefined>(undefined);
+	const interruptedUploadRef = useRef<
+		{file: File; importUploadId: string} | undefined
+	>(undefined);
 
 	useEffect(() => {
 		const currentFile = values.fileSelector;
@@ -41,13 +55,26 @@ export default function FileSelectionStep({
 		}
 
 		if (!currentFile) {
+			if (importUploadIdRef.current) {
+				ImportUploadService.deleteImportUpload(
+					importUploadAPIURL,
+					importUploadIdRef.current
+				);
+
+				importUploadIdRef.current = undefined;
+			}
+
 			setFieldValue('contentSelection', undefined);
 			setFieldTouched('contentSelection', false, false);
+			setFieldValue('importUploadId', undefined);
 			setFieldValue('siteExternalReferenceCodes', []);
 			setFieldTouched('siteExternalReferenceCodes', false, false);
+			setFieldValue('spaceExternalReferenceCodes', []);
+			setFieldTouched('spaceExternalReferenceCodes', false, false);
 			setImportPreview(undefined);
 		}
 	}, [
+		importUploadAPIURL,
 		values.fileSelector,
 		values.name,
 		setFieldTouched,
@@ -55,16 +82,38 @@ export default function FileSelectionStep({
 		setImportPreview,
 	]);
 
-	const handleUpload = async (file: File, signal?: AbortSignal) => {
-		const result = await postImportPreview({
+	const handleUpload = async (
+		file: File,
+		onProgress: (progress: UploadProgress) => void,
+		signal?: AbortSignal
+	) => {
+		const interruptedUpload = interruptedUploadRef.current;
+
+		const result = await uploadImportFile({
 			file,
-			onProgress: setProgress,
+			importUploadAPIURL,
+			importUploadId:
+				interruptedUpload && isSameFile(interruptedUpload.file, file)
+					? interruptedUpload.importUploadId
+					: undefined,
+			onImportUploadId: (importUploadId) => {
+				interruptedUploadRef.current = {file, importUploadId};
+			},
+			onProgress,
 			signal,
-			url: importPreviewAPIURL,
 		});
 
+		if (result.error !== null && result.error !== ABORTED_ERROR) {
+			return result;
+		}
+
+		interruptedUploadRef.current = undefined;
+
 		if (result.data) {
-			setImportPreview(result.data);
+			importUploadIdRef.current = result.data.importUploadId;
+
+			setFieldValue('importUploadId', result.data.importUploadId);
+			setImportPreview(result.data.importPreview);
 		}
 
 		return result;
@@ -72,57 +121,30 @@ export default function FileSelectionStep({
 
 	return (
 		<>
-			<ClayLayout.Sheet>
-				<ClayLayout.SheetHeader className="mb-1">
-					<div className="mb-2 sheet-title">
-						{Liferay.Language.get('import-details')}
-					</div>
+			<SectionHeader title={Liferay.Language.get('import-details')} />
 
-					<div
-						aria-hidden="true"
-						className="sheet-text text-3"
-						id="name-description"
-					>
-						{Liferay.Language.get(
-							'provide-a-descriptive-name-for-your-import'
-						)}
-					</div>
-				</ClayLayout.SheetHeader>
+			<FormikFieldText
+				label={Liferay.Language.get('name')}
+				name="name"
+				required
+			/>
 
-				<FormikFieldText
-					aria-describedby="name-description"
-					label={Liferay.Language.get('name')}
-					name="name"
-					required
-				/>
-			</ClayLayout.Sheet>
+			<SectionHeader
+				id="fileSelector-label"
+				subtitle={Liferay.Language.get(
+					'select-and-upload-your-prepared-file'
+				)}
+				subtitleId="fileSelector-description"
+				title={Liferay.Language.get('file-upload')}
+			/>
 
-			<ClayLayout.Sheet className="mt-4">
-				<ClayLayout.SheetHeader className="mb-1">
-					<div className="mb-2 sheet-title" id="fileSelector-label">
-						{Liferay.Language.get('file-upload')}
-					</div>
-
-					<div
-						aria-hidden="true"
-						className="sheet-text text-3"
-						id="fileSelector-description"
-					>
-						{Liferay.Language.get(
-							'select-and-upload-your-prepared-file'
-						)}
-					</div>
-				</ClayLayout.SheetHeader>
-
-				<FormikFieldFileSelector
-					aria-describedby="fileSelector-description"
-					aria-labelledby="fileSelector-label"
-					name="fileSelector"
-					progress={progress}
-					uploadRequest={handleUpload}
-					validExtensions=".lar"
-				/>
-			</ClayLayout.Sheet>
+			<FormikFieldFileSelector
+				aria-describedby="fileSelector-description"
+				aria-labelledby="fileSelector-label"
+				name="fileSelector"
+				uploadRequest={handleUpload}
+				validExtensions=".lar"
+			/>
 		</>
 	);
 }

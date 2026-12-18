@@ -5,10 +5,17 @@
 
 package com.liferay.commerce.tax.engine.fixed.service.impl;
 
+import com.liferay.commerce.product.exception.NoSuchCPTaxCategoryException;
+import com.liferay.commerce.product.model.CPTaxCategory;
 import com.liferay.commerce.product.model.CommerceChannel;
+import com.liferay.commerce.product.service.CPTaxCategoryLocalService;
 import com.liferay.commerce.product.service.CommerceChannelLocalService;
 import com.liferay.commerce.tax.engine.fixed.model.CommerceTaxFixedRateAddressRel;
 import com.liferay.commerce.tax.engine.fixed.service.base.CommerceTaxFixedRateAddressRelServiceBaseImpl;
+import com.liferay.commerce.tax.exception.NoSuchTaxMethodException;
+import com.liferay.commerce.tax.model.CommerceTaxMethod;
+import com.liferay.commerce.tax.service.CommerceTaxMethodLocalService;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
@@ -41,12 +48,26 @@ public class CommerceTaxFixedRateAddressRelServiceImpl
 			long countryId, long regionId, String zip, double rate)
 		throws PortalException {
 
-		_checkCommerceChannel(groupId);
+		CommerceTaxMethod commerceTaxMethod =
+			_commerceTaxMethodLocalService.getCommerceTaxMethod(
+				commerceTaxMethodId);
+
+		_checkPermission(groupId, commerceTaxMethod);
+
+		CPTaxCategory cpTaxCategory =
+			_cpTaxCategoryLocalService.getCPTaxCategory(cpTaxCategoryId);
+
+		if (commerceTaxMethod.getCompanyId() != cpTaxCategory.getCompanyId()) {
+			throw new NoSuchCPTaxCategoryException(
+				"No CPTaxCategory exists with the primary key " +
+					cpTaxCategoryId);
+		}
 
 		return commerceTaxFixedRateAddressRelLocalService.
 			addCommerceTaxFixedRateAddressRel(
-				getUserId(), groupId, commerceTaxMethodId, cpTaxCategoryId,
-				countryId, regionId, zip, rate);
+				getUserId(), commerceTaxMethod.getGroupId(),
+				commerceTaxMethodId, cpTaxCategoryId, countryId, regionId, zip,
+				rate);
 	}
 
 	/**
@@ -72,11 +93,13 @@ public class CommerceTaxFixedRateAddressRelServiceImpl
 		throws PortalException {
 
 		CommerceTaxFixedRateAddressRel commerceTaxFixedRateAddressRel =
-			commerceTaxFixedRateAddressRelLocalService.
-				getCommerceTaxFixedRateAddressRel(
-					commerceTaxFixedRateAddressRelId);
+			commerceTaxFixedRateAddressRelPersistence.findByPrimaryKey(
+				commerceTaxFixedRateAddressRelId);
 
-		_checkCommerceChannel(commerceTaxFixedRateAddressRel.getGroupId());
+		_checkPermission(
+			0,
+			_commerceTaxMethodLocalService.getCommerceTaxMethod(
+				commerceTaxFixedRateAddressRel.getCommerceTaxMethodId()));
 
 		commerceTaxFixedRateAddressRelLocalService.
 			deleteCommerceTaxFixedRateAddressRel(
@@ -89,12 +112,14 @@ public class CommerceTaxFixedRateAddressRelServiceImpl
 		throws PortalException {
 
 		CommerceTaxFixedRateAddressRel commerceTaxFixedRateAddressRel =
-			commerceTaxFixedRateAddressRelLocalService.
-				fetchCommerceTaxFixedRateAddressRel(
-					commerceTaxFixedRateAddressRelId);
+			commerceTaxFixedRateAddressRelPersistence.fetchByPrimaryKey(
+				commerceTaxFixedRateAddressRelId);
 
 		if (commerceTaxFixedRateAddressRel != null) {
-			_checkCommerceChannel(commerceTaxFixedRateAddressRel.getGroupId());
+			_checkPermission(
+				0,
+				_commerceTaxMethodLocalService.getCommerceTaxMethod(
+					commerceTaxFixedRateAddressRel.getCommerceTaxMethodId()));
 		}
 
 		return commerceTaxFixedRateAddressRel;
@@ -108,10 +133,13 @@ public class CommerceTaxFixedRateAddressRelServiceImpl
 					orderByComparator)
 		throws PortalException {
 
-		_checkCommerceChannel(groupId);
+		_checkPermission(
+			groupId,
+			_commerceTaxMethodLocalService.getCommerceTaxMethod(
+				commerceTaxMethodId));
 
-		return commerceTaxFixedRateAddressRelLocalService.
-			getCommerceTaxMethodFixedRateAddressRels(
+		return commerceTaxFixedRateAddressRelPersistence.
+			findByCommerceTaxMethodId(
 				commerceTaxMethodId, start, end, orderByComparator);
 	}
 
@@ -120,10 +148,13 @@ public class CommerceTaxFixedRateAddressRelServiceImpl
 			long groupId, long commerceTaxMethodId)
 		throws PortalException {
 
-		_checkCommerceChannel(groupId);
+		_checkPermission(
+			groupId,
+			_commerceTaxMethodLocalService.getCommerceTaxMethod(
+				commerceTaxMethodId));
 
-		return commerceTaxFixedRateAddressRelLocalService.
-			getCommerceTaxMethodFixedRateAddressRelsCount(commerceTaxMethodId);
+		return commerceTaxFixedRateAddressRelPersistence.
+			countByCommerceTaxMethodId(commerceTaxMethodId);
 	}
 
 	@Override
@@ -133,11 +164,13 @@ public class CommerceTaxFixedRateAddressRelServiceImpl
 		throws PortalException {
 
 		CommerceTaxFixedRateAddressRel commerceTaxFixedRateAddressRel =
-			commerceTaxFixedRateAddressRelLocalService.
-				getCommerceTaxFixedRateAddressRel(
-					commerceTaxFixedRateAddressRelId);
+			commerceTaxFixedRateAddressRelPersistence.findByPrimaryKey(
+				commerceTaxFixedRateAddressRelId);
 
-		_checkCommerceChannel(commerceTaxFixedRateAddressRel.getGroupId());
+		_checkPermission(
+			0,
+			_commerceTaxMethodLocalService.getCommerceTaxMethod(
+				commerceTaxFixedRateAddressRel.getCommerceTaxMethodId()));
 
 		return commerceTaxFixedRateAddressRelLocalService.
 			updateCommerceTaxFixedRateAddressRel(
@@ -145,9 +178,21 @@ public class CommerceTaxFixedRateAddressRelServiceImpl
 				rate);
 	}
 
-	private void _checkCommerceChannel(long groupId) throws PortalException {
+	private void _checkPermission(
+			long groupId, CommerceTaxMethod commerceTaxMethod)
+		throws PortalException {
+
+		if ((groupId > 0) && (commerceTaxMethod.getGroupId() != groupId)) {
+			throw new NoSuchTaxMethodException(
+				StringBundler.concat(
+					"No CommerceTaxMethod exists with the primary key ",
+					commerceTaxMethod.getCommerceTaxMethodId(), " in group ",
+					groupId));
+		}
+
 		CommerceChannel commerceChannel =
-			_commerceChannelLocalService.getCommerceChannelByGroupId(groupId);
+			_commerceChannelLocalService.getCommerceChannelByGroupId(
+				commerceTaxMethod.getGroupId());
 
 		_commerceChannelModelResourcePermission.check(
 			getPermissionChecker(), commerceChannel, ActionKeys.UPDATE);
@@ -161,5 +206,11 @@ public class CommerceTaxFixedRateAddressRelServiceImpl
 	)
 	private ModelResourcePermission<CommerceChannel>
 		_commerceChannelModelResourcePermission;
+
+	@Reference
+	private CommerceTaxMethodLocalService _commerceTaxMethodLocalService;
+
+	@Reference
+	private CPTaxCategoryLocalService _cpTaxCategoryLocalService;
 
 }

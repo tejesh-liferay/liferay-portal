@@ -4,8 +4,10 @@
  */
 
 import {IInternalRenderer} from '@liferay/frontend-data-set-web';
+import {openModal} from 'frontend-js-components-web';
 import React from 'react';
 
+import RemoteImportModal from '../pages/remote_import/RemoteImportModal';
 import ProcessAuthorRenderer from './cell_renderers/ProcessAuthorRenderer';
 import ProcessCompletionDateRenderer from './cell_renderers/ProcessCompletionDateRenderer';
 import ProcessStatusRenderer from './cell_renderers/ProcessStatusRenderer';
@@ -13,9 +15,11 @@ import ProcessTitleRenderer from './cell_renderers/ProcessTitleRenderer';
 import {ItemAction, toLiveVisibilityAction} from './liveVisibilityAction';
 
 export default function ExportProcessesFDSPropsTransformer({
+	additionalProps,
 	itemsActions,
 	...otherProps
 }: {
+	additionalProps: {staticSiteExportBackgroundTaskIds: number[]};
 	itemsActions?: ItemAction[];
 }) {
 	return {
@@ -49,6 +53,45 @@ export default function ExportProcessesFDSPropsTransformer({
 				} as IInternalRenderer,
 			],
 		},
-		itemsActions: itemsActions?.map(toLiveVisibilityAction),
+		itemsActions: itemsActions?.map((itemAction) => {
+			if (itemAction.data?.id === 'relaunch') {
+				return {
+					...itemAction,
+					isVisible: (itemData: {id: number}) =>
+						!additionalProps.staticSiteExportBackgroundTaskIds.includes(
+							itemData.id
+						),
+				};
+			}
+
+			return toLiveVisibilityAction(itemAction);
+		}),
+		onActionDropdownItemClick({
+			action,
+			event,
+			itemData,
+		}: {
+			action: {data: {id: string}};
+			event: Event;
+			itemData: {id: number};
+		}) {
+			if (action.data.id === 'executeRemoteImport') {
+				event?.preventDefault();
+
+				openModal({
+					contentComponent: ({
+						closeModal,
+					}: {
+						closeModal: () => void;
+					}) => (
+						<RemoteImportModal
+							closeModal={closeModal}
+							exportProcessId={itemData.id}
+						/>
+					),
+					disableAutoClose: true,
+				});
+			}
+		},
 	};
 }

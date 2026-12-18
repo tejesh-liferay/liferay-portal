@@ -13,6 +13,7 @@ import com.liferay.headless.admin.workflow.client.dto.v1_0.Node;
 import com.liferay.headless.admin.workflow.client.dto.v1_0.Transition;
 import com.liferay.headless.admin.workflow.client.dto.v1_0.WorkflowDefinition;
 import com.liferay.headless.admin.workflow.client.permission.Permission;
+import com.liferay.headless.admin.workflow.client.problem.Problem;
 import com.liferay.headless.admin.workflow.client.resource.v1_0.WorkflowDefinitionResource;
 import com.liferay.headless.admin.workflow.client.serdes.v1_0.WorkflowDefinitionSerDes;
 import com.liferay.headless.admin.workflow.resource.v1_0.test.util.WorkflowDefinitionTestUtil;
@@ -32,8 +33,11 @@ import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
+import com.liferay.portal.kernel.test.AssertUtils;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DataGuard;
+import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.HTTPTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -46,6 +50,7 @@ import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.security.script.management.test.rule.ScriptManagementConfigurationTestRule;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -86,7 +91,8 @@ public class WorkflowDefinitionResourceTest
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE,
+			ScriptManagementConfigurationTestRule.INSTANCE);
 
 	@BeforeClass
 	public static void setUpClass() throws Exception {
@@ -200,6 +206,8 @@ public class WorkflowDefinitionResourceTest
 					workflowDefinition.getVersion()));
 
 		_workflowDefinitions.remove(workflowDefinition.getName());
+
+		_testDeleteWorkflowDefinitionUndeployWithoutPermission();
 	}
 
 	@Override
@@ -323,6 +331,15 @@ public class WorkflowDefinitionResourceTest
 
 	@Override
 	@Test
+	@TestInfo("LPD-118920")
+	public void testPostWorkflowDefinitionDeploy() throws Exception {
+		super.testPostWorkflowDefinitionDeploy();
+
+		_testPostWorkflowDefinitionDeployWithInvalidContent();
+	}
+
+	@Override
+	@Test
 	public void testPostWorkflowDefinitionSave() throws Exception {
 		WorkflowDefinition randomWorkflowDefinition =
 			randomWorkflowDefinition();
@@ -339,6 +356,14 @@ public class WorkflowDefinitionResourceTest
 
 		_testPostWorkflowDefinitionSaveWithScope();
 		_testPostWorkflowDefinitionSaveWithSystem();
+	}
+
+	@Override
+	@Test
+	public void testPostWorkflowDefinitionUpdateActive() throws Exception {
+		super.testPostWorkflowDefinitionUpdateActive();
+
+		_testPostWorkflowDefinitionUpdateActiveWithoutPermission();
 	}
 
 	@Override
@@ -740,6 +765,24 @@ public class WorkflowDefinitionResourceTest
 		return group.getExternalReferenceCode();
 	}
 
+	private WorkflowDefinitionResource _getUserWorkflowDefinitionResource()
+		throws Exception {
+
+		String password = RandomTestUtil.randomString();
+
+		_user = UserTestUtil.addUser(testCompany, password);
+
+		return WorkflowDefinitionResource.builder(
+		).authentication(
+			_user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
+	}
+
 	private JSONObject _getWorkflowDefinitionJSONObject(String fileName)
 		throws Exception {
 
@@ -755,10 +798,131 @@ public class WorkflowDefinitionResourceTest
 			JSONObject workflowDefinitionJSONObject)
 		throws Exception {
 
-		return HTTPTestUtil.invokeToJSONObject(
+		JSONObject jsonObject = HTTPTestUtil.invokeToJSONObject(
 			workflowDefinitionJSONObject.toString(),
 			"headless-admin-workflow/v1.0/workflow-definitions",
 			Http.Method.POST);
+
+		WorkflowDefinition workflowDefinition = WorkflowDefinitionSerDes.toDTO(
+			jsonObject.toString());
+
+		_workflowDefinitions.put(
+			workflowDefinition.getName(), workflowDefinition);
+
+		return jsonObject;
+	}
+
+	private void _testDeleteWorkflowDefinitionUndeployWithoutPermission()
+		throws Exception {
+
+		WorkflowDefinitionResource userWorkflowDefinitionResource =
+			_getUserWorkflowDefinitionResource();
+
+		WorkflowDefinition draftWorkflowDefinition =
+			testPostWorkflowDefinitionSave_addWorkflowDefinition(
+				randomWorkflowDefinition());
+
+		assertHttpResponseStatusCode(
+			403,
+			userWorkflowDefinitionResource.
+				deleteWorkflowDefinitionUndeployHttpResponse(
+					draftWorkflowDefinition.getName(),
+					draftWorkflowDefinition.getVersion()));
+
+		assertHttpResponseStatusCode(
+			200,
+			workflowDefinitionResource.getWorkflowDefinitionByNameHttpResponse(
+				draftWorkflowDefinition.getName(), null,
+				GetterUtil.getInteger(draftWorkflowDefinition.getVersion())));
+
+		WorkflowDefinition workflowDefinition =
+			testPostWorkflowDefinitionDeploy_addWorkflowDefinition(
+				randomWorkflowDefinition());
+
+		assertHttpResponseStatusCode(
+			403,
+			userWorkflowDefinitionResource.
+				deleteWorkflowDefinitionUndeployHttpResponse(
+					workflowDefinition.getName(),
+					workflowDefinition.getVersion()));
+
+		workflowDefinition =
+			workflowDefinitionResource.getWorkflowDefinitionByName(
+				workflowDefinition.getName(), null,
+				GetterUtil.getInteger(workflowDefinition.getVersion()));
+
+		Assert.assertTrue(workflowDefinition.getActive());
+
+		workflowDefinitionResource.postWorkflowDefinitionUpdateActive(
+			false, workflowDefinition.getName(),
+			workflowDefinition.getVersion());
+
+		assertHttpResponseStatusCode(
+			403,
+			userWorkflowDefinitionResource.
+				deleteWorkflowDefinitionUndeployHttpResponse(
+					workflowDefinition.getName(),
+					workflowDefinition.getVersion()));
+
+		workflowDefinition =
+			workflowDefinitionResource.getWorkflowDefinitionByName(
+				workflowDefinition.getName(), null,
+				GetterUtil.getInteger(workflowDefinition.getVersion()));
+
+		Assert.assertFalse(workflowDefinition.getActive());
+	}
+
+	private void _testPostWorkflowDefinitionDeployWithInvalidContent()
+		throws Exception {
+
+		_testPostWorkflowDefinitionDeployWithInvalidContent(
+			"Each fork node requires a join node. Make sure all forks and " +
+				"joins are properly paired.",
+			"unbalanced-fork-and-join-workflow-definition.xml");
+		_testPostWorkflowDefinitionDeployWithInvalidContent(
+			"Fix the errors between the fork node fork and join node join-xor.",
+			"incoming-transitions-join-xor-workflow-definition.xml");
+		_testPostWorkflowDefinitionDeployWithInvalidContent(
+			"Fix the errors between the fork node fork and join node join.",
+			"incoming-transitions-join-workflow-definition.xml");
+		_testPostWorkflowDefinitionDeployWithInvalidContent(
+			"The condition node must have at least two outgoing transitions.",
+			"less-than-two-outgoing-condition-workflow-definition.xml");
+		_testPostWorkflowDefinitionDeployWithInvalidContent(
+			"The fork node must have at least two outgoing transitions.",
+			"less-than-two-outgoing-fork-workflow-definition.xml");
+		_testPostWorkflowDefinitionDeployWithInvalidContent(
+			"The start node must have an outgoing transition.",
+			"no-outgoing-start-node-workflow-definition.xml");
+		_testPostWorkflowDefinitionDeployWithInvalidContent(
+			"The workflow has too many start nodes (state nodes start1 and " +
+				"start2).",
+			"multiple-initial-states-workflow-definition.xml");
+		_testPostWorkflowDefinitionDeployWithInvalidContent(
+			"You must define a start node.",
+			"no-initial-state-workflow-definition.xml");
+	}
+
+	private void _testPostWorkflowDefinitionDeployWithInvalidContent(
+			String expectedTitle, String fileName)
+		throws Exception {
+
+		WorkflowDefinition workflowDefinition = randomWorkflowDefinition();
+
+		workflowDefinition.setContent(
+			WorkflowDefinitionTestUtil.getContent(
+				workflowDefinition.getDescription(), fileName,
+				workflowDefinition.getName()));
+
+		AssertUtils.assertFailure(
+			Problem.ProblemException.class, expectedTitle,
+			() -> workflowDefinitionResource.postWorkflowDefinitionDeploy(
+				workflowDefinition));
+
+		assertHttpResponseStatusCode(
+			404,
+			workflowDefinitionResource.getWorkflowDefinitionByNameHttpResponse(
+				workflowDefinition.getName(), null, null));
 	}
 
 	private void _testPostWorkflowDefinitionSaveWithScope() throws Exception {
@@ -817,6 +981,31 @@ public class WorkflowDefinitionResourceTest
 		Assert.assertFalse(workflowDefinition.getSystem());
 	}
 
+	private void _testPostWorkflowDefinitionUpdateActiveWithoutPermission()
+		throws Exception {
+
+		WorkflowDefinitionResource userWorkflowDefinitionResource =
+			_getUserWorkflowDefinitionResource();
+
+		WorkflowDefinition workflowDefinition =
+			testGetWorkflowDefinitionsPage_addWorkflowDefinition(
+				randomWorkflowDefinition());
+
+		assertHttpResponseStatusCode(
+			403,
+			userWorkflowDefinitionResource.
+				postWorkflowDefinitionUpdateActiveHttpResponse(
+					false, workflowDefinition.getName(),
+					workflowDefinition.getVersion()));
+
+		workflowDefinition =
+			workflowDefinitionResource.getWorkflowDefinitionByName(
+				workflowDefinition.getName(), null,
+				GetterUtil.getInteger(workflowDefinition.getVersion()));
+
+		Assert.assertTrue(workflowDefinition.getActive());
+	}
+
 	private static com.liferay.portal.kernel.workflow.WorkflowDefinition
 		_workflowDefinition;
 
@@ -832,6 +1021,9 @@ public class WorkflowDefinitionResourceTest
 	private GroupLocalService _groupLocalService;
 
 	private WorkflowDefinitionResource _permissionsWorkflowDefinitionResource;
+
+	@DeleteAfterTestRun
+	private User _user;
 
 	@Inject
 	private WorkflowDefinitionLinkLocalService

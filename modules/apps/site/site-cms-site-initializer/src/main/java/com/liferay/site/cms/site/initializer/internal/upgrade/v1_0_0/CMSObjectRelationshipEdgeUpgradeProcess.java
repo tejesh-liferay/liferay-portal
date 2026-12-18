@@ -59,8 +59,8 @@ public class CMSObjectRelationshipEdgeUpgradeProcess extends UpgradeProcess {
 				_getExceptionMessage(objectDefinitionPath));
 		}
 
-		ObjectDefinition currentObjectDefinition = objectDefinitionPath.get(
-			objectDefinitionPath.size() - 1);
+		ObjectDefinition currentObjectDefinition =
+			objectDefinitionPath.getLast();
 
 		for (ObjectRelationship objectRelationship :
 				_objectRelationshipLocalService.getObjectRelationships(
@@ -88,7 +88,7 @@ public class CMSObjectRelationshipEdgeUpgradeProcess extends UpgradeProcess {
 
 			_checkMaxDepth(objectDefinitionPath);
 
-			objectDefinitionPath.remove(objectDefinitionPath.size() - 1);
+			objectDefinitionPath.removeLast();
 		}
 	}
 
@@ -180,14 +180,16 @@ public class CMSObjectRelationshipEdgeUpgradeProcess extends UpgradeProcess {
 				long objectDefinitionId1 =
 					objectRelationship.getObjectDefinitionId1();
 
-				if (!ListUtil.exists(
+				if (ListUtil.exists(
 						objectRelationships,
 						parentObjectRelationship ->
 							parentObjectRelationship.getObjectDefinitionId2() ==
 								objectDefinitionId1)) {
 
-					rootObjectRelationships.add(objectRelationship);
+					continue;
 				}
+
+				rootObjectRelationships.add(objectRelationship);
 			}
 
 			if (rootObjectRelationships.isEmpty()) {

@@ -44,7 +44,6 @@ import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.MapUtil;
-import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
@@ -135,6 +134,68 @@ public class DiscardDraftLayoutMVCActionCommandTest {
 			1,
 			_segmentsExperienceLocalService.getSegmentsExperiencesCount(
 				_group.getGroupId(), draftLayout.getPlid()));
+	}
+
+	@Test
+	@TestInfo("LPD-115007")
+	public void testDiscardDraftLayoutWithLayoutLockedByNonownerUser()
+		throws Exception {
+
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		long segmentsExperienceId =
+			_segmentsExperienceLocalService.fetchDefaultSegmentsExperienceId(
+				draftLayout.getPlid());
+
+		ContentLayoutTestUtil.addFragmentEntryLinkToLayout(
+			"{}", draftLayout, segmentsExperienceId);
+
+		ContentLayoutTestUtil.publishLayout(draftLayout, layout);
+
+		draftLayout = layout.fetchDraftLayout();
+
+		int fragmentEntryLinksCount =
+			_fragmentEntryLinkLocalService.getFragmentEntryLinksCountByPlid(
+				_group.getGroupId(), draftLayout.getPlid());
+
+		ContentLayoutTestUtil.addFragmentEntryLinkToLayout(
+			"{}", draftLayout, segmentsExperienceId);
+
+		draftLayout = layout.fetchDraftLayout();
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_DRAFT, draftLayout.getStatus());
+
+		User user = UserTestUtil.addGroupAdminUser(_group);
+
+		_layoutLockManager.getLock(draftLayout, user.getUserId());
+
+		MockActionRequest mockActionRequest =
+			_getMockLiferayPortletActionRequest(draftLayout, user);
+
+		MockActionResponse mockActionResponse = new MockActionResponse();
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user, PermissionCheckerFactoryUtil.create(user))) {
+
+			_discardDraftLayoutMVCActionCommand.processAction(
+				mockActionRequest, mockActionResponse);
+		}
+
+		Assert.assertNotEquals(
+			_layoutLockManager.getLockedLayoutURL(mockActionRequest),
+			mockActionResponse.getRedirectedUrl());
+
+		draftLayout = layout.fetchDraftLayout();
+
+		Assert.assertEquals(
+			fragmentEntryLinksCount,
+			_fragmentEntryLinkLocalService.getFragmentEntryLinksCountByPlid(
+				_group.getGroupId(), draftLayout.getPlid()));
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, draftLayout.getStatus());
 	}
 
 	@Test
@@ -332,9 +393,6 @@ public class DiscardDraftLayoutMVCActionCommandTest {
 	@Inject
 	private LayoutPageTemplateStructureLocalService
 		_layoutPageTemplateStructureLocalService;
-
-	@Inject
-	private Portal _portal;
 
 	@Inject
 	private SegmentsExperienceLocalService _segmentsExperienceLocalService;

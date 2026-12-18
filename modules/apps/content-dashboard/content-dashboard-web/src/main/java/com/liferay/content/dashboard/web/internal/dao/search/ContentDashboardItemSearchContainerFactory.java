@@ -13,7 +13,7 @@ import com.liferay.content.dashboard.web.internal.constants.ContentDashboardPort
 import com.liferay.content.dashboard.web.internal.item.ContentDashboardItemFactoryRegistry;
 import com.liferay.content.dashboard.web.internal.item.filter.ContentDashboardItemFilterProviderRegistry;
 import com.liferay.content.dashboard.web.internal.search.request.ContentDashboardSearchContextBuilder;
-import com.liferay.content.dashboard.web.internal.searcher.ContentDashboardSearchRequestBuilderFactory;
+import com.liferay.content.dashboard.web.internal.util.ContentDashboardSearchRequestBuilderUtil;
 import com.liferay.info.search.InfoSearchClassMapperRegistry;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.portal.kernel.dao.search.SearchContainer;
@@ -24,6 +24,7 @@ import com.liferay.portal.kernel.portlet.PortletURLUtil;
 import com.liferay.portal.kernel.portlet.SearchOrderByUtil;
 import com.liferay.portal.kernel.search.Document;
 import com.liferay.portal.kernel.search.Field;
+import com.liferay.portal.kernel.search.SearchContext;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
@@ -51,8 +52,6 @@ public class ContentDashboardItemSearchContainerFactory {
 		ContentDashboardItemFactoryRegistry contentDashboardItemFactoryRegistry,
 		ContentDashboardItemFilterProviderRegistry
 			contentDashboardItemFilterProviderRegistry,
-		ContentDashboardSearchRequestBuilderFactory
-			contentDashboardSearchRequestBuilderFactory,
 		InfoSearchClassMapperRegistry infoSearchClassMapperRegistry,
 		Portal portal, PortletRequest portletRequest,
 		PortletResponse portletResponse, Searcher searcher) {
@@ -61,7 +60,6 @@ public class ContentDashboardItemSearchContainerFactory {
 			assetCategoryLocalService, assetVocabularyLocalService,
 			contentDashboardItemFactoryRegistry,
 			contentDashboardItemFilterProviderRegistry,
-			contentDashboardSearchRequestBuilderFactory,
 			infoSearchClassMapperRegistry, portal, portletRequest,
 			portletResponse, searcher);
 	}
@@ -83,8 +81,6 @@ public class ContentDashboardItemSearchContainerFactory {
 		ContentDashboardItemFactoryRegistry contentDashboardItemFactoryRegistry,
 		ContentDashboardItemFilterProviderRegistry
 			contentDashboardItemFilterProviderRegistry,
-		ContentDashboardSearchRequestBuilderFactory
-			contentDashboardSearchRequestBuilderFactory,
 		InfoSearchClassMapperRegistry infoSearchClassMapperRegistry,
 		Portal portal, PortletRequest portletRequest,
 		PortletResponse portletResponse, Searcher searcher) {
@@ -95,8 +91,6 @@ public class ContentDashboardItemSearchContainerFactory {
 			contentDashboardItemFactoryRegistry;
 		_contentDashboardItemFilterProviderRegistry =
 			contentDashboardItemFilterProviderRegistry;
-		_contentDashboardSearchRequestBuilderFactory =
-			contentDashboardSearchRequestBuilderFactory;
 		_infoSearchClassMapperRegistry = infoSearchClassMapperRegistry;
 		_portal = portal;
 		_portletRequest = portletRequest;
@@ -176,19 +170,22 @@ public class ContentDashboardItemSearchContainerFactory {
 	}
 
 	private SearchResponse _getSearchResponse(int end, int start) {
+		SearchContext searchContext = new ContentDashboardSearchContextBuilder(
+			_portal.getHttpServletRequest(_portletRequest),
+			_assetCategoryLocalService, _assetVocabularyLocalService,
+			_contentDashboardItemFilterProviderRegistry
+		).withEnd(
+			end
+		).withSort(
+			_getSort(_getOrderByCol(), _getOrderByType())
+		).withStart(
+			start
+		).build();
+
 		return _searcher.search(
-			_contentDashboardSearchRequestBuilderFactory.builder(
-				new ContentDashboardSearchContextBuilder(
-					_portal.getHttpServletRequest(_portletRequest),
-					_assetCategoryLocalService, _assetVocabularyLocalService,
-					_contentDashboardItemFilterProviderRegistry
-				).withEnd(
-					end
-				).withSort(
-					_getSort(_getOrderByCol(), _getOrderByType())
-				).withStart(
-					start
-				).build()
+			ContentDashboardSearchRequestBuilderUtil.builder(
+				_contentDashboardItemFactoryRegistry,
+				_infoSearchClassMapperRegistry, searchContext
 			).build());
 	}
 
@@ -254,8 +251,6 @@ public class ContentDashboardItemSearchContainerFactory {
 		_contentDashboardItemFactoryRegistry;
 	private final ContentDashboardItemFilterProviderRegistry
 		_contentDashboardItemFilterProviderRegistry;
-	private final ContentDashboardSearchRequestBuilderFactory
-		_contentDashboardSearchRequestBuilderFactory;
 	private final InfoSearchClassMapperRegistry _infoSearchClassMapperRegistry;
 	private final Locale _locale;
 	private String _orderByCol;

@@ -25,7 +25,7 @@ PatcherAccountsDisplayContext patcherAccountsDisplayContext = new PatcherAccount
 	<liferay-ui:search-container-row
 		className="com.liferay.osb.patcher.model.PatcherAccount"
 		escapedModel="<%= true %>"
-		keyProperty="patcherAccountId"
+		keyPropertyName="patcherAccountId"
 		modelVar="patcherAccount"
 	>
 		<liferay-ui:search-container-column-text
@@ -100,7 +100,7 @@ PatcherAccountsDisplayContext patcherAccountsDisplayContext = new PatcherAccount
 									<liferay-ui:message arguments="<%= tickets.size() %>" key="x-tickets" />
 								</c:when>
 								<c:otherwise>
-									<c:out value="<%= ListUtil.toString(tickets, StringPool.BLANK, StringPool.COMMA_AND_SPACE) %>" />
+									<c:out value="<%= StringUtil.merge(tickets, StringPool.COMMA_AND_SPACE) %>" />
 								</c:otherwise>
 							</c:choose>
 						</td>

@@ -13,7 +13,6 @@ import com.liferay.portal.kernel.service.PortletLocalServiceUtil;
 import com.liferay.portal.kernel.service.permission.PortletPermissionUtil;
 import com.liferay.portal.kernel.servlet.SessionErrors;
 import com.liferay.portal.kernel.servlet.SessionMessages;
-import com.liferay.portal.kernel.settings.CompanyServiceSettingsLocator;
 import com.liferay.portal.kernel.settings.FallbackKeysSettingsUtil;
 import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.settings.ModifiableSettings;
@@ -122,9 +121,11 @@ public abstract class SettingsConfigurationAction
 
 			String oldValue = settings.getValue(name, null);
 
-			if (!StringUtil.equalsIgnoreBreakLine(value, oldValue)) {
-				modifiableSettings.setValue(name, value);
+			if (StringUtil.equalsIgnoreBreakLine(value, oldValue)) {
+				continue;
 			}
+
+			modifiableSettings.setValue(name, value);
 		}
 
 		Map<String, String[]> portletPreferencesMap =
@@ -140,9 +141,11 @@ public abstract class SettingsConfigurationAction
 
 				String[] oldValues = settings.getValues(name, null);
 
-				if (!Objects.equals(values, oldValues)) {
-					modifiableSettings.setValues(name, values);
+				if (Objects.equals(values, oldValues)) {
+					continue;
 				}
+
+				modifiableSettings.setValues(name, values);
 			}
 		}
 
@@ -231,26 +234,25 @@ public abstract class SettingsConfigurationAction
 		return PortletConfigFactoryUtil.create(selPortlet, servletContext);
 	}
 
+	protected String getServiceName() {
+		return StringPool.BLANK;
+	}
+
 	protected Settings getSettings(ActionRequest actionRequest)
 		throws PortalException {
 
 		ThemeDisplay themeDisplay = (ThemeDisplay)actionRequest.getAttribute(
 			WebKeys.THEME_DISPLAY);
 
-		String serviceName = ParamUtil.getString(actionRequest, "serviceName");
-
 		String settingsScope = ParamUtil.getString(
 			actionRequest, "settingsScope");
 
-		if (settingsScope.equals("company")) {
-			return FallbackKeysSettingsUtil.getSettings(
-				new CompanyServiceSettingsLocator(
-					themeDisplay.getCompanyId(), serviceName));
-		}
-		else if (settingsScope.equals("group")) {
+		if (settingsScope.equals("group") &&
+			Validator.isNotNull(getServiceName())) {
+
 			return FallbackKeysSettingsUtil.getSettings(
 				new GroupServiceSettingsLocator(
-					themeDisplay.getScopeGroupId(), serviceName));
+					themeDisplay.getScopeGroupId(), getServiceName()));
 		}
 		else if (settingsScope.equals("portletInstance")) {
 			String portletResource = ParamUtil.getString(
@@ -266,7 +268,7 @@ public abstract class SettingsConfigurationAction
 	}
 
 	protected String getSettingsId(ActionRequest actionRequest) {
-		String settingsId = ParamUtil.getString(actionRequest, "serviceName");
+		String settingsId = getServiceName();
 
 		String settingsScope = ParamUtil.getString(
 			actionRequest, "settingsScope");
@@ -298,11 +300,13 @@ public abstract class SettingsConfigurationAction
 			String multiValuedValue = getParameter(
 				actionRequest, multiValuedKey);
 
-			if (multiValuedValue != null) {
-				setPreference(
-					actionRequest, multiValuedKey,
-					StringUtil.split(multiValuedValue));
+			if (multiValuedValue == null) {
+				continue;
 			}
+
+			setPreference(
+				actionRequest, multiValuedKey,
+				StringUtil.split(multiValuedValue));
 		}
 	}
 

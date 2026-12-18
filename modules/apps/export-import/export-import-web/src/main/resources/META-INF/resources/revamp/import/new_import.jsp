@@ -25,6 +25,7 @@ renderResponse.setTitle(exportImportProcessDisplayContext.getImportTitle());
 
 <clay:container-fluid
 	cssClass="container-form-lg"
+	size="lg"
 >
 	<div class="sheet">
 		<span aria-hidden="true" class="loading-animation mb-9 mt-8"></span>
@@ -38,15 +39,15 @@ renderResponse.setTitle(exportImportProcessDisplayContext.getImportTitle());
 			).put(
 				"commentsAndRatingsEnabled", exportImportProcessDisplayContext.isCommentsAndRatingsEnabled()
 			).put(
-				"importPreviewAPIURL", exportImportProcessDisplayContext.getImportPreviewAPIURL()
-			).put(
 				"importProcessAPIURL", exportImportProcessDisplayContext.getImportProcessAPIURL()
 			).put(
-				"lookAndFeelEnabled", exportImportProcessDisplayContext.isLookAndFeelEnabled()
+				"importUploadAPIURL", exportImportProcessDisplayContext.getImportUploadAPIURL()
 			).put(
 				"scope", exportImportProcessDisplayContext.getScope()
 			).put(
 				"siteSelectionEnabled", exportImportProcessDisplayContext.isSiteSelectionEnabled()
+			).put(
+				"spaceSelectionEnabled", exportImportProcessDisplayContext.isSpaceSelectionEnabled()
 			).build()
 		%>'
 	/>

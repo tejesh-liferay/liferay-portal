@@ -20,11 +20,11 @@ import com.liferay.dynamic.data.mapping.test.util.DDMFormValuesTestUtil;
 import com.liferay.dynamic.data.mapping.util.DDMFormFactory;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.configuration.test.util.ConfigurationTemporarySwapper;
 import com.liferay.portal.configuration.test.util.ConfigurationTestUtil;
 import com.liferay.portal.kernel.cache.PortalCache;
 import com.liferay.portal.kernel.cache.PortalCacheHelperUtil;
 import com.liferay.portal.kernel.cache.PortalCacheManagerNames;
-import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.Role;
@@ -218,12 +218,12 @@ public class DDMRESTDataProviderTest {
 		List<KeyValuePair> keyValuePairs = ddmDataProviderResponse.getOutput(
 			outputParameterId, List.class);
 
-		Assert.assertEquals(keyValuePairs.toString(), 1, keyValuePairs.size());
-
 		KeyValuePair keyValuePair = keyValuePairs.get(0);
 
 		Assert.assertEquals("brazil", keyValuePair.getKey());
 		Assert.assertEquals("Brazil", keyValuePair.getValue());
+
+		Assert.assertEquals(keyValuePairs.toString(), 1, keyValuePairs.size());
 	}
 
 	@Test
@@ -247,12 +247,12 @@ public class DDMRESTDataProviderTest {
 		List<KeyValuePair> keyValuePairs = ddmDataProviderResponse.getOutput(
 			outputParameterId, List.class);
 
-		Assert.assertEquals(keyValuePairs.toString(), 1, keyValuePairs.size());
-
 		KeyValuePair keyValuePair = keyValuePairs.get(0);
 
 		Assert.assertEquals("Brazil", keyValuePair.getKey());
 		Assert.assertEquals("Brazil", keyValuePair.getValue());
+
+		Assert.assertEquals(keyValuePairs.toString(), 1, keyValuePairs.size());
 	}
 
 	@Test
@@ -277,12 +277,12 @@ public class DDMRESTDataProviderTest {
 		List<KeyValuePair> keyValuePairs = ddmDataProviderResponse.getOutput(
 			outputParameterId, List.class);
 
-		Assert.assertEquals(keyValuePairs.toString(), 1, keyValuePairs.size());
-
 		KeyValuePair keyValuePair = keyValuePairs.get(0);
 
 		Assert.assertEquals("Brazil", keyValuePair.getKey());
 		Assert.assertEquals("Brazil", keyValuePair.getValue());
+
+		Assert.assertEquals(keyValuePairs.toString(), 1, keyValuePairs.size());
 
 		String firstName = RandomTestUtil.randomString();
 		String lastName = RandomTestUtil.randomString();
@@ -307,6 +307,34 @@ public class DDMRESTDataProviderTest {
 		Assert.assertEquals(
 			firstName + StringPool.SPACE + lastName,
 			ddmDataProviderResponse.getOutput(outputParameterId, String.class));
+	}
+
+	@Test
+	public void testGetDataWithLocalNetworkAccessDisabled() throws Exception {
+		_setUserPermissionChecker(false);
+
+		long ddmDataProviderId = _addDDMDataProviderInstance(
+			_createDDMDataProviderDDMFormValues(
+				false, false, null, null, null, null, null, null, null,
+				_getCountriesURL),
+			false);
+
+		try (ConfigurationTemporarySwapper configurationTemporarySwapper =
+				new ConfigurationTemporarySwapper(
+					DDMDataProviderConfiguration.class.getName(),
+					HashMapDictionaryBuilder.<String, Object>put(
+						"accessLocalNetwork", false
+					).build())) {
+
+			DDMDataProviderResponse ddmDataProviderResponse =
+				_ddmDataProvider.getData(
+					_createDDMDataProviderRequest(
+						ddmDataProviderId, null, null, null, null, null, null));
+
+			Assert.assertEquals(
+				DDMDataProviderResponseStatus.SERVICE_UNAVAILABLE,
+				ddmDataProviderResponse.getStatus());
+		}
 	}
 
 	@Test
@@ -429,12 +457,12 @@ public class DDMRESTDataProviderTest {
 		List<KeyValuePair> keyValuePairs = ddmDataProviderResponse.getOutput(
 			outputParameterId, List.class);
 
-		Assert.assertEquals(keyValuePairs.toString(), 1, keyValuePairs.size());
-
 		KeyValuePair keyValuePair = keyValuePairs.get(0);
 
 		Assert.assertEquals("canada", keyValuePair.getKey());
 		Assert.assertEquals("Canada", keyValuePair.getValue());
+
+		Assert.assertEquals(keyValuePairs.toString(), 1, keyValuePairs.size());
 	}
 
 	@Test
@@ -726,9 +754,6 @@ public class DDMRESTDataProviderTest {
 	@Inject(type = DDMDataProviderInstanceLocalService.class)
 	private DDMDataProviderInstanceLocalService
 		_ddmDataProviderInstanceLocalService;
-
-	@Inject
-	private Language _language;
 
 	private PermissionChecker _originalPermissionChecker;
 

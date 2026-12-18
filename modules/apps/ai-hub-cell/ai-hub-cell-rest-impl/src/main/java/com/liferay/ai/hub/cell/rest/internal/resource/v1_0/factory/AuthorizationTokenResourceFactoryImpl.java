@@ -5,6 +5,7 @@
 
 package com.liferay.ai.hub.cell.rest.internal.resource.v1_0.factory;
 
+import com.liferay.ai.hub.cell.rest.internal.resource.v1_0.BaseAuthorizationTokenResourceImpl;
 import com.liferay.ai.hub.cell.rest.internal.security.permission.LiberalPermissionChecker;
 import com.liferay.ai.hub.cell.rest.resource.v1_0.AuthorizationTokenResource;
 import com.liferay.portal.kernel.model.Company;
@@ -19,7 +20,6 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ResourceActionLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -27,12 +27,14 @@ import com.liferay.portal.odata.filter.ExpressionConvert;
 import com.liferay.portal.odata.filter.FilterParserProvider;
 import com.liferay.portal.odata.sort.SortParserProvider;
 import com.liferay.portal.vulcan.accept.language.AcceptLanguage;
+import com.liferay.portal.vulcan.feature.flag.FeatureFlagChecker;
 
 import jakarta.annotation.Generated;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.UriInfo;
 
 import java.lang.reflect.Constructor;
@@ -179,6 +181,14 @@ public class AuthorizationTokenResourceFactoryImpl
 			UriInfo uriInfo, User user)
 		throws Throwable {
 
+		if (!_featureFlagChecker.isEnabled(
+				user.getCompanyId(),
+				BaseAuthorizationTokenResourceImpl.class.getMethod(
+					method.getName(), method.getParameterTypes()))) {
+
+			throw new NotFoundException();
+		}
+
 		String name = PrincipalThreadLocal.getName();
 
 		PrincipalThreadLocal.setName(user.getUserId());
@@ -253,6 +263,9 @@ public class AuthorizationTokenResourceFactoryImpl
 	private ExpressionConvert<Filter> _expressionConvert;
 
 	@Reference
+	private FeatureFlagChecker _featureFlagChecker;
+
+	@Reference
 	private FilterParserProvider _filterParserProvider;
 
 	@Reference
@@ -269,9 +282,6 @@ public class AuthorizationTokenResourceFactoryImpl
 
 	@Reference
 	private SortParserProvider _sortParserProvider;
-
-	@Reference
-	private UserLocalService _userLocalService;
 
 	private static class ResourceProxyProviderFunctionHolder {
 
@@ -333,4 +343,4 @@ public class AuthorizationTokenResourceFactoryImpl
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-1725897640
+// LIFERAY-REST-BUILDER-HASH:-1430098661

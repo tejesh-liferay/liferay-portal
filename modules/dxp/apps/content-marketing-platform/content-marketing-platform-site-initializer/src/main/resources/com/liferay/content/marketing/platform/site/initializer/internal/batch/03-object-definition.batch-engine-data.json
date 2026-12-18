@@ -18,7 +18,6 @@
 			"enableComments": true,
 			"enableFriendlyURLCustomization": true,
 			"enableIndexSearch": true,
-			"enableLocalization": true,
 			"enableObjectEntryDraft": true,
 			"enableObjectEntryHistory": true,
 			"enableObjectEntrySchedule": true,
@@ -82,7 +81,6 @@
 				"zh_CN": "项目",
 				"zh_TW": "專案"
 			},
-			"modifiable": true,
 			"name": "CMPProject",
 			"objectActions": [
 				{
@@ -168,7 +166,7 @@
 				},
 				{
 					"DBType": "Clob",
-					"businessType": "LongText",
+					"businessType": "RichText",
 					"externalReferenceCode": "DESCRIPTION",
 					"indexed": true,
 					"indexedAsKeyword": false,
@@ -651,19 +649,11 @@
 		{
 			"className": "com.liferay.object.model.ObjectDefinition#P4A1",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableFriendlyURLCustomization": false,
 			"enableIndexSearch": true,
-			"enableLocalization": false,
-			"enableObjectEntryDraft": false,
-			"enableObjectEntryHistory": false,
-			"enableObjectEntrySchedule": false,
-			"enableObjectEntrySubscription": false,
 			"externalReferenceCode": "L_CMP_PROJECT_LINK",
 			"label": {
 				"en_US": "Project Link"
 			},
-			"modifiable": true,
 			"name": "CMPProjectLink",
 			"objectDefinitionSettings": [
 				{
@@ -768,7 +758,6 @@
 			"enableComments": true,
 			"enableFriendlyURLCustomization": true,
 			"enableIndexSearch": true,
-			"enableLocalization": true,
 			"enableObjectEntryDraft": true,
 			"enableObjectEntryHistory": true,
 			"enableObjectEntrySchedule": true,
@@ -834,7 +823,6 @@
 				"zh_CN": "任务",
 				"zh_TW": "工作"
 			},
-			"modifiable": true,
 			"name": "CMPTask",
 			"objectActions": [
 				{
@@ -957,7 +945,7 @@
 				},
 				{
 					"DBType": "Clob",
-					"businessType": "LongText",
+					"businessType": "RichText",
 					"externalReferenceCode": "DESCRIPTION",
 					"indexed": true,
 					"indexedAsKeyword": false,
@@ -1283,6 +1271,69 @@
 					"reverse": false,
 					"system": true,
 					"type": "oneToMany"
+				},
+				{
+					"deletionType": "cascade",
+					"edge": false,
+					"externalReferenceCode": "L_CMP_TASK_TO_L_CMP_TASKS",
+					"label": {
+						"en_US": "CMP Task to CMP Tasks"
+					},
+					"name": "cmpTaskToCMPTasks",
+					"objectDefinitionExternalReferenceCode1": "L_CMP_TASK",
+					"objectDefinitionExternalReferenceCode2": "L_CMP_TASK",
+					"objectDefinitionModifiable2": true,
+					"objectDefinitionName2": "CMPTask",
+					"objectDefinitionScope2": "depot",
+					"objectDefinitionSystem2": true,
+					"objectField": {
+						"DBType": "Long",
+						"businessType": "Relationship",
+						"externalReferenceCode": "CMP_TASK_TO_CMP_TASKS",
+						"indexed": true,
+						"indexedAsKeyword": false,
+						"label": {
+							"en_US": "CMP Task to CMP Tasks"
+						},
+						"name": "r_cmpTaskToCMPTasks_c_cmpTaskId",
+						"objectFieldSettings": [
+							{
+								"name": "objectDefinition1ShortName",
+								"value": "CMPTask"
+							},
+							{
+								"name": "objectRelationshipERCObjectFieldName",
+								"value": "r_cmpTaskToCMPTasks_c_cmpTaskERC"
+							}
+						],
+						"readOnly": "conditional",
+						"readOnlyConditionExpression": "NOT(isEmpty(externalReferenceCode))",
+						"relationshipType": "oneToMany",
+						"required": false,
+						"system": true,
+						"type": "Long"
+					},
+					"parameterObjectFieldId": 0,
+					"parameterObjectFieldName": "",
+					"reverse": false,
+					"system": true,
+					"type": "oneToMany"
+				}
+			],
+			"objectValidationRules": [
+				{
+					"active": true,
+					"engine": "javaDelegate#CMPTask#maxDepth",
+					"errorLabel": {
+						"en_US": "The max depth for a task is two."
+					},
+					"externalReferenceCode": "L_CMP_TASK_MAX_DEPTH",
+					"name": {
+						"en_US": "Max Depth"
+					},
+					"objectDefinitionExternalReferenceCode": "L_CMP_TASK",
+					"outputType": "fullValidation",
+					"system": true
 				}
 			],
 			"panelCategoryKey": "",
@@ -1358,19 +1409,11 @@
 		{
 			"className": "com.liferay.object.model.ObjectDefinition#T7R2",
 			"enableCategorization": false,
-			"enableComments": false,
-			"enableFriendlyURLCustomization": false,
 			"enableIndexSearch": true,
-			"enableLocalization": false,
-			"enableObjectEntryDraft": false,
-			"enableObjectEntryHistory": false,
-			"enableObjectEntrySchedule": false,
-			"enableObjectEntrySubscription": false,
 			"externalReferenceCode": "L_CMP_TASK_LINK",
 			"label": {
 				"en_US": "Task Link"
 			},
-			"modifiable": true,
 			"name": "CMPTaskLink",
 			"objectDefinitionSettings": [
 				{

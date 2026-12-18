@@ -40,7 +40,6 @@ import com.liferay.exportimport.kernel.lar.StagedModelDataHandler;
 import com.liferay.exportimport.kernel.lar.StagedModelDataHandlerUtil;
 import com.liferay.exportimport.kernel.lar.StagedModelModifiedDateComparator;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONArray;
@@ -522,9 +521,7 @@ public class DDMStructureStagedModelDataHandler
 
 		structureElement.addAttribute(
 			_DDM_DATA_PROVIDER_INSTANCE_IDS,
-			ArrayUtil.toString(
-				ddmDataProviderInstanceIds.toArray(new Long[0]),
-				StringPool.BLANK));
+			StringUtil.merge(ddmDataProviderInstanceIds));
 	}
 
 	private void _exportDDMForm(
@@ -611,10 +608,12 @@ public class DDMStructureStagedModelDataHandler
 			long referencedDDMStructureId = GetterUtil.getLong(
 				ddmFormField.getProperty("ddmStructureId"));
 
-			if (referencedDDMStructureId != 0) {
-				_exportReferencedDDMStructure(
-					ddmFormField, ddmStructure, portletDataContext);
+			if (referencedDDMStructureId == 0) {
+				continue;
 			}
+
+			_exportReferencedDDMStructure(
+				ddmFormField, ddmStructure, portletDataContext);
 		}
 	}
 
@@ -834,12 +833,13 @@ public class DDMStructureStagedModelDataHandler
 			long ddmStructureId = GetterUtil.getLong(
 				ddmFormField.getProperty("ddmStructureId"));
 
-			if (ddmStructureId != 0) {
-				ddmFormField.setProperty(
-					"ddmStructureId",
-					MapUtil.getLong(
-						structureIds, ddmStructureId, ddmStructureId));
+			if (ddmStructureId == 0) {
+				continue;
 			}
+
+			ddmFormField.setProperty(
+				"ddmStructureId",
+				MapUtil.getLong(structureIds, ddmStructureId, ddmStructureId));
 		}
 	}
 

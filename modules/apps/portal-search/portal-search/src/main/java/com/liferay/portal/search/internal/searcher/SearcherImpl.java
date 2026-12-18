@@ -22,7 +22,6 @@ import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.search.constants.SearchContextAttributes;
 import com.liferay.portal.search.internal.searcher.helper.IndexSearcherHelper;
-import com.liferay.portal.search.legacy.searcher.SearchResponseBuilderFactory;
 import com.liferay.portal.search.searcher.SearchRequest;
 import com.liferay.portal.search.searcher.SearchResponse;
 import com.liferay.portal.search.searcher.SearchResponseBuilder;
@@ -64,17 +63,10 @@ public class SearcherImpl implements Searcher {
 	}
 
 	protected SearchResponse doSearch(SearchRequest searchRequest) {
-		if (!(searchRequest instanceof SearchRequestImpl)) {
-			throw new UnsupportedOperationException();
-		}
+		SearchResponseBuilder searchResponseBuilder = new SearchResponseBuilder(
+			searchRequest.getSearchContext());
 
-		SearchRequestImpl searchRequestImpl = (SearchRequestImpl)searchRequest;
-
-		SearchResponseBuilder searchResponseBuilder =
-			_searchResponseBuilderFactory.builder(
-				searchRequestImpl.getSearchContext());
-
-		SearchContext searchContext = searchRequestImpl.getSearchContext();
+		SearchContext searchContext = searchRequest.getSearchContext();
 
 		if ((Validator.isBlank(StringUtil.trim(searchContext.getKeywords())) &&
 			 !GetterUtil.getBoolean(
@@ -88,10 +80,10 @@ public class SearcherImpl implements Searcher {
 			searchResponseBuilder.hits(new HitsImpl());
 		}
 		else {
-			_smartSearch(searchRequestImpl, searchResponseBuilder);
+			_smartSearch(searchRequest, searchResponseBuilder);
 		}
 
-		_federatedSearches(searchRequestImpl, searchResponseBuilder);
+		_federatedSearches(searchRequest, searchResponseBuilder);
 
 		String exceptionMessage = (String)searchContext.getAttribute(
 			"search.exception.message");
@@ -101,9 +93,9 @@ public class SearcherImpl implements Searcher {
 		}
 
 		return searchResponseBuilder.federatedSearchKey(
-			searchRequestImpl.getFederatedSearchKey()
+			searchRequest.getFederatedSearchKey()
 		).request(
-			searchRequestImpl
+			searchRequest
 		).build();
 	}
 
@@ -169,11 +161,9 @@ public class SearcherImpl implements Searcher {
 			searchRequestContributor -> searchRequestContributor::contribute);
 	}
 
-	private String _getSingleIndexerClassName(
-		SearchRequestImpl searchRequestImpl) {
-
+	private String _getSingleIndexerClassName(SearchRequest searchRequest) {
 		List<String> modelIndexerClassNames =
-			searchRequestImpl.getModelIndexerClassNames();
+			searchRequest.getModelIndexerClassNames();
 
 		if (modelIndexerClassNames.size() == 1) {
 			return modelIndexerClassNames.get(0);
@@ -183,25 +173,24 @@ public class SearcherImpl implements Searcher {
 	}
 
 	private void _indexerSearch(
-		SearchRequestImpl searchRequestImpl,
+		SearchRequest searchRequest,
 		SearchResponseBuilder searchResponseBuilder) {
 
 		String singleIndexerClassName = _getSingleIndexerClassName(
-			searchRequestImpl);
+			searchRequest);
 
 		if (singleIndexerClassName != null) {
 			_singleIndexerSearch(
-				singleIndexerClassName, searchRequestImpl,
-				searchResponseBuilder);
+				singleIndexerClassName, searchRequest, searchResponseBuilder);
 		}
 		else {
-			_multiIndexerSearch(searchRequestImpl, searchResponseBuilder);
+			_multiIndexerSearch(searchRequest, searchResponseBuilder);
 		}
 	}
 
-	private boolean _isCount(SearchRequestImpl searchRequestImpl) {
-		if ((searchRequestImpl.getSize() != null) &&
-			(searchRequestImpl.getSize() == 0)) {
+	private boolean _isCount(SearchRequest searchRequest) {
+		if ((searchRequest.getSize() != null) &&
+			(searchRequest.getSize() == 0)) {
 
 			return true;
 		}
@@ -210,12 +199,12 @@ public class SearcherImpl implements Searcher {
 	}
 
 	private void _lowLevelSearch(
-		SearchRequestImpl searchRequestImpl,
+		SearchRequest searchRequest,
 		SearchResponseBuilder searchResponseBuilder) {
 
-		SearchContext searchContext = searchRequestImpl.getSearchContext();
+		SearchContext searchContext = searchRequest.getSearchContext();
 
-		if (_isCount(searchRequestImpl)) {
+		if (_isCount(searchRequest)) {
 			indexSearcherHelper.searchCount(searchContext, null);
 
 			return;
@@ -227,16 +216,15 @@ public class SearcherImpl implements Searcher {
 	}
 
 	private void _multiIndexerSearch(
-		SearchRequestImpl searchRequestImpl,
+		SearchRequest searchRequest,
 		SearchResponseBuilder searchResponseBuilder) {
 
 		FacetedSearcher facetedSearcher =
 			facetedSearcherManager.createFacetedSearcher();
 
-		Hits hits = search(
-			facetedSearcher, searchRequestImpl.getSearchContext());
+		Hits hits = search(facetedSearcher, searchRequest.getSearchContext());
 
-		if (_isCount(searchRequestImpl)) {
+		if (_isCount(searchRequest)) {
 			searchResponseBuilder.count(hits.getLength());
 
 			return;
@@ -255,15 +243,15 @@ public class SearcherImpl implements Searcher {
 	}
 
 	private void _singleIndexerSearch(
-		String singleIndexerClassName, SearchRequestImpl searchRequestImpl,
+		String singleIndexerClassName, SearchRequest searchRequest,
 		SearchResponseBuilder searchResponseBuilder) {
 
 		Indexer<?> indexer = _indexerRegistry.getIndexer(
 			singleIndexerClassName);
 
-		SearchContext searchContext = searchRequestImpl.getSearchContext();
+		SearchContext searchContext = searchRequest.getSearchContext();
 
-		if (_isCount(searchRequestImpl)) {
+		if (_isCount(searchRequest)) {
 			searchResponseBuilder.count(_searchCount(indexer, searchContext));
 
 			return;
@@ -275,16 +263,16 @@ public class SearcherImpl implements Searcher {
 	}
 
 	private void _smartSearch(
-		SearchRequestImpl searchRequestImpl,
+		SearchRequest searchRequest,
 		SearchResponseBuilder searchResponseBuilder) {
 
-		List<String> indexes = searchRequestImpl.getIndexes();
+		List<String> indexes = searchRequest.getIndexes();
 
 		if (indexes.isEmpty()) {
-			_indexerSearch(searchRequestImpl, searchResponseBuilder);
+			_indexerSearch(searchRequest, searchResponseBuilder);
 		}
 		else {
-			_lowLevelSearch(searchRequestImpl, searchResponseBuilder);
+			_lowLevelSearch(searchRequest, searchResponseBuilder);
 		}
 	}
 
@@ -316,9 +304,6 @@ public class SearcherImpl implements Searcher {
 
 	@Reference
 	private IndexerRegistry _indexerRegistry;
-
-	@Reference
-	private SearchResponseBuilderFactory _searchResponseBuilderFactory;
 
 	private ServiceTrackerMap<String, List<SearchRequestContributor>>
 		_serviceTrackerMap;

@@ -2,23 +2,25 @@ import * as API from 'shared/api';
 import * as breadcrumbs from 'shared/util/breadcrumbs';
 import AccountsDataSet from 'shared/components/accounts-data-set/AccountsDataSet';
 import BasePage from 'shared/components/base-page';
+import CampaignDropdown from 'shared/components/CampaignDropdown';
 import Link from '@clayui/link';
 import Loading from 'shared/components/Loading';
 import NoResultsDisplay from 'shared/components/NoResultsDisplay';
 import React, {useEffect} from 'react';
 import TotalAccounts from 'contacts/components/account/TotalAccounts';
 import URLConstants from 'shared/util/url-constants';
-import {addAlert} from 'shared/actions/alerts';
+import {addAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
 import {CATALOG_FIELDS_MAX_PAGE_SIZE} from 'shared/api/catalog';
 import {isNil} from 'lodash/fp';
 import {RangeKeyTimeRanges, Sizes} from 'shared/util/constants';
-import {Routes, toRoute} from 'shared/util/router';
+import {setUriQueryValues} from 'shared/util/url';
 import {SectionHeader} from 'shared/components/SectionHeader';
+import {useCampaignFilter} from 'shared/hooks/useCampaignFilter';
 import {useChannelContext} from 'shared/context/channel';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
-import {useDispatch} from 'react-redux';
+import {useLifecycleDetails} from 'lifecycle/hooks/useLifecycleDetails';
 import {useRequest} from 'shared/hooks/useRequest';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 interface IListProps {
 	channelId: string;
@@ -26,9 +28,12 @@ interface IListProps {
 }
 
 const List: React.FC<IListProps> = ({channelId, groupId}) => {
-	const currentUser = useCurrentUser();
+	const config = usePageConfig();
 
-	const dispatch = useDispatch();
+	const {currentUser, dataSourcesURL} = config;
+
+	const {campaignId, campaignName, setCampaign} = useCampaignFilter();
+
 	const {selectedChannel} = useChannelContext();
 
 	const {data: dataSourceData, loading: dataSourceLoading} = useRequest({
@@ -52,23 +57,19 @@ const List: React.FC<IListProps> = ({channelId, groupId}) => {
 		},
 	});
 
-	const {data: lifecycles, loading: lifecyclesLoading} = useRequest({
-		dataSourceFn: API.lifecycle.fetchLifecycles,
-		variables: {groupId},
+	const {lifecycles, loading: lifecyclesLoading} = useLifecycleDetails({
+		channelId,
+		groupId,
 	});
 
 	useEffect(() => {
 		if (fieldCatalogError) {
-			dispatch(
-				addAlert({
-					alertType: Alert.Types.Error,
-					message: Liferay.Language.get(
-						'an-unexpected-error-occurred'
-					),
-				})
-			);
+			addAlert({
+				alertType: Alert.Types.Error,
+				message: Liferay.Language.get('an-unexpected-error-occurred'),
+			});
 		}
-	}, [dispatch, fieldCatalogError]);
+	}, [fieldCatalogError]);
 
 	const authorized = currentUser.isAdmin();
 
@@ -101,12 +102,7 @@ const List: React.FC<IListProps> = ({channelId, groupId}) => {
 								button
 								className="button-root"
 								displayType="primary"
-								href={toRoute(
-									Routes.SETTINGS_DATA_SOURCE_LIST,
-									{
-										groupId,
-									}
-								)}
+								href={dataSourcesURL}
 							>
 								{Liferay.Language.get('connect-data-source')}
 							</Link>
@@ -121,7 +117,7 @@ const List: React.FC<IListProps> = ({channelId, groupId}) => {
 				symbol: 'ac_satellite',
 			}}
 			spacer
-			title={Liferay.Language.get('no-data-sources-connected')}
+			title={Liferay.Language.get('no-data-sources-are-connected')}
 		/>
 	);
 
@@ -129,15 +125,20 @@ const List: React.FC<IListProps> = ({channelId, groupId}) => {
 		return <Loading />;
 	}
 
+	const accountLifecycleId = lifecycles?.[0]?.id;
+
 	return (
 		<BasePage documentTitle={Liferay.Language.get('accounts')}>
 			<BasePage.Header
 				breadcrumbs={[
-					breadcrumbs.getHome({
-						channelId,
-						groupId,
-						label: selectedChannel && selectedChannel.name,
-					}),
+					breadcrumbs.getHome(
+						{
+							channelId,
+							groupId,
+							label: selectedChannel && selectedChannel.name,
+						},
+						config
+					),
 				]}
 				groupId={groupId}
 			>
@@ -147,10 +148,24 @@ const List: React.FC<IListProps> = ({channelId, groupId}) => {
 					/>
 				</BasePage.Row>
 			</BasePage.Header>
+
+			{dataSourceConnected && (
+				<BasePage.SubHeader>
+					<CampaignDropdown
+						initialCampaignId={campaignId}
+						initialCampaignName={campaignName}
+						onFilterChange={setCampaign}
+					/>
+				</BasePage.SubHeader>
+			)}
+
 			<BasePage.Body>
 				{dataSourceConnected ? (
 					<>
-						<TotalAccounts groupId={groupId} />
+						<TotalAccounts
+							campaignId={campaignId}
+							groupId={groupId}
+						/>
 
 						<SectionHeader
 							icon="box-container"
@@ -161,8 +176,13 @@ const List: React.FC<IListProps> = ({channelId, groupId}) => {
 							<Loading spacer />
 						) : (
 							<AccountsDataSet
-								accountLifecycleId={lifecycles?.[0]?.id}
-								apiURL={`/o/faro/contacts/${groupId}/account/search?channelId=${channelId}`}
+								allLifecycles
+								apiURL={setUriQueryValues(
+									{accountLifecycleId, channelId},
+									`/o/faro/contacts/${groupId}/account/search`
+								)}
+								campaignId={campaignId}
+								campaignName={campaignName}
 								channelId={channelId}
 								fieldCatalog={fieldCatalogData?.items}
 								groupId={groupId}

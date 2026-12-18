@@ -3,7 +3,6 @@ import mockStore from 'test/mock-store';
 import React from 'react';
 import TopPagesCard from '../TopPagesCard';
 import {cleanup, fireEvent, render, screen} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {
 	mockPreferenceReq,
@@ -13,8 +12,7 @@ import {
 import {Provider} from 'react-redux';
 import {RangeKeyTimeRanges} from 'shared/util/constants';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 const ACCOUNT_ID = 'acc-1';
 
@@ -36,9 +34,9 @@ const MOCK_CONTEXT = {
 
 const renderTopPagesCard = () =>
 	render(
-		<Provider store={mockStore()}>
-			<BasePage.Context.Provider value={MOCK_CONTEXT}>
-				<MemoryRouter>
+		<WorkspacePage>
+			<Provider store={mockStore()}>
+				<BasePage.Context.Provider value={MOCK_CONTEXT}>
 					<MockedProvider
 						addTypename={false}
 						mocks={[
@@ -56,9 +54,9 @@ const renderTopPagesCard = () =>
 					>
 						<TopPagesCard />
 					</MockedProvider>
-				</MemoryRouter>
-			</BasePage.Context.Provider>
-		</Provider>
+				</BasePage.Context.Provider>
+			</Provider>
+		</WorkspacePage>
 	);
 
 const mockEmptySitesTopPagesReq = () => ({
@@ -76,9 +74,9 @@ const mockEmptySitesTopPagesReq = () => ({
 
 const renderTopPagesCardWithoutPages = () =>
 	render(
-		<Provider store={mockStore()}>
-			<BasePage.Context.Provider value={MOCK_CONTEXT}>
-				<MemoryRouter>
+		<WorkspacePage>
+			<Provider store={mockStore()}>
+				<BasePage.Context.Provider value={MOCK_CONTEXT}>
 					<MockedProvider
 						addTypename={false}
 						mocks={[
@@ -89,9 +87,9 @@ const renderTopPagesCardWithoutPages = () =>
 					>
 						<TopPagesCard />
 					</MockedProvider>
-				</MemoryRouter>
-			</BasePage.Context.Provider>
-		</Provider>
+				</BasePage.Context.Provider>
+			</Provider>
+		</WorkspacePage>
 	);
 
 describe('TopPagesCard', () => {
@@ -103,9 +101,9 @@ describe('TopPagesCard', () => {
 		await waitForLoadingToBeRemoved(container);
 
 		expect(screen.getByText('TOP PAGES')).toBeInTheDocument();
-		expect(screen.getByText('Visited Pages')).toBeInTheDocument();
-		expect(screen.getByText('Entrance Pages')).toBeInTheDocument();
-		expect(screen.getByText('Exit Pages')).toBeInTheDocument();
+		expect(screen.getByText(/^visited pages$/i)).toBeInTheDocument();
+		expect(screen.getByText(/^entrance pages$/i)).toBeInTheDocument();
+		expect(screen.getByText(/^exit pages$/i)).toBeInTheDocument();
 	});
 
 	it('should render the unique visitors of the pages of the account', async () => {
@@ -127,11 +125,9 @@ describe('TopPagesCard', () => {
 			.closest('a')
 			?.getAttribute('href');
 
-		expect(href).toContain(
-			'/workspace/456/123/sites/pages/overview/123/My%20asset%20A'
+		expect(href).toBe(
+			'/page-overview?accountId=acc-1&accountName=IQVIA&title=My+asset+A&touchpoint=123'
 		);
-		expect(href).toContain('accountId=acc-1');
-		expect(href).toContain('accountName=IQVIA');
 	});
 
 	it('should sort by entrances on the entrance pages tab', async () => {
@@ -139,7 +135,7 @@ describe('TopPagesCard', () => {
 
 		await waitForLoadingToBeRemoved(container);
 
-		fireEvent.click(screen.getByText('Entrance Pages'));
+		fireEvent.click(screen.getByText(/^entrance pages$/i));
 
 		expect(await screen.findByText('My asset A')).toBeInTheDocument();
 		expect(screen.getByText('10')).toBeInTheDocument();
@@ -151,28 +147,12 @@ describe('TopPagesCard', () => {
 		await waitForLoadingToBeRemoved(container);
 
 		const href = screen
-			.getByText('View All')
+			.getByText(/^view all$/i)
 			.closest('a')
 			?.getAttribute('href');
 
-		expect(href).toContain('/workspace/456/123/sites/pages');
-		expect(href).toContain('accountId=acc-1');
-		expect(href).toContain('accountName=IQVIA');
-	});
-
-	it('should render the footer action like the account info one', async () => {
-		const {container} = renderTopPagesCard();
-
-		await waitForLoadingToBeRemoved(container);
-
-		const link = screen.getByText('View All').closest('a');
-
-		expect(link).toHaveClass(
-			'btn-outline-borderless',
-			'btn-outline-primary',
-			'btn-sm',
-			'ml-auto',
-			'rounded-lg'
+		expect(href).toBe(
+			'/pages?accountId=acc-1&accountName=IQVIA&rangeKey=30&field=visitorsMetric&sortOrder=DESC'
 		);
 	});
 
@@ -182,24 +162,10 @@ describe('TopPagesCard', () => {
 		await waitForLoadingToBeRemoved(container);
 
 		expect(
-			await screen.findByText('No Pages Available')
+			await screen.findByText(/^no pages available$/i)
 		).toBeInTheDocument();
 		expect(
-			screen.getByText('Pages will appear here when available.')
+			screen.getByText(/^pages will appear here when available\.$/i)
 		).toBeInTheDocument();
-	});
-
-	it('should render the empty state like the Top Assets one', async () => {
-		const {container} = renderTopPagesCardWithoutPages();
-
-		await waitForLoadingToBeRemoved(container);
-
-		await screen.findByText('No Pages Available');
-
-		expect(container.querySelector('.c-empty-state')).toHaveClass(
-			'c-empty-state-sm',
-			'py-3',
-			'text-center'
-		);
 	});
 });

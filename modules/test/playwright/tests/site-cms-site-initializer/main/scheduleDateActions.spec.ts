@@ -18,10 +18,14 @@ const APPLICATION_NAME = 'cms/basic-web-contents';
 
 const DATE_ACTIONS = ['Update Expiration Date', 'Update Review Date'];
 
+const ITEM_DATE_ACTIONS = ['Expiration Date', 'Review Date'];
+
+const ITEM_DATE_ACTIONS_MENU = 'Update Dates';
+
 async function createContent(apiHelpers: DataApiHelpers, scope = 'Default') {
 	const title = getRandomString();
 
-	const objectEntry = await apiHelpers.objectEntry.postObjectEntry(
+	await apiHelpers.objectEntry.postObjectEntry(
 		{
 			objectEntryFolderExternalReferenceCode: 'L_CONTENTS',
 			title,
@@ -29,12 +33,6 @@ async function createContent(apiHelpers: DataApiHelpers, scope = 'Default') {
 		APPLICATION_NAME,
 		scope
 	);
-
-	apiHelpers.data.push({
-		applicationName: APPLICATION_NAME,
-		id: objectEntry.id,
-		type: 'objectEntry',
-	});
 
 	return title;
 }
@@ -80,6 +78,31 @@ async function expectDateActionsInMenu(page: Page, trigger: Locator) {
 	).toBeHidden();
 }
 
+async function expectDateActionsInItemMenu(page: Page, trigger: Locator) {
+	await trigger.click();
+
+	await page
+		.getByRole('menuitem', {exact: true, name: ITEM_DATE_ACTIONS_MENU})
+		.click();
+
+	for (const action of ITEM_DATE_ACTIONS) {
+		await expect(
+			page.getByRole('menuitem', {exact: true, name: action})
+		).toBeVisible();
+	}
+
+	await expect(async () => {
+		await page.keyboard.press('Escape');
+
+		await expect(
+			page.getByRole('menuitem', {
+				exact: true,
+				name: ITEM_DATE_ACTIONS_MENU,
+			})
+		).toBeHidden({timeout: 1000});
+	}).toPass();
+}
+
 function getBulkActionsTrigger(page: Page) {
 	return page
 		.getByTestId(/visualization-mode/)
@@ -95,14 +118,14 @@ test(
 
 		await homePage.goto();
 
-		await expectDateActionsInMenu(
+		await expectDateActionsInItemMenu(
 			page,
 			page.getByRole('button', {name: `${contentTitle} Actions`})
 		);
 
 		await assetsPage.gotoContents();
 
-		await expectDateActionsInMenu(
+		await expectDateActionsInItemMenu(
 			page,
 			assetsPage
 				.getItem(contentTitle)
@@ -111,7 +134,7 @@ test(
 
 		await assetsPage.gotoFiles();
 
-		await expectDateActionsInMenu(
+		await expectDateActionsInItemMenu(
 			page,
 			assetsPage.getCardItem(fileTitle).getByLabel(`${fileTitle} Actions`)
 		);
@@ -126,29 +149,25 @@ test(
 
 		const folderTitle = getRandomString();
 
-		const folder = await apiHelpers.objectFolder.createObjectEntryFolder({
+		await apiHelpers.objectFolder.createObjectEntryFolder({
 			parentObjectEntryFolderExternalReferenceCode: 'L_CONTENTS',
 			scopeKey: 'Default',
 			title: folderTitle,
 		});
 
-		try {
-			await assetsPage.gotoContents();
+		await assetsPage.gotoContents();
 
-			await expectDateActionsInMenu(
-				page,
-				assetsPage
-					.getItem(contentTitle)
-					.getByRole('button', {name: `${contentTitle} Actions`})
-			);
+		await expectDateActionsInItemMenu(
+			page,
+			assetsPage
+				.getItem(contentTitle)
+				.getByRole('button', {name: `${contentTitle} Actions`})
+		);
 
-			for (const action of DATE_ACTIONS) {
-				await assetsPage.expectItemActionHidden(action, folderTitle);
-			}
-		}
-		finally {
-			await apiHelpers.objectFolder.deleteObjectEntryFolder(folder.id);
-		}
+		await assetsPage.expectItemActionHidden(
+			ITEM_DATE_ACTIONS_MENU,
+			folderTitle
+		);
 	}
 );
 
@@ -160,27 +179,22 @@ test(
 
 		const folderTitle = getRandomString();
 
-		const folder = await apiHelpers.objectFolder.createObjectEntryFolder({
+		await apiHelpers.objectFolder.createObjectEntryFolder({
 			parentObjectEntryFolderExternalReferenceCode: 'L_CONTENTS',
 			scopeKey: 'Default',
 			title: folderTitle,
 		});
 
-		try {
-			await assetsPage.gotoContents();
+		await assetsPage.gotoContents();
 
-			await assetsPage.selectItems([contentTitle]);
+		await assetsPage.selectItems([contentTitle]);
 
-			await expectDateActionsInMenu(page, getBulkActionsTrigger(page));
+		await expectDateActionsInMenu(page, getBulkActionsTrigger(page));
 
-			await assetsPage.selectItems([folderTitle]);
+		await assetsPage.selectItems([folderTitle]);
 
-			for (const action of DATE_ACTIONS) {
-				await assetsPage.expectBulkItemActionHidden(action);
-			}
-		}
-		finally {
-			await apiHelpers.objectFolder.deleteObjectEntryFolder(folder.id);
+		for (const action of DATE_ACTIONS) {
+			await assetsPage.expectBulkItemActionHidden(action);
 		}
 	}
 );
@@ -213,13 +227,7 @@ for (const role of ['Space Administrator', 'Space Content Reviewer'] as const) {
 		`A ${role} sees the date actions on their space content`,
 		{tag: '@LPD-103652'},
 		async ({apiHelpers, assetsPage, page, spaceSummaryPage}) => {
-			const space =
-				await apiHelpers.headlessAssetLibrary.createAssetLibrary({
-					name: `Space ${getRandomString()}`,
-					type: 'Space',
-				});
-
-			apiHelpers.data.push({id: space.id, type: 'assetLibrary'});
+			const space = await apiHelpers.headlessAssetLibrary.createSpace();
 
 			const contentTitle = getRandomString();
 
@@ -242,7 +250,7 @@ for (const role of ['Space Administrator', 'Space Content Reviewer'] as const) {
 
 			await assetsPage.gotoSpaceContents(space.name);
 
-			await expectDateActionsInMenu(
+			await expectDateActionsInItemMenu(
 				page,
 				assetsPage
 					.getItem(contentTitle)

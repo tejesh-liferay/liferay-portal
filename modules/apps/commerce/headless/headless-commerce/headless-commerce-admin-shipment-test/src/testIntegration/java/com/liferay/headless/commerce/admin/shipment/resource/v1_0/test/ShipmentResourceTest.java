@@ -8,26 +8,44 @@ package com.liferay.headless.commerce.admin.shipment.resource.v1_0.test;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.commerce.currency.model.CommerceCurrency;
 import com.liferay.commerce.currency.test.util.CommerceCurrencyTestUtil;
+import com.liferay.commerce.inventory.model.CommerceInventoryWarehouse;
 import com.liferay.commerce.model.CommerceAddress;
 import com.liferay.commerce.model.CommerceOrder;
+import com.liferay.commerce.model.CommerceOrderItem;
 import com.liferay.commerce.model.CommerceShipment;
+import com.liferay.commerce.model.CommerceShippingMethod;
+import com.liferay.commerce.product.model.CPInstance;
 import com.liferay.commerce.product.model.CommerceChannel;
-import com.liferay.commerce.service.CommerceAddressService;
+import com.liferay.commerce.product.test.util.CPTestUtil;
+import com.liferay.commerce.service.CommerceAddressLocalService;
+import com.liferay.commerce.service.CommerceShipmentItemLocalServiceUtil;
 import com.liferay.commerce.service.CommerceShipmentLocalServiceUtil;
+import com.liferay.commerce.test.util.CommerceInventoryTestUtil;
 import com.liferay.commerce.test.util.CommerceTestUtil;
+import com.liferay.headless.commerce.admin.shipment.client.dto.v1_0.Creator;
 import com.liferay.headless.commerce.admin.shipment.client.dto.v1_0.Shipment;
 import com.liferay.headless.commerce.admin.shipment.client.dto.v1_0.ShippingAddress;
+import com.liferay.headless.commerce.admin.shipment.client.pagination.Page;
+import com.liferay.headless.commerce.admin.shipment.client.pagination.Pagination;
+import com.liferay.headless.commerce.admin.shipment.client.resource.v1_0.ShipmentResource;
+import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.model.Country;
 import com.liferay.portal.kernel.model.Region;
+import com.liferay.portal.kernel.model.SystemEvent;
+import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.ServiceContext;
+import com.liferay.portal.kernel.service.SystemEventLocalService;
+import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
+import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.odata.entity.EntityField;
 import com.liferay.portal.test.rule.Inject;
@@ -36,6 +54,7 @@ import java.math.BigDecimal;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 
 import org.junit.Assert;
@@ -85,12 +104,37 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 
 	@Override
 	@Test
+	public void testDeleteShipment() throws Exception {
+		super.testDeleteShipment();
+
+		_testDeleteShipmentWithSystemEvent();
+	}
+
+	@Override
+	@Test
 	public void testDeleteShipmentByExternalReferenceCode() throws Exception {
 	}
 
 	@Override
 	@Test
+	public void testGetShipment() throws Exception {
+		super.testGetShipment();
+
+		_testGetShipmentWithOrder();
+		_testGetShipmentWithoutShipmentItems();
+	}
+
+	@Override
+	@Test
 	public void testGetShipmentByExternalReferenceCode() throws Exception {
+	}
+
+	@Override
+	@Test
+	public void testGetShipmentsPage() throws Exception {
+		super.testGetShipmentsPage();
+
+		_testGetShipmentsPageWithFilter();
 	}
 
 	@Override
@@ -103,12 +147,18 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 	public void testPostShipment() throws Exception {
 		super.testPostShipment();
 
+		_testPostShipmentWithCreator();
 		_testPostShipmentWithMoreExternalReferenceCodes();
+		_testPostShipmentWithShippingMethodExternalReferenceCode();
 	}
 
 	@Override
 	@Test
 	public void testPutShipmentByExternalReferenceCode() throws Exception {
+		super.testPutShipmentByExternalReferenceCode();
+
+		_testPutShipmentByExternalReferenceCodeWithNonexistentOrderExternalReferenceCode();
+		_testPutShipmentByExternalReferenceCodeWithOrderExternalReferenceCode();
 	}
 
 	@Ignore
@@ -178,6 +228,13 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 	}
 
 	@Override
+	protected Shipment testGetShipmentPermissionsPage_addShipment()
+		throws Exception {
+
+		return _addShipment(null);
+	}
+
+	@Override
 	protected Shipment testGetShipmentsPage_addShipment(Shipment shipment)
 		throws Exception {
 
@@ -206,6 +263,14 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 		throws Exception {
 
 		return _addShipment(null);
+	}
+
+	@Override
+	protected Shipment testPostShipment_addPermissionsShipment(
+			Shipment shipment)
+		throws Exception {
+
+		return _addShipment(shipment, permissionsShipmentResource);
 	}
 
 	@Override
@@ -273,6 +338,26 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 		return _addShipment(null);
 	}
 
+	@Override
+	protected Shipment testPutShipmentPermissionsPage_addShipment()
+		throws Exception {
+
+		return _addShipment(null);
+	}
+
+	private Shipment _addShipment(
+			Shipment shipment, ShipmentResource shipmentResource)
+		throws Exception {
+
+		Shipment postShipment = shipmentResource.postShipment(shipment);
+
+		_commerceShipments.add(
+			CommerceShipmentLocalServiceUtil.getCommerceShipment(
+				postShipment.getId()));
+
+		return postShipment;
+	}
+
 	private Shipment _addShipment(String externalReferenceCode)
 		throws Exception {
 
@@ -314,6 +399,124 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 		};
 	}
 
+	private void _testDeleteShipmentWithSystemEvent() throws Exception {
+		Shipment shipment = testDeleteShipment_addShipment();
+
+		shipmentResource.deleteShipment(shipment.getId());
+
+		List<SystemEvent> systemEvents =
+			_systemEventLocalService.getSystemEvents(
+				0, PortalUtil.getClassNameId(CommerceShipment.class),
+				shipment.getId(), SystemEventConstants.TYPE_DELETE);
+
+		SystemEvent systemEvent = systemEvents.get(0);
+
+		Assert.assertEquals(
+			shipment.getExternalReferenceCode(),
+			systemEvent.getClassExternalReferenceCode());
+
+		Assert.assertEquals(systemEvents.toString(), 1, systemEvents.size());
+	}
+
+	private void _testGetShipmentWithOrder() throws Exception {
+		CommerceInventoryWarehouse commerceInventoryWarehouse =
+			CommerceInventoryTestUtil.addCommerceInventoryWarehouse(
+				_serviceContext);
+
+		CommerceTestUtil.addWarehouseCommerceChannelRel(
+			commerceInventoryWarehouse.getCommerceInventoryWarehouseId(),
+			_commerceChannel.getCommerceChannelId());
+
+		CPInstance cpInstance = CPTestUtil.addCPInstanceWithRandomSku(
+			testGroup.getGroupId(),
+			BigDecimal.valueOf(RandomTestUtil.randomDouble()));
+
+		CommerceInventoryTestUtil.addCommerceInventoryWarehouseItem(
+			_user.getUserId(), commerceInventoryWarehouse,
+			BigDecimal.valueOf(100), cpInstance.getSku(), StringPool.BLANK);
+
+		CommerceOrder commerceOrder = CommerceTestUtil.addB2CCommerceOrder(
+			_user.getUserId(), _commerceChannel.getGroupId(),
+			_commerceCurrency.getCommerceCurrencyId());
+
+		_commerceOrders.add(commerceOrder);
+
+		CommerceOrderItem commerceOrderItem =
+			CommerceTestUtil.addCommerceOrderItem(
+				commerceOrder.getCommerceOrderId(),
+				cpInstance.getCPInstanceId(), BigDecimal.ONE);
+
+		Shipment shipment = _addShipment(null);
+
+		CommerceShipmentItemLocalServiceUtil.addCommerceShipmentItem(
+			null, shipment.getId(), commerceOrderItem.getCommerceOrderItemId(),
+			commerceInventoryWarehouse.getCommerceInventoryWarehouseId(),
+			BigDecimal.ONE, null, false, _serviceContext);
+
+		Shipment getShipment = shipmentResource.getShipment(shipment.getId());
+
+		Assert.assertEquals(
+			commerceOrder.getExternalReferenceCode(),
+			getShipment.getOrderExternalReferenceCode());
+		Assert.assertEquals(
+			Long.valueOf(commerceOrder.getCommerceOrderId()),
+			getShipment.getOrderId());
+	}
+
+	private void _testGetShipmentWithoutShipmentItems() throws Exception {
+		Shipment shipment = _addShipment(null);
+
+		Shipment getShipment = shipmentResource.getShipment(shipment.getId());
+
+		Assert.assertNull(getShipment.getOrderExternalReferenceCode());
+		Assert.assertNull(getShipment.getOrderId());
+	}
+
+	private void _testGetShipmentsPageWithFilter() throws Exception {
+		Shipment shipment = _addShipment(
+			"ERC-" + RandomTestUtil.randomString());
+
+		Page<Shipment> shipmentsPage = shipmentResource.getShipmentsPage(
+			null,
+			"externalReferenceCode eq '" + shipment.getExternalReferenceCode() +
+				"'",
+			Pagination.of(1, 10), null);
+
+		assertEquals(
+			Collections.singletonList(shipment),
+			(List<Shipment>)shipmentsPage.getItems());
+		Assert.assertEquals(1, shipmentsPage.getTotalCount());
+	}
+
+	private void _testPostShipmentWithCreator() throws Exception {
+		String password = RandomTestUtil.randomString();
+		User user = UserTestUtil.addCompanyAdminUser(testCompany);
+
+		_userLocalService.updatePassword(
+			user.getUserId(), password, password, false, true);
+
+		ShipmentResource shipmentResource = ShipmentResource.builder(
+		).authentication(
+			user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).parameters(
+			"nestedFields", "creator"
+		).build();
+
+		Shipment postShipment = _addShipment(
+			randomShipment(), shipmentResource);
+
+		Creator creator = postShipment.getCreator();
+
+		Assert.assertEquals(
+			user.getExternalReferenceCode(),
+			creator.getExternalReferenceCode());
+	}
+
 	private void _testPostShipmentWithMoreExternalReferenceCodes()
 		throws Exception {
 
@@ -338,16 +541,106 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 		Assert.assertEquals(
 			randomShipment.getAccountId(), postShipment.getAccountId());
 		Assert.assertEquals(
+			randomShippingAddress.getExternalReferenceCode(),
+			postShipment.getShippingAddressExternalReferenceCode());
+		Assert.assertEquals(
 			randomShipment.getShippingMethodId(),
 			postShipment.getShippingMethodId());
 
 		ShippingAddress getShippingAddress = _toShippingAddress(
-			_commerceAddressService.getCommerceAddress(
+			_commerceAddressLocalService.getCommerceAddress(
 				postShipment.getShippingAddressId()));
 
 		Assert.assertEquals(
 			randomShippingAddress.getExternalReferenceCode(),
 			getShippingAddress.getExternalReferenceCode());
+	}
+
+	private void _testPostShipmentWithShippingMethodExternalReferenceCode()
+		throws Exception {
+
+		Shipment randomShipment = randomShipment();
+
+		randomShipment.setShippingMethodExternalReferenceCode(
+			RandomTestUtil.randomString());
+
+		assertHttpResponseStatusCode(
+			404, shipmentResource.postShipmentHttpResponse(randomShipment));
+
+		CommerceChannel commerceChannel = CommerceTestUtil.addCommerceChannel(
+			testGroup.getGroupId(), _commerceCurrency.getCode());
+
+		CommerceShippingMethod commerceShippingMethod =
+			CommerceTestUtil.addCommerceShippingMethod(
+				_user.getUserId(), commerceChannel.getGroupId());
+
+		randomShipment.setShippingMethodExternalReferenceCode(
+			commerceShippingMethod.getExternalReferenceCode());
+
+		assertHttpResponseStatusCode(
+			404, shipmentResource.postShipmentHttpResponse(randomShipment));
+
+		commerceShippingMethod = CommerceTestUtil.addCommerceShippingMethod(
+			_user.getUserId(), _commerceChannel.getGroupId(),
+			RandomTestUtil.randomLocaleStringMap(),
+			RandomTestUtil.randomLocaleStringMap(), true,
+			RandomTestUtil.randomString());
+
+		randomShipment.setShippingMethodExternalReferenceCode(
+			commerceShippingMethod.getExternalReferenceCode());
+
+		Shipment postShipment = shipmentResource.postShipment(randomShipment);
+
+		Assert.assertEquals(
+			commerceShippingMethod.getExternalReferenceCode(),
+			postShipment.getShippingMethodExternalReferenceCode());
+		Assert.assertEquals(
+			Long.valueOf(commerceShippingMethod.getCommerceShippingMethodId()),
+			postShipment.getShippingMethodId());
+	}
+
+	private void _testPutShipmentByExternalReferenceCodeWithNonexistentOrderExternalReferenceCode()
+		throws Exception {
+
+		Shipment randomShipment = randomShipment();
+
+		randomShipment.setOrderExternalReferenceCode(
+			RandomTestUtil.randomString());
+		randomShipment.setOrderId(0L);
+
+		assertHttpResponseStatusCode(
+			404,
+			shipmentResource.putShipmentByExternalReferenceCodeHttpResponse(
+				RandomTestUtil.randomString(), randomShipment));
+	}
+
+	private void _testPutShipmentByExternalReferenceCodeWithOrderExternalReferenceCode()
+		throws Exception {
+
+		Shipment randomShipment = randomShipment();
+
+		randomShipment.setExternalReferenceCode((String)null);
+		randomShipment.setOrderExternalReferenceCode(
+			_commerceOrder.getExternalReferenceCode());
+		randomShipment.setOrderId(0L);
+
+		String externalReferenceCode = RandomTestUtil.randomString();
+
+		Shipment putShipment =
+			shipmentResource.putShipmentByExternalReferenceCode(
+				externalReferenceCode, randomShipment);
+
+		_commerceShipments.add(
+			CommerceShipmentLocalServiceUtil.getCommerceShipment(
+				putShipment.getId()));
+
+		Assert.assertEquals(
+			randomShipment.getAccountId(), putShipment.getAccountId());
+		Assert.assertEquals(
+			externalReferenceCode, putShipment.getExternalReferenceCode());
+		Assert.assertEquals(
+			randomShipment.getShippingMethodId(),
+			putShipment.getShippingMethodId());
 	}
 
 	private Shipment _toShipment(CommerceShipment commerceShipment)
@@ -358,6 +651,8 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 				accountId = commerceShipment.getCommerceAccountId();
 				carrier = commerceShipment.getCarrier();
 				createDate = commerceShipment.getCreateDate();
+				dateCreated = commerceShipment.getCreateDate();
+				dateModified = commerceShipment.getModifiedDate();
 				expectedDate = commerceShipment.getExpectedDate();
 				externalReferenceCode =
 					commerceShipment.getExternalReferenceCode();
@@ -402,7 +697,7 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 	}
 
 	@Inject
-	private CommerceAddressService _commerceAddressService;
+	private CommerceAddressLocalService _commerceAddressLocalService;
 
 	@DeleteAfterTestRun
 	private CommerceChannel _commerceChannel;
@@ -414,6 +709,9 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 	private CommerceOrder _commerceOrder;
 
 	@DeleteAfterTestRun
+	private final List<CommerceOrder> _commerceOrders = new ArrayList<>();
+
+	@DeleteAfterTestRun
 	private CommerceShipment _commerceShipment;
 
 	@DeleteAfterTestRun
@@ -421,7 +719,13 @@ public class ShipmentResourceTest extends BaseShipmentResourceTestCase {
 
 	private ServiceContext _serviceContext;
 
+	@Inject
+	private SystemEventLocalService _systemEventLocalService;
+
 	@DeleteAfterTestRun
 	private User _user;
+
+	@Inject
+	private UserLocalService _userLocalService;
 
 }

@@ -14,7 +14,6 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.databind.util.ISO8601DateFormat;
 
 import com.liferay.headless.batch.engine.client.dto.v1_0.ImportTask;
-import com.liferay.headless.batch.engine.client.http.HttpInvoker.HttpResponse;
 import com.liferay.headless.batch.engine.client.resource.v1_0.ImportTaskResource;
 import com.liferay.headless.commerce.admin.account.client.dto.v1_0.AccountChannelShippingOption;
 import com.liferay.headless.commerce.admin.account.client.dto.v1_0.User;
@@ -37,7 +36,6 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ResourceActionLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.JAXRSWhiteboardTestUtil;
@@ -56,7 +54,7 @@ import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portal.vulcan.accept.language.AcceptLanguage;
-import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegate;
+import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilder.VulcanCRUDItemDelegateSafeCloseable;
 import com.liferay.portal.vulcan.crud.VulcanCRUDItemDelegateBuilderRegistry;
 import com.liferay.portal.vulcan.resource.EntityModelResource;
 
@@ -225,6 +223,8 @@ public abstract class BaseAccountChannelShippingOptionResourceTestCase {
 
 		accountChannelShippingOption.setAccountExternalReferenceCode(regex);
 		accountChannelShippingOption.setChannelExternalReferenceCode(regex);
+		accountChannelShippingOption.setShippingMethodExternalReferenceCode(
+			regex);
 		accountChannelShippingOption.setShippingMethodKey(regex);
 		accountChannelShippingOption.setShippingOptionKey(regex);
 
@@ -242,6 +242,10 @@ public abstract class BaseAccountChannelShippingOptionResourceTestCase {
 		Assert.assertEquals(
 			regex,
 			accountChannelShippingOption.getChannelExternalReferenceCode());
+		Assert.assertEquals(
+			regex,
+			accountChannelShippingOption.
+				getShippingMethodExternalReferenceCode());
 		Assert.assertEquals(
 			regex, accountChannelShippingOption.getShippingMethodKey());
 		Assert.assertEquals(
@@ -664,55 +668,58 @@ public abstract class BaseAccountChannelShippingOptionResourceTestCase {
 				getAccountChannelShippingOption(
 					postAccountChannelShippingOption.getId());
 
-		VulcanCRUDItemDelegate vulcanCRUDItemDelegate =
-			_vulcanCRUDItemDelegateBuilderRegistry.builder(
-				testCompany,
-				"com.liferay.headless.commerce.admin.account.dto.v1_0.AccountChannelShippingOption"
-			).acceptLanguage(
-				new AcceptLanguage() {
+		try (VulcanCRUDItemDelegateSafeCloseable<?>
+				vulcanCRUDItemDelegateSafeCloseable =
+					_vulcanCRUDItemDelegateBuilderRegistry.builder(
+						testCompany,
+						"com.liferay.headless.commerce.admin.account.dto.v1_0.AccountChannelShippingOption"
+					).acceptLanguage(
+						new AcceptLanguage() {
 
-					@Override
-					public List<Locale> getLocales() {
-						return Arrays.asList(LocaleUtil.getDefault());
-					}
+							@Override
+							public List<Locale> getLocales() {
+								return Arrays.asList(LocaleUtil.getDefault());
+							}
 
-					@Override
-					public String getPreferredLanguageId() {
-						return LocaleUtil.toLanguageId(LocaleUtil.getDefault());
-					}
+							@Override
+							public String getPreferredLanguageId() {
+								return LocaleUtil.toLanguageId(
+									LocaleUtil.getDefault());
+							}
 
-					@Override
-					public Locale getPreferredLocale() {
-						return LocaleUtil.getDefault();
-					}
+							@Override
+							public Locale getPreferredLocale() {
+								return LocaleUtil.getDefault();
+							}
 
-				}
-			).groupLocalService(
-				_groupLocalService
-			).httpServletRequest(
-				testVulcanCRUDItemDelegate_getHttpServletRequest()
-			).httpServletResponse(
-				new MockHttpServletResponse()
-			).resourceActionLocalService(
-				_resourceActionLocalService
-			).resourcePermissionLocalService(
-				_resourcePermissionLocalService
-			).roleLocalService(
-				_roleLocalService
-			).scopeChecker(
-				_scopeChecker
-			).uriInfo(
-				testVulcanCRUDItemDelegate_getUriInfo()
-			).user(
-				testVulcanCRUDItemDelegate_getUser()
-			).build();
+						}
+					).groupLocalService(
+						_groupLocalService
+					).httpServletRequest(
+						testVulcanCRUDItemDelegate_getHttpServletRequest()
+					).httpServletResponse(
+						new MockHttpServletResponse()
+					).resourceActionLocalService(
+						_resourceActionLocalService
+					).resourcePermissionLocalService(
+						_resourcePermissionLocalService
+					).roleLocalService(
+						_roleLocalService
+					).scopeChecker(
+						_scopeChecker
+					).uriInfo(
+						testVulcanCRUDItemDelegate_getUriInfo()
+					).user(
+						testVulcanCRUDItemDelegate_getUser()
+					).buildWithSafeCloseable()) {
 
-		Object item = vulcanCRUDItemDelegate.getItem(
-			postAccountChannelShippingOption.getId());
+			Object item = vulcanCRUDItemDelegateSafeCloseable.getItem(
+				postAccountChannelShippingOption.getId());
 
-		assertEquals(
-			getAccountChannelShippingOption,
-			AccountChannelShippingOptionSerDes.toDTO(item.toString()));
+			assertEquals(
+				getAccountChannelShippingOption,
+				AccountChannelShippingOptionSerDes.toDTO(item.toString()));
+		}
 	}
 
 	protected HttpServletRequest
@@ -1304,27 +1311,32 @@ public abstract class BaseAccountChannelShippingOptionResourceTestCase {
 				String... parameters)
 		throws Exception {
 
-		ImportTaskResource importTaskResource = ImportTaskResource.builder(
-		).authentication(
-			_testCompanyAdminUser.getEmailAddress(),
-			PropsValues.DEFAULT_ADMIN_PASSWORD
-		).endpoint(
-			testCompany.getVirtualHostname(),
-			PortalUtil.getPortalServerPort(false), "http"
-		).parameters(
-			parameters
-		).build();
+		HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
 
-		HttpResponse httpResponse =
-			importTaskResource.deleteImportTaskHttpResponse(
-				"com.liferay.headless.commerce.admin.account.dto.v1_0.AccountChannelShippingOption",
-				null, null, null, null,
-				JSONUtil.putAll(
-					JSONUtil.put(
-						"externalReferenceCode", () -> externalReferenceCode
-					).put(
-						"id", () -> id
-					)));
+		httpInvoker.body(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"externalReferenceCode", () -> externalReferenceCode
+				).put(
+					"id", () -> id
+				)
+			).toString(),
+			"application/json");
+		httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
+		for (int i = 0; i < parameters.length; i += 2) {
+			httpInvoker.parameter(parameters[i], parameters[i + 1]);
+		}
+
+		httpInvoker.path(
+			"http://" + testCompany.getVirtualHostname() + ":" +
+				PortalUtil.getPortalServerPort(false) +
+					"/o/headless-batch-engine/v1.0/import-task/com.liferay.headless.commerce.admin.account.dto.v1_0.AccountChannelShippingOption");
+		httpInvoker.userNameAndPassword(
+			_testCompanyAdminUser.getEmailAddress() + ":" +
+				PropsValues.DEFAULT_ADMIN_PASSWORD);
+
+		HttpInvoker.HttpResponse httpResponse = httpInvoker.invoke();
 
 		Assert.assertEquals(expectedStatusCode, httpResponse.getStatusCode());
 
@@ -1493,6 +1505,19 @@ public abstract class BaseAccountChannelShippingOptionResourceTestCase {
 
 			if (Objects.equals("channelId", additionalAssertFieldName)) {
 				if (accountChannelShippingOption.getChannelId() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
+					"shippingMethodExternalReferenceCode",
+					additionalAssertFieldName)) {
+
+				if (accountChannelShippingOption.
+						getShippingMethodExternalReferenceCode() == null) {
+
 					valid = false;
 				}
 
@@ -1735,6 +1760,22 @@ public abstract class BaseAccountChannelShippingOptionResourceTestCase {
 				if (!Objects.deepEquals(
 						accountChannelShippingOption1.getId(),
 						accountChannelShippingOption2.getId())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
+					"shippingMethodExternalReferenceCode",
+					additionalAssertFieldName)) {
+
+				if (!Objects.deepEquals(
+						accountChannelShippingOption1.
+							getShippingMethodExternalReferenceCode(),
+						accountChannelShippingOption2.
+							getShippingMethodExternalReferenceCode())) {
 
 					return false;
 				}
@@ -2014,6 +2055,54 @@ public abstract class BaseAccountChannelShippingOptionResourceTestCase {
 				"Invalid entity field " + entityFieldName);
 		}
 
+		if (entityFieldName.equals("shippingMethodExternalReferenceCode")) {
+			Object object =
+				accountChannelShippingOption.
+					getShippingMethodExternalReferenceCode();
+
+			String value = String.valueOf(object);
+
+			if (operator.equals("contains")) {
+				sb = new StringBundler();
+
+				sb.append("contains(");
+				sb.append(entityFieldName);
+				sb.append(",'");
+
+				if ((object != null) && (value.length() > 2)) {
+					sb.append(value.substring(1, value.length() - 1));
+				}
+				else {
+					sb.append(value);
+				}
+
+				sb.append("')");
+			}
+			else if (operator.equals("startswith")) {
+				sb = new StringBundler();
+
+				sb.append("startswith(");
+				sb.append(entityFieldName);
+				sb.append(",'");
+
+				if ((object != null) && (value.length() > 1)) {
+					sb.append(value.substring(0, value.length() - 1));
+				}
+				else {
+					sb.append(value);
+				}
+
+				sb.append("')");
+			}
+			else {
+				sb.append("'");
+				sb.append(value);
+				sb.append("'");
+			}
+
+			return sb.toString();
+		}
+
 		if (entityFieldName.equals("shippingMethodId")) {
 			throw new IllegalArgumentException(
 				"Invalid entity field " + entityFieldName);
@@ -2172,6 +2261,8 @@ public abstract class BaseAccountChannelShippingOptionResourceTestCase {
 					RandomTestUtil.randomString());
 				channelId = RandomTestUtil.randomLong();
 				id = RandomTestUtil.randomLong();
+				shippingMethodExternalReferenceCode = StringUtil.toLowerCase(
+					RandomTestUtil.randomString());
 				shippingMethodId = RandomTestUtil.randomLong();
 				shippingMethodKey = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
@@ -2451,11 +2542,8 @@ public abstract class BaseAccountChannelShippingOptionResourceTestCase {
 	private ScopeChecker _scopeChecker;
 
 	@Inject
-	private UserLocalService _userLocalService;
-
-	@Inject
 	private VulcanCRUDItemDelegateBuilderRegistry
 		_vulcanCRUDItemDelegateBuilderRegistry;
 
 }
-// LIFERAY-REST-BUILDER-HASH:2146386553
+// LIFERAY-REST-BUILDER-HASH:1270307628

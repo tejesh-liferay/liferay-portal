@@ -23,16 +23,20 @@ function main {
 		aws
 		aws-infrastructure-provider
 		aws-marketplace
+		aws-platform-node-pools
 		azure
 		azure-infrastructure-provider
+		azure-platform-node-pools
+		client-extension
 		default
 		dxp-operator
 		gcp
-		gcp-infrastructure
 		gcp-infrastructure-provider
 		infrastructure
 		observability
-		platform
+		observability-paas
+		platform-base-config
+		platform-base-operators
 		platform-components
 	)
 
@@ -56,12 +60,22 @@ function main {
 
 		if [[ ${test_files} ]]
 		then
-			helm dependency update "${cloud_dir}/helm/${chart}"
+			"${cloud_dir}/scripts/update_helm_dependencies.sh" "${cloud_dir}/helm/${chart}"
 
 			helm unittest \
 				--output-file "${test_reports_dir}/helm-unittest-${chart}.xml" \
 				--output-type JUnit \
 				"${cloud_dir}/helm/${chart}"
+		fi
+
+		if [[ ${chart} == platform-components ]]
+		then
+			"${cloud_dir}/scripts/tests/client_extension_applicationset_test.sh"
+		fi
+
+		if [[ ${chart} == infrastructure ]] || [[ ${chart} == platform-components ]]
+		then
+			"${cloud_dir}/scripts/tests/infrastructure_values_schema_test.sh"
 		fi
 	done
 }

@@ -39,7 +39,15 @@ export default function FileContainer({
 							}
 						}}
 					>
-						{attachment.title}
+						<span className="font-weight-semi-bold small">
+							{attachment.title}
+						</span>
+
+						{attachment.formattedSize && (
+							<span className="d-block small text-secondary">
+								{attachment.formattedSize}
+							</span>
+						)}
 					</ClayButton>
 
 					{Liferay.ThemeDisplay.isSignedIn() &&

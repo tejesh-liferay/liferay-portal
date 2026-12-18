@@ -47,7 +47,7 @@
 
 	<liferay-ui:search-container-row
 		className="com.liferay.asset.link.model.AssetLink"
-		keyProperty="entryId2"
+		keyPropertyName="entryId2"
 		modelVar="assetLink"
 	>
 
@@ -63,7 +63,7 @@
 			</div>
 
 			<p class="list-group-subtitle">
-				<%= inputAssetLinksDisplayContext.getAssetType(assetLinkEntry) %>
+				<%= HtmlUtil.escape(inputAssetLinksDisplayContext.getAssetType(assetLinkEntry)) %>
 			</p>
 
 			<p class="list-group-subtitle">

@@ -87,15 +87,6 @@ public class NotificationRecipientSettingLocalServiceUtil {
 			notificationRecipientId, notificationTemplate, recipients, user);
 	}
 
-	public static List<NotificationRecipientSetting>
-		createNotificationRecipientSettings(
-			long notificationRecipientId, Object[] recipients,
-			com.liferay.portal.kernel.model.User user) {
-
-		return getService().createNotificationRecipientSettings(
-			notificationRecipientId, recipients, user);
-	}
-
 	/**
 	 * @throws PortalException
 	 */
@@ -244,14 +235,6 @@ public class NotificationRecipientSettingLocalServiceUtil {
 
 		return getService().fetchNotificationRecipientSetting(
 			notificationRecipientSettingId);
-	}
-
-	public static NotificationRecipientSetting
-		fetchNotificationRecipientSetting(
-			long notificationRecipientId, String name) {
-
-		return getService().fetchNotificationRecipientSetting(
-			notificationRecipientId, name);
 	}
 
 	/**
@@ -409,4 +392,4 @@ public class NotificationRecipientSettingLocalServiceUtil {
 			NotificationRecipientSettingLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1942942686
+// LIFERAY-SERVICE-BUILDER-HASH:1406514440

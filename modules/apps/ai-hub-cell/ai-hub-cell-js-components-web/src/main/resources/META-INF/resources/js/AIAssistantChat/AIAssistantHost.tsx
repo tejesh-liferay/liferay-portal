@@ -20,6 +20,7 @@ import {
 	close,
 	getState,
 	releaseHost,
+	setExpanded,
 	subscribe,
 } from './AIAssistant';
 import AIAssistantChatBody from './AIAssistantChatBody';
@@ -30,21 +31,25 @@ import useAIChat from './useAIChat';
 import './chat.scss';
 
 const AIAssistantHost: React.FC = () => {
-	const {command} = useSyncExternalStore(subscribe, getState);
+	const {command, expanded} = useSyncExternalStore(subscribe, getState);
 
 	const [lastCommand, setLastCommand] =
 		useState<AIAssistantOpenCommand | null>(null);
 
-	const [openedByEvent, setOpenedByEvent] = useState<boolean>(false);
+	const [sessionCommand, setSessionCommand] =
+		useState<AIAssistantOpenCommand | null>(null);
 
-	const [expanded, setExpanded] = useState<boolean>(false);
+	const [openedByEvent, setOpenedByEvent] = useState<boolean>(false);
 
 	const [anchorElement, setAnchorElement] = useState<HTMLElement | null>(
 		null
 	);
 
+	const [containerElement, setContainerElement] =
+		useState<HTMLElement | null>(null);
+
 	// Drives Clay's SidePanel open prop. It starts false so the panel mounts
-	// closed and then opens on the next frame, letting Clay play its own
+	// closed and then opens once mounted, letting Clay play its own
 	// slide-in instead of appearing already open.
 
 	const [sidebarMounted, setSidebarMounted] = useState<boolean>(false);
@@ -73,22 +78,26 @@ const AIAssistantHost: React.FC = () => {
 			if (command.newSession && sessionActiveRef.current) {
 				setSessionKey((previousSessionKey) => previousSessionKey + 1);
 			}
+			if (command.newSession || !sessionActiveRef.current) {
+				setSessionCommand(command);
+			}
 			sessionActiveRef.current = true;
 			setLastCommand(command);
-			setExpanded(false);
 		}
 		setOpenedByEvent(false);
 	}, [command]);
 
 	const activeCommand = command ?? lastCommand;
 	const anchorId = activeCommand?.anchorId;
+	const containerId = activeCommand?.containerId;
+	const startCommand = sessionCommand ?? command;
 	const triggerId = activeCommand?.triggerId;
 
 	const isOpen = command !== null || openedByEvent;
 
 	const collapsible = activeCommand?.presentation === 'dropdown';
-	const showSidebar = isOpen && (!collapsible || expanded);
 	const showDropdown = isOpen && collapsible && !expanded;
+	const showSidebar = isOpen && !containerId && (!collapsible || expanded);
 
 	useEffect(() => {
 		const element = anchorId ? document.getElementById(anchorId) : null;
@@ -97,6 +106,22 @@ const AIAssistantHost: React.FC = () => {
 
 		setAnchorElement(element);
 	}, [anchorId]);
+
+	useEffect(() => {
+		if (!containerId || !isOpen || showDropdown) {
+			setContainerElement(null);
+
+			return;
+		}
+
+		const element = document.getElementById(containerId);
+
+		if (!element) {
+			console.warn(`AI Assistant container ${containerId} was not found`);
+		}
+
+		setContainerElement(element);
+	}, [containerId, isOpen, showDropdown]);
 
 	useEffect(() => {
 		triggerElementRef.current = triggerId
@@ -111,14 +136,8 @@ const AIAssistantHost: React.FC = () => {
 	}, [showSidebar]);
 
 	useEffect(() => {
-		if (showSidebar) {
-			const frame = requestAnimationFrame(() => setSidebarOpen(true));
-
-			return () => cancelAnimationFrame(frame);
-		}
-
-		setSidebarOpen(false);
-	}, [showSidebar]);
+		setSidebarOpen(showSidebar && sidebarMounted);
+	}, [showSidebar, sidebarMounted]);
 
 	const handleClose = () => {
 		setOpenedByEvent(false);
@@ -143,7 +162,7 @@ const AIAssistantHost: React.FC = () => {
 		enableFreeFormCategorization:
 			activeCommand?.enableFreeFormCategorization,
 		getContext: activeCommand?.getContext,
-		initialMessage: activeCommand?.initialMessage,
+		initialMessage: startCommand?.initialMessage,
 		instructionDefinitionScope:
 			activeCommand?.instructionDefinitionScope ?? '',
 		onAction: activeCommand?.onAction,
@@ -156,8 +175,9 @@ const AIAssistantHost: React.FC = () => {
 	const chatBody = (
 		<AIAssistantChatBody
 			chat={chat}
+			greeting={startCommand?.greeting}
 			quickActions={activeCommand?.quickActions}
-			showGreeting={!activeCommand?.initialMessage}
+			showGreeting={!startCommand?.initialMessage}
 		/>
 	);
 
@@ -200,6 +220,29 @@ const AIAssistantHost: React.FC = () => {
 						/>
 					</div>
 				</ClayDropDown.Menu>
+			)}
+
+			{containerElement && (
+				<ReactPortal container={containerElement} wrapper={false}>
+					<div
+						aria-label={Liferay.Language.get('ai-assistant')}
+						className="ai-assistant ai-assistant-chat__embedded-container"
+						role="complementary"
+					>
+						<AIAssistantPanelHeader
+							expanded
+							onClose={handleClose}
+							onToggleExpanded={
+								collapsible ? handleCollapse : undefined
+							}
+						/>
+
+						<div
+							className="ai-assistant-chat__body-slot"
+							ref={mountBodyNode}
+						/>
+					</div>
+				</ReactPortal>
 			)}
 
 			{sidebarMounted && (

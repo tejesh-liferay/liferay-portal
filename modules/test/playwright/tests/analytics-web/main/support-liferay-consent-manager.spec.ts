@@ -51,7 +51,9 @@ async function changeCookiePreference({
 }) {
 	await systemSettingsPage.goToSystemSetting('Privacy', 'Consent Manager');
 
-	const cookieBannerCheckbox = await page.getByLabel('Enabled');
+	const cookieBannerCheckbox = await page.getByLabel('Enabled', {
+		exact: true,
+	});
 
 	if (enableCookieBanner) {
 		await cookieBannerCheckbox.check();
@@ -78,6 +80,15 @@ async function changeCookiePreference({
 	publishButton.click();
 
 	await waitForAlert(page, `Success:Your request completed successfully.`);
+
+	if (enableCookieBanner) {
+		await page.getByRole('button', {name: 'Activate'}).click();
+
+		await waitForAlert(
+			page,
+			`Success:Your request completed successfully.`
+		);
+	}
 }
 
 async function connectACToDXP({

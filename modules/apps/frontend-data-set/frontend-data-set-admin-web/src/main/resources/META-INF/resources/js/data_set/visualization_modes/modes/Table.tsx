@@ -15,16 +15,18 @@ import {
 	IClientExtensionRenderer,
 	IInternalRenderer,
 } from '@liferay/frontend-data-set-web';
-import {InputLocalized, openModal} from 'frontend-js-components-web';
+import {
+	Highlight,
+	InputLocalized,
+	OrderableTable,
+	openModal,
+} from 'frontend-js-components-web';
 import {fetch} from 'frontend-js-web';
-import fuzzy from 'fuzzy';
 import React, {useEffect, useState} from 'react';
 
 import FieldSelectModalContent from '../../../components/AddDataSourceFieldsModalContent';
-import OrderableTable from '../../../components/OrderableTable';
 import {
 	DEFAULT_FETCH_HEADERS,
-	FUZZY_OPTIONS,
 	OBJECT_RELATIONSHIP,
 	PAGE_SIZE,
 } from '../../../utils/constants';
@@ -39,6 +41,7 @@ import ClayAlert from '@clayui/alert';
 import ClayIcon from '@clayui/icon';
 
 import getDataSetResourceURL from '../../../utils/getDataSetResourceURL';
+import getDeselectedTableSectionIds from '../../../utils/getDeselectedTableSectionIds';
 import sortItems from '../../../utils/sortItems';
 import {
 	EFieldType,
@@ -98,19 +101,9 @@ const RendererLabelCellRendererComponent = ({
 		rendererName: item.renderer,
 	});
 
-	const fuzzyMatch = fuzzy.match(query, itemFieldValue, FUZZY_OPTIONS);
-
 	return (
 		<span>
-			{fuzzyMatch ? (
-				<span
-					dangerouslySetInnerHTML={{
-						__html: fuzzyMatch.rendered,
-					}}
-				/>
-			) : (
-				<span>{itemFieldValue}</span>
-			)}
+			<Highlight query={query} text={itemFieldValue} />
 		</span>
 	);
 };
@@ -474,9 +467,11 @@ function Table(props: IDataSetSectionProps & {title?: string}) {
 
 	const saveDataSetTableColumns = async ({
 		closeModal,
+		deletionIds = [],
 		fields,
 	}: {
 		closeModal: Function;
+		deletionIds?: Array<string>;
 		fields: Array<IField>;
 	}) => {
 		setSaveButtonDisabled(true);
@@ -505,6 +500,10 @@ function Table(props: IDataSetSectionProps & {title?: string}) {
 		);
 
 		formData.append(`${namespace}dataSetId`, dataSet.id);
+
+		deletionIds.forEach((deletionId) => {
+			formData.append(`${namespace}deletionIds`, deletionId);
+		});
 
 		const response = await fetch(saveDataSetTableSectionsURL, {
 			body: formData,
@@ -596,6 +595,11 @@ function Table(props: IDataSetSectionProps & {title?: string}) {
 					}) => {
 						saveDataSetTableColumns({
 							closeModal,
+							deletionIds: getDeselectedTableSectionIds({
+								fieldTreeItems,
+								selectedFields,
+								tableSections: tableSections ?? [],
+							}),
 							fields: selectedFields,
 						});
 					}}
@@ -741,15 +745,16 @@ function Table(props: IDataSetSectionProps & {title?: string}) {
 						name: 'sortable',
 					},
 				]}
+				getItemId={(item) => item.externalReferenceCode}
 				items={tableSections}
 				noItemsButtonLabel={Liferay.Language.get('add-fields')}
 				noItemsDescription={Liferay.Language.get(
 					'add-fields-to-show-in-your-view'
 				)}
 				noItemsTitle={Liferay.Language.get('no-fields-added-yet')}
-				onOrderChange={({order}: {order: string}) => {
+				onOrderChange={({order}) => {
 					updateFDSFieldsOrder({
-						tableSectionsOrder: order,
+						tableSectionsOrder: order.join(','),
 					});
 				}}
 				title={title}

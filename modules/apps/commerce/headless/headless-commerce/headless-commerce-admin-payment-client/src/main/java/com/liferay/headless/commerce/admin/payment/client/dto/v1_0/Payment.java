@@ -156,6 +156,31 @@ public class Payment implements Cloneable, Serializable {
 
 	protected String cancelURL;
 
+	public String getChannelExternalReferenceCode() {
+		return channelExternalReferenceCode;
+	}
+
+	public void setChannelExternalReferenceCode(
+		String channelExternalReferenceCode) {
+
+		this.channelExternalReferenceCode = channelExternalReferenceCode;
+	}
+
+	public void setChannelExternalReferenceCode(
+		UnsafeSupplier<String, Exception>
+			channelExternalReferenceCodeUnsafeSupplier) {
+
+		try {
+			channelExternalReferenceCode =
+				channelExternalReferenceCodeUnsafeSupplier.get();
+		}
+		catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	protected String channelExternalReferenceCode;
+
 	public Long getChannelId() {
 		return channelId;
 	}
@@ -218,6 +243,27 @@ public class Payment implements Cloneable, Serializable {
 	}
 
 	protected Date createDate;
+
+	public Creator getCreator() {
+		return creator;
+	}
+
+	public void setCreator(Creator creator) {
+		this.creator = creator;
+	}
+
+	public void setCreator(
+		UnsafeSupplier<Creator, Exception> creatorUnsafeSupplier) {
+
+		try {
+			creator = creatorUnsafeSupplier.get();
+		}
+		catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	protected Creator creator;
 
 	public String getCurrencyCode() {
 		return currencyCode;
@@ -285,6 +331,48 @@ public class Payment implements Cloneable, Serializable {
 	}
 
 	protected Long currencyId;
+
+	public Date getDateCreated() {
+		return dateCreated;
+	}
+
+	public void setDateCreated(Date dateCreated) {
+		this.dateCreated = dateCreated;
+	}
+
+	public void setDateCreated(
+		UnsafeSupplier<Date, Exception> dateCreatedUnsafeSupplier) {
+
+		try {
+			dateCreated = dateCreatedUnsafeSupplier.get();
+		}
+		catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	protected Date dateCreated;
+
+	public Date getDateModified() {
+		return dateModified;
+	}
+
+	public void setDateModified(Date dateModified) {
+		this.dateModified = dateModified;
+	}
+
+	public void setDateModified(
+		UnsafeSupplier<Date, Exception> dateModifiedUnsafeSupplier) {
+
+		try {
+			dateModified = dateModifiedUnsafeSupplier.get();
+		}
+		catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	protected Date dateModified;
 
 	public String getErrorMessages() {
 		return errorMessages;
@@ -474,6 +562,38 @@ public class Payment implements Cloneable, Serializable {
 
 	protected Status paymentStatusStatus;
 
+	public
+		com.liferay.headless.commerce.admin.payment.client.permission.
+			Permission[] getPermissions() {
+
+		return permissions;
+	}
+
+	public void setPermissions(
+		com.liferay.headless.commerce.admin.payment.client.permission.
+			Permission[] permissions) {
+
+		this.permissions = permissions;
+	}
+
+	public void setPermissions(
+		UnsafeSupplier
+			<com.liferay.headless.commerce.admin.payment.client.permission.
+				Permission[],
+			 Exception> permissionsUnsafeSupplier) {
+
+		try {
+			permissions = permissionsUnsafeSupplier.get();
+		}
+		catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	protected
+		com.liferay.headless.commerce.admin.payment.client.permission.
+			Permission[] permissions;
+
 	public String getReasonKey() {
 		return reasonKey;
 	}
@@ -537,6 +657,32 @@ public class Payment implements Cloneable, Serializable {
 	}
 
 	protected String redirectURL;
+
+	public String getRelatedItemExternalReferenceCode() {
+		return relatedItemExternalReferenceCode;
+	}
+
+	public void setRelatedItemExternalReferenceCode(
+		String relatedItemExternalReferenceCode) {
+
+		this.relatedItemExternalReferenceCode =
+			relatedItemExternalReferenceCode;
+	}
+
+	public void setRelatedItemExternalReferenceCode(
+		UnsafeSupplier<String, Exception>
+			relatedItemExternalReferenceCodeUnsafeSupplier) {
+
+		try {
+			relatedItemExternalReferenceCode =
+				relatedItemExternalReferenceCodeUnsafeSupplier.get();
+		}
+		catch (Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	protected String relatedItemExternalReferenceCode;
 
 	public Long getRelatedItemId() {
 		return relatedItemId;
@@ -694,4 +840,4 @@ public class Payment implements Cloneable, Serializable {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-2089370623
+// LIFERAY-REST-BUILDER-HASH:-329236768

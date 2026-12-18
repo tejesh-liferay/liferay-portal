@@ -10,6 +10,7 @@ import com.liferay.document.library.kernel.util.DLValidatorUtil;
 import com.liferay.petra.io.unsync.UnsyncByteArrayInputStream;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.image.ImageToolUtil;
+import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.exception.ImageTypeException;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.SystemException;
@@ -18,6 +19,7 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.Image;
 import com.liferay.portal.kernel.module.service.Snapshot;
+import com.liferay.portal.kernel.util.FileUtil;
 import com.liferay.portal.kernel.util.GroupThreadLocal;
 import com.liferay.portal.kernel.util.MimeTypesUtil;
 import com.liferay.portal.kernel.webserver.WebServerServletTokenUtil;
@@ -27,8 +29,8 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 
+import java.util.Arrays;
 import java.util.Date;
-import java.util.List;
 
 /**
  * @author Brian Wing Shun Chan
@@ -97,29 +99,31 @@ public class ImageLocalServiceImpl extends ImageLocalServiceBaseImpl {
 	}
 
 	@Override
-	public Image getImageOrDefault(long imageId) {
+	public Image moveImage(long imageId, byte[] bytes) throws PortalException {
 		Image image = fetchImage(imageId);
 
-		if (image != null) {
-			return image;
+		if (CTCollectionThreadLocal.isProductionMode() && (image != null) &&
+			(image.getSize() == bytes.length)) {
+
+			Store store = _storeSnapshot.get();
+
+			try (InputStream inputStream = store.getFileAsStream(
+					image.getCompanyId(), _REPOSITORY_ID,
+					_getFileName(image.getImageId(), image.getType()),
+					StringPool.BLANK)) {
+
+				if (Arrays.equals(bytes, FileUtil.getBytes(inputStream))) {
+					return image;
+				}
+			}
+			catch (IOException | PortalException | SystemException exception) {
+				if (_log.isDebugEnabled()) {
+					_log.debug(exception);
+				}
+			}
 		}
 
-		return ImageToolUtil.getDefaultSpacer();
-	}
-
-	@Override
-	public List<Image> getImages() {
-		return imagePersistence.findAll();
-	}
-
-	@Override
-	public List<Image> getImagesBySize(int size) {
-		return imagePersistence.findByLtSize(size);
-	}
-
-	@Override
-	public Image moveImage(long imageId, byte[] bytes) throws PortalException {
-		Image image = updateImage(
+		image = updateImage(
 			_getImageCompanyId(imageId), counterLocalService.increment(),
 			bytes);
 

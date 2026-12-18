@@ -11,6 +11,7 @@ import com.liferay.change.tracking.model.CTCollection;
 import com.liferay.change.tracking.rest.client.dto.v1_0.CTEntry;
 import com.liferay.change.tracking.rest.client.pagination.Page;
 import com.liferay.change.tracking.rest.client.pagination.Pagination;
+import com.liferay.change.tracking.rest.client.resource.v1_0.CTEntryResource;
 import com.liferay.change.tracking.service.CTCollectionLocalService;
 import com.liferay.change.tracking.service.CTEntryLocalService;
 import com.liferay.change.tracking.spi.history.CTCollectionHistoryProvider;
@@ -27,9 +28,6 @@ import com.liferay.knowledge.base.test.util.KBTestUtil;
 import com.liferay.petra.function.UnsafeTriConsumer;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
-import com.liferay.portal.kernel.messaging.Destination;
-import com.liferay.portal.kernel.messaging.DestinationStatistics;
-import com.liferay.portal.kernel.messaging.MessageBusUtil;
 import com.liferay.portal.kernel.model.Address;
 import com.liferay.portal.kernel.model.Contact;
 import com.liferay.portal.kernel.model.ListTypeConstants;
@@ -37,13 +35,19 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.AddressLocalService;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.ListTypeLocalService;
+import com.liferay.portal.kernel.test.rule.Sync;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.odata.entity.EntityField;
 import com.liferay.portal.test.rule.Inject;
+
+import jakarta.ws.rs.core.Response;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -62,6 +66,7 @@ import org.junit.runner.RunWith;
  * @author Pei-Jung Lan
  */
 @RunWith(Arquillian.class)
+@Sync(destinationNames = CTDestinationNames.CT_ENTRY_REINDEX)
 public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 
 	@Before
@@ -73,6 +78,20 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 			JournalArticle.class);
 		_kbArticleClassNameId = _classNameLocalService.getClassNameId(
 			KBArticle.class);
+
+		String password = RandomTestUtil.randomString();
+
+		_user = UserTestUtil.addUser(testCompany, password);
+
+		_userCTEntryResource = CTEntryResource.builder(
+		).authentication(
+			_user.getEmailAddress(), password
+		).endpoint(
+			testCompany.getVirtualHostname(),
+			PortalUtil.getPortalServerPort(false), "http"
+		).locale(
+			LocaleUtil.getDefault()
+		).build();
 	}
 
 	@After
@@ -92,6 +111,8 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 	@Override
 	@Test
 	public void testGetCTEntriesHistoryPage() throws Exception {
+		super.testGetCTEntriesHistoryPage();
+
 		JournalArticle journalArticle1 = JournalTestUtil.addArticle(
 			testGroup.getGroupId(),
 			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
@@ -104,8 +125,6 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 
 		JournalArticle journalArticle2 = JournalTestUtil.addArticle(
 			testGroup.getGroupId(), journalFolder.getFolderId());
-
-		_waitForReindex();
 
 		Page<CTEntry> page = ctEntryResource.getCTEntriesHistoryPage(
 			_journalArticleClassNameId, null, null, testGroup.getGroupId(),
@@ -124,8 +143,6 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 			_getCTCollectionId(), journalArticle2);
 
 		List<CTEntry> ctEntries = Arrays.asList(ctEntry1, ctEntry2, ctEntry3);
-
-		_waitForReindex();
 
 		page = ctEntryResource.getCTEntriesHistoryPage(
 			_journalArticleClassNameId, journalArticle1.getId(), null,
@@ -158,6 +175,8 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 		_assertGetCTEntriesHistoryPageInPublicationContext(
 			_kbArticleClassNameId, ctEntry4.getModelClassPK(), ctCollectionId2,
 			ctEntry4, ctEntry5);
+
+		_testGetCTEntriesHistoryPageWithoutPermission();
 	}
 
 	@Override
@@ -262,14 +281,34 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 
 		Map<String, Map<String, String>> actions = ctEntry.getActions();
 
-		Assert.assertEquals(actions.toString(), 6, actions.size());
-
 		Assert.assertTrue(actions.containsKey("checkout"));
 		Assert.assertTrue(actions.containsKey("delete"));
 		Assert.assertTrue(actions.containsKey("get"));
 		Assert.assertTrue(actions.containsKey("move-changes"));
 		Assert.assertTrue(actions.containsKey("update"));
 		Assert.assertTrue(actions.containsKey("view-discard"));
+		Assert.assertEquals(actions.toString(), 6, actions.size());
+
+		_testGetCTEntryWithoutPermission();
+	}
+
+	@Override
+	@Test
+	public void testGetCtCollectionCTEntriesPage() throws Exception {
+		super.testGetCtCollectionCTEntriesPage();
+
+		_testGetCtCollectionCTEntriesPageWithoutPermission();
+	}
+
+	@Override
+	@Test
+	public void testGetCtCollectionCTEntryByModelClassNameByModelClassPkModelClassPK()
+		throws Exception {
+
+		super.
+			testGetCtCollectionCTEntryByModelClassNameByModelClassPkModelClassPK();
+
+		_testGetCtCollectionCTEntryByModelClassNameByModelClassPKModelClassPKWithoutPermission();
 	}
 
 	@Override
@@ -593,8 +632,6 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 				_classNameLocalService.getClassNameId(Address.class),
 				address.getAddressId());
 
-		_waitForReindex();
-
 		return ctEntryResource.getCTEntry(serviceBuilderCTEntry.getCtEntryId());
 	}
 
@@ -625,8 +662,6 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 			ctCollectionHistoryProvider.getCTEntry(
 				ctCollectionId, _journalArticleClassNameId,
 				journalArticle.getId());
-
-		_waitForReindex();
 
 		return ctEntryResource.getCTEntry(serviceBuilderCTEntry.getCtEntryId());
 	}
@@ -659,8 +694,6 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 				ctCollectionId, _kbArticleClassNameId,
 				kbArticle.getKbArticleId());
 
-		_waitForReindex();
-
 		return ctEntryResource.getCTEntry(serviceBuilderCTEntry.getCtEntryId());
 	}
 
@@ -686,8 +719,12 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 	}
 
 	private long _getCTCollectionId() throws Exception {
+		return _getCTCollectionId(testCompany.getUserId());
+	}
+
+	private long _getCTCollectionId(long userId) throws Exception {
 		CTCollection ctCollection = _ctCollectionLocalService.addCTCollection(
-			null, testCompany.getCompanyId(), testCompany.getUserId(), 0,
+			null, testCompany.getCompanyId(), userId, 0,
 			RandomTestUtil.randomString(), RandomTestUtil.randomString());
 
 		_ctCollections.add(ctCollection);
@@ -695,26 +732,117 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 		return ctCollection.getCtCollectionId();
 	}
 
-	private void _waitForReindex() throws Exception {
-		Destination destination = MessageBusUtil.getDestination(
-			CTDestinationNames.CT_ENTRY_REINDEX);
+	private void _testGetCTEntriesHistoryPageWithoutPermission()
+		throws Exception {
 
-		DestinationStatistics destinationStatistics =
-			destination.getDestinationStatistics();
+		JournalArticle journalArticle = JournalTestUtil.addArticle(
+			testGroup.getGroupId(),
+			JournalFolderConstants.DEFAULT_PARENT_FOLDER_ID);
 
-		int i = 0;
+		CTEntry ctEntry1 = _addJournalArticleCTEntry(
+			_getCTCollectionId(), journalArticle);
 
-		while ((destinationStatistics.getActiveThreadCount() > 0) ||
-			   (destinationStatistics.getPendingMessageCount() > 0)) {
+		Page<CTEntry> page = _userCTEntryResource.getCTEntriesHistoryPage(
+			_journalArticleClassNameId, journalArticle.getId(), null,
+			testGroup.getGroupId(), null, Pagination.of(1, 10), null);
 
-			if (i++ > 60) {
-				break;
-			}
+		Assert.assertEquals(0, page.getTotalCount());
 
-			Thread.sleep(500);
+		CTEntry ctEntry2 = _addJournalArticleCTEntry(
+			_getCTCollectionId(_user.getUserId()), journalArticle);
 
-			destinationStatistics = destination.getDestinationStatistics();
-		}
+		page = _userCTEntryResource.getCTEntriesHistoryPage(
+			_journalArticleClassNameId, journalArticle.getId(), null,
+			testGroup.getGroupId(), null, Pagination.of(1, 10), null);
+
+		assertContains(ctEntry2, (List<CTEntry>)page.getItems());
+		Assert.assertEquals(1, page.getTotalCount());
+
+		page = ctEntryResource.getCTEntriesHistoryPage(
+			_journalArticleClassNameId, journalArticle.getId(), null,
+			testGroup.getGroupId(), null, Pagination.of(1, 10), null);
+
+		assertEqualsIgnoringOrder(
+			Arrays.asList(ctEntry1, ctEntry2), (List<CTEntry>)page.getItems());
+		Assert.assertEquals(2, page.getTotalCount());
+	}
+
+	private void _testGetCTEntryWithoutPermission() throws Exception {
+		CTEntry ctEntry1 = _addCTEntry(
+			_getCTCollectionId(), RandomTestUtil.randomString());
+
+		assertHttpResponseStatusCode(
+			Response.Status.NOT_FOUND.getStatusCode(),
+			_userCTEntryResource.getCTEntryHttpResponse(ctEntry1.getId()));
+
+		CTEntry ctEntry2 = _addCTEntry(
+			_getCTCollectionId(_user.getUserId()),
+			RandomTestUtil.randomString());
+
+		assertEquals(
+			ctEntry2, _userCTEntryResource.getCTEntry(ctEntry2.getId()));
+	}
+
+	private void _testGetCtCollectionCTEntriesPageWithoutPermission()
+		throws Exception {
+
+		long ctCollectionId1 = _getCTCollectionId();
+
+		assertHttpResponseStatusCode(
+			Response.Status.NOT_FOUND.getStatusCode(),
+			_userCTEntryResource.getCtCollectionCTEntriesPageHttpResponse(
+				ctCollectionId1, null, null, null, null, null));
+
+		_addCTEntry(ctCollectionId1, RandomTestUtil.randomString());
+
+		assertHttpResponseStatusCode(
+			Response.Status.NOT_FOUND.getStatusCode(),
+			_userCTEntryResource.getCtCollectionCTEntriesPageHttpResponse(
+				ctCollectionId1, null, null, null, null, null));
+
+		long ctCollectionId2 = _getCTCollectionId(_user.getUserId());
+
+		CTEntry ctEntry = _addCTEntry(
+			ctCollectionId2, RandomTestUtil.randomString());
+
+		Page<CTEntry> page = _userCTEntryResource.getCtCollectionCTEntriesPage(
+			ctCollectionId2, null, null, null, null, null);
+
+		assertContains(ctEntry, (List<CTEntry>)page.getItems());
+	}
+
+	private void _testGetCtCollectionCTEntryByModelClassNameByModelClassPKModelClassPKWithoutPermission()
+		throws Exception {
+
+		long ctCollectionId1 = _getCTCollectionId();
+
+		CTEntry ctEntry1 = _addCTEntry(
+			ctCollectionId1, RandomTestUtil.randomString());
+
+		assertHttpResponseStatusCode(
+			Response.Status.NOT_FOUND.getStatusCode(),
+			_userCTEntryResource.
+				getCtCollectionCTEntryByModelClassNameByModelClassPkModelClassPKHttpResponse(
+					ctCollectionId1, ctEntry1.getModelClassNameId(),
+					RandomTestUtil.randomLong()));
+		assertHttpResponseStatusCode(
+			Response.Status.NOT_FOUND.getStatusCode(),
+			_userCTEntryResource.
+				getCtCollectionCTEntryByModelClassNameByModelClassPkModelClassPKHttpResponse(
+					ctCollectionId1, ctEntry1.getModelClassNameId(),
+					ctEntry1.getModelClassPK()));
+
+		long ctCollectionId2 = _getCTCollectionId(_user.getUserId());
+
+		CTEntry ctEntry2 = _addCTEntry(
+			ctCollectionId2, RandomTestUtil.randomString());
+
+		assertEquals(
+			ctEntry2,
+			_userCTEntryResource.
+				getCtCollectionCTEntryByModelClassNameByModelClassPkModelClassPK(
+					ctCollectionId2, ctEntry2.getModelClassNameId(),
+					ctEntry2.getModelClassPK()));
 	}
 
 	@Inject
@@ -747,5 +875,8 @@ public class CTEntryResourceTest extends BaseCTEntryResourceTestCase {
 
 	@Inject
 	private ListTypeLocalService _listTypeLocalService;
+
+	private User _user;
+	private CTEntryResource _userCTEntryResource;
 
 }

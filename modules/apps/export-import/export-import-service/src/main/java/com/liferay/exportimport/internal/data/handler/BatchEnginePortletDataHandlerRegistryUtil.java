@@ -5,6 +5,8 @@
 
 package com.liferay.exportimport.internal.data.handler;
 
+import com.liferay.exportimport.kernel.lar.PortletDataContext;
+
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -58,6 +60,23 @@ public class BatchEnginePortletDataHandlerRegistryUtil {
 		return _isAllowed(companyId, portletId);
 	}
 
+	public static boolean isCompanyGroupDeletionSystemEvents(
+		PortletDataContext portletDataContext, String className) {
+
+		BatchEnginePortletDataHandler batchEnginePortletDataHandler =
+			getByClassName(portletDataContext.getCompanyId(), className);
+
+		if (((batchEnginePortletDataHandler != null) &&
+			 batchEnginePortletDataHandler.isDataPortalLevel()) ||
+			(portletDataContext.getScopeGroupId() ==
+				portletDataContext.getCompanyGroupId())) {
+
+			return true;
+		}
+
+		return false;
+	}
+
 	protected static BatchEnginePortletDataHandler getByPortletId(
 		long companyId, String portletId) {
 
@@ -94,11 +113,17 @@ public class BatchEnginePortletDataHandlerRegistryUtil {
 			_allCompaniesKeyPortletIdsMap.put(key, portletId);
 		}
 		else {
-			_companyIdKeyPortletIdsMap.computeIfAbsent(
-				companyId, __ -> new ConcurrentHashMap<>()
-			).put(
-				key, portletId
-			);
+			_companyIdKeyPortletIdsMap.compute(
+				companyId,
+				(__, keyPortletIdsMap) -> {
+					if (keyPortletIdsMap == null) {
+						keyPortletIdsMap = new ConcurrentHashMap<>();
+					}
+
+					keyPortletIdsMap.put(key, portletId);
+
+					return keyPortletIdsMap;
+				});
 		}
 	}
 
@@ -125,18 +150,17 @@ public class BatchEnginePortletDataHandlerRegistryUtil {
 			_allCompaniesKeyPortletIdsMap.remove(key, portletId);
 		}
 
-		if (!_companyIdKeyPortletIdsMap.containsKey(companyId)) {
-			return;
-		}
+		_companyIdKeyPortletIdsMap.computeIfPresent(
+			companyId,
+			(__, keyPortletIdsMap) -> {
+				keyPortletIdsMap.remove(key, portletId);
 
-		Map<String, String> keyPortletIdsMap = _companyIdKeyPortletIdsMap.get(
-			companyId);
+				if (keyPortletIdsMap.isEmpty()) {
+					return null;
+				}
 
-		keyPortletIdsMap.remove(key, portletId);
-
-		if (keyPortletIdsMap.isEmpty()) {
-			_companyIdKeyPortletIdsMap.remove(companyId);
-		}
+				return keyPortletIdsMap;
+			});
 	}
 
 	private static boolean _isAllCompanies(long companyId) {

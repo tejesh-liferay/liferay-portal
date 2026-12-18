@@ -12,9 +12,8 @@ import {Map} from 'immutable';
 import {Property, Segment} from 'shared/util/records';
 import {Provider} from 'react-redux';
 import {ReferencedObjectsProvider} from '../../context/referencedObjects';
-import {SegmentTypes} from 'shared/util/constants';
-
-jest.unmock('react-dom');
+import {SegmentCategories, SegmentTypes} from 'shared/util/constants';
+import {WorkspacePage} from 'test/mock-page-context';
 
 jest.mock('shared/hooks/useRequest', () => ({
 	useRequest: () => ({data: null, error: false, loading: false})
@@ -84,27 +83,27 @@ describe('BehaviorInput', () => {
 
 	it('should render', () => {
 		const {container, getAllByText, getByText} = render(
-			<DefaultComponent />
+			<WorkspacePage><DefaultComponent /></WorkspacePage>
 		);
 
 		fireEvent.click(getByText('at least'));
 		fireEvent.click(getByText('ever'));
 
-		expect(getAllByText('at least')[1]).toBeTruthy();
-		expect(getByText('at most')).toBeTruthy();
+		expect(getAllByText('at least')[1]).toBeInTheDocument();
+		expect(getByText('at most')).toBeInTheDocument();
 
-		expect(getByText('since')).toBeTruthy();
-		expect(getByText('before')).toBeTruthy();
-		expect(getByText('between')).toBeTruthy();
-		expect(getAllByText('ever')[1]).toBeTruthy();
-		expect(getAllByText('on')[0]).toBeTruthy();
+		expect(getByText('since')).toBeInTheDocument();
+		expect(getByText('before')).toBeInTheDocument();
+		expect(getByText('between')).toBeInTheDocument();
+		expect(getAllByText('ever')[1]).toBeInTheDocument();
+		expect(getAllByText('on')[0]).toBeInTheDocument();
 
 		expect(container).toMatchSnapshot();
 	});
 
 	it('should render w/ data', () => {
 		const {container} = render(
-			<DefaultComponent
+			<WorkspacePage><DefaultComponent
 				referencedAssetsIMap={
 					new Map({
 						assets: new Map({'123_title': 'test'})
@@ -112,20 +111,42 @@ describe('BehaviorInput', () => {
 				}
 				valid={{asset: true, occurenceCount: true}}
 				value={mockValue.set('value', 123)}
-			/>
+			/></WorkspacePage>
 		);
 
 		expect(container).toMatchSnapshot();
 	});
 
+	it('should start the rule with Account in an account segment', () => {
+		const {getByText, queryByText} = render(
+			<WorkspacePage><DefaultComponent
+				property={new Property({entityName: 'Individual'})}
+				segmentCategory={SegmentCategories.Account}
+			/></WorkspacePage>
+		);
+
+		expect(getByText(/^account$/i)).toBeInTheDocument();
+		expect(getByText(/^at least one individual who triggered$/i)).toBeInTheDocument();
+		expect(queryByText(/^individual$/i)).toBeNull();
+	});
+
+	it('should start the rule with Individual in an individual segment', () => {
+		const {getByText, queryByText} = render(
+			<WorkspacePage><DefaultComponent segmentCategory={SegmentCategories.Individual} /></WorkspacePage>
+		);
+
+		expect(getByText(/^individual$/i)).toBeInTheDocument();
+		expect(queryByText(/^at least one individual who triggered$/i)).toBeNull();
+	});
+
 	it('should render with has-error for occurenceCount', () => {
 		const {container} = render(
-			<DefaultComponent touched={{asset: false, occurenceCount: true}} />
+			<WorkspacePage><DefaultComponent touched={{asset: false, occurenceCount: true}} /></WorkspacePage>
 		);
 
 		expect(
 			container.querySelector('.form-group-item-shrink.has-error')
-		).toBeTruthy();
+		).toBeInTheDocument();
 	});
 
 	describe('handlePageAssetSelect', () => {
@@ -133,7 +154,7 @@ describe('BehaviorInput', () => {
 			const ref = React.createRef();
 
 			render(
-				<Provider store={mockStore()}>
+				<WorkspacePage><Provider store={mockStore()}>
 					<ReferencedObjectsProvider segment={new Segment({})}>
 						<BehaviorInput
 							{...defaultProps}
@@ -141,7 +162,7 @@ describe('BehaviorInput', () => {
 							ref={ref}
 						/>
 					</ReferencedObjectsProvider>
-				</Provider>
+				</Provider></WorkspacePage>
 			);
 
 			return ref;
@@ -265,42 +286,51 @@ describe('BehaviorInput', () => {
 		]);
 
 		it('should disable the "Add Event Attribute" button until an asset type is selected', () => {
-			const {getByText} = render(
-				<DefaultComponent value={valueWithoutAssetType} />
+			const {getByRole} = render(
+				<WorkspacePage><DefaultComponent value={valueWithoutAssetType} /></WorkspacePage>
 			);
 
 			expect(
-				getByText('Add Event Attribute').closest('button').disabled
-			).toBe(true);
+				getByRole('button', {name: /^add event attribute$/i})
+			).toBeDisabled();
 		});
 
 		it('should keep the "Add Event Attribute" button when there is no event to read attributes from', () => {
 			const {getByText, queryByTestId} = render(
-				<DefaultComponent value={valueWithoutAssetType} />
+				<WorkspacePage><DefaultComponent value={valueWithoutAssetType} /></WorkspacePage>
 			);
 
-			fireEvent.click(getByText('Add Event Attribute'));
+			fireEvent.click(getByText(/^add event attribute$/i));
 
 			expect(queryByTestId('attribute-filter-section')).toBeNull();
-			expect(getByText('Add Event Attribute')).toBeTruthy();
+			expect(getByText(/^add event attribute$/i)).toBeInTheDocument();
 		});
 
 		it('should show the "Add Event Attribute" button when there is no attribute criterion', () => {
-			const {getByText, queryByTestId} = render(<DefaultComponent />);
+			const {getByText, queryByTestId} = render(<WorkspacePage><DefaultComponent /></WorkspacePage>);
 
-			expect(getByText('Add Event Attribute')).toBeTruthy();
+			expect(getByText(/^add event attribute$/i)).toBeInTheDocument();
 			expect(queryByTestId('attribute-filter-section')).toBeNull();
+		});
+
+		it('should not render the attribute filter in a real time segment', () => {
+			const {queryByTestId, queryByText} = render(
+				<WorkspacePage><DefaultComponent segmentType={SegmentTypes.RealTime} /></WorkspacePage>
+			);
+
+			expect(queryByTestId('attribute-filter-section')).toBeNull();
+			expect(queryByText(/^add event attribute$/i)).toBeNull();
 		});
 
 		it('should reveal the attribute filter section when the button is clicked', () => {
 			const {getByText, getByTestId, queryByText} = render(
-				<DefaultComponent />
+				<WorkspacePage><DefaultComponent /></WorkspacePage>
 			);
 
-			fireEvent.click(getByText('Add Event Attribute'));
+			fireEvent.click(getByText(/^add event attribute$/i));
 
-			expect(getByTestId('attribute-filter-section')).toBeTruthy();
-			expect(queryByText('Add Event Attribute')).toBeNull();
+			expect(getByTestId('attribute-filter-section')).toBeInTheDocument();
+			expect(queryByText(/^add event attribute$/i)).toBeNull();
 		});
 
 		it('should initialize with the section shown when a real attribute criterion is already present', () => {
@@ -325,11 +355,11 @@ describe('BehaviorInput', () => {
 			]);
 
 			const {getByTestId, queryByText} = render(
-				<DefaultComponent value={valueWithAttribute} />
+				<WorkspacePage><DefaultComponent value={valueWithAttribute} /></WorkspacePage>
 			);
 
-			expect(getByTestId('attribute-filter-section')).toBeTruthy();
-			expect(queryByText('Add Event Attribute')).toBeNull();
+			expect(getByTestId('attribute-filter-section')).toBeInTheDocument();
+			expect(queryByText(/^add event attribute$/i)).toBeNull();
 		});
 
 		it('should not reveal the section for only the seeded attribute/ placeholder', () => {
@@ -354,10 +384,10 @@ describe('BehaviorInput', () => {
 			]);
 
 			const {getByText, queryByTestId} = render(
-				<DefaultComponent value={valueWithPlaceholder} />
+				<WorkspacePage><DefaultComponent value={valueWithPlaceholder} /></WorkspacePage>
 			);
 
-			expect(getByText('Add Event Attribute')).toBeTruthy();
+			expect(getByText(/^add event attribute$/i)).toBeInTheDocument();
 			expect(queryByTestId('attribute-filter-section')).toBeNull();
 		});
 
@@ -366,7 +396,7 @@ describe('BehaviorInput', () => {
 				const ref = React.createRef();
 
 				render(
-					<Provider store={mockStore()}>
+					<WorkspacePage><Provider store={mockStore()}>
 						<ReferencedObjectsProvider segment={new Segment({})}>
 							<BehaviorInput
 								{...defaultProps}
@@ -375,7 +405,7 @@ describe('BehaviorInput', () => {
 								value={value ?? defaultProps.value}
 							/>
 						</ReferencedObjectsProvider>
-					</Provider>
+					</Provider></WorkspacePage>
 				);
 
 				return ref;

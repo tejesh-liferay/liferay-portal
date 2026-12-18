@@ -12,7 +12,6 @@ import com.liferay.portal.test.rule.LiferayUnitTestRule;
 import com.liferay.social.kernel.model.SocialActivityInterpreter;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 
 import org.junit.AfterClass;
@@ -71,34 +70,10 @@ public class SocialActivityInterpreterLocalServiceImplTest {
 	}
 
 	@Test
-	public void testGetActivityInterpreters() {
-		Map<String, List<SocialActivityInterpreter>> activityInterpreters =
-			_socialActivityInterpreterLocalServiceImpl.
-				getActivityInterpreters();
-
-		List<SocialActivityInterpreter> socialActivityInterpreters =
-			activityInterpreters.get(_SELECTOR);
-
-		Assert.assertEquals(
-			socialActivityInterpreters.toString(), 1,
-			socialActivityInterpreters.size());
-
-		SocialActivityInterpreter socialActivityInterpreter =
-			socialActivityInterpreters.get(0);
-
-		Assert.assertSame(_SELECTOR, socialActivityInterpreter.getSelector());
-		Assert.assertSame(
-			_CLASS_NAMES, socialActivityInterpreter.getClassNames());
-	}
-
-	@Test
 	public void testGetActivityInterpretersBySelector() {
 		List<SocialActivityInterpreter> activityInterpreters =
 			_socialActivityInterpreterLocalServiceImpl.getActivityInterpreters(
 				_SELECTOR);
-
-		Assert.assertEquals(
-			activityInterpreters.toString(), 1, activityInterpreters.size());
 
 		SocialActivityInterpreter socialActivityInterpreter =
 			activityInterpreters.get(0);
@@ -106,6 +81,9 @@ public class SocialActivityInterpreterLocalServiceImplTest {
 		Assert.assertSame(_SELECTOR, socialActivityInterpreter.getSelector());
 		Assert.assertSame(
 			_CLASS_NAMES, socialActivityInterpreter.getClassNames());
+
+		Assert.assertEquals(
+			activityInterpreters.toString(), 1, activityInterpreters.size());
 	}
 
 	private static final String[] _CLASS_NAMES = {

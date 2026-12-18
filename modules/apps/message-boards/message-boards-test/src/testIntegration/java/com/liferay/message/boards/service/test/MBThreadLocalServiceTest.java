@@ -20,11 +20,11 @@ import com.liferay.message.boards.service.MBMessageLocalServiceUtil;
 import com.liferay.message.boards.service.MBThreadLocalServiceUtil;
 import com.liferay.message.boards.test.util.MBTestUtil;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.bean.BeanPropertiesUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.ExpandoTableTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -144,7 +144,7 @@ public class MBThreadLocalServiceTest {
 		Assert.assertEquals(
 			expandoCount, ExpandoValueLocalServiceUtil.getExpandoValuesCount());
 
-		ExpandoTableLocalServiceUtil.deleteTables(
+		ExpandoTableTestUtil.deleteTables(
 			PortalUtil.getDefaultCompanyId(), MBMessage.class.getName());
 	}
 
@@ -251,11 +251,15 @@ public class MBThreadLocalServiceTest {
 			ServiceContextTestUtil.getServiceContext(
 				_group.getGroupId(), TestPropsValues.getUserId());
 
-		long categoryId = BeanPropertiesUtil.getLong(
-			parentMessage, "categoryId");
-		long threadId = BeanPropertiesUtil.getLong(parentMessage, "threadId");
-		long parentMessageId = BeanPropertiesUtil.getLong(
-			parentMessage, "messageId");
+		long categoryId = 0;
+		long parentMessageId = 0;
+		long threadId = 0;
+
+		if (parentMessage != null) {
+			categoryId = parentMessage.getCategoryId();
+			parentMessageId = parentMessage.getMessageId();
+			threadId = parentMessage.getThreadId();
+		}
 
 		return MBMessageLocalServiceUtil.addMessage(
 			TestPropsValues.getUserId(), RandomTestUtil.randomString(),

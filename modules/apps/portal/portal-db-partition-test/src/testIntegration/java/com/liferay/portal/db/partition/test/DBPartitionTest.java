@@ -13,6 +13,7 @@ import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.db.partition.test.util.BaseDBPartitionTestCase;
 import com.liferay.portal.db.partition.util.DBPartitionUtil;
 import com.liferay.portal.events.StartupHelperUtil;
+import com.liferay.portal.kernel.dao.db.DBType;
 import com.liferay.portal.kernel.dao.orm.EntityCacheUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.instance.PortalInstancePool;
@@ -35,7 +36,6 @@ import com.liferay.portal.kernel.util.InfrastructureUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.model.impl.ClassNameImpl;
 import com.liferay.portal.model.impl.ResourceActionImpl;
-import com.liferay.portal.service.impl.ClassNameLocalServiceImpl;
 import com.liferay.portal.service.impl.ResourceActionLocalServiceImpl;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LogEntry;
@@ -198,8 +198,8 @@ public class DBPartitionTest extends BaseDBPartitionTestCase {
 
 			DBPartitionUtil.forEachCompanyId(
 				companyId -> {
-					ClassName className =
-						_classNameLocalService.fetchByClassNameId(classNameId);
+					ClassName className = _classNameLocalService.fetchClassName(
+						classNameId);
 
 					Assert.assertEquals(
 						classNameId, className.getClassNameId());
@@ -237,9 +237,6 @@ public class DBPartitionTest extends BaseDBPartitionTestCase {
 			}
 		}
 
-		ClassName nullClassName = ReflectionTestUtil.getFieldValue(
-			ClassNameLocalServiceImpl.class, "_nullClassName");
-
 		long finalClassNameId = classNameId;
 		String finalClassNameValue = classNameValue;
 
@@ -248,7 +245,6 @@ public class DBPartitionTest extends BaseDBPartitionTestCase {
 				ClassName className = _classNameLocalService.fetchClassName(
 					finalClassNameValue);
 
-				Assert.assertNotEquals(nullClassName, className);
 				Assert.assertEquals(
 					finalClassNameId, className.getClassNameId());
 				Assert.assertEquals(finalClassNameValue, className.getValue());
@@ -428,45 +424,6 @@ public class DBPartitionTest extends BaseDBPartitionTestCase {
 	}
 
 	@Test
-	public void testCounterRename() throws Exception {
-		try (SafeCloseable safeCloseable =
-				CompanyThreadLocal.setCompanyIdWithSafeCloseable(
-					COMPANY_IDS[0])) {
-
-			try {
-				DBPartitionUtil.forEachCompanyId(
-					companyId -> _counterLocalService.increment(_CLASS_NAME));
-
-				_counterLocalService.rename(_CLASS_NAME, _CLASS_NAME + ".test");
-
-				DBPartitionUtil.forEachCompanyId(
-					companyId -> {
-						List<String> counterNames =
-							_counterLocalService.getNames();
-
-						if (companyId.equals(COMPANY_IDS[0])) {
-							Assert.assertFalse(
-								counterNames.contains(_CLASS_NAME));
-							Assert.assertTrue(
-								counterNames.contains(_CLASS_NAME + ".test"));
-						}
-						else {
-							Assert.assertFalse(
-								counterNames.contains(_CLASS_NAME + ".test"));
-							Assert.assertTrue(
-								counterNames.contains(_CLASS_NAME));
-						}
-					});
-			}
-			finally {
-				DBPartitionUtil.forEachCompanyId(
-					companyId -> _counterLocalService.reset(
-						_CLASS_NAME + ".test"));
-			}
-		}
-	}
-
-	@Test
 	public void testCounterReset() throws Exception {
 		try (SafeCloseable safeCloseable =
 				CompanyThreadLocal.setCompanyIdWithSafeCloseable(
@@ -563,6 +520,66 @@ public class DBPartitionTest extends BaseDBPartitionTestCase {
 	}
 
 	@Test
+	public void testDefaultPartitionName() throws Exception {
+		_testDefaultPartitionName(
+			"drop view if exists " + defaultPartitionName + " .TestView", true);
+		_testDefaultPartitionName(
+			"drop view if exists " + defaultPartitionName + ".TestView", true);
+		_testDefaultPartitionName(
+			"drop view if exists " + defaultPartitionName + "/**/.TestView",
+			true);
+		_testDefaultPartitionName(
+			StringBundler.concat(
+				"drop view if exists ", defaultPartitionName, " -- ",
+				RandomTestUtil.randomString(), "\n.TestView"),
+			true);
+
+		if (db.getDBType() == DBType.POSTGRESQL) {
+			_testDefaultPartitionName(
+				"drop view if exists \"" + defaultPartitionName + "\".TestView",
+				true);
+			_testDefaultPartitionName(
+				"set search_path to " + defaultPartitionName, true);
+			_testDefaultPartitionName(
+				StringBundler.concat(
+					"drop view if exists ", dbInspector.getCatalog(), ".",
+					defaultPartitionName, ".TestView"),
+				true);
+		}
+		else {
+			_testDefaultPartitionName(
+				"/* ' */ use " + defaultPartitionName + " /* ' */", true);
+			_testDefaultPartitionName(
+				"drop view if exists `" + defaultPartitionName + "`.TestView",
+				true);
+			_testDefaultPartitionName("use " + defaultPartitionName, true);
+		}
+
+		_testDefaultPartitionName(
+			StringBundler.concat(
+				"delete from ClassName_ where value = '",
+				RandomTestUtil.randomString(), ".", defaultPartitionName, ".",
+				RandomTestUtil.randomString(), "'"),
+			false);
+		_testDefaultPartitionName(
+			StringBundler.concat(
+				"delete from ClassName_ where value = '",
+				RandomTestUtil.randomString(100000), "'"),
+			false);
+		_testDefaultPartitionName(
+			StringBundler.concat(
+				"delete from ClassName_ where value = 'This is ",
+				defaultPartitionName, ". ", RandomTestUtil.randomString(), "'"),
+			false);
+		_testDefaultPartitionName(
+			StringBundler.concat(
+				"delete from ClassName_ where value = 'https://",
+				defaultPartitionName, ".com/", RandomTestUtil.randomString(),
+				"'"),
+			false);
+	}
+
+	@Test
 	public void testDeployRemotePortlet() throws Exception {
 		String portletName = RandomTestUtil.randomString();
 
@@ -578,7 +595,7 @@ public class DBPartitionTest extends BaseDBPartitionTestCase {
 		finally {
 			Portlet portlet = _portletLocalService.getPortletById(portletName);
 
-			_portletLocalService.destroyRemotePortlet(portlet);
+			_portletLocalService.destroyPortlet(portlet);
 		}
 
 		try {
@@ -624,7 +641,7 @@ public class DBPartitionTest extends BaseDBPartitionTestCase {
 						companyId, portletName);
 
 					if (portlet != null) {
-						_portletLocalService.destroyRemotePortlet(portlet);
+						_portletLocalService.destroyPortlet(portlet);
 					}
 				});
 		}
@@ -940,6 +957,54 @@ public class DBPartitionTest extends BaseDBPartitionTestCase {
 			_portletLocalService.deployRemotePortlet(
 				new long[] {companyId}, portlet,
 				new String[] {"category.hidden"}, true, true);
+		}
+	}
+
+	private void _testDefaultPartitionName(String sql, boolean unsupported)
+		throws Exception {
+
+		try (SafeCloseable safeCloseable =
+				CompanyThreadLocal.setCompanyIdWithSafeCloseable(
+					CompanyConstants.SYSTEM)) {
+
+			db.runSQL(sql);
+		}
+
+		try (SafeCloseable safeCloseable =
+				CompanyThreadLocal.setCompanyIdWithSafeCloseable(
+					PortalInstancePool.getDefaultCompanyId())) {
+
+			db.runSQL(sql);
+		}
+
+		try (SafeCloseable safeCloseable =
+				CompanyThreadLocal.setCompanyIdWithSafeCloseable(
+					COMPANY_IDS[0])) {
+
+			db.runSQL(sql);
+
+			Assert.assertFalse(unsupported);
+		}
+		catch (UnsupportedOperationException unsupportedOperationException) {
+			Assert.assertTrue(unsupported);
+			Assert.assertEquals(
+				"Unsupported SQL: " + sql,
+				unsupportedOperationException.getMessage());
+		}
+
+		try (SafeCloseable safeCloseable =
+				CompanyThreadLocal.setCompanyIdWithSafeCloseable(
+					COMPANY_IDS[0]);
+			PreparedStatement preparedStatement = connection.prepareStatement(
+				sql)) {
+
+			Assert.assertFalse(unsupported);
+		}
+		catch (UnsupportedOperationException unsupportedOperationException) {
+			Assert.assertTrue(unsupported);
+			Assert.assertEquals(
+				"Unsupported SQL: " + sql,
+				unsupportedOperationException.getMessage());
 		}
 	}
 

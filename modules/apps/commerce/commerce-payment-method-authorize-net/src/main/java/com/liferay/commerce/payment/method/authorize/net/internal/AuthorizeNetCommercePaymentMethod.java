@@ -39,12 +39,15 @@ import com.liferay.portal.kernel.util.ResourceBundleUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.URLCodec;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.security.key.secret.SecretContextFactory;
 import com.liferay.portal.security.key.secret.SecretResolver;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
 import java.net.URLEncoder;
+
+import java.nio.charset.StandardCharsets;
 
 import java.util.Collections;
 import java.util.List;
@@ -181,6 +184,12 @@ public class AuthorizeNetCommercePaymentMethod
 		merchantAuthenticationType.setTransactionKey(
 			_secretResolver.resolve(
 				commerceOrder.getCompanyId(),
+				SecretContextFactory.fromSettings(
+					"transactionKey",
+					new GroupServiceSettingsLocator(
+						commerceOrder.getGroupId(),
+						AuthorizeNetCommercePaymentMethodConstants.
+							SERVICE_NAME)),
 				authorizeNetGroupServiceConfiguration.transactionKey()));
 
 		ApiOperationBase.setMerchantAuthentication(merchantAuthenticationType);
@@ -223,7 +232,7 @@ public class AuthorizeNetCommercePaymentMethod
 			String url = StringBundler.concat(
 				_getServletUrl(authorizeNetCommercePaymentRequest),
 				"?redirectURL=", URLCodec.encodeURL(redirectURL), "&token=",
-				URLEncoder.encode(token, StringPool.UTF8));
+				URLEncoder.encode(token, StandardCharsets.UTF_8));
 
 			MessagesType messagesType =
 				getHostedPaymentPageResponse.getMessages();

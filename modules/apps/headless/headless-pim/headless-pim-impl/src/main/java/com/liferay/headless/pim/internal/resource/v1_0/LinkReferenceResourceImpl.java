@@ -5,17 +5,24 @@
 
 package com.liferay.headless.pim.internal.resource.v1_0;
 
+import com.liferay.document.library.helper.DLURLHelper;
+import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.headless.pim.dto.v1_0.LinkReference;
 import com.liferay.headless.pim.dto.v1_0.Status;
 import com.liferay.headless.pim.resource.v1_0.LinkReferenceResource;
+import com.liferay.object.field.util.ObjectFieldUtil;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
+import com.liferay.object.model.ObjectField;
+import com.liferay.object.model.ObjectRelationship;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectEntryLocalService;
 import com.liferay.object.service.ObjectEntryService;
+import com.liferay.object.service.ObjectFieldLocalService;
+import com.liferay.object.service.ObjectRelationshipLocalService;
+import com.liferay.petra.sql.dsl.Column;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.exception.NoSuchGroupException;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
@@ -61,12 +68,6 @@ public class LinkReferenceResourceImpl extends BaseLinkReferenceResourceImpl {
 			String search, Pagination pagination)
 		throws Exception {
 
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-96666")) {
-
-			throw new UnsupportedOperationException();
-		}
-
 		List<PIMLinkRelatedEntry> pimLinkRelatedEntries =
 			_pimLinkEngine.getPIMLinkRelatedEntries(
 				_getFilterString(),
@@ -81,13 +82,13 @@ public class LinkReferenceResourceImpl extends BaseLinkReferenceResourceImpl {
 						_objectEntryLocalService.getValues(
 							pimLinkRelatedEntry.getObjectEntry());
 
-					String code = StringUtil.toLowerCase(
-						MapUtil.getString(values, "code"));
-					String name = StringUtil.toLowerCase(
-						MapUtil.getString(values, "name"));
+					String sku = StringUtil.toLowerCase(
+						MapUtil.getString(values, "sku"));
+					String title = StringUtil.toLowerCase(
+						MapUtil.getString(values, "title"));
 
-					if (code.contains(StringUtil.toLowerCase(search)) ||
-						name.contains(StringUtil.toLowerCase(search))) {
+					if (sku.contains(StringUtil.toLowerCase(search)) ||
+						title.contains(StringUtil.toLowerCase(search))) {
 
 						return pimLinkRelatedEntry;
 					}
@@ -101,34 +102,94 @@ public class LinkReferenceResourceImpl extends BaseLinkReferenceResourceImpl {
 				ListUtil.subList(
 					pimLinkRelatedEntries, pagination.getStartPosition(),
 					pagination.getEndPosition()),
-				pimLinkRelatedEntry -> _toLinkReference(
-					pimLinkRelatedEntry.getType(),
-					pimLinkRelatedEntry.getObjectEntry())),
+				this::_toLinkReference),
 			pagination, pimLinkRelatedEntries.size());
 	}
 
 	private Map<String, Map<String, String>> _getActions(
-			ObjectEntry objectEntry, String type)
-		throws Exception {
+		PIMLinkRelatedEntry pimLinkRelatedEntry) {
 
-		if (!_hasUpdatePermission(objectEntry)) {
-			return null;
-		}
+		ObjectEntry objectEntry = pimLinkRelatedEntry.getObjectEntry();
+
+		String path = StringBundler.concat(
+			"/o/headless-pim/v1.0/scopes/", objectEntry.getGroupId(), "/links");
+		String queryString = StringBundler.concat(
+			"?className=", URLCodec.encodeURL(objectEntry.getModelClassName()),
+			"&externalReferenceCode=",
+			URLCodec.encodeURL(objectEntry.getExternalReferenceCode()));
+
+		String type = URLCodec.encodeURL(pimLinkRelatedEntry.getType());
 
 		return HashMapBuilder.<String, Map<String, String>>put(
 			"delete",
-			HashMapBuilder.put(
-				"href",
-				StringBundler.concat(
-					"/o/headless-pim/v1.0/scopes/", objectEntry.getGroupId(),
-					"/links?className=",
-					URLCodec.encodeURL(objectEntry.getModelClassName()),
-					"&externalReferenceCode=",
-					URLCodec.encodeURL(objectEntry.getExternalReferenceCode()),
-					"&type=", URLCodec.encodeURL(type))
-			).put(
-				"method", "DELETE"
-			).build()
+			() -> {
+				if (!_hasPermission(objectEntry, ActionKeys.UPDATE)) {
+					return null;
+				}
+
+				return HashMapBuilder.put(
+					"href",
+					StringBundler.concat(path, queryString, "&type=", type)
+				).put(
+					"method", "DELETE"
+				).build();
+			}
+		).put(
+			"get",
+			() -> {
+				if (!_hasPermission(objectEntry, ActionKeys.VIEW)) {
+					return null;
+				}
+
+				return HashMapBuilder.put(
+					"href", path + queryString
+				).put(
+					"method", "GET"
+				).build();
+			}
+		).put(
+			"setPrimary",
+			() -> {
+				if (pimLinkRelatedEntry.isPrimary() ||
+					!_hasPermission(objectEntry, ActionKeys.UPDATE)) {
+
+					return null;
+				}
+
+				return HashMapBuilder.put(
+					"href",
+					StringBundler.concat(
+						path, "/primary", queryString, "&type=", type)
+				).put(
+					"method", "PUT"
+				).build();
+			}
+		).put(
+			"update",
+			() -> {
+				if (objectEntry.isInTrash() ||
+					!_hasPermission(objectEntry, ActionKeys.UPDATE)) {
+
+					return null;
+				}
+
+				return HashMapBuilder.put(
+					"href",
+					() -> {
+						ObjectDefinition objectDefinition =
+							objectEntry.getObjectDefinition();
+
+						return StringBundler.concat(
+							"/o", objectDefinition.getRESTContextPath(),
+							"/scopes/", objectEntry.getGroupId(),
+							"/by-external-reference-code/",
+							URLCodec.encodeURL(
+								objectEntry.getExternalReferenceCode()));
+					}
+				).put(
+					"method", "PATCH"
+				).build();
+			}
 		).build();
 	}
 
@@ -154,6 +215,54 @@ public class LinkReferenceResourceImpl extends BaseLinkReferenceResourceImpl {
 		return groupId;
 	}
 
+	private String _getImageURL(ObjectEntry objectEntry) throws Exception {
+		ObjectRelationship objectRelationship =
+			_objectRelationshipLocalService.
+				fetchObjectRelationshipByObjectDefinitionId1(
+					objectEntry.getObjectDefinitionId(), "images");
+
+		if (objectRelationship == null) {
+			return null;
+		}
+
+		ObjectField objectField = _objectFieldLocalService.fetchObjectField(
+			objectRelationship.getObjectDefinitionId2(), "image");
+
+		if (objectField == null) {
+			return null;
+		}
+
+		Column<?, Long> column =
+			(Column<?, Long>)_objectFieldLocalService.getColumn(
+				objectField.getObjectDefinitionId(), objectField.getName());
+
+		List<ObjectEntry> imageObjectEntries =
+			_objectEntryLocalService.getRelatedObjectEntries(
+				objectEntry.getGroupId(),
+				objectRelationship.getObjectRelationshipId(), column.gt(0L),
+				true, objectEntry.getObjectEntryId(), true, null, 0, 1, null);
+
+		if (imageObjectEntries.isEmpty()) {
+			return null;
+		}
+
+		ObjectEntry imageObjectEntry = imageObjectEntries.get(0);
+
+		ObjectDefinition objectDefinition =
+			imageObjectEntry.getObjectDefinition();
+
+		return ObjectFieldUtil.getAttachmentDownloadURL(
+			_dlURLHelper,
+			_dlAppLocalService.getFileEntry(
+				MapUtil.getLong(
+					_objectEntryLocalService.getValues(imageObjectEntry),
+					objectField.getName())),
+			imageObjectEntry.getGroupId(),
+			objectDefinition.getExternalReferenceCode(), imageObjectEntry,
+			_objectEntryService, objectField,
+			PermissionThreadLocal.getPermissionChecker(), null);
+	}
+
 	private ObjectEntry _getObjectEntry(
 			String className, String externalReferenceCode, long groupId)
 		throws Exception {
@@ -177,7 +286,7 @@ public class LinkReferenceResourceImpl extends BaseLinkReferenceResourceImpl {
 		return pimLinkType.getLabel(contextAcceptLanguage.getPreferredLocale());
 	}
 
-	private boolean _hasUpdatePermission(ObjectEntry objectEntry)
+	private boolean _hasPermission(ObjectEntry objectEntry, String actionId)
 		throws Exception {
 
 		ModelResourcePermission<ObjectEntry> modelResourcePermission =
@@ -186,24 +295,27 @@ public class LinkReferenceResourceImpl extends BaseLinkReferenceResourceImpl {
 
 		return modelResourcePermission.contains(
 			PermissionThreadLocal.getPermissionChecker(),
-			objectEntry.getObjectEntryId(), ActionKeys.UPDATE);
+			objectEntry.getObjectEntryId(), actionId);
 	}
 
 	private LinkReference _toLinkReference(
-			String linkType, ObjectEntry objectEntry)
+			PIMLinkRelatedEntry pimLinkRelatedEntry)
 		throws Exception {
+
+		ObjectEntry objectEntry = pimLinkRelatedEntry.getObjectEntry();
 
 		Map<String, Serializable> values = _objectEntryLocalService.getValues(
 			objectEntry);
 
 		return new LinkReference() {
 			{
-				setActions(() -> _getActions(objectEntry, linkType));
+				setActions(() -> _getActions(pimLinkRelatedEntry));
 				setClassName(objectEntry::getModelClassName);
-				setCode(() -> MapUtil.getString(values, "code"));
 				setExternalReferenceCode(objectEntry::getExternalReferenceCode);
 				setId(objectEntry::getObjectEntryId);
-				setName(() -> MapUtil.getString(values, "name"));
+				setImageURL(() -> _getImageURL(objectEntry));
+				setPrimary(pimLinkRelatedEntry::isPrimary);
+				setSku(() -> MapUtil.getString(values, "sku"));
 				setStatus(
 					() -> new Status() {
 						{
@@ -218,10 +330,17 @@ public class LinkReferenceResourceImpl extends BaseLinkReferenceResourceImpl {
 										objectEntry.getStatus())));
 						}
 					});
-				setType(() -> _getTypeLabel(linkType));
+				setTitle(() -> MapUtil.getString(values, "title"));
+				setType(() -> _getTypeLabel(pimLinkRelatedEntry.getType()));
 			}
 		};
 	}
+
+	@Reference
+	private DLAppLocalService _dlAppLocalService;
+
+	@Reference
+	private DLURLHelper _dlURLHelper;
 
 	@Reference
 	private ObjectDefinitionLocalService _objectDefinitionLocalService;
@@ -231,6 +350,12 @@ public class LinkReferenceResourceImpl extends BaseLinkReferenceResourceImpl {
 
 	@Reference
 	private ObjectEntryService _objectEntryService;
+
+	@Reference
+	private ObjectFieldLocalService _objectFieldLocalService;
+
+	@Reference
+	private ObjectRelationshipLocalService _objectRelationshipLocalService;
 
 	@Reference
 	private PIMLinkEngine _pimLinkEngine;

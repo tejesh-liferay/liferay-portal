@@ -6,11 +6,9 @@ import {DataSourceStates} from 'shared/util/constants';
 import {fromJS} from 'immutable';
 import {Project} from 'shared/util/records';
 import {range, uniqueId} from 'lodash';
-import {MemoryRouter} from 'react-router';
+import {WorkspacePage} from 'test/mock-page-context';
 
 const FRIENDLY_URL_BASE = '/faro-liferay-';
-
-jest.unmock('react-dom');
 
 const mockAccountList = range(3).map(
 	i =>
@@ -18,7 +16,8 @@ const mockAccountList = range(3).map(
 			fromJS(
 				data.mockProject(i, {
 					groupId: Number(uniqueId()),
-					name: `mockProject_AccountA ${i}`
+					name: `mockProject_AccountA ${i}`,
+					url: `/web/workspace-${i}`
 				})
 			)
 		)
@@ -32,7 +31,8 @@ const mockAccountWithFriendlyURLList = range(2).map(
 					corpProjectUuid: null,
 					friendlyURL: `${FRIENDLY_URL_BASE}${i}`,
 					groupId: 123,
-					name: `mockProject_AccountA ${i}`
+					name: `mockProject_AccountA ${i}`,
+					url: `/web${FRIENDLY_URL_BASE}${i}`
 				})
 			)
 		)
@@ -68,40 +68,42 @@ const mockAccountWithUnconfiguredList = range(2).map(
 );
 
 const DefaultComponent = props => (
-	<MemoryRouter>
-		<WorkspaceList {...props} />
-	</MemoryRouter>
+	<WorkspaceList {...props} />
 );
 
 describe('WorkspaceList', () => {
 	afterEach(cleanup);
 	it('should render', () => {
 		const {container} = render(
-			<DefaultComponent accounts={mockAccountList} />
+			<WorkspacePage><DefaultComponent accounts={mockAccountList} /></WorkspacePage>
 		);
 		expect(container).toMatchSnapshot();
 	});
 
 	it('should render WorkspaceList with friendlyURL', () => {
 		const {container} = render(
-			<DefaultComponent accounts={mockAccountWithFriendlyURLList} />
+			<WorkspacePage><DefaultComponent accounts={mockAccountWithFriendlyURLList} /></WorkspacePage>
 		);
 		expect(container).toMatchSnapshot();
 	});
 
 	it('should render an unconfigured WorkspaceList', () => {
-		const {queryAllByText} = render(
-			<DefaultComponent accounts={mockAccountWithUnconfiguredList} />
+		const {getAllByText} = render(
+			<WorkspacePage><DefaultComponent accounts={mockAccountWithUnconfiguredList} /></WorkspacePage>
 		);
 
-		expect(queryAllByText('Configuration Required')).toBeTruthy();
+		expect(getAllByText(/^finish setting up workspace$/i)).toHaveLength(
+			mockAccountWithUnconfiguredList.length
+		);
 	});
 
 	it('should render an unconfigured WorkspaceList when the state and groupId is null', () => {
-		const {queryAllByText} = render(
-			<DefaultComponent accounts={mockAccountWithNullStateList} />
+		const {getAllByText} = render(
+			<WorkspacePage><DefaultComponent accounts={mockAccountWithNullStateList} /></WorkspacePage>
 		);
 
-		expect(queryAllByText('Configuration Required')).toBeTruthy();
+		expect(getAllByText(/^finish setting up workspace$/i)).toHaveLength(
+			mockAccountWithNullStateList.length
+		);
 	});
 });

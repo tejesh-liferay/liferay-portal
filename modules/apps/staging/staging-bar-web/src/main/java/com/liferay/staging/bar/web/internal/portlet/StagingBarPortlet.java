@@ -13,13 +13,13 @@ import com.liferay.exportimport.kernel.staging.LayoutStagingUtil;
 import com.liferay.exportimport.kernel.staging.Staging;
 import com.liferay.exportimport.kernel.staging.StagingURLHelper;
 import com.liferay.petra.string.StringPool;
-import com.liferay.portal.kernel.bean.BeanProperties;
 import com.liferay.portal.kernel.dao.orm.DynamicQuery;
 import com.liferay.portal.kernel.dao.orm.RestrictionsFactoryUtil;
 import com.liferay.portal.kernel.exception.LayoutBranchNameException;
 import com.liferay.portal.kernel.exception.LayoutSetBranchNameException;
 import com.liferay.portal.kernel.exception.NoSuchGroupException;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.exception.RemoteOptionsException;
 import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -43,7 +43,6 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
-import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.staging.bar.web.internal.portlet.constants.StagingBarPortletKeys;
@@ -285,25 +284,12 @@ public class StagingBarPortlet extends MVCPortlet {
 						stagingGroup.getGroupId(), layout.isPrivateLayout());
 			}
 
-			UnicodeProperties typeSettingsUnicodeProperties =
-				group.getTypeSettingsProperties();
-
-			String remoteAddress = typeSettingsUnicodeProperties.getProperty(
-				"remoteAddress");
-			int remotePort = GetterUtil.getInteger(
-				typeSettingsUnicodeProperties.getProperty("remotePort"));
-			String remotePathContext =
-				typeSettingsUnicodeProperties.getProperty("remotePathContext");
-			boolean secureConnection = GetterUtil.getBoolean(
-				typeSettingsUnicodeProperties.getProperty("secureConnection"));
-
-			remoteURL = _stagingURLHelper.buildRemoteURL(
-				remoteAddress, remotePort, remotePathContext, secureConnection);
-
 			if ((liveGroup != null) && group.isStagedRemotely()) {
 				try {
 					remoteSiteURL = _staging.getRemoteSiteURL(
 						group, layout.isPrivateLayout());
+					remoteURL = _stagingURLHelper.buildRemoteURL(
+						group.getTypeSettingsProperties());
 				}
 				catch (AuthException authException) {
 					_log.error(authException);
@@ -313,14 +299,20 @@ public class StagingBarPortlet extends MVCPortlet {
 				catch (SystemException systemException) {
 					Throwable throwable = systemException.getCause();
 
-					if (!(throwable instanceof ConnectException)) {
-						throw systemException;
+					if (throwable instanceof ConnectException) {
+						if (_log.isWarnEnabled()) {
+							_log.warn(
+								"Unable to connect to remote live: " +
+									throwable.getMessage());
+						}
 					}
-
-					if (_log.isWarnEnabled()) {
-						_log.warn(
-							"Unable to connect to remote live: " +
-								throwable.getMessage());
+					else if (throwable instanceof RemoteOptionsException) {
+						if (_log.isWarnEnabled()) {
+							_log.warn(systemException);
+						}
+					}
+					else {
+						throw systemException;
 					}
 
 					SessionErrors.add(
@@ -491,12 +483,10 @@ public class StagingBarPortlet extends MVCPortlet {
 			return;
 		}
 
-		long layoutRevisionIconImageId = _beanProperties.getLong(
-			layoutRevision, "iconImageId");
+		long layoutRevisionIconImageId = layoutRevision.getIconImageId();
 
 		if (layoutRevisionIconImageId == GetterUtil.DEFAULT_LONG) {
-			layoutRevisionIconImageId = _beanProperties.getLong(
-				layout, "iconImageId");
+			layoutRevisionIconImageId = layout.getIconImageId();
 		}
 
 		DynamicQuery layoutRevisionDynamicQuery =
@@ -523,7 +513,9 @@ public class StagingBarPortlet extends MVCPortlet {
 		if ((layoutRevisionIconImageId > 0) && (sameImageCount < 1)) {
 			layout.setIconImageId(layoutRevisionIconImageId);
 
-			_portal.updateImageId(layout, false, null, "iconImageId", 0, 0, 0);
+			_portal.updateImageId(
+				layout.getCompanyId(), layout.getIconImageId(),
+				layout::setIconImageId, false, null, 0, 0, 0);
 		}
 	}
 
@@ -611,9 +603,6 @@ public class StagingBarPortlet extends MVCPortlet {
 
 	@Reference
 	private AssetEntryLocalService _assetEntryLocalService;
-
-	@Reference
-	private BeanProperties _beanProperties;
 
 	@Reference
 	private LayoutLocalService _layoutLocalService;

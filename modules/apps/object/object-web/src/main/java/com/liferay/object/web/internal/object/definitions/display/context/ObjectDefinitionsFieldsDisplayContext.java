@@ -8,19 +8,20 @@ package com.liferay.object.web.internal.object.definitions.display.context;
 import com.liferay.depot.constants.DepotConstants;
 import com.liferay.depot.service.DepotEntryLocalService;
 import com.liferay.frontend.data.set.model.FDSActionDropdownItem;
-import com.liferay.frontend.taglib.clay.servlet.taglib.util.CreationMenu;
+import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItem;
 import com.liferay.list.type.service.ListTypeDefinitionService;
-import com.liferay.object.admin.rest.dto.v1_0.util.ObjectFieldUtil;
+import com.liferay.map.util.MapProviderHelperUtil;
 import com.liferay.object.constants.ObjectFieldConstants;
 import com.liferay.object.field.business.type.ObjectFieldBusinessType;
 import com.liferay.object.field.business.type.ObjectFieldBusinessTypeRegistry;
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectField;
 import com.liferay.object.service.ObjectFolderLocalService;
+import com.liferay.object.web.internal.object.definitions.display.context.util.ObjectFieldUtil;
 import com.liferay.object.web.internal.util.ObjectFieldBusinessTypeUtil;
+import com.liferay.petra.function.UnsafeConsumer;
 import com.liferay.portal.kernel.editor.configuration.EditorConfiguration;
 import com.liferay.portal.kernel.editor.configuration.EditorConfigurationFactoryUtil;
-import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.portlet.LiferayWindowState;
@@ -28,12 +29,16 @@ import com.liferay.portal.kernel.portlet.RequestBackedPortletURLFactoryUtil;
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.PrefsPropsUtil;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeFormatter;
 import com.liferay.portal.kernel.util.WebKeys;
+
+import jakarta.portlet.PortletPreferences;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -91,27 +96,6 @@ public class ObjectDefinitionsFieldsDisplayContext
 		}
 
 		return getCountries();
-	}
-
-	public CreationMenu getCreationMenu(ObjectDefinition objectDefinition)
-		throws PortalException {
-
-		CreationMenu creationMenu = new CreationMenu();
-
-		if (!hasUpdateObjectDefinitionPermission()) {
-			return creationMenu;
-		}
-
-		creationMenu.addDropdownItem(
-			dropdownItem -> {
-				dropdownItem.setHref("addObjectField");
-				dropdownItem.setLabel(
-					LanguageUtil.get(
-						objectRequestHelper.getRequest(), "add-object-field"));
-				dropdownItem.setTarget("event");
-			});
-
-		return creationMenu;
 	}
 
 	public String getEditObjectFieldURL() throws Exception {
@@ -189,6 +173,20 @@ public class ObjectDefinitionsFieldsDisplayContext
 		return forbiddenLastCharacters.toArray(new String[0]);
 	}
 
+	public String getGoogleMapsAPIKey() {
+		PortletPreferences companyPortletPreferences =
+			PrefsPropsUtil.getPreferences(objectRequestHelper.getCompanyId());
+
+		return companyPortletPreferences.getValue("googleMapsAPIKey", null);
+	}
+
+	public String getMapProviderKey() {
+		return GetterUtil.getString(
+			MapProviderHelperUtil.getMapProviderKey(
+				objectRequestHelper.getCompanyId()),
+			"OpenStreetMap");
+	}
+
 	public List<Map<String, String>> getObjectFieldBusinessTypeMaps(
 		Locale locale) {
 
@@ -229,6 +227,19 @@ public class ObjectDefinitionsFieldsDisplayContext
 	@Override
 	protected String getAPIURI() {
 		return "/object-fields";
+	}
+
+	@Override
+	protected UnsafeConsumer<DropdownItem, Exception>
+		getCreationMenuDropdownItemUnsafeConsumer() {
+
+		return dropdownItem -> {
+			dropdownItem.setHref("addObjectField");
+			dropdownItem.setLabel(
+				LanguageUtil.get(
+					objectRequestHelper.getRequest(), "add-object-field"));
+			dropdownItem.setTarget("event");
+		};
 	}
 
 	private final DepotEntryLocalService _depotEntryLocalService;

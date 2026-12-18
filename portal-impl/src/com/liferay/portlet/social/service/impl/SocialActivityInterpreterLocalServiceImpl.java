@@ -31,9 +31,7 @@ import com.liferay.social.kernel.service.persistence.SocialActivityPersistence;
 
 import jakarta.servlet.http.HttpServletRequest;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceReference;
@@ -119,19 +117,6 @@ public class SocialActivityInterpreterLocalServiceImpl
 	}
 
 	@Override
-	public Map<String, List<SocialActivityInterpreter>>
-		getActivityInterpreters() {
-
-		Map<String, List<SocialActivityInterpreter>> map = new HashMap<>();
-
-		for (String selector : _serviceTrackerMap.keySet()) {
-			map.put(selector, _serviceTrackerMap.getService(selector));
-		}
-
-		return map;
-	}
-
-	@Override
 	public List<SocialActivityInterpreter> getActivityInterpreters(
 		String selector) {
 
@@ -212,17 +197,19 @@ public class SocialActivityInterpreterLocalServiceImpl
 			SocialActivityInterpreterImpl socialActivityInterpreterImpl =
 				(SocialActivityInterpreterImpl)activityInterpreter;
 
-			if (socialActivityInterpreterImpl.hasClassName(className)) {
-				SocialActivityFeedEntry activityFeedEntry =
-					socialActivityInterpreterImpl.interpret(
-						activity, serviceContext);
+			if (!socialActivityInterpreterImpl.hasClassName(className)) {
+				continue;
+			}
 
-				if (activityFeedEntry != null) {
-					activityFeedEntry.setPortletId(
-						socialActivityInterpreterImpl.getPortletId());
+			SocialActivityFeedEntry activityFeedEntry =
+				socialActivityInterpreterImpl.interpret(
+					activity, serviceContext);
 
-					return activityFeedEntry;
-				}
+			if (activityFeedEntry != null) {
+				activityFeedEntry.setPortletId(
+					socialActivityInterpreterImpl.getPortletId());
+
+				return activityFeedEntry;
 			}
 		}
 
@@ -269,17 +256,19 @@ public class SocialActivityInterpreterLocalServiceImpl
 			SocialActivityInterpreterImpl socialActivityInterpreterImpl =
 				(SocialActivityInterpreterImpl)activityInterpreter;
 
-			if (socialActivityInterpreterImpl.hasClassName(className)) {
-				SocialActivityFeedEntry activityFeedEntry =
-					socialActivityInterpreterImpl.interpret(
-						activitySet, serviceContext);
+			if (!socialActivityInterpreterImpl.hasClassName(className)) {
+				continue;
+			}
 
-				if (activityFeedEntry != null) {
-					activityFeedEntry.setPortletId(
-						socialActivityInterpreterImpl.getPortletId());
+			SocialActivityFeedEntry activityFeedEntry =
+				socialActivityInterpreterImpl.interpret(
+					activitySet, serviceContext);
 
-					return activityFeedEntry;
-				}
+			if (activityFeedEntry != null) {
+				activityFeedEntry.setPortletId(
+					socialActivityInterpreterImpl.getPortletId());
+
+				return activityFeedEntry;
 			}
 		}
 

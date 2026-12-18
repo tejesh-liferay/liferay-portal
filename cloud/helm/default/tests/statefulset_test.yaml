@@ -71,36 +71,18 @@ tests:
         it: Creates the patching directory on the persistent volume
     -   asserts:
             -   equal:
-                    path: spec.volumeClaimTemplates[0].spec.storageClassName
-                    value: hyperdisk-balanced-rwo
-        documentSelector:
-            path: kind
-            skipEmptyTemplates: true
-            value: StatefulSet
-        it: Fills the chart storage class into volume claim templates that omit it
-        set:
-            persistence.defaultStorageClassName: hyperdisk-balanced-rwo
-    -   asserts:
+                    path: metadata.labels.workloadClass
+                    value: standard
             -   equal:
-                    path: spec.volumeClaimTemplates[0].spec.storageClassName
-                    value: premium-rwo
+                    path: spec.template.metadata.labels.workloadClass
+                    value: standard
+            -   notExists:
+                    path: spec.selector.matchLabels.workloadClass
         documentSelector:
             path: kind
             skipEmptyTemplates: true
             value: StatefulSet
-        it: Keeps an explicit volume claim storage class over the chart value
-        set:
-            persistence.defaultStorageClassName: hyperdisk-balanced-rwo
-            volumeClaimTemplates:
-                -   metadata:
-                        name: liferay-persistent-volume
-                    spec:
-                        accessModes:
-                            -   ReadWriteOnce
-                        resources:
-                            requests:
-                                storage: 1Gi
-                        storageClassName: premium-rwo
+        it: Labels the StatefulSet and its pods with the standard workload class
     -   asserts:
             -   contains:
                     any: true
@@ -114,6 +96,20 @@ tests:
             skipEmptyTemplates: true
             value: StatefulSet
         it: Mounts the patching directory into the Liferay container
+    -   asserts:
+            -   contains:
+                    content:
+                        mountPath: /opt/liferay/osgi/configs/com.liferay.portal.k8s.agent.configuration.PortalK8sAgentConfiguration.config
+                        name: liferay-configmap
+                        subPath: com.liferay.portal.k8s.agent.configuration.PortalK8sAgentConfiguration.config
+                    path: spec.template.spec.containers[0].volumeMounts
+        documentSelector:
+            path: kind
+            skipEmptyTemplates: true
+            value: StatefulSet
+        it: Mounts the portal K8s agent configuration when client extension delivery is enabled
+        set:
+            clientExtensions.delivery.enabled: true
     -   asserts:
             -   equal:
                     path: metadata.name
@@ -131,6 +127,21 @@ tests:
         it: Names the StatefulSet and its container after the chart name override
         set:
             nameOverride: my-portal
+    -   asserts:
+            -   notContains:
+                    content:
+                        mountPath: /opt/liferay/osgi/configs/com.liferay.portal.k8s.agent.configuration.PortalK8sAgentConfiguration.config
+                        name: liferay-configmap
+                        subPath: com.liferay.portal.k8s.agent.configuration.PortalK8sAgentConfiguration.config
+                    path: spec.template.spec.containers[0].volumeMounts
+        documentSelector:
+            path: kind
+            skipEmptyTemplates: true
+            value: StatefulSet
+        it: Omits the portal K8s agent configuration mount when configmap defaults are overridden
+        set:
+            clientExtensions.delivery.enabled: true
+            configmap.overrideDefaults: true
     -   asserts:
             -   notExists:
                     path: spec.replicas

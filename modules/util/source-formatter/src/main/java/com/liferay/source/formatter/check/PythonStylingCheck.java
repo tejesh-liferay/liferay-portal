@@ -33,7 +33,7 @@ public class PythonStylingCheck extends BaseFileCheck {
 
 		try {
 			maxLineLength = Integer.parseInt(
-				getAttributeValue(_MAX_LINE_LENGTH, absolutePath));
+				getAttributeValue(_MAX_LINE_LENGTH_KEY, absolutePath));
 		}
 		catch (NumberFormatException numberFormatException) {
 			return content;
@@ -61,9 +61,8 @@ public class PythonStylingCheck extends BaseFileCheck {
 			if (ListUtil.isNotEmpty(parentClassList)) {
 				sb.append(StringPool.OPEN_PARENTHESIS);
 				sb.append(
-					ListUtil.toString(
-						parentClassList, StringPool.BLANK,
-						StringPool.COMMA_AND_SPACE));
+					StringUtil.merge(
+						parentClassList, StringPool.COMMA_AND_SPACE));
 				sb.append(StringPool.CLOSE_PARENTHESIS);
 			}
 
@@ -106,7 +105,7 @@ public class PythonStylingCheck extends BaseFileCheck {
 				indent, maxLineLength));
 	}
 
-	private static final String _MAX_LINE_LENGTH = "maxLineLength";
+	private static final String _MAX_LINE_LENGTH_KEY = "maxLineLength";
 
 	private static final Pattern _classDefinitionHeaderPattern =
 		Pattern.compile(

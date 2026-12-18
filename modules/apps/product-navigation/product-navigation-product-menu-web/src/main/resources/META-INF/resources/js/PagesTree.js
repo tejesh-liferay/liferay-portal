@@ -84,7 +84,11 @@ export default function PagesTree({
 
 				return false;
 			}
-			else if (priority === 0 && !item.firstPageable) {
+			else if (
+				parentItem.id === ROOT_ITEM_ID &&
+				priority === 0 &&
+				!item.firstPageable
+			) {
 				openErrorToast(
 					sub(
 						Liferay.Language.get(
@@ -96,21 +100,12 @@ export default function PagesTree({
 
 				return false;
 			}
-			else if (priority === 0 && !item.hasGuestViewPermission) {
-				openErrorToast(
-					Liferay.Language.get(
-						'the-first-page-should-be-visible-for-guest-users'
-					)
-				);
-
-				return false;
-			}
 
 			return fetch(moveItemURL, {
 				body: Liferay.Util.objectToURLSearchParams({
-					parentPlid: parentItem.plid,
-					plid: item.plid,
-					priority,
+					[`${namespace}parentPlid`]: parentItem.plid,
+					[`${namespace}plid`]: item.plid,
+					[`${namespace}priority`]: priority,
 				}),
 				method: 'post',
 			})
@@ -124,7 +119,7 @@ export default function PagesTree({
 				})
 				.catch(() => openErrorToast());
 		},
-		[moveItemURL]
+		[moveItemURL, namespace]
 	);
 
 	const [expandedKeys, setExpandedKeys] = useState(selectedLayoutPath);
@@ -194,13 +189,13 @@ function EmptyLabel() {
 function TreeItem({
 	config,
 	expand,
-	isSiteTemplate,
+	isLayoutSetPrototype,
 	item,
 	load,
 	namespace,
 	selectedLayoutId,
 }) {
-	const warningMessage = isSiteTemplate
+	const warningMessage = isLayoutSetPrototype
 		? Liferay.Language.get(
 				'there-is-a-page-with-the-same-friendly-url-in-a-site-using-this-site-template'
 			)
@@ -430,7 +425,7 @@ function TreeItem({
 				item.paginated && (
 					<ClayButton
 						borderless
-						className="ml-3 text-light"
+						className="ml-3 text-secondary"
 						displayType="secondary"
 						onClick={() => load.loadMore(item.id, item)}
 					>

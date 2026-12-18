@@ -116,6 +116,7 @@ public class AccountGroupResourceTest extends BaseAccountGroupResourceTestCase {
 		super.testGetAccountGroup();
 
 		_testGetAccountGroupWithNestedFields();
+		_testGetAccountGroupWithNumericExternalReferenceCode();
 	}
 
 	@Override
@@ -447,6 +448,23 @@ public class AccountGroupResourceTest extends BaseAccountGroupResourceTestCase {
 					Objects.equals(permission.getActionIds()[0], "DELETE")));
 	}
 
+	private void _testGetAccountGroupWithNumericExternalReferenceCode()
+		throws Exception {
+
+		AccountGroup accountGroup = testGetAccountGroup_addAccountGroup();
+
+		AccountGroup randomAccountGroup = randomAccountGroup();
+
+		randomAccountGroup.setExternalReferenceCode(
+			String.valueOf(accountGroup.getId()));
+
+		_postAccountGroup(randomAccountGroup);
+
+		assertEquals(
+			accountGroup,
+			accountGroupResource.getAccountGroup(accountGroup.getId()));
+	}
+
 	private void _testGetAccountGroupsPageWithCustomFields() throws Exception {
 		ExpandoTable expandoTable = _expandoTableLocalService.addTable(
 			testGroup.getCompanyId(),
@@ -576,6 +594,21 @@ public class AccountGroupResourceTest extends BaseAccountGroupResourceTestCase {
 		page = accountGroupResource.getAccountGroupsPage(
 			null, "dateModified lt " + dateFormat.format(date.getTime()),
 			Pagination.of(1, 2), null);
+
+		Assert.assertEquals(totalCount + 1, page.getTotalCount());
+
+		assertContains(accountGroup2, (List<AccountGroup>)page.getItems());
+
+		page = accountGroupResource.getAccountGroupsPage(
+			null, "id eq " + accountGroup1.getId(), Pagination.of(1, -1), null);
+
+		Assert.assertEquals(1, page.getTotalCount());
+
+		assertContains(accountGroup1, (List<AccountGroup>)page.getItems());
+
+		page = accountGroupResource.getAccountGroupsPage(
+			null, "not (id in (" + accountGroup1.getId() + "))",
+			Pagination.of(1, -1), null);
 
 		Assert.assertEquals(totalCount + 1, page.getTotalCount());
 

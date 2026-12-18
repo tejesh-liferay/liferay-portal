@@ -263,8 +263,7 @@ public class OpenSearchSearchEngineAdapterSearchRequestTest
 
 			List<SearchHit> searchHitList = searchHits.getSearchHits();
 
-			SearchHit lastSearchHit = searchHitList.get(
-				searchHitList.size() - 1);
+			SearchHit lastSearchHit = searchHitList.getLast();
 
 			searchSearchRequest.setSearchAfter(lastSearchHit.getSortValues());
 
@@ -403,10 +402,6 @@ public class OpenSearchSearchEngineAdapterSearchRequestTest
 			List<SuggestSearchResult.Entry> suggestSearchResultEntries =
 				suggestSearchResult.getEntries();
 
-			Assert.assertEquals(
-				"Expected 1 SuggestSearchResult.Entry", 1,
-				suggestSearchResultEntries.size());
-
 			SuggestSearchResult.Entry suggestSearchResultEntry =
 				suggestSearchResultEntries.get(0);
 
@@ -422,6 +417,10 @@ public class OpenSearchSearchEngineAdapterSearchRequestTest
 				_toList(suggestSearchResultEntryOptions));
 
 			Assert.assertEquals(expectedSuggestions, actualSuggestions);
+
+			Assert.assertEquals(
+				"Expected 1 SuggestSearchResult.Entry", 1,
+				suggestSearchResultEntries.size());
 		}
 	}
 

@@ -1,3 +1,4 @@
+import AssetTypeDisplay from './AssetTypeDisplay';
 import AttributeConjunctionDisplay from './AttributeConjunctionDisplay';
 import DateFilterConjunctionDisplay from './DateFilterConjunctionDisplay';
 import OccurenceConjunctionDisplay from './OccurenceConjunctionDisplay';
@@ -17,18 +18,22 @@ import {getOperatorLabel, maybeFormatToKnownType} from '../utils';
 import {IDisplayComponentProps} from '../types';
 import {Map} from 'immutable';
 import {parseActivityKey} from 'segment/segment-editor/dynamic/utils/utils';
-import {SegmentTypes} from 'shared/util/constants';
+import {SegmentCategories, SegmentTypes} from 'shared/util/constants';
+import {getSegmentCategoryLabel} from 'segment/utils/labels';
 
 const BehaviorDisplay: React.FC<IDisplayComponentProps> = ({
 	criterion,
 	property,
+	segmentCategory,
 	segmentType,
 }) => {
 	const {operatorName, value} = criterion;
 
 	const valueIMap = value as CustomValue;
 
-	const {entityName, label, type} = property;
+	const {label, type} = property;
+
+	const isAccountSegment = segmentCategory === SegmentCategories.Account;
 
 	const activityKeys = getActivityKeysFromValue(valueIMap);
 
@@ -38,6 +43,11 @@ const BehaviorDisplay: React.FC<IDisplayComponentProps> = ({
 	const singleApplicationId = activityKeys.length
 		? undefined
 		: getFilterValueByPropertyName(valueIMap, 'applicationId');
+
+	const objectDefinitionName =
+		singleApplicationId === 'ObjectEntry'
+			? getFilterValueByPropertyName(valueIMap, 'objectDefinitionName')
+			: undefined;
 
 	const operatorKey = maybeFormatToKnownType(operatorName ?? '', name);
 
@@ -64,9 +74,17 @@ const BehaviorDisplay: React.FC<IDisplayComponentProps> = ({
 
 	return (
 		<>
-			{entityName}
+			{getSegmentCategoryLabel(segmentCategory)}
 
 			<span>{operatorLabel}</span>
+
+			{isAccountSegment && (
+				<span>
+					{Liferay.Language.get(
+						'at-least-one-individual-who-triggered'
+					)}
+				</span>
+			)}
 
 			<span>{label}</span>
 
@@ -90,7 +108,11 @@ const BehaviorDisplay: React.FC<IDisplayComponentProps> = ({
 				);
 			})}
 
-			{singleApplicationId && (
+			{objectDefinitionName && (
+				<AssetTypeDisplay objectDefinitionName={objectDefinitionName} />
+			)}
+
+			{singleApplicationId && !objectDefinitionName && (
 				<span>
 					{ASSET_TYPE_LANG_MAP[
 						singleApplicationId as keyof typeof ASSET_TYPE_LANG_MAP

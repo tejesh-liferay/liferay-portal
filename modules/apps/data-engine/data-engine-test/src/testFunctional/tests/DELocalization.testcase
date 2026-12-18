@@ -865,54 +865,6 @@ definition {
 		PortalSettings.configureCurrentLanguagesCP(defaultPortalLanguage = "English (United States)");
 	}
 
-	@description = "Verify that Fieldset's translations are displayed on the Web Content"
-	@priority = 5
-	test CanFielsetTranslationsBeShown {
-		WebContentNavigator.openWebContentAdmin(siteURLKey = "test-site-name");
-
-		NavItem.gotoStructures();
-
-		WebContentStructures.addCP(structureName = "WC Structure Title");
-
-		DataEngine.gotoCreateNewFieldset();
-
-		FormViewBuilder.editFieldSetName(fieldSetName = "New Fieldset");
-
-		DEBuilder.addField(
-			fieldLabel = "Text",
-			fieldName = "Text");
-
-		PortletEntry.changeLocale(
-			locale = "zh-CN",
-			modal = "true");
-
-		FormViewBuilder.editFieldSetName(fieldSetName = "新字段集");
-
-		DataEngine.editFieldLabel(
-			fieldFieldLabel = "Text",
-			fieldFieldLabelEdit = "文本");
-
-		FormViewBuilder.saveButtonFieldset();
-
-		DataEngine.addFieldsetToBuilder(fieldsetName = "New Fieldset");
-
-		WebContentStructures.saveCP();
-
-		WebContentNavigator.gotoEditStructure(structureName = "WC Structure Title");
-
-		DataEngine.viewFieldset(
-			fieldNameList = "Text",
-			fieldsetName = "New Fieldset");
-
-		WebContentStructures.addTranslations(localeList = "zh-CN");
-
-		PortletEntry.changeLocale(locale = "zh-CN");
-
-		DataEngine.viewFieldset(
-			fieldNameList = "文本",
-			fieldsetName = "新字段集");
-	}
-
 	@description = "Verify that is possible to input different values for Text and Numeric fields inside a Fields Group for translated languages"
 	@priority = 5
 	test CanInputtedDataBeTranslatedInFieldOnFieldsGroup {
@@ -1352,13 +1304,9 @@ definition {
 			locator1 = "TextInput#TITLE",
 			value1 = "测试");
 
-		SelectFrame.selectFrameNoLoading(
-			key_fieldLabel = "富文本",
-			locator1 = "CKEditor#BODY_FIELD_IFRAME_WEB_CONTENT_ARTICLE");
-
-		AssertTextEquals(
-			locator1 = "CKEditor#BODY",
-			value1 = "这是一个富文本字段");
+		CKEditor.assertContentInWebContent(
+			content = "这是一个富文本字段",
+			fieldLabel = "富文本");
 	}
 
 	@description = "Verify that is possible to translate input data on the Text Field"
@@ -2174,7 +2122,9 @@ definition {
 			fieldGroupLabel = "Fields Group",
 			fieldsLabelList = "Text,Numeric");
 
-		PortletEntry.changeLocale(locale = "zh-CN");
+		PortletEntry.changeLocale(
+			locale = "zh-CN",
+			translated = "true");
 
 		PortletEntry.inputTitle(title = "Test zh-CN");
 
@@ -2965,15 +2915,6 @@ definition {
 			fieldFieldLabel = "Web Content pt-BR",
 			fieldHelp = "Help Text pt-BR",
 			fieldName = "Web Content");
-	}
-
-	@description = "This is a stubbed description"
-	@ignore = "Test Stub"
-	@priority = 5
-	test CanTranslateLabelPlaceholderAndHelpTextOfTextField {
-
-		// TODO pending implementation
-
 	}
 
 	@description = "Verify that is possible to translate Label, Placeholder and Help text of Text Field"
@@ -3829,8 +3770,6 @@ definition {
 		WebContent.viewCP(
 			webContentContent = "WC WebContent Content zh-CN",
 			webContentTitle = "WC WebContent Title zh-CN");
-
-		PortletEntry.changeLocale(locale = "pt-BR");
 
 		PortletEntry.changeLocale(
 			locale = "pt-BR",

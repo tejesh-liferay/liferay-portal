@@ -6,7 +6,7 @@
 package com.liferay.osb.faro.web.internal.controller.main;
 
 import com.liferay.osb.faro.constants.FaroUserConstants;
-import com.liferay.osb.faro.contacts.model.constants.JSONConstants;
+import com.liferay.osb.faro.constants.JSONConstants;
 import com.liferay.osb.faro.engine.client.util.OrderByField;
 import com.liferay.osb.faro.model.FaroUser;
 import com.liferay.osb.faro.service.FaroUserLocalService;
@@ -29,6 +29,7 @@ import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.OrderByComparator;
 
+import jakarta.annotation.security.PermitAll;
 import jakarta.annotation.security.RolesAllowed;
 
 import jakarta.ws.rs.DELETE;
@@ -127,6 +128,7 @@ public class UserFaroController extends BaseFaroController {
 
 	@GET
 	@Path("/current")
+	@PermitAll
 	public FaroUserDisplay getCurrentFaroUserDisplay(
 			@PathParam("groupId") long groupId)
 		throws Exception {
@@ -154,6 +156,7 @@ public class UserFaroController extends BaseFaroController {
 	}
 
 	@Path("/join_request")
+	@PermitAll
 	@POST
 	public void joinRequest(@PathParam("groupId") long groupId)
 		throws PortalException {
@@ -329,10 +332,14 @@ public class UserFaroController extends BaseFaroController {
 			FaroUser faroUser = _faroUserLocalService.fetchFaroUser(id);
 
 			if (faroUser == null) {
-				throw new FaroException("No such user with id: " + id);
+				throw new FaroException("No such user with ID: " + id);
 			}
 
 			validateGroup(faroUser.getGroupId(), groupId);
+
+			if (faroUser.getLiveUserId() == getUserId()) {
+				throw new FaroException("Invalid user ID: " + id);
+			}
 
 			Role role = _roleLocalService.getRole(faroUser.getRoleId());
 
@@ -342,13 +349,13 @@ public class UserFaroController extends BaseFaroController {
 
 	protected void validateGroup(long groupId1, long groupId2) {
 		if (groupId1 != groupId2) {
-			new FaroException("You do not have the required permissions");
+			throw new FaroException("You do not have the required permissions");
 		}
 	}
 
 	protected void validateLanguageId(String languageId) {
 		if (!_language.isAvailableLocale(languageId)) {
-			throw new FaroException("Invalid language id: " + languageId);
+			throw new FaroException("Invalid language ID: " + languageId);
 		}
 	}
 

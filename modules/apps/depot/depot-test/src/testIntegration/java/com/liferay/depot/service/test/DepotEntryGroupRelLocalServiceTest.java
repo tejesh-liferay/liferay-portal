@@ -7,12 +7,15 @@ package com.liferay.depot.service.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.depot.constants.DepotConstants;
+import com.liferay.depot.exception.DepotEntryGroupRelToGroupException;
 import com.liferay.depot.exception.NoSuchEntryGroupRelException;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.model.DepotEntryGroupRel;
 import com.liferay.depot.service.DepotEntryGroupRelLocalService;
 import com.liferay.depot.service.DepotEntryLocalService;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.LayoutSetPrototype;
@@ -22,6 +25,7 @@ import com.liferay.portal.kernel.service.SystemEventLocalService;
 import com.liferay.portal.kernel.test.AssertUtils;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -29,6 +33,7 @@ import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.SetUtil;
+import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -62,6 +67,12 @@ public class DepotEntryGroupRelLocalServiceTest {
 
 	@Before
 	public void setUp() throws Exception {
+		FeatureFlagTestUtil.invokeFeatureFlagListeners(
+			TestPropsValues.getCompanyId(),
+			FeatureFlagManagerUtil.isEnabled(
+				TestPropsValues.getCompanyId(), "LPD-57283"),
+			"LPD-57283");
+
 		_group1 = GroupTestUtil.addGroup();
 		_group2 = GroupTestUtil.addGroup();
 	}
@@ -117,6 +128,38 @@ public class DepotEntryGroupRelLocalServiceTest {
 		Assert.assertEquals(
 			originalDepotEntryGroupRel.getToGroupId(),
 			finalDepotEntryGroupRel.getToGroupId());
+	}
+
+	@FeatureFlag("LPD-57283")
+	@Test
+	public void testAddDepotEntryGroupRelWithDesignLibrary() throws Exception {
+		DepotEntry assetLibraryDepotEntry = _addDepotEntry(
+			DepotConstants.TYPE_ASSET_LIBRARY);
+
+		DepotEntry designLibraryDepotEntry = _addDepotEntry(
+			DepotConstants.TYPE_DESIGN_LIBRARY);
+
+		Group designLibraryGroup = designLibraryDepotEntry.getGroup();
+
+		DepotEntryGroupRel depotEntryGroupRel1 =
+			_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+				assetLibraryDepotEntry.getDepotEntryId(),
+				designLibraryGroup.getGroupId());
+
+		Assert.assertEquals(
+			designLibraryGroup.getGroupId(),
+			depotEntryGroupRel1.getToGroupId());
+
+		DepotEntry spaceDepotEntry = _addDepotEntry(DepotConstants.TYPE_SPACE);
+
+		DepotEntryGroupRel depotEntryGroupRel2 =
+			_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+				spaceDepotEntry.getDepotEntryId(),
+				designLibraryGroup.getGroupId());
+
+		Assert.assertEquals(
+			designLibraryGroup.getGroupId(),
+			depotEntryGroupRel2.getToGroupId());
 	}
 
 	@Test
@@ -183,6 +226,56 @@ public class DepotEntryGroupRelLocalServiceTest {
 			_depotEntryGroupRelLocalService.
 				fetchDepotEntryGroupRelByDepotEntryIdToGroupId(
 					depotEntry.getDepotEntryId(), _group2.getGroupId()));
+	}
+
+	@FeatureFlag("LPD-57283")
+	@Test
+	public void testAddDepotEntryGroupRelWithUnacceptedDepotEntryType()
+		throws Exception {
+
+		DepotEntry assetLibraryDepotEntry = _addDepotEntry(
+			DepotConstants.TYPE_ASSET_LIBRARY);
+		DepotEntry spaceDepotEntry = _addDepotEntry(DepotConstants.TYPE_SPACE);
+
+		_assertUnacceptedDepotEntryType(
+			assetLibraryDepotEntry, spaceDepotEntry.getGroup());
+		_assertUnacceptedDepotEntryType(
+			spaceDepotEntry, assetLibraryDepotEntry.getGroup());
+
+		DepotEntry designLibraryDepotEntry1 = _addDepotEntry(
+			DepotConstants.TYPE_DESIGN_LIBRARY);
+		DepotEntry designLibraryDepotEntry2 = _addDepotEntry(
+			DepotConstants.TYPE_DESIGN_LIBRARY);
+
+		_assertUnacceptedDepotEntryType(
+			designLibraryDepotEntry1, designLibraryDepotEntry2.getGroup());
+
+		DepotEntry projectDepotEntry = _addDepotEntry(
+			DepotConstants.TYPE_PROJECT);
+
+		_assertUnacceptedDepotEntryType(
+			projectDepotEntry, designLibraryDepotEntry1.getGroup());
+	}
+
+	@FeatureFlag(enable = false, value = "LPD-57283")
+	@Test
+	public void testAddDepotEntryGroupRelWithUnacceptedDepotEntryTypeWithFeatureFlagDisabled()
+		throws Exception {
+
+		DepotEntry assetLibraryDepotEntry = _addDepotEntry(
+			DepotConstants.TYPE_ASSET_LIBRARY);
+
+		DepotEntry spaceDepotEntry = _addDepotEntry(DepotConstants.TYPE_SPACE);
+
+		Group spaceGroup = spaceDepotEntry.getGroup();
+
+		DepotEntryGroupRel depotEntryGroupRel =
+			_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+				assetLibraryDepotEntry.getDepotEntryId(),
+				spaceGroup.getGroupId());
+
+		Assert.assertEquals(
+			spaceGroup.getGroupId(), depotEntryGroupRel.getToGroupId());
 	}
 
 	@Test
@@ -386,9 +479,6 @@ public class DepotEntryGroupRelLocalServiceTest {
 			_depotEntryGroupRelLocalService.getDepotEntryGroupRels(
 				_group1.getGroupId(), DepotConstants.TYPE_ASSET_LIBRARY, 0, 20);
 
-		Assert.assertEquals(
-			depotEntryGroupRels1.toString(), 1, depotEntryGroupRels1.size());
-
 		DepotEntryGroupRel depotEntryGroupRel1 = depotEntryGroupRels1.get(0);
 
 		Assert.assertEquals(
@@ -397,12 +487,12 @@ public class DepotEntryGroupRelLocalServiceTest {
 		Assert.assertEquals(
 			_group1.getGroupId(), depotEntryGroupRel1.getToGroupId());
 
+		Assert.assertEquals(
+			depotEntryGroupRels1.toString(), 1, depotEntryGroupRels1.size());
+
 		List<DepotEntryGroupRel> depotEntryGroupRels2 =
 			_depotEntryGroupRelLocalService.getDepotEntryGroupRels(
 				_group1.getGroupId(), DepotConstants.TYPE_SPACE, 0, 20);
-
-		Assert.assertEquals(
-			depotEntryGroupRels2.toString(), 1, depotEntryGroupRels2.size());
 
 		DepotEntryGroupRel depotEntryGroupRel2 = depotEntryGroupRels2.get(0);
 
@@ -411,6 +501,9 @@ public class DepotEntryGroupRelLocalServiceTest {
 			depotEntryGroupRel2.getDepotEntryId());
 		Assert.assertEquals(
 			_group1.getGroupId(), depotEntryGroupRel2.getToGroupId());
+
+		Assert.assertEquals(
+			depotEntryGroupRels2.toString(), 1, depotEntryGroupRels2.size());
 
 		Set<DepotEntryGroupRel> expectedDepotEntryGroupRels = new HashSet<>();
 
@@ -468,10 +561,11 @@ public class DepotEntryGroupRelLocalServiceTest {
 				_group1.getGroupId(), 0, searchableDepotEntryGroupRelsCount);
 
 		Assert.assertEquals(
+			depotEntryGroupRel, searchableDepotEntryGroupRels.get(0));
+
+		Assert.assertEquals(
 			searchableDepotEntryGroupRels.toString(), 1,
 			searchableDepotEntryGroupRels.size());
-		Assert.assertEquals(
-			depotEntryGroupRel, searchableDepotEntryGroupRels.get(0));
 	}
 
 	@Test
@@ -532,6 +626,19 @@ public class DepotEntryGroupRelLocalServiceTest {
 		_depotEntries.add(depotEntry);
 
 		return depotEntry;
+	}
+
+	private void _assertUnacceptedDepotEntryType(
+			DepotEntry depotEntry, Group toGroup)
+		throws Exception {
+
+		AssertUtils.assertFailure(
+			DepotEntryGroupRelToGroupException.MustAcceptDepotEntryType.class,
+			StringBundler.concat(
+				"A depot entry of type ", depotEntry.getType(),
+				" cannot be connected to group ", toGroup.getGroupId()),
+			() -> _depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+				depotEntry.getDepotEntryId(), toGroup.getGroupId()));
 	}
 
 	private Group _setUpLayoutSetPrototypeGroup(

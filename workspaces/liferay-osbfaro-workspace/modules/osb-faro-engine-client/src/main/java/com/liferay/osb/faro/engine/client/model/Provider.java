@@ -9,6 +9,7 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 
 import com.liferay.osb.faro.engine.client.model.provider.CSVProvider;
+import com.liferay.osb.faro.engine.client.model.provider.ConnectorProvider;
 import com.liferay.osb.faro.engine.client.model.provider.DemandbaseProvider;
 import com.liferay.osb.faro.engine.client.model.provider.HubSpotProvider;
 import com.liferay.osb.faro.engine.client.model.provider.LiferayProvider;
@@ -44,10 +45,15 @@ import com.liferay.osb.faro.engine.client.model.provider.SalesforceProvider;
 	}
 )
 @JsonTypeInfo(
+	defaultImpl = ConnectorProvider.class,
 	include = JsonTypeInfo.As.EXISTING_PROPERTY, property = "type",
-	use = JsonTypeInfo.Id.NAME
+	use = JsonTypeInfo.Id.NAME, visible = true
 )
 public interface Provider {
+
+	public default ChannelsConfiguration getChannelsConfiguration() {
+		return null;
+	}
 
 	public String getType();
 

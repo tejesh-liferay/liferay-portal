@@ -16,8 +16,11 @@ import {
 	FDS_FILTER_ID,
 	WORKFLOW_STATUS,
 } from '../../../../src/main/resources/META-INF/resources/js/common/utils/constants';
+import toDatePart from '../../../../src/main/resources/META-INF/resources/js/common/utils/toDatePart';
 import {GovernanceContext} from '../../../../src/main/resources/META-INF/resources/js/main_view/dashboard/governance/GovernanceContext';
-import GovernanceService from '../../../../src/main/resources/META-INF/resources/js/main_view/dashboard/governance/GovernanceService';
+import GovernanceService, {
+	MILLISECONDS_PER_DAY,
+} from '../../../../src/main/resources/META-INF/resources/js/main_view/dashboard/governance/GovernanceService';
 import {ContentProgress} from '../../../../src/main/resources/META-INF/resources/js/main_view/dashboard/governance/components/ContentProgress';
 
 jest.mock('frontend-js-web', () => ({
@@ -34,10 +37,15 @@ jest.mock('@liferay/frontend-data-set-web', () => ({
 jest.mock(
 	'../../../../src/main/resources/META-INF/resources/js/main_view/dashboard/governance/GovernanceService',
 	() => ({
+		...(jest.requireActual(
+			'../../../../src/main/resources/META-INF/resources/js/main_view/dashboard/governance/GovernanceService'
+		) as object),
 		__esModule: true,
 		default: {getContentProgress: jest.fn()},
 	})
 );
+
+const NOW = Date.UTC(2026, 9, 21, 12);
 
 const ADDITIONAL_PROPS = {
 	allSectionFDSName: 'allSection',
@@ -54,6 +62,17 @@ const BUCKETS = [
 	{displayName: '7', frequency: 4, term: '7'},
 ];
 
+function getCreatedInLastDaysFilter(days: number) {
+	return {
+		id: FDS_FILTER_ID.DATE_CREATED,
+		selectedData: {
+			exclude: false,
+			from: toDatePart(new Date(NOW - days * MILLISECONDS_PER_DAY)),
+			to: null,
+		},
+	};
+}
+
 function mockContentProgress(buckets: object[]) {
 	(GovernanceService.getContentProgress as jest.Mock).mockResolvedValue({
 		data: {searchFacets: {statusFacet: buckets}},
@@ -61,20 +80,34 @@ function mockContentProgress(buckets: object[]) {
 	});
 }
 
-function renderContentProgress(space: object = {value: 'all'}) {
+function getGroupIds(space: {siteId?: number}) {
+	return space.siteId ? [space.siteId] : [];
+}
+
+function renderContentProgress(
+	space: {label?: string; siteId?: number; value: string} = {value: 'all'}
+) {
 	return render(
-		<GovernanceContext.Provider value={{space} as any}>
+		<GovernanceContext.Provider
+			value={{groupIds: getGroupIds(space), space} as any}
+		>
 			<ContentProgress additionalProps={ADDITIONAL_PROPS} />
 		</GovernanceContext.Provider>
 	);
 }
 
 describe('ContentProgress', () => {
-	beforeEach(() => {
-		jest.clearAllMocks();
+	afterEach(() => {
+		jest.restoreAllMocks();
 	});
 
-	it('renders one segment per status in the design order', async () => {
+	beforeEach(() => {
+		jest.clearAllMocks();
+
+		jest.spyOn(Date, 'now').mockReturnValue(NOW);
+	});
+
+	it('renders one segment per status from the largest to the smallest', async () => {
 		mockContentProgress(BUCKETS);
 
 		renderContentProgress();
@@ -84,10 +117,10 @@ describe('ContentProgress', () => {
 		expect(
 			segments.map((segment) => segment.getAttribute('aria-label'))
 		).toEqual([
-			'draft: 3',
-			'pending: 2',
 			'approved: 5',
 			'scheduled: 4',
+			'draft: 3',
+			'pending: 2',
 			'others: 1',
 		]);
 	});
@@ -104,7 +137,7 @@ describe('ContentProgress', () => {
 
 		expect(
 			segments.map((segment) => segment.getAttribute('aria-label'))
-		).toEqual(['draft: 3', 'approved: 5']);
+		).toEqual(['approved: 5', 'draft: 3']);
 	});
 
 	it('shows the share of each status in the legend', async () => {
@@ -148,6 +181,7 @@ describe('ContentProgress', () => {
 						],
 					},
 				},
+				getCreatedInLastDaysFilter(7),
 			],
 		});
 	});
@@ -176,6 +210,7 @@ describe('ContentProgress', () => {
 						],
 					},
 				},
+				getCreatedInLastDaysFilter(7),
 			],
 		});
 	});
@@ -193,10 +228,10 @@ describe('ContentProgress', () => {
 		expect(
 			segments.map((segment) => segment.getAttribute('aria-label'))
 		).toEqual([
-			'draft: 3',
-			'pending: 2',
 			'approved: 5',
 			'scheduled: 4',
+			'draft: 3',
+			'pending: 2',
 			'others: 1',
 		]);
 
@@ -215,6 +250,7 @@ describe('ContentProgress', () => {
 						],
 					},
 				},
+				getCreatedInLastDaysFilter(7),
 			],
 		});
 	});
@@ -241,6 +277,7 @@ describe('ContentProgress', () => {
 						],
 					},
 				},
+				getCreatedInLastDaysFilter(7),
 				{
 					id: FDS_FILTER_ID.SCOPE_GROUP_ID,
 					selectedData: {
@@ -261,7 +298,7 @@ describe('ContentProgress', () => {
 
 		expect(GovernanceService.getContentProgress).toHaveBeenCalledWith(
 			'contentProgressFilter',
-			123,
+			[123],
 			7
 		);
 	});
@@ -282,9 +319,54 @@ describe('ContentProgress', () => {
 
 		expect(GovernanceService.getContentProgress).toHaveBeenLastCalledWith(
 			'contentProgressFilter',
-			undefined,
+			[],
 			90
 		);
+	});
+
+	it('filters the segment links by the selected time range', async () => {
+		mockContentProgress(BUCKETS);
+
+		renderContentProgress();
+
+		await screen.findAllByRole('link');
+
+		(serializeFDSConfig as jest.Mock).mockClear();
+
+		await userEvent.click(
+			screen.getByRole('combobox', {name: 'time-range'})
+		);
+		await userEvent.click(
+			screen.getByRole('option', {name: 'last-x-days 90'})
+		);
+
+		await screen.findAllByRole('link');
+
+		const configs = (serializeFDSConfig as jest.Mock).mock.calls.map(
+			([config]) => config
+		);
+
+		expect(configs).not.toContainEqual(
+			expect.objectContaining({
+				filters: expect.arrayContaining([
+					getCreatedInLastDaysFilter(7),
+				]),
+			})
+		);
+		expect(configs).toContainEqual({
+			filters: [
+				{
+					id: FDS_FILTER_ID.STATUS,
+					selectedData: {
+						exclude: false,
+						selectedItems: [
+							{label: 'draft', value: WORKFLOW_STATUS.DRAFT},
+						],
+					},
+				},
+				getCreatedInLastDaysFilter(90),
+			],
+		});
 	});
 
 	it('shows the empty state when the scope has no content', async () => {
@@ -292,8 +374,14 @@ describe('ContentProgress', () => {
 
 		renderContentProgress();
 
-		expect(await screen.findByText('there-is-no-data')).toBeInTheDocument();
-		expect(screen.queryByRole('img')).not.toBeInTheDocument();
+		expect(
+			await screen.findByText('nothing-to-track-yet')
+		).toBeInTheDocument();
+		expect(
+			screen.getByText(
+				'there-is-no-content-movement-to-measure-progress-against'
+			)
+		).toBeInTheDocument();
 		expect(screen.queryByRole('link')).not.toBeInTheDocument();
 	});
 

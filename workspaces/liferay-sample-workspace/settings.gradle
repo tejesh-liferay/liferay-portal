@@ -1,6 +1,6 @@
 buildscript {
 	dependencies {
-		classpath group: "com.liferay", name: "com.liferay.gradle.plugins.workspace", version: "17.1.11"
+		classpath group: "com.liferay", name: "com.liferay.gradle.plugins.workspace", version: "17.2.1"
 	}
 
 	repositories {
@@ -18,9 +18,17 @@ buildscript {
 
 apply plugin: "com.liferay.workspace"
 
-if (providers.gradleProperty("liferay.workspace.use.test.boms").map(Boolean::parseBoolean).getOrElse(false)) {
-	apply from: "tests-common.gradle"
+gradle.rootProject {
+	afterEvaluate {
+		setUpYarn {
+			excludes "playwright-custom", "playwright-liferay"
+		}
+	}
+}
 
+apply from: "tests-common.gradle"
+
+if (providers.gradleProperty("liferay.workspace.use.test.boms").map(Boolean::parseBoolean).getOrElse(false)) {
 	apply from: "integration-tests.gradle"
 	apply from: "unit-tests.gradle"
 }

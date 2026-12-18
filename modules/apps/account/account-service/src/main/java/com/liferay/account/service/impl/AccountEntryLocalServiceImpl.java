@@ -43,9 +43,7 @@ import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.dao.orm.custom.sql.CustomSQL;
-import com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
-import com.liferay.portal.kernel.dao.orm.RestrictionsFactoryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.log.Log;
@@ -130,13 +128,6 @@ public class AccountEntryLocalServiceImpl
 	extends AccountEntryLocalServiceBaseImpl {
 
 	@Override
-	public void activateAccountEntries(long[] accountEntryIds)
-		throws PortalException {
-
-		_performActions(accountEntryIds, this::activateAccountEntry);
-	}
-
-	@Override
 	public AccountEntry activateAccountEntry(AccountEntry accountEntry)
 		throws PortalException {
 
@@ -188,7 +179,8 @@ public class AccountEntryLocalServiceImpl
 		accountEntry.setEmailAddress(emailAddress);
 
 		_portal.updateImageId(
-			accountEntry, true, logoBytes, "logoId",
+			accountEntry.getCompanyId(), accountEntry.getLogoId(),
+			accountEntry::setLogoId, true, logoBytes,
 			_userFileUploadsSettings.getImageMaxSize(),
 			_userFileUploadsSettings.getImageMaxHeight(),
 			_userFileUploadsSettings.getImageMaxWidth());
@@ -196,7 +188,7 @@ public class AccountEntryLocalServiceImpl
 		accountEntry.setRestrictMembership(true);
 		accountEntry.setTaxIdNumber(taxIdNumber);
 
-		_validateType(user.getCompanyId(), type);
+		_validateType(type);
 
 		accountEntry.setType(type);
 		accountEntry.setStatus(WorkflowConstants.STATUS_DRAFT);
@@ -286,13 +278,6 @@ public class AccountEntryLocalServiceImpl
 	}
 
 	@Override
-	public void deactivateAccountEntries(long[] accountEntryIds)
-		throws PortalException {
-
-		_performActions(accountEntryIds, this::deactivateAccountEntry);
-	}
-
-	@Override
 	public AccountEntry deactivateAccountEntry(AccountEntry accountEntry)
 		throws PortalException {
 
@@ -304,14 +289,6 @@ public class AccountEntryLocalServiceImpl
 		throws PortalException {
 
 		return deactivateAccountEntry(getAccountEntry(accountEntryId));
-	}
-
-	@Override
-	public void deleteAccountEntries(long[] accountEntryIds)
-		throws PortalException {
-
-		_performActions(
-			accountEntryIds, accountEntryLocalService::deleteAccountEntry);
 	}
 
 	@Override
@@ -446,20 +423,6 @@ public class AccountEntryLocalServiceImpl
 		}
 
 		return null;
-	}
-
-	@Override
-	public List<AccountEntry> getAccountEntries(
-		long companyId, int status, int start, int end,
-		OrderByComparator<AccountEntry> orderByComparator) {
-
-		return accountEntryPersistence.findByC_S(
-			companyId, status, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getAccountEntriesCount(long companyId, int status) {
-		return accountEntryPersistence.countByC_S(companyId, status);
 	}
 
 	@Override
@@ -682,7 +645,8 @@ public class AccountEntryLocalServiceImpl
 		accountEntry.setEmailAddress(emailAddress);
 
 		_portal.updateImageId(
-			accountEntry, !deleteLogo, logoBytes, "logoId",
+			accountEntry.getCompanyId(), accountEntry.getLogoId(),
+			accountEntry::setLogoId, !deleteLogo, logoBytes,
 			_userFileUploadsSettings.getImageMaxSize(),
 			_userFileUploadsSettings.getImageMaxHeight(),
 			_userFileUploadsSettings.getImageMaxWidth());
@@ -1108,24 +1072,6 @@ public class AccountEntryLocalServiceImpl
 		return false;
 	}
 
-	private void _performActions(
-			long[] accountEntryIds,
-			ActionableDynamicQuery.PerformActionMethod<AccountEntry>
-				performActionMethod)
-		throws PortalException {
-
-		ActionableDynamicQuery actionableDynamicQuery =
-			getActionableDynamicQuery();
-
-		actionableDynamicQuery.setAddCriteriaMethod(
-			dynamicQuery -> dynamicQuery.add(
-				RestrictionsFactoryUtil.in(
-					"accountEntryId", ArrayUtil.toArray(accountEntryIds))));
-		actionableDynamicQuery.setPerformActionMethod(performActionMethod);
-
-		actionableDynamicQuery.performActions();
-	}
-
 	private void _populateSearchContext(
 		SearchContext searchContext, long companyId, String keywords,
 		LinkedHashMap<String, Object> params) {
@@ -1320,18 +1266,13 @@ public class AccountEntryLocalServiceImpl
 		}
 	}
 
-	private void _validateType(long companyId, String type)
-		throws PortalException {
-
-		if (!ArrayUtil.contains(
-				AccountConstants.getAccountEntryTypes(companyId), type)) {
-
+	private void _validateType(String type) throws PortalException {
+		if (!ArrayUtil.contains(AccountConstants.ACCOUNT_ENTRY_TYPES, type)) {
 			throw new AccountEntryTypeException(
 				StringBundler.concat(
 					"Type \"", type, "\" is not among allowed types: ",
 					StringUtil.merge(
-						AccountConstants.getAccountEntryTypes(companyId),
-						", ")));
+						AccountConstants.ACCOUNT_ENTRY_TYPES, ", ")));
 		}
 	}
 

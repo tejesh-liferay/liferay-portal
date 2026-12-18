@@ -267,6 +267,16 @@ public class AuditEventLocalServiceWrapper
 		return _auditEventLocalService.getAuditEvent(auditEventId);
 	}
 
+	@Override
+	public java.util.List
+		<com.liferay.portal.security.audit.storage.model.
+			AuditEventAccountEntryRel> getAuditEventAccountEntryRels(
+				long auditEventId) {
+
+		return _auditEventLocalService.getAuditEventAccountEntryRels(
+			auditEventId);
+	}
+
 	/**
 	 * Returns a range of all the audit events.
 	 *
@@ -284,14 +294,6 @@ public class AuditEventLocalServiceWrapper
 			getAuditEvents(int start, int end) {
 
 		return _auditEventLocalService.getAuditEvents(start, end);
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.portal.security.audit.storage.model.AuditEvent>
-			getAuditEvents(long companyId, int start, int end) {
-
-		return _auditEventLocalService.getAuditEvents(companyId, start, end);
 	}
 
 	@Override
@@ -444,4 +446,4 @@ public class AuditEventLocalServiceWrapper
 	private AuditEventLocalService _auditEventLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:473000766
+// LIFERAY-SERVICE-BUILDER-HASH:955954474

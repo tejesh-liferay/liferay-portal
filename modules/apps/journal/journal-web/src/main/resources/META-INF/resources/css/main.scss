@@ -13,7 +13,7 @@ $sidebarWidth: 398px;
 $sidebarWidthClosed: 40px;
 
 $productMenuTransitionDuration: 0.5s;
-$productMenuWidth: 320px;
+$productMenuWidth: var(--product-menu-width, 320px);
 
 .portlet-journal {
 	.article-content-content {
@@ -108,7 +108,8 @@ $productMenuWidth: 320px;
 					}
 
 					> .tbar-item:first-child {
-						border-bottom: solid thin $gray-300;
+						border-bottom: 1px solid
+							var(--c-divider-color, $gray-300);
 						width: 100%;
 					}
 
@@ -207,14 +208,14 @@ $productMenuWidth: 320px;
 		}
 
 		.edit-article-sidebar {
-			border-left: 1px $gray-300 solid;
+			border-left: 1px solid var(--c-divider-color, $gray-300);
 			box-shadow: none;
 			max-width: 320px;
 			outline: 0;
 			overflow-y: scroll;
 			padding-top: 0;
 			position: fixed;
-			width: $productMenuWidth;
+			width: 320px;
 			z-index: 5;
 
 			@include media-breakpoint-down(xs) {

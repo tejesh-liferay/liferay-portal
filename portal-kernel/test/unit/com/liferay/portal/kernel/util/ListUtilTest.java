@@ -12,6 +12,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import org.junit.Assert;
 import org.junit.Test;
@@ -115,6 +116,34 @@ public class ListUtilTest {
 			inputList, s -> s.equals("b"));
 
 		Assert.assertEquals(expectedOutputList, actualOutputList);
+	}
+
+	@Test
+	public void testIndexOfEmptyList() {
+		List<String> list = new ArrayList<>();
+
+		Assert.assertEquals(-1, ListUtil.indexOf(list, string -> true));
+	}
+
+	@Test
+	public void testIndexOfList() {
+		List<String> list = new ArrayList<>();
+
+		list.add("a");
+		list.add("bb");
+		list.add("cc");
+
+		Assert.assertEquals(
+			1, ListUtil.indexOf(list, string -> string.length() == 2));
+		Assert.assertEquals(
+			-1, ListUtil.indexOf(list, string -> string.equals("z")));
+	}
+
+	@Test
+	public void testIndexOfNullList() {
+		List<String> list = null;
+
+		Assert.assertEquals(-1, ListUtil.indexOf(list, string -> true));
 	}
 
 	@Test
@@ -444,6 +473,23 @@ public class ListUtilTest {
 			});
 
 		Assert.assertArrayEquals(new long[0], array);
+	}
+
+	@Test
+	public void testToStringFunction() {
+		List<String> list = Arrays.asList("a", "bb", "ccc");
+
+		Assert.assertEquals("1,2,3", ListUtil.toString(list, String::length));
+
+		Map<String, String> map = HashMapBuilder.put(
+			"a", "x"
+		).put(
+			"ccc", "z"
+		).build();
+
+		Assert.assertEquals(
+			"x, , z",
+			ListUtil.toString(list, map::get, StringPool.COMMA_AND_SPACE));
 	}
 
 	@Test

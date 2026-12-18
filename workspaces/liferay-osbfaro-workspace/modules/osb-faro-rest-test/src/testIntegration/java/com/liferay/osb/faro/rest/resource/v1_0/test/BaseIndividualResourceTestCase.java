@@ -205,7 +205,7 @@ public abstract class BaseIndividualResourceTestCase {
 		Page<Individual> page =
 			individualResource.getWorkspaceGroupChannelIndividualsPage(
 				groupId, channelId, RandomTestUtil.randomString(),
-				RandomTestUtil.randomString(), null,
+				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
 				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
 				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
 				RandomTestUtil.randomString(), null, Pagination.of(1, 10),
@@ -244,7 +244,7 @@ public abstract class BaseIndividualResourceTestCase {
 
 		page = individualResource.getWorkspaceGroupChannelIndividualsPage(
 			groupId, channelId, null, null, null, null, null, null, null, null,
-			null, Pagination.of(1, 10), null);
+			null, Pagination.of(1, (int)totalCount + 2), null);
 
 		Assert.assertEquals(totalCount + 2, page.getTotalCount());
 
@@ -582,130 +582,6 @@ public abstract class BaseIndividualResourceTestCase {
 			"This method needs to be implemented");
 	}
 
-	@Test
-	public void testGraphQLGetWorkspaceGroupIndividual() throws Exception {
-		Individual individual =
-			testGraphQLGetWorkspaceGroupIndividual_addIndividual();
-
-		// No namespace
-
-		Assert.assertTrue(
-			equals(
-				individual,
-				IndividualSerDes.toDTO(
-					JSONUtil.getValueAsString(
-						invokeGraphQLQuery(
-							new GraphQLField(
-								"workspaceGroupIndividual",
-								new HashMap<String, Object>() {
-									{
-										put(
-											"groupId",
-											testGraphQLGetWorkspaceGroupIndividual_getGroupId());
-										put(
-											"individualId",
-											"\"" + individual.getId() + "\"");
-									}
-								},
-								getGraphQLFields())),
-						"JSONObject/data",
-						"Object/workspaceGroupIndividual"))));
-
-		// Using the namespace faro_v1_0
-
-		Assert.assertTrue(
-			equals(
-				individual,
-				IndividualSerDes.toDTO(
-					JSONUtil.getValueAsString(
-						invokeGraphQLQuery(
-							new GraphQLField(
-								"faro_v1_0",
-								new GraphQLField(
-									"workspaceGroupIndividual",
-									new HashMap<String, Object>() {
-										{
-											put(
-												"groupId",
-												testGraphQLGetWorkspaceGroupIndividual_getGroupId());
-											put(
-												"individualId",
-												"\"" + individual.getId() +
-													"\"");
-										}
-									},
-									getGraphQLFields()))),
-						"JSONObject/data", "JSONObject/faro_v1_0",
-						"Object/workspaceGroupIndividual"))));
-	}
-
-	protected Long testGraphQLGetWorkspaceGroupIndividual_getGroupId()
-		throws Exception {
-
-		throw new UnsupportedOperationException(
-			"This method needs to be implemented");
-	}
-
-	@Test
-	public void testGraphQLGetWorkspaceGroupIndividualNotFound()
-		throws Exception {
-
-		Long irrelevantGroupId = RandomTestUtil.randomLong();
-		String irrelevantIndividualId =
-			"\"" + RandomTestUtil.randomString() + "\"";
-
-		// No namespace
-
-		Assert.assertEquals(
-			"Not Found",
-			JSONUtil.getValueAsString(
-				invokeGraphQLQuery(
-					new GraphQLField(
-						"workspaceGroupIndividual",
-						new HashMap<String, Object>() {
-							{
-								put("groupId", irrelevantGroupId);
-								put("individualId", irrelevantIndividualId);
-							}
-						},
-						getGraphQLFields())),
-				"JSONArray/errors", "Object/0", "JSONObject/extensions",
-				"Object/code"));
-
-		// Using the namespace faro_v1_0
-
-		Assert.assertEquals(
-			"Not Found",
-			JSONUtil.getValueAsString(
-				invokeGraphQLQuery(
-					new GraphQLField(
-						"faro_v1_0",
-						new GraphQLField(
-							"workspaceGroupIndividual",
-							new HashMap<String, Object>() {
-								{
-									put("groupId", irrelevantGroupId);
-									put("individualId", irrelevantIndividualId);
-								}
-							},
-							getGraphQLFields()))),
-				"JSONArray/errors", "Object/0", "JSONObject/extensions",
-				"Object/code"));
-	}
-
-	protected Individual testGraphQLGetWorkspaceGroupIndividual_addIndividual()
-		throws Exception {
-
-		return testGraphQLIndividual_addIndividual();
-	}
-
-	protected Individual testGraphQLIndividual_addIndividual()
-		throws Exception {
-
-		throw new UnsupportedOperationException(
-			"This method needs to be implemented");
-	}
-
 	protected void assertContains(
 		Individual individual, List<Individual> individuals) {
 
@@ -793,6 +669,14 @@ public abstract class BaseIndividualResourceTestCase {
 
 			if (Objects.equals("accountName", additionalAssertFieldName)) {
 				if (individual.getAccountName() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("accounts", additionalAssertFieldName)) {
+				if (individual.getAccounts() == null) {
 					valid = false;
 				}
 
@@ -1023,6 +907,16 @@ public abstract class BaseIndividualResourceTestCase {
 				if (!Objects.deepEquals(
 						individual1.getAccountName(),
 						individual2.getAccountName())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("accounts", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						individual1.getAccounts(), individual2.getAccounts())) {
 
 					return false;
 				}
@@ -1350,6 +1244,11 @@ public abstract class BaseIndividualResourceTestCase {
 			}
 
 			return sb.toString();
+		}
+
+		if (entityFieldName.equals("accounts")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
 		}
 
 		if (entityFieldName.equals("activitiesCount")) {
@@ -2042,4 +1941,4 @@ public abstract class BaseIndividualResourceTestCase {
 		_individualResource;
 
 }
-// LIFERAY-REST-BUILDER-HASH:-1869924808
+// LIFERAY-REST-BUILDER-HASH:-1838870162

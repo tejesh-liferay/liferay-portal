@@ -1,5 +1,6 @@
 create table CIAudit (
 	mvccVersion LONG default 0 not null,
+	externalReferenceCode VARCHAR(75) null,
 	CIAuditId LONG not null primary key,
 	companyId LONG,
 	userId LONG,
@@ -67,7 +68,8 @@ create table CIWarehouse (
 	countryTwoLettersISOCode VARCHAR(75) null,
 	latitude DOUBLE,
 	longitude DOUBLE,
-	type_ VARCHAR(75) null
+	type_ VARCHAR(75) null,
+	status INTEGER
 );
 
 create table CIWarehouseGroupRel (

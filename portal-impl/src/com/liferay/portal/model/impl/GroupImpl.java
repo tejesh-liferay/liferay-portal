@@ -8,10 +8,10 @@ package com.liferay.portal.model.impl;
 import com.liferay.exportimport.kernel.lar.PortletDataHandler;
 import com.liferay.exportimport.kernel.staging.StagingUtil;
 import com.liferay.exportimport.kernel.staging.constants.StagingConstants;
-import com.liferay.layout.admin.kernel.visibility.LayoutVisibilityManager;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.json.JSON;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.log.Log;
@@ -32,7 +32,6 @@ import com.liferay.portal.kernel.model.UserGroup;
 import com.liferay.portal.kernel.model.UserPersonalSite;
 import com.liferay.portal.kernel.model.cache.CacheField;
 import com.liferay.portal.kernel.model.role.RoleConstants;
-import com.liferay.portal.kernel.module.service.Snapshot;
 import com.liferay.portal.kernel.portlet.PortletIdCodec;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
@@ -60,11 +59,10 @@ import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.UnicodeProperties;
+import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.webserver.WebServerServletTokenUtil;
 import com.liferay.sites.kernel.util.Sites;
-
-import java.io.IOException;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -320,10 +318,18 @@ public class GroupImpl extends GroupBaseImpl {
 					 0)) ||
 				_hasPublishedLayout(privateLayout)) {
 
+				LayoutSet layoutSet = themeDisplay.getLayoutSet();
+
+				if ((layoutSet == null) ||
+					(layoutSet.getGroupId() != getGroupId()) ||
+					(layoutSet.isPrivateLayout() != privateLayout)) {
+
+					layoutSet = LayoutSetLocalServiceUtil.getLayoutSet(
+						getGroupId(), privateLayout);
+				}
+
 				String groupFriendlyURL = PortalUtil.getGroupFriendlyURL(
-					LayoutSetLocalServiceUtil.getLayoutSet(
-						getGroupId(), privateLayout),
-					themeDisplay, false, controlPanel);
+					layoutSet, themeDisplay, false, controlPanel);
 
 				if (isUser()) {
 					return PortalUtil.addPreservedParameters(
@@ -767,14 +773,11 @@ public class GroupImpl extends GroupBaseImpl {
 	@Override
 	public UnicodeProperties getTypeSettingsProperties() {
 		if (_typeSettingsUnicodeProperties == null) {
-			_typeSettingsUnicodeProperties = new UnicodeProperties(true);
-
-			try {
-				_typeSettingsUnicodeProperties.load(super.getTypeSettings());
-			}
-			catch (IOException ioException) {
-				_log.error(ioException);
-			}
+			_typeSettingsUnicodeProperties = UnicodePropertiesBuilder.create(
+				true
+			).load(
+				super.getTypeSettings()
+			).build();
 		}
 
 		return _typeSettingsUnicodeProperties;
@@ -1020,10 +1023,7 @@ public class GroupImpl extends GroupBaseImpl {
 
 	@Override
 	public boolean isPrivateLayoutsEnabled() {
-		LayoutVisibilityManager layoutVisibilityManager =
-			_layoutVisibilityManagerSnapshot.get();
-
-		return layoutVisibilityManager.isPrivateLayoutsEnabled(getCompanyId());
+		return FeatureFlagManagerUtil.isEnabled(getCompanyId(), "LPD-38869");
 	}
 
 	@Override
@@ -1307,10 +1307,6 @@ public class GroupImpl extends GroupBaseImpl {
 	private static final Group _NULL_STAGING_GROUP = new GroupImpl();
 
 	private static final Log _log = LogFactoryUtil.getLog(GroupImpl.class);
-
-	private static final Snapshot<LayoutVisibilityManager>
-		_layoutVisibilityManagerSnapshot = new Snapshot<>(
-			GroupImpl.class, LayoutVisibilityManager.class);
 
 	@CacheField(permanent = true)
 	private String _className;

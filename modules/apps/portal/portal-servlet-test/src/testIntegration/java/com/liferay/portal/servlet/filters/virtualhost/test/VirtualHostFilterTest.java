@@ -6,6 +6,7 @@
 package com.liferay.portal.servlet.filters.virtualhost.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
@@ -16,10 +17,13 @@ import com.liferay.portal.kernel.service.LayoutSetLocalService;
 import com.liferay.portal.kernel.struts.LastPath;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
+import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PortalUtil;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -35,6 +39,8 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+
+import java.util.Collections;
 
 import org.junit.After;
 import org.junit.Assert;
@@ -130,6 +136,64 @@ public class VirtualHostFilterTest {
 				mockHttpServletRequest.getAttribute(
 					WebKeys.GROUP_FRIENDLY_URL));
 		}
+	}
+
+	@Test
+	public void testProcessFilterDoesNotSetGroupOnRequestWhenLayoutMatches()
+		throws Exception {
+
+		try (SafeCloseable safeCloseable =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"LAYOUT_FRIENDLY_URL_PUBLIC_SERVLET_MAPPING_ENABLED",
+					false)) {
+
+			_group = GroupTestUtil.addGroup();
+
+			String groupFriendlyURL = _getGroupFriendlyURL(_publicLayoutSet);
+
+			LayoutTestUtil.addTypePortletLayout(
+				_group.getGroupId(), false,
+				RandomTestUtil.randomLocaleStringMap(),
+				Collections.singletonMap(
+					LocaleUtil.getDefault(), groupFriendlyURL));
+
+			MockHttpServletRequest mockHttpServletRequest =
+				_getMockHttpServletRequest(
+					_layoutSetLocalService.getLayoutSet(
+						_group.getGroupId(), false),
+					groupFriendlyURL);
+
+			Assert.assertEquals(
+				"/web" + _group.getFriendlyURL() + groupFriendlyURL,
+				_getForwardedURL(mockHttpServletRequest));
+
+			Assert.assertNull(
+				mockHttpServletRequest.getAttribute(
+					WebKeys.FRIENDLY_URL_GROUP));
+			Assert.assertNull(
+				mockHttpServletRequest.getAttribute(
+					WebKeys.GROUP_FRIENDLY_URL));
+		}
+	}
+
+	@Test
+	public void testProcessFilterDoesNotSetGroupOnRequestWhenLayoutSetDoesNotMatch()
+		throws Exception {
+
+		_group = GroupTestUtil.addGroup();
+
+		String groupFriendlyURL = _getGroupFriendlyURL(_publicLayoutSet);
+		MockHttpServletRequest mockHttpServletRequest =
+			_getMockHttpServletRequest(_group.getFriendlyURL());
+
+		Assert.assertEquals(
+			"/web" + groupFriendlyURL + _group.getFriendlyURL(),
+			_getForwardedURL(mockHttpServletRequest));
+
+		Assert.assertNull(
+			mockHttpServletRequest.getAttribute(WebKeys.FRIENDLY_URL_GROUP));
+		Assert.assertNull(
+			mockHttpServletRequest.getAttribute(WebKeys.GROUP_FRIENDLY_URL));
 	}
 
 	@Test(expected = SystemException.class)
@@ -311,21 +375,30 @@ public class VirtualHostFilterTest {
 	public void testProcessFilterSetsGroupOnRequestWhenLayoutSetMatches()
 		throws Exception {
 
-		String groupFriendlyURL = _getGroupFriendlyURL(_publicLayoutSet);
+		try (SafeCloseable safeCloseable =
+				PropsValuesTestUtil.swapWithSafeCloseable(
+					"LAYOUT_FRIENDLY_URL_PUBLIC_SERVLET_MAPPING_ENABLED",
+					false)) {
 
-		MockHttpServletRequest mockHttpServletRequest = _processFilter(
-			_publicLayoutSet,
-			groupFriendlyURL + StringPool.SLASH + RandomTestUtil.randomString(),
-			null);
+			String groupFriendlyURL = _getGroupFriendlyURL(_publicLayoutSet);
 
-		Group group = (Group)mockHttpServletRequest.getAttribute(
-			WebKeys.FRIENDLY_URL_GROUP);
+			MockHttpServletRequest mockHttpServletRequest = _processFilter(
+				_publicLayoutSet,
+				groupFriendlyURL + StringPool.SLASH +
+					RandomTestUtil.randomString(),
+				null);
 
-		Assert.assertEquals(_publicLayoutSet.getGroupId(), group.getGroupId());
+			Group group = (Group)mockHttpServletRequest.getAttribute(
+				WebKeys.FRIENDLY_URL_GROUP);
 
-		Assert.assertEquals(
-			groupFriendlyURL,
-			mockHttpServletRequest.getAttribute(WebKeys.GROUP_FRIENDLY_URL));
+			Assert.assertEquals(
+				_publicLayoutSet.getGroupId(), group.getGroupId());
+
+			Assert.assertEquals(
+				groupFriendlyURL,
+				mockHttpServletRequest.getAttribute(
+					WebKeys.GROUP_FRIENDLY_URL));
+		}
 	}
 
 	@Test
@@ -484,6 +557,9 @@ public class VirtualHostFilterTest {
 
 	private static LayoutSet _privateLayoutSet;
 	private static LayoutSet _publicLayoutSet;
+
+	@DeleteAfterTestRun
+	private Group _group;
 
 	private String _pathContext;
 	private String _pathProxy;

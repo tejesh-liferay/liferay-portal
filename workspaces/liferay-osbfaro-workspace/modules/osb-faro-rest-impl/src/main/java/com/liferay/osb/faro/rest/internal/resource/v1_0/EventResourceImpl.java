@@ -57,8 +57,7 @@ public class EventResourceImpl extends BaseEventResourceImpl {
 					).put(
 						"keywords", search
 					).put(
-						"page",
-						Math.max(0, FaroPaginationUtil.getCur(pagination) - 1)
+						"page", FaroPaginationUtil.getGraphQLPage(pagination)
 					).put(
 						"rangeEnd", rangeEnd
 					).put(
@@ -89,7 +88,8 @@ public class EventResourceImpl extends BaseEventResourceImpl {
 				eventBag.getEvents(),
 				event -> _eventDTOConverter.toDTO(
 					new FaroDTOConverterContext(
-						contextAcceptLanguage.isAcceptAllLanguages(), null,
+						contextAcceptLanguage.isAcceptAllLanguages(),
+						individualId,
 						contextAcceptLanguage.getPreferredLocale()),
 					event)),
 			pagination, total);

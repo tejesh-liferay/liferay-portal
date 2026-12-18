@@ -27,7 +27,6 @@ import com.liferay.asset.kernel.model.AssetEntry;
 import com.liferay.asset.kernel.model.AssetVocabulary;
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
-import com.liferay.asset.kernel.service.AssetTagLocalService;
 import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
 import com.liferay.asset.test.util.AssetTestUtil;
 import com.liferay.document.library.kernel.model.DLFileEntry;
@@ -37,7 +36,6 @@ import com.liferay.expando.kernel.model.ExpandoColumn;
 import com.liferay.expando.kernel.model.ExpandoColumnConstants;
 import com.liferay.expando.kernel.model.ExpandoTable;
 import com.liferay.expando.kernel.service.ExpandoColumnLocalService;
-import com.liferay.expando.kernel.service.ExpandoTableLocalService;
 import com.liferay.expando.test.util.ExpandoTestUtil;
 import com.liferay.exportimport.test.rule.LazyReferencing;
 import com.liferay.exportimport.test.rule.LazyReferencingTestRule;
@@ -281,6 +279,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		super.testGetAccount();
 
 		_testGetAccountWithNestedFields();
+		_testGetAccountWithNumericExternalReferenceCode();
 		_testGetAccountWithoutLogo();
 	}
 
@@ -311,6 +310,14 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		_testGetAccountsPageWithCustomFields();
 		_testGetAccountsPageWithExternalReferenceCodeFilter();
 		_testGetAccountsPageWithNestedFields();
+	}
+
+	@Override
+	@Test
+	public void testGetOrganizationAccountsPage() throws Exception {
+		super.testGetOrganizationAccountsPage();
+
+		_testGetOrganizationAccountsPageWithNumericExternalReferenceCode();
 	}
 
 	@Ignore
@@ -364,6 +371,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		super.testPatchAccount();
 
 		_testPatchAccountWithContactInformation();
+		_testPatchAccountWithDefaultAddresses();
 		_testPatchAccountWithEmptyOrganizationExternalReferenceCodes();
 		_testPatchAccountWithEmptyOrganizationIds();
 		_testPatchAccountWithMoreExternalReferenceCodes();
@@ -450,9 +458,12 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		_testPostAccountBatch();
 		_testPostAccountDuplicateExternalReferenceCode();
 		_testPostAccountWithContactInformation();
+		_testPostAccountWithDefaultAddresses();
 		_testPostAccountWithLogo();
 		_testPostAccountWithMoreExternalReferenceCodes();
 		_testPostAccountWithPostalAddressPhoneNumber();
+		_testPostAccountWithType();
+		_testPostAccountWithoutType();
 	}
 
 	@Override
@@ -578,8 +589,10 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		Account account = super.randomAccount();
 
 		account.setDefaultBillingAddressExternalReferenceCode(StringPool.BLANK);
+		account.setDefaultBillingAddressId(0L);
 		account.setDefaultShippingAddressExternalReferenceCode(
 			StringPool.BLANK);
+		account.setDefaultShippingAddressId(0L);
 		account.setId(0L);
 		account.setLogoBase64(StringPool.BLANK);
 		account.setLogoId(0L);
@@ -1006,7 +1019,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 	}
 
 	private void _assertProblemException(
-			UnsafeRunnable<Exception> unsafeRunnable)
+			String expectedStatus, UnsafeRunnable<Exception> unsafeRunnable)
 		throws Exception {
 
 		try {
@@ -1017,7 +1030,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		catch (Problem.ProblemException problemException) {
 			Problem problem = problemException.getProblem();
 
-			Assert.assertEquals("FORBIDDEN", problem.getStatus());
+			Assert.assertEquals(expectedStatus, problem.getStatus());
 		}
 	}
 
@@ -1299,6 +1312,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		AccountResource accountResource = _getAccountResource(_PASSWORD, user);
 
 		_assertProblemException(
+			"NOT_FOUND",
 			() ->
 				accountResource.
 					deleteOrganizationAccountsByExternalReferenceCode(
@@ -1330,6 +1344,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		AccountResource accountResource = _getAccountResource(_PASSWORD, user);
 
 		_assertProblemException(
+			"NOT_FOUND",
 			() -> accountResource.deleteOrganizationAccounts(
 				organization.getOrganizationId(),
 				new Long[] {accountEntry.getAccountEntryId()}));
@@ -1456,6 +1471,20 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 				taxonomyCategoryBrief -> Objects.equals(
 					taxonomyCategoryBrief.getTaxonomyCategoryId(),
 					assetCategory.getCategoryId())));
+	}
+
+	private void _testGetAccountWithNumericExternalReferenceCode()
+		throws Exception {
+
+		Account account = testGetAccount_addAccount();
+
+		Account randomAccount = randomAccount();
+
+		randomAccount.setExternalReferenceCode(String.valueOf(account.getId()));
+
+		_postAccount(randomAccount);
+
+		assertEquals(account, accountResource.getAccount(account.getId()));
 	}
 
 	private void _testGetAccountWithoutLogo() throws Exception {
@@ -1731,6 +1760,27 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 				userAccount -> userAccount.getId() == user.getUserId()));
 	}
 
+	private void _testGetOrganizationAccountsPageWithNumericExternalReferenceCode()
+		throws Exception {
+
+		String organizationId =
+			testGetOrganizationAccountsPage_getOrganizationId();
+
+		Account account = testGetOrganizationAccountsPage_addAccount(
+			organizationId, randomAccount());
+
+		Organization organization = OrganizationTestUtil.addOrganization();
+
+		organization.setExternalReferenceCode(organizationId);
+
+		_organizationLocalService.updateOrganization(organization);
+
+		Page<Account> page = accountResource.getOrganizationAccountsPage(
+			organizationId, null, null, Pagination.of(1, 10), null);
+
+		assertContains(account, (List<Account>)page.getItems());
+	}
+
 	private void _testPatchAccountByExternalReferenceCodeWithMoreExternalReferenceCodes()
 		throws Exception {
 
@@ -1837,6 +1887,62 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		_assertEquals(
 			accountContactInformation,
 			patchAccount.getAccountContactInformation());
+	}
+
+	private void _testPatchAccountWithDefaultAddresses() throws Exception {
+		AccountEntry accountEntry = _addAccountEntry(
+			RandomTestUtil.randomString());
+		User user = _addUser();
+
+		_addRoleUsers(accountEntry, user, ActionKeys.UPDATE, ActionKeys.VIEW);
+
+		AccountResource accountResource = _getAccountResource(_PASSWORD, user);
+
+		Organization organization = OrganizationTestUtil.addOrganization();
+
+		Address address = OrganizationTestUtil.addAddress(organization);
+
+		Account account1 = new Account() {
+			{
+				defaultBillingAddressId = address.getAddressId();
+				defaultShippingAddressId = address.getAddressId();
+			}
+		};
+
+		_assertProblemException(
+			"NOT_FOUND",
+			() -> accountResource.patchAccount(
+				accountEntry.getAccountEntryId(), account1));
+
+		AccountEntry patchedAccountEntry =
+			_accountEntryLocalService.getAccountEntry(
+				accountEntry.getAccountEntryId());
+
+		Assert.assertEquals(
+			0, patchedAccountEntry.getDefaultBillingAddressId());
+		Assert.assertEquals(
+			0, patchedAccountEntry.getDefaultShippingAddressId());
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			TestPropsValues.getCompanyId(), Organization.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(organization.getOrganizationId()), role.getRoleId(),
+			new String[] {ActionKeys.VIEW});
+
+		_userLocalService.addRoleUsers(
+			role.getRoleId(), new long[] {user.getUserId()});
+
+		Account account2 = accountResource.patchAccount(
+			accountEntry.getAccountEntryId(), account1);
+
+		Assert.assertEquals(
+			Long.valueOf(address.getAddressId()),
+			account2.getDefaultBillingAddressId());
+		Assert.assertEquals(
+			Long.valueOf(address.getAddressId()),
+			account2.getDefaultShippingAddressId());
 	}
 
 	private void _testPatchAccountWithEmptyOrganizationExternalReferenceCodes()
@@ -2130,6 +2236,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		Organization organization2 = OrganizationTestUtil.addOrganization();
 
 		_assertProblemException(
+			"NOT_FOUND",
 			() -> accountResource.patchOrganizationMoveAccounts(
 				organization1.getOrganizationId(),
 				organization2.getOrganizationId(),
@@ -2654,6 +2761,79 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 			postAccount.getAccountContactInformation());
 	}
 
+	private void _testPostAccountWithDefaultAddresses() throws Exception {
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			TestPropsValues.getCompanyId(), PortletKeys.PORTAL,
+			ResourceConstants.SCOPE_COMPANY,
+			String.valueOf(TestPropsValues.getCompanyId()), role.getRoleId(),
+			new String[] {AccountActionKeys.ADD_ACCOUNT_ENTRY});
+
+		User user = _addUser();
+
+		_userLocalService.addRoleUsers(
+			role.getRoleId(), new long[] {user.getUserId()});
+
+		AccountResource accountResource = _getAccountResource(_PASSWORD, user);
+
+		Organization organization = OrganizationTestUtil.addOrganization();
+
+		Address address = OrganizationTestUtil.addAddress(organization);
+
+		Account account1 = randomAccount();
+
+		account1.setDefaultBillingAddressId(address.getAddressId());
+		account1.setDefaultShippingAddressId(address.getAddressId());
+
+		_assertProblemException(
+			"NOT_FOUND", () -> accountResource.postAccount(account1));
+
+		Assert.assertNull(
+			_accountEntryLocalService.fetchAccountEntryByExternalReferenceCode(
+				account1.getExternalReferenceCode(),
+				TestPropsValues.getCompanyId()));
+
+		Account account2 = randomAccount();
+
+		account2.setDefaultBillingAddressExternalReferenceCode(
+			address.getExternalReferenceCode());
+		account2.setDefaultShippingAddressExternalReferenceCode(
+			address.getExternalReferenceCode());
+
+		_assertProblemException(
+			"NOT_FOUND", () -> accountResource.postAccount(account2));
+
+		Assert.assertNull(
+			_accountEntryLocalService.fetchAccountEntryByExternalReferenceCode(
+				account2.getExternalReferenceCode(),
+				TestPropsValues.getCompanyId()));
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			TestPropsValues.getCompanyId(), Organization.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(organization.getOrganizationId()), role.getRoleId(),
+			new String[] {ActionKeys.VIEW});
+
+		Account account3 = accountResource.postAccount(account1);
+
+		Assert.assertEquals(
+			Long.valueOf(address.getAddressId()),
+			account3.getDefaultBillingAddressId());
+		Assert.assertEquals(
+			Long.valueOf(address.getAddressId()),
+			account3.getDefaultShippingAddressId());
+
+		Account account4 = accountResource.postAccount(account2);
+
+		Assert.assertEquals(
+			Long.valueOf(address.getAddressId()),
+			account4.getDefaultBillingAddressId());
+		Assert.assertEquals(
+			Long.valueOf(address.getAddressId()),
+			account4.getDefaultShippingAddressId());
+	}
+
 	private void _testPostAccountWithLogo() throws Exception {
 		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
 
@@ -2681,7 +2861,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 			accountResource.postAccountHttpResponse(account);
 
 		Assert.assertEquals(
-			Response.Status.FORBIDDEN.getStatusCode(),
+			Response.Status.NOT_FOUND.getStatusCode(),
 			httpResponse.getStatusCode());
 
 		account = randomAccount();
@@ -2691,7 +2871,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		httpResponse = accountResource.postAccountHttpResponse(account);
 
 		Assert.assertEquals(
-			Response.Status.FORBIDDEN.getStatusCode(),
+			Response.Status.NOT_FOUND.getStatusCode(),
 			httpResponse.getStatusCode());
 
 		_resourcePermissionLocalService.setResourcePermissions(
@@ -2795,6 +2975,26 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 			postalAddress.getPhoneNumber(), address.getPhoneNumber());
 	}
 
+	private void _testPostAccountWithType() throws Exception {
+		Account randomAccount = randomAccount();
+
+		randomAccount.setType(Account.Type.PERSON);
+
+		Account postAccount = _postAccount(randomAccount);
+
+		Assert.assertEquals(Account.Type.PERSON, postAccount.getType());
+	}
+
+	private void _testPostAccountWithoutType() throws Exception {
+		Account randomAccount = randomAccount();
+
+		randomAccount.setType(() -> null);
+
+		Account postAccount = _postAccount(randomAccount);
+
+		Assert.assertEquals(Account.Type.BUSINESS, postAccount.getType());
+	}
+
 	private void _testPostOrganizationAccounts() throws Exception {
 		Organization organization = OrganizationTestUtil.addOrganization();
 
@@ -2868,6 +3068,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		Organization organization = OrganizationTestUtil.addOrganization();
 
 		_assertProblemException(
+			"NOT_FOUND",
 			() ->
 				accountResource.postOrganizationAccountsByExternalReferenceCode(
 					organization.getOrganizationId(),
@@ -2893,6 +3094,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 		AccountResource accountResource = _getAccountResource(_PASSWORD, user);
 
 		_assertProblemException(
+			"NOT_FOUND",
 			() -> accountResource.postOrganizationAccounts(
 				organization.getOrganizationId(),
 				new Long[] {accountEntry.getAccountEntryId()}));
@@ -3198,6 +3400,7 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 			new Long[] {organization.getOrganizationId()});
 
 		_assertProblemException(
+			"FORBIDDEN",
 			() -> accountResource.putAccount(
 				accountEntry.getAccountEntryId(), account));
 
@@ -3292,9 +3495,6 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 	private AssetEntryLocalService _assetEntryLocalService;
 
 	@Inject
-	private AssetTagLocalService _assetTagLocalService;
-
-	@Inject
 	private AssetVocabularyLocalService _assetVocabularyLocalService;
 
 	@Inject
@@ -3302,9 +3502,6 @@ public class AccountResourceTest extends BaseAccountResourceTestCase {
 
 	@Inject
 	private ExpandoColumnLocalService _expandoColumnLocalService;
-
-	@Inject
-	private ExpandoTableLocalService _expandoTableLocalService;
 
 	@Inject
 	private GroupLocalService _groupLocalService;

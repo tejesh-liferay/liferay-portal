@@ -51,6 +51,29 @@ public class TemplateContextHelperTest {
 		new LiferayIntegrationTestRule();
 
 	@Test
+	public void testCreateLazyContext() {
+		TemplateContextHelper templateContextHelper =
+			new TemplateContextHelper();
+
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		mockHttpServletRequest.setAttribute(
+			WebKeys.THEME_DISPLAY, new ThemeDisplay());
+		mockHttpServletRequest.setAttribute(
+			"com.liferay.portal.security.content.security.policy.internal." +
+				"ContentSecurityPolicyNonceManager#NONCE",
+			"TEST_NONCE");
+
+		Map<String, Object> lazyContext =
+			templateContextHelper.createLazyContext(
+				new HashMap<>(), mockHttpServletRequest, false);
+
+		Assert.assertEquals(
+			" nonce=\"TEST_NONCE\"", lazyContext.get("nonceAttribute"));
+	}
+
+	@Test
 	public void testExpandoServicesAccessibleOnlyThroughServiceLocator() {
 		TemplateContextHelper templateContextHelper =
 			new TemplateContextHelper();
@@ -111,13 +134,13 @@ public class TemplateContextHelperTest {
 						Objects.equals(methodName, "URLtoInputStream") ||
 						Objects.equals(methodName, "URLtoString")) {
 
-						Assert.assertEquals(1, args.length);
-
 						Assert.assertTrue(args[0] instanceof Http.Options);
 
 						Http.Options options = (Http.Options)args[0];
 
 						Assert.assertFalse(options.isFollowRedirects());
+
+						Assert.assertEquals(1, args.length);
 
 						if (Objects.equals(methodName, "URLtoByteArray")) {
 							return expectedByteArray;
@@ -178,29 +201,6 @@ public class TemplateContextHelperTest {
 
 		Assert.assertEquals(
 			StringPool.BLANK, helperUtilities.get("nonceAttribute"));
-	}
-
-	@Test
-	public void testPrepare() {
-		TemplateContextHelper templateContextHelper =
-			new TemplateContextHelper();
-
-		Map<String, Object> contextObjects = new HashMap<>();
-
-		MockHttpServletRequest mockHttpServletRequest =
-			new MockHttpServletRequest();
-
-		mockHttpServletRequest.setAttribute(
-			WebKeys.THEME_DISPLAY, new ThemeDisplay());
-		mockHttpServletRequest.setAttribute(
-			"com.liferay.portal.security.content.security.policy.internal." +
-				"ContentSecurityPolicyNonceManager#NONCE",
-			"TEST_NONCE");
-
-		templateContextHelper.prepare(contextObjects, mockHttpServletRequest);
-
-		Assert.assertEquals(
-			" nonce=\"TEST_NONCE\"", contextObjects.get("nonceAttribute"));
 	}
 
 }

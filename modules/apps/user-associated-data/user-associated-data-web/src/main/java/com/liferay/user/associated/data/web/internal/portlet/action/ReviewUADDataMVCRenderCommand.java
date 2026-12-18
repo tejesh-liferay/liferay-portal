@@ -17,6 +17,7 @@ import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.user.associated.data.anonymizer.UADAnonymousUserProvider;
 import com.liferay.user.associated.data.constants.UserAssociatedDataPortletKeys;
 import com.liferay.user.associated.data.display.UADDisplay;
 import com.liferay.user.associated.data.web.internal.constants.UADConstants;
@@ -28,10 +29,10 @@ import com.liferay.user.associated.data.web.internal.display.UADEntity;
 import com.liferay.user.associated.data.web.internal.display.UADHierarchyDisplay;
 import com.liferay.user.associated.data.web.internal.display.UADInfoPanelDisplay;
 import com.liferay.user.associated.data.web.internal.display.ViewUADEntitiesDisplay;
-import com.liferay.user.associated.data.web.internal.helper.SelectedUserHelper;
-import com.liferay.user.associated.data.web.internal.helper.UADApplicationSummaryHelper;
 import com.liferay.user.associated.data.web.internal.registry.UADRegistry;
 import com.liferay.user.associated.data.web.internal.util.GroupUtil;
+import com.liferay.user.associated.data.web.internal.util.SelectedUserUtil;
+import com.liferay.user.associated.data.web.internal.util.UADApplicationSummaryUtil;
 import com.liferay.user.associated.data.web.internal.util.UADSearchContainerBuilderUtil;
 
 import jakarta.portlet.PortletException;
@@ -63,7 +64,8 @@ public class ReviewUADDataMVCRenderCommand implements MVCRenderCommand {
 		throws PortletException {
 
 		try {
-			User user = _userHelper.getSelectedUser(renderRequest);
+			User user = SelectedUserUtil.getSelectedUser(
+				_portal, renderRequest, _uadAnonymousUserProvider);
 
 			List<ScopeDisplay> scopeDisplays = _getScopeDisplays(user);
 
@@ -124,22 +126,18 @@ public class ReviewUADDataMVCRenderCommand implements MVCRenderCommand {
 		String applicationKey = ParamUtil.getString(
 			renderRequest, "applicationKey");
 
-		if (Validator.isNull(applicationKey)) {
-			return scopeDisplay.getApplicationKey();
-		}
-
 		for (UADApplicationSummaryDisplay uadApplicationSummaryDisplay :
 				scopeDisplay.getUADApplicationSummaryDisplays()) {
 
 			if (applicationKey.equals(
 					uadApplicationSummaryDisplay.getApplicationKey()) &&
-				!uadApplicationSummaryDisplay.hasItems()) {
+				uadApplicationSummaryDisplay.hasItems()) {
 
-				return scopeDisplay.getApplicationKey();
+				return applicationKey;
 			}
 		}
 
-		return applicationKey;
+		return scopeDisplay.getApplicationKey();
 	}
 
 	private ScopeDisplay _getScopeDisplay(
@@ -151,16 +149,20 @@ public class ReviewUADDataMVCRenderCommand implements MVCRenderCommand {
 			renderRequest, "scope", UADConstants.SCOPE_PERSONAL_SITE);
 
 		for (ScopeDisplay curScopeDisplay : scopeDisplays) {
-			if (scope.equals(curScopeDisplay.getScopeName())) {
-				scopeDisplay = curScopeDisplay;
+			if (!scope.equals(curScopeDisplay.getScopeName())) {
+				continue;
 			}
+
+			scopeDisplay = curScopeDisplay;
 		}
 
 		if (!scopeDisplay.hasItems()) {
 			for (ScopeDisplay curScopeDisplay : scopeDisplays) {
-				if (curScopeDisplay.hasItems()) {
-					scopeDisplay = curScopeDisplay;
+				if (!curScopeDisplay.hasItems()) {
+					continue;
 				}
+
+				scopeDisplay = curScopeDisplay;
 			}
 		}
 
@@ -178,8 +180,8 @@ public class ReviewUADDataMVCRenderCommand implements MVCRenderCommand {
 
 			ScopeDisplay scopeDisplay = new ScopeDisplay(
 				scope, groupIds,
-				_uadApplicationSummaryHelper.getUADApplicationSummaryDisplays(
-					user.getUserId(), groupIds));
+				UADApplicationSummaryUtil.getUADApplicationSummaryDisplays(
+					groupIds, _uadRegistry, user.getUserId()));
 
 			scopeDisplays.add(scopeDisplay);
 		}
@@ -221,8 +223,8 @@ public class ReviewUADDataMVCRenderCommand implements MVCRenderCommand {
 	}
 
 	private int _getTotalUADEntitiesCount(User user) {
-		return _uadApplicationSummaryHelper.getTotalReviewableUADEntitiesCount(
-			user.getUserId());
+		return UADApplicationSummaryUtil.getTotalReviewableUADEntitiesCount(
+			_uadRegistry, user.getUserId());
 	}
 
 	private UADInfoPanelDisplay _getUADInfoPanelDisplay(
@@ -249,9 +251,8 @@ public class ReviewUADDataMVCRenderCommand implements MVCRenderCommand {
 			renderRequest, "uadRegistryKey");
 
 		if (Validator.isNull(uadRegistryKey)) {
-			uadRegistryKey =
-				_uadApplicationSummaryHelper.getDefaultUADRegistryKey(
-					applicationKey);
+			uadRegistryKey = UADApplicationSummaryUtil.getDefaultUADRegistryKey(
+				applicationKey, _uadRegistry);
 		}
 
 		return uadRegistryKey;
@@ -316,12 +317,9 @@ public class ReviewUADDataMVCRenderCommand implements MVCRenderCommand {
 	private Portal _portal;
 
 	@Reference
-	private UADApplicationSummaryHelper _uadApplicationSummaryHelper;
+	private UADAnonymousUserProvider _uadAnonymousUserProvider;
 
 	@Reference
 	private UADRegistry _uadRegistry;
-
-	@Reference
-	private SelectedUserHelper _userHelper;
 
 }

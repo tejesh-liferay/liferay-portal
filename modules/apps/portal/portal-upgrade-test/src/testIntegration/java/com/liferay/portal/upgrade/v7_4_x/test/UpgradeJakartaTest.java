@@ -44,8 +44,6 @@ import com.liferay.portal.kernel.cache.MultiVMPool;
 import com.liferay.portal.kernel.dao.db.DB;
 import com.liferay.portal.kernel.dao.db.DBManagerUtil;
 import com.liferay.portal.kernel.dao.jdbc.DataAccess;
-import com.liferay.portal.kernel.dao.orm.EntityCache;
-import com.liferay.portal.kernel.dao.orm.FinderCache;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.User;
@@ -612,16 +610,16 @@ public class UpgradeJakartaTest {
 		List<KaleoDefinitionVersion> kaleoDefinitionVersions =
 			kaleoDefinition.getKaleoDefinitionVersions();
 
-		Assert.assertEquals(
-			kaleoDefinitionVersions.toString(), 1,
-			kaleoDefinitionVersions.size());
-
 		KaleoDefinitionVersion kaleoDefinitionVersion =
 			kaleoDefinitionVersions.get(0);
 
 		content = kaleoDefinitionVersion.getContentAsXML();
 
 		Assert.assertTrue(content.contains(_JAKARTA_IMPORT));
+
+		Assert.assertEquals(
+			kaleoDefinitionVersions.toString(), 1,
+			kaleoDefinitionVersions.size());
 
 		_kaleoDefinitionLocalService.deleteKaleoDefinition(kaleoDefinition);
 		_kaleoInstanceLocalService.deleteKaleoInstance(kaleoInstance);
@@ -1062,14 +1060,8 @@ public class UpgradeJakartaTest {
 	private DispatchTriggerLocalService _dispatchTriggerLocalService;
 
 	@Inject
-	private EntityCache _entityCache;
-
-	@Inject
 	private ExportImportConfigurationLocalService
 		_exportImportConfigurationLocalService;
-
-	@Inject
-	private FinderCache _finderCache;
 
 	@Inject
 	private FragmentEntryLinkLocalService _fragmentEntryLinkLocalService;

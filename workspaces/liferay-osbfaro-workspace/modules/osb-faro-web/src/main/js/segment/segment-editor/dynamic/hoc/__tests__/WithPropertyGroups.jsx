@@ -2,10 +2,8 @@ import * as API from 'shared/api';
 import React, {useState} from 'react';
 import withPropertyGroups from '../WithPropertyGroups';
 import {act, fireEvent, render, screen} from '@testing-library/react';
-import {MemoryRouter} from 'react-router';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 const TestComponent = ({propertyGroupsIList}) => (
 	<div>
@@ -120,9 +118,7 @@ describe('WithPropertyGroups', () => {
 		const WrappedComponent = withPropertyGroups(TestComponent);
 
 		const {container} = render(
-			<MemoryRouter>
-				<WrappedComponent channelId='123' groupId='123' type='BATCH' />
-			</MemoryRouter>
+			<WorkspacePage><WrappedComponent channelId='123' groupId='123' type='BATCH' /></WorkspacePage>
 		);
 
 		jest.runAllTimers();
@@ -130,6 +126,20 @@ describe('WithPropertyGroups', () => {
 		await waitForLoadingToBeRemoved(container);
 
 		expect(container).toMatchSnapshot();
+	});
+
+	it('should not offer campaigns in real-time segments', async () => {
+		const WrappedComponent = withPropertyGroups(TestComponent);
+
+		const {container} = render(
+			<WorkspacePage><WrappedComponent channelId='123' groupId='123' type='REAL_TIME' /></WorkspacePage>
+		);
+
+		jest.runAllTimers();
+
+		await waitForLoadingToBeRemoved(container);
+
+		expect(screen.queryByText('Campaigns')).not.toBeInTheDocument();
 	});
 
 	// The editor is composed onto this HOC, and a remount here takes its
@@ -172,9 +182,7 @@ describe('WithPropertyGroups', () => {
 		};
 
 		render(
-			<MemoryRouter>
-				<Ancestor />
-			</MemoryRouter>
+			<WorkspacePage><Ancestor /></WorkspacePage>
 		);
 
 		await act(async () => {});
@@ -208,13 +216,11 @@ describe('WithPropertyGroups', () => {
 			const WrappedComponent = withPropertyGroups(TestComponent);
 
 			const {container} = render(
-				<MemoryRouter>
-					<WrappedComponent
-						channelId='123'
-						groupId='123'
-						type='BATCH'
-					/>
-				</MemoryRouter>
+				<WorkspacePage><WrappedComponent
+					channelId='123'
+					groupId='123'
+					type='BATCH'
+				/></WorkspacePage>
 			);
 
 			await act(async () => {});

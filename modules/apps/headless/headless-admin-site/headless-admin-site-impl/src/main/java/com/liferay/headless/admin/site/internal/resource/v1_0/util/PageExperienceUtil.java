@@ -58,7 +58,8 @@ public class PageExperienceUtil {
 			throw new IllegalArgumentException("A page experience is required");
 		}
 
-		Set<String> pageExperienceKeys = new HashSet<>(pageExperiences.length);
+		Set<String> pageExperienceKeys = HashSet.newHashSet(
+			pageExperiences.length);
 
 		PageExperience defaultPageExperience = null;
 
@@ -73,12 +74,14 @@ public class PageExperienceUtil {
 					pageExperience.getKey());
 			}
 
-			if (Objects.equals(
+			if (!Objects.equals(
 					pageExperience.getKey(),
 					SegmentsExperienceConstants.KEY_DEFAULT)) {
 
-				defaultPageExperience = pageExperience;
+				continue;
 			}
+
+			defaultPageExperience = pageExperience;
 		}
 
 		if (defaultPageExperience == null) {

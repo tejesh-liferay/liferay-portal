@@ -1,48 +1,42 @@
-jest.unmock('react-dom');
-
+import ClayModal from '@clayui/modal';
 import mockStore from 'test/mock-store';
 import React from 'react';
 import ReportIssue from '../ReportIssue';
 import {InMemoryCache} from '@apollo/client';
-import {MemoryRouter, Route, Routes} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {Provider} from 'react-redux';
-import {render} from '@testing-library/react';
+import {cleanup} from '@testing-library/react';
+import {renderModal} from 'test/render-modal';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
 
 describe('ReportIssue', () => {
+	afterEach(cleanup);
+
 	it('should render', async () => {
-		const {container, queryByText} = render(
+		const {getByText} = await renderModal(observer => (
 			<Provider store={mockStore()}>
-				<MemoryRouter initialEntries={['/workspace/23']}>
-					<Routes>
-						<Route
-							element={
-								<MockedProvider
-									cache={
-										new InMemoryCache({
-											addTypename: false
-										})
-									}
-									mocks={[]}
-								>
-									<ReportIssue
-										onClose={jest.fn()}
-										onNext={jest.fn()}
-									/>
-								</MockedProvider>
-							}
-							path='/workspace/:groupId'
+				<MockedProvider
+					cache={
+						new InMemoryCache({
+							addTypename: false
+						})
+					}
+					mocks={[]}
+				>
+					<ClayModal observer={observer}>
+						<ReportIssue
+							onClose={jest.fn()}
+							onNext={jest.fn()}
 						/>
-					</Routes>
-				</MemoryRouter>
+					</ClayModal>
+				</MockedProvider>
 			</Provider>
-		);
+		));
 
-		await waitForLoadingToBeRemoved(container);
+		await waitForLoadingToBeRemoved(document.body);
 
-		expect(queryByText('Issue Title')).toBeTruthy();
-		expect(queryByText('Description')).toBeTruthy();
-		expect(container).toMatchSnapshot();
+		expect(getByText(/^issue title$/i)).toBeInTheDocument();
+		expect(getByText(/^description$/i)).toBeInTheDocument();
+		expect(document.body).toMatchSnapshot();
 	});
 });

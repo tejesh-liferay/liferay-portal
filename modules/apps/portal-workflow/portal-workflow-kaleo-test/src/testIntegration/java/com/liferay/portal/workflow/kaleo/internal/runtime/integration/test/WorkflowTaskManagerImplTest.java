@@ -20,7 +20,6 @@ import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.order.engine.CommerceOrderEngine;
 import com.liferay.commerce.product.constants.CommerceChannelConstants;
 import com.liferay.commerce.product.model.CommerceChannel;
-import com.liferay.commerce.product.service.CommerceChannelLocalService;
 import com.liferay.commerce.product.service.CommerceChannelLocalServiceUtil;
 import com.liferay.commerce.service.CommerceOrderLocalService;
 import com.liferay.commerce.test.util.CommerceTestUtil;
@@ -59,7 +58,9 @@ import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.model.JournalFolder;
 import com.liferay.journal.service.JournalArticleLocalService;
 import com.liferay.journal.service.JournalFolderLocalService;
+import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.configuration.test.util.ConfigurationTemporarySwapper;
 import com.liferay.portal.configuration.test.util.ConfigurationTestUtil;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.NoSuchModelException;
@@ -79,7 +80,9 @@ import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.repository.model.FileVersion;
 import com.liferay.portal.kernel.repository.model.Folder;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
@@ -94,7 +97,9 @@ import com.liferay.portal.kernel.service.UserGroupRoleLocalServiceUtil;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.UserNotificationEventLocalService;
 import com.liferay.portal.kernel.settings.LocalizedValuesMap;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.constants.TestDataConstants;
+import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.randomizerbumpers.NumericStringRandomizerBumper;
 import com.liferay.portal.kernel.test.randomizerbumpers.UniqueStringRandomizerBumper;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
@@ -103,6 +108,7 @@ import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserNotificationEventTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.ContentTypes;
@@ -117,10 +123,12 @@ import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.kernel.workflow.WorkflowException;
 import com.liferay.portal.kernel.workflow.WorkflowHandlerRegistryUtil;
 import com.liferay.portal.kernel.workflow.WorkflowInstance;
 import com.liferay.portal.kernel.workflow.WorkflowTask;
 import com.liferay.portal.kernel.workflow.WorkflowTaskManager;
+import com.liferay.portal.kernel.workflow.WorkflowTransition;
 import com.liferay.portal.kernel.workflow.search.WorkflowModelSearchResult;
 import com.liferay.portal.search.test.rule.SearchTestRule;
 import com.liferay.portal.security.permission.SimplePermissionChecker;
@@ -134,6 +142,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -147,6 +156,7 @@ import org.junit.Before;
 import org.junit.BeforeClass;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.function.ThrowingRunnable;
 import org.junit.runner.RunWith;
 
 import org.osgi.service.cm.Configuration;
@@ -825,6 +835,48 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 	}
 
 	@Test
+	public void testGetAssignableUsers() throws Exception {
+		_activateSingleApproverWorkflow(BlogsEntry.class.getName(), 0, 0);
+
+		_addBlogsEntry();
+
+		WorkflowTask workflowTask = _getWorkflowTask();
+
+		Assert.assertFalse(
+			ListUtil.isEmpty(
+				_workflowTaskManager.getAssignableUsers(
+					workflowTask.getWorkflowTaskId())));
+
+		_assertMustHavePermission(
+			() -> _workflowTaskManager.getAssignableUsers(
+				workflowTask.getWorkflowTaskId()));
+
+		_deactivateWorkflow(BlogsEntry.class.getName(), 0, 0);
+	}
+
+	@Test
+	public void testGetNextWorkflowTransitions() throws Exception {
+		_activateSingleApproverWorkflow(BlogsEntry.class.getName(), 0, 0);
+
+		_addBlogsEntry();
+
+		WorkflowTask workflowTask = _getWorkflowTask();
+
+		Assert.assertEquals(
+			Arrays.asList(Constants.APPROVE, Constants.REJECT),
+			TransformUtil.transform(
+				_workflowTaskManager.getNextWorkflowTransitions(
+					workflowTask.getWorkflowTaskId()),
+				WorkflowTransition::getName));
+
+		_assertMustHavePermission(
+			() -> _workflowTaskManager.getNextWorkflowTransitions(
+				workflowTask.getWorkflowTaskId()));
+
+		_deactivateWorkflow(BlogsEntry.class.getName(), 0, 0);
+	}
+
+	@Test
 	public void testGetNotifiableUsersRoleType() throws Exception {
 		String emailAddress =
 			StringUtil.toLowerCase(RandomTestUtil.randomString()) +
@@ -968,6 +1020,25 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 	}
 
 	@Test
+	public void testHasAssignableUsers() throws Exception {
+		_activateSingleApproverWorkflow(BlogsEntry.class.getName(), 0, 0);
+
+		_addBlogsEntry();
+
+		WorkflowTask workflowTask = _getWorkflowTask();
+
+		Assert.assertTrue(
+			_workflowTaskManager.hasAssignableUsers(
+				workflowTask.getWorkflowTaskId()));
+
+		_assertMustHavePermission(
+			() -> _workflowTaskManager.hasAssignableUsers(
+				workflowTask.getWorkflowTaskId()));
+
+		_deactivateWorkflow(BlogsEntry.class.getName(), 0, 0);
+	}
+
+	@Test
 	public void testIsNotifiableUser() throws Exception {
 		User user = UserTestUtil.addUser(_company);
 
@@ -1015,6 +1086,28 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 		Assert.assertTrue(
 			_workflowTaskManager.isNotifiableUser(
 				user.getUserId(), workflowTask.getWorkflowTaskId()));
+	}
+
+	@Test
+	public void testLiberalGetNextWorkflowTransitions() throws Exception {
+		_activateSingleApproverWorkflow(BlogsEntry.class.getName(), 0, 0);
+
+		_addBlogsEntry();
+
+		WorkflowTask workflowTask = _getWorkflowTask();
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				_siteMemberUser)) {
+
+			Assert.assertEquals(
+				Arrays.asList(Constants.APPROVE, Constants.REJECT),
+				TransformUtil.transform(
+					_workflowTaskManager.liberalGetNextWorkflowTransitions(
+						workflowTask.getWorkflowTaskId()),
+					WorkflowTransition::getName));
+		}
+
+		_deactivateWorkflow(BlogsEntry.class.getName(), 0, 0);
 	}
 
 	@Test
@@ -1095,19 +1188,22 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 
 		// Prevent notifiying ancestor sites
 
-		ConfigurationTestUtil.saveConfiguration(
-			_configuration,
-			HashMapDictionaryBuilder.<String, Object>put(
-				"preventNotifyingAncestorSites", true
-			).build());
+		Dictionary<String, Object> properties = _configuration.getProperties();
 
-		blogsEntry = _addBlogsEntry();
+		properties.put("preventNotifyingAncestorSites", true);
 
-		Assert.assertEquals(
-			WorkflowConstants.STATUS_PENDING, blogsEntry.getStatus());
+		try (ConfigurationTemporarySwapper configurationTemporarySwapper =
+				new ConfigurationTemporarySwapper(
+					_configuration.getPid(), properties)) {
 
-		_checkUserNotificationEventsByUsers(1, childSiteMemberUser);
-		_checkUserNotificationEventsByUsers(0, _siteMemberUser);
+			blogsEntry = _addBlogsEntry();
+
+			Assert.assertEquals(
+				WorkflowConstants.STATUS_PENDING, blogsEntry.getStatus());
+
+			_checkUserNotificationEventsByUsers(1, childSiteMemberUser);
+			_checkUserNotificationEventsByUsers(0, _siteMemberUser);
+		}
 	}
 
 	@Test
@@ -1383,6 +1479,46 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 	}
 
 	@Test
+	@TestInfo("LPD-94885")
+	public void testSearchWorkflowTaskByUserRolesWithRegularRole()
+		throws Exception {
+
+		Role role = _roleLocalService.addRole(
+			RandomTestUtil.randomString(), _companyAdminUser.getUserId(), null,
+			0, RandomTestUtil.randomString(), null, null,
+			RoleConstants.TYPE_REGULAR, null, null);
+
+		String workflowDefinitionJSON = StringUtil.replace(
+			StringUtil.read(
+				getResourceInputStream("role-id-workflow-definition.json")),
+			"[$ROLE_ID$]", String.valueOf(role.getRoleId()));
+
+		String name = RandomTestUtil.randomString();
+
+		_workflowDefinitionManager.deployWorkflowDefinition(
+			workflowDefinitionJSON.getBytes(), _company.getCompanyId(), null,
+			name, name, _adminUser.getUserId());
+
+		_activateWorkflow(DLFolder.class.getName(), 0, -1, name, 1);
+
+		FileVersion fileVersion = _addFileVersion(
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID);
+
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_PENDING, fileVersion.getStatus());
+
+		User user = _createUser(RoleConstants.SITE_MEMBER, _group, false);
+
+		_assertWorkflowTasksByUserRoles(0, fileVersion, user);
+
+		_userLocalService.addRoleUser(role.getRoleId(), user);
+
+		_assertWorkflowTasksByUserRoles(1, fileVersion, user);
+
+		_deactivateWorkflow(DLFolder.class.getName(), 0, -1);
+	}
+
+	@Test
 	public void testSearchWorkflowTasksByAssetTypesAndAssetPrimaryKeys()
 		throws Exception {
 
@@ -1408,8 +1544,6 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 			new String[] {BlogsEntry.class.getName()},
 			new Long[] {blogsEntry.getEntryId()});
 
-		Assert.assertEquals(workflowTasks.toString(), 1, workflowTasks.size());
-
 		WorkflowTask workflowTask = workflowTasks.get(0);
 
 		Assert.assertEquals(
@@ -1417,6 +1551,8 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 			MapUtil.getLong(
 				workflowTask.getOptionalAttributes(),
 				WorkflowConstants.CONTEXT_ENTRY_CLASS_PK));
+
+		Assert.assertEquals(workflowTasks.toString(), 1, workflowTasks.size());
 
 		_deactivateWorkflow(BlogsEntry.class.getName(), 0, 0);
 		_deactivateWorkflow(DLFolder.class.getName(), 0, -1);
@@ -1541,13 +1677,34 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 
 		WorkflowTask workflowTask = _getWorkflowTask();
 
+		long workflowTaskId = workflowTask.getWorkflowTaskId();
+
 		Date date = new Date(System.currentTimeMillis() + Time.DAY);
 
 		workflowTask = _workflowTaskManager.updateDueDate(
 			_siteAdminUser.getCompanyId(), _siteAdminUser.getUserId(),
-			workflowTask.getWorkflowTaskId(), StringPool.BLANK, date);
+			workflowTaskId, StringPool.BLANK, date);
 
 		Assert.assertEquals(date, workflowTask.getDueDate());
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				_siteContentReviewerUser)) {
+
+			date = new Date(System.currentTimeMillis() + (2 * Time.DAY));
+
+			workflowTask = _workflowTaskManager.updateDueDate(
+				_siteContentReviewerUser.getCompanyId(),
+				_siteContentReviewerUser.getUserId(), workflowTaskId,
+				StringPool.BLANK, date);
+
+			Assert.assertEquals(date, workflowTask.getDueDate());
+		}
+
+		_assertMustHavePermission(
+			() -> _workflowTaskManager.updateDueDate(
+				_siteMemberUser.getCompanyId(), _siteMemberUser.getUserId(),
+				workflowTaskId, StringPool.BLANK,
+				new Date(System.currentTimeMillis() + Time.DAY)));
 
 		_blogsEntryLocalService.deleteEntry(blogsEntry);
 
@@ -1608,7 +1765,7 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 
 	private DLFileEntryType _addFileEntryType() throws Exception {
 		DDMStructure ddmStructure = DDMStructureTestUtil.addStructure(
-			DLFileEntryMetadata.class.getName());
+			_group.getGroupId(), DLFileEntryMetadata.class.getName());
 
 		LocalizedValuesMap localizedValuesMap = new LocalizedValuesMap(
 			"defaultValue");
@@ -1730,11 +1887,6 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 	private void _assertEquals(
 		List<WorkflowTask> workflowTasks1, List<WorkflowTask> workflowTasks2) {
 
-		Assert.assertEquals(
-			workflowTasks1.toString() + " does not equal " +
-				workflowTasks2.toString(),
-			workflowTasks1.size(), workflowTasks2.size());
-
 		for (int i = 0; i < workflowTasks1.size(); i++) {
 			WorkflowTask workflowTask1 = workflowTasks1.get(i);
 			WorkflowTask workflowTask2 = workflowTasks2.get(i);
@@ -1744,6 +1896,59 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 					workflowTask2.getWorkflowTaskId(),
 				workflowTask1.getWorkflowTaskId(),
 				workflowTask2.getWorkflowTaskId());
+		}
+
+		Assert.assertEquals(
+			workflowTasks1.toString() + " does not equal " +
+				workflowTasks2.toString(),
+			workflowTasks1.size(), workflowTasks2.size());
+	}
+
+	private void _assertMustHavePermission(ThrowingRunnable throwingRunnable)
+		throws Exception {
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				_siteMemberUser)) {
+
+			WorkflowException workflowException = Assert.assertThrows(
+				WorkflowException.class, throwingRunnable);
+
+			Assert.assertTrue(
+				workflowException.getCause() instanceof
+					PrincipalException.MustHavePermission);
+		}
+	}
+
+	private void _assertWorkflowTasksByUserRoles(
+			int expectedCount, FileVersion fileVersion, User user)
+		throws Exception {
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			Assert.assertEquals(
+				expectedCount,
+				_workflowTaskManager.getWorkflowTaskCountByUserRoles(
+					user.getCompanyId(), user.getUserId(), false));
+
+			List<WorkflowTask> workflowTasks =
+				_workflowTaskManager.getWorkflowTasksByUserRoles(
+					user.getCompanyId(), user.getUserId(), false,
+					QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
+
+			Assert.assertEquals(
+				workflowTasks.toString(), expectedCount, workflowTasks.size());
+
+			Assert.assertEquals(expectedCount, _searchCountByUserRoles(user));
+
+			FileEntry fileEntry = _dlAppLocalService.getFileEntry(
+				fileVersion.getFileEntryId());
+
+			Assert.assertEquals(
+				expectedCount > 0,
+				fileEntry.containsPermission(
+					PermissionThreadLocal.getPermissionChecker(),
+					ActionKeys.VIEW));
 		}
 	}
 
@@ -1780,28 +1985,41 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 	}
 
 	private void _checkUserNotificationEventsByUsers(
-		long expected, User... users) {
+			long expected, User... users)
+		throws Exception {
 
 		for (User user : users) {
 			List<UserNotificationEvent> userNotificationEvents =
-				_userNotificationEventLocalService.
-					getArchivedUserNotificationEvents(
-						user.getUserId(),
-						UserNotificationDeliveryConstants.TYPE_WEBSITE, false);
+				TransformUtil.transform(
+					UserNotificationEventTestUtil.getUserNotificationEvents(
+						user.getUserId()),
+					userNotificationEvent -> {
+						if ((userNotificationEvent.getDeliveryType() !=
+								UserNotificationDeliveryConstants.
+									TYPE_WEBSITE) ||
+							userNotificationEvent.isArchived()) {
+
+							return null;
+						}
+
+						return userNotificationEvent;
+					});
 
 			Assert.assertEquals(
 				userNotificationEvents.toString(), expected,
 				userNotificationEvents.size());
 
-			if (expected > 0) {
-				UserNotificationEvent userNotificationEvent =
-					userNotificationEvents.get(0);
-
-				userNotificationEvent.setArchived(true);
-
-				_userNotificationEventLocalService.updateUserNotificationEvent(
-					userNotificationEvent);
+			if (expected <= 0) {
+				continue;
 			}
+
+			UserNotificationEvent userNotificationEvent =
+				userNotificationEvents.get(0);
+
+			userNotificationEvent.setArchived(true);
+
+			_userNotificationEventLocalService.updateUserNotificationEvent(
+				userNotificationEvent);
 		}
 	}
 
@@ -2268,9 +2486,6 @@ public class WorkflowTaskManagerImplTest extends BaseWorkflowManagerTestCase {
 
 	@DeleteAfterTestRun
 	private Group _childGroup;
-
-	@Inject
-	private CommerceChannelLocalService _commerceChannelLocalService;
 
 	@Inject
 	private CommerceOrderEngine _commerceOrderEngine;

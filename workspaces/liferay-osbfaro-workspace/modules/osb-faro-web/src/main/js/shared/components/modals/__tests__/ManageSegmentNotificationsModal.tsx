@@ -2,25 +2,28 @@ import * as API from 'shared/api';
 import ManageSegmentNotificationsModal from '../ManageSegmentNotificationsModal';
 import mockStore from 'test/mock-store';
 import React from 'react';
-import {close} from 'shared/actions/modals';
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 import {Provider} from 'react-redux';
-
-jest.unmock('react-dom');
+import {useModal} from '@clayui/modal';
 
 const DefaultComponent = ({
-	onClose = jest.fn(close),
+	onClose = jest.fn(),
 }: {
-	onClose?: typeof close;
-} = {}) => (
-	<Provider store={mockStore()}>
-		<ManageSegmentNotificationsModal
-			groupId="23"
-			onClose={onClose}
-			segmentId="1"
-		/>
-	</Provider>
-);
+	onClose?: () => void;
+} = {}) => {
+	const {observer} = useModal({defaultOpen: true});
+
+	return (
+		<Provider store={mockStore()}>
+			<ManageSegmentNotificationsModal
+				groupId="23"
+				observer={observer}
+				onClose={onClose}
+				segmentId="1"
+			/>
+		</Provider>
+	);
+};
 
 describe('ManageSegmentNotificationsModal', () => {
 	beforeEach(() => {
@@ -32,14 +35,16 @@ describe('ManageSegmentNotificationsModal', () => {
 		render(<DefaultComponent />);
 
 		expect(
-			await screen.findByText('Manage Segment Notifications')
+			await screen.findByText(/^manage segment notifications$/i)
 		).toBeInTheDocument();
 
 		expect(
-			await screen.findByLabelText('New Member Added to the Segment')
+			await screen.findByLabelText(/^new member added to the segment$/i)
 		).not.toBeChecked();
 
-		expect(screen.getByLabelText('Email Frequency')).toHaveValue('monthly');
+		expect(screen.getByLabelText(/^email frequency$/i)).toHaveValue(
+			'monthly'
+		);
 	});
 
 	it('renders the saved notification settings', async () => {
@@ -52,10 +57,12 @@ describe('ManageSegmentNotificationsModal', () => {
 		render(<DefaultComponent />);
 
 		expect(
-			await screen.findByLabelText('New Member Added to the Segment')
+			await screen.findByLabelText(/^new member added to the segment$/i)
 		).toBeChecked();
 
-		expect(screen.getByLabelText('Email Frequency')).toHaveValue('weekly');
+		expect(screen.getByLabelText(/^email frequency$/i)).toHaveValue(
+			'weekly'
+		);
 
 		expect(API.preferences.fetchSegmentNotifications).toHaveBeenCalledWith({
 			groupId: '23',
@@ -64,25 +71,25 @@ describe('ManageSegmentNotificationsModal', () => {
 	});
 
 	it('closes without saving when Cancel is clicked', async () => {
-		const onClose = jest.fn(close);
+		const onClose = jest.fn();
 
 		render(<DefaultComponent onClose={onClose} />);
 
-		fireEvent.click(await screen.findByText('Cancel'));
+		fireEvent.click(await screen.findByText(/^cancel$/i));
 
 		expect(onClose).toHaveBeenCalled();
 	});
 
 	it('saves the current values and closes when Save is clicked', async () => {
-		const onClose = jest.fn(close);
+		const onClose = jest.fn();
 
 		render(<DefaultComponent onClose={onClose} />);
 
 		fireEvent.click(
-			await screen.findByLabelText('New Member Added to the Segment')
+			await screen.findByLabelText(/^new member added to the segment$/i)
 		);
 
-		fireEvent.click(screen.getByText('Save'));
+		fireEvent.click(screen.getByText(/^save$/i));
 
 		await waitFor(() => expect(onClose).toHaveBeenCalled());
 

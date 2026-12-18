@@ -15,6 +15,8 @@ import java.lang.reflect.Field;
 
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Date;
+import java.util.List;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -37,81 +39,111 @@ public class UserSessionDTOConverterTest {
 
 	@Test
 	public void testToDTO() {
-		GetWorkspaceGroupChannelUserSessionsPageResponse.UserSession
-			responseUserSession =
-				new GetWorkspaceGroupChannelUserSessionsPageResponse.
-					UserSession();
-
-		responseUserSession.setBecameKnown(RandomTestUtil.randomBoolean());
-		responseUserSession.setBrowserName(RandomTestUtil.randomString());
-		responseUserSession.setCompleteDate(RandomTestUtil.nextDate());
-		responseUserSession.setCreateDate(RandomTestUtil.nextDate());
-		responseUserSession.setDeviceType(RandomTestUtil.randomString());
-
-		GetWorkspaceGroupChannelEventsPageResponse.Event responseEvent =
-			new GetWorkspaceGroupChannelEventsPageResponse.Event();
-
-		responseEvent.setAssetTitle(RandomTestUtil.randomString());
-		responseEvent.setCanonicalUrl(RandomTestUtil.randomString());
-		responseEvent.setCreateDate(responseUserSession.getCreateDate());
-		responseEvent.setName(RandomTestUtil.randomString());
-
-		responseUserSession.setEvents(Arrays.asList(responseEvent));
-
-		UserSession userSession = _toDTO(responseUserSession);
-
-		Assert.assertEquals(
-			responseUserSession.isBecameKnown(), userSession.getBecameKnown());
-		Assert.assertEquals(
-			responseUserSession.getBrowserName(), userSession.getBrowserName());
-		Assert.assertEquals(
-			responseUserSession.getCompleteDate(),
-			userSession.getCompleteDate());
-		Assert.assertEquals(
-			responseUserSession.getCreateDate(), userSession.getCreateDate());
-		Assert.assertEquals(
-			responseUserSession.getDeviceType(), userSession.getDeviceType());
-
-		Event[] events = userSession.getEvents();
-
-		Assert.assertEquals(Arrays.toString(events), 1, events.length);
-
-		Event event = events[0];
-
-		Assert.assertEquals(
-			responseEvent.getAssetTitle(), event.getAssetTitle());
-		Assert.assertEquals(
-			responseEvent.getCanonicalUrl(), event.getCanonicalUrl());
-		Assert.assertEquals(responseEvent.getName(), event.getName());
-
-		responseUserSession =
-			new GetWorkspaceGroupChannelUserSessionsPageResponse.UserSession();
-
-		userSession = _toDTO(responseUserSession);
-
-		Assert.assertNull(userSession.getEvents());
-
-		responseUserSession.setEvents(Collections.emptyList());
-
-		userSession = _toDTO(responseUserSession);
-
-		events = userSession.getEvents();
-
-		Assert.assertEquals(Arrays.toString(events), 0, events.length);
-
 		Assert.assertNull(
 			_userSessionDTOConverter.toDTO(
 				new FaroDTOConverterContext(false, null, null), null));
+
+		_testToDTOWithEvents();
+		_testToDTOWithoutEvents();
+	}
+
+	private GetWorkspaceGroupChannelEventsPageResponse.Event _createEvent(
+		String assetTitle, String canonicalURL, Date createDate, Date eventDate,
+		String name) {
+
+		GetWorkspaceGroupChannelEventsPageResponse.Event event =
+			new GetWorkspaceGroupChannelEventsPageResponse.Event();
+
+		event.setAssetTitle(assetTitle);
+		event.setCanonicalUrl(canonicalURL);
+		event.setCreateDate(createDate);
+		event.setEventDate(eventDate);
+		event.setName(name);
+
+		return event;
+	}
+
+	private void _testToDTOWithEvents() {
+		String assetTitle = RandomTestUtil.randomString();
+		boolean becameKnown = RandomTestUtil.randomBoolean();
+		String browserName = RandomTestUtil.randomString();
+		String canonicalURL = RandomTestUtil.randomString();
+		Date completeDate = RandomTestUtil.nextDate();
+		Date createDate = RandomTestUtil.nextDate();
+		String deviceType = RandomTestUtil.randomString();
+		Date eventDate = RandomTestUtil.nextDate();
+		String individualId = RandomTestUtil.randomString();
+		String name = RandomTestUtil.randomString();
+
+		UserSession userSession = _toDTO(
+			becameKnown, browserName, completeDate, createDate, deviceType,
+			Arrays.asList(
+				_createEvent(
+					assetTitle, canonicalURL, createDate, eventDate, name)),
+			individualId);
+
+		Assert.assertEquals(becameKnown, userSession.getBecameKnown());
+		Assert.assertEquals(browserName, userSession.getBrowserName());
+		Assert.assertEquals(completeDate, userSession.getCompleteDate());
+		Assert.assertEquals(createDate, userSession.getCreateDate());
+		Assert.assertEquals(deviceType, userSession.getDeviceType());
+
+		Event[] events = userSession.getEvents();
+
+		Event event = events[0];
+
+		Assert.assertEquals(assetTitle, event.getAssetTitle());
+		Assert.assertEquals(canonicalURL, event.getCanonicalUrl());
+		Assert.assertEquals(eventDate, event.getEventDate());
+		Assert.assertEquals(individualId, event.getIndividualId());
+		Assert.assertEquals(name, event.getName());
+
+		Assert.assertEquals(Arrays.toString(events), 1, events.length);
+
+		Assert.assertEquals(individualId, userSession.getIndividualId());
+	}
+
+	private void _testToDTOWithoutEvents() {
+		UserSession userSession = _toDTO(null);
+
+		Assert.assertNull(userSession.getEvents());
+
+		userSession = _toDTO(Collections.emptyList());
+
+		Event[] events = userSession.getEvents();
+
+		Assert.assertEquals(Arrays.toString(events), 0, events.length);
 	}
 
 	private UserSession _toDTO(
+		Boolean becameKnown, String browserName, Date completeDate,
+		Date createDate, String deviceType,
+		List<GetWorkspaceGroupChannelEventsPageResponse.Event> events,
+		String individualId) {
+
 		GetWorkspaceGroupChannelUserSessionsPageResponse.UserSession
-			responseUserSession) {
+			userSession =
+				new GetWorkspaceGroupChannelUserSessionsPageResponse.
+					UserSession();
+
+		userSession.setBecameKnown(becameKnown);
+		userSession.setBrowserName(browserName);
+		userSession.setCompleteDate(completeDate);
+		userSession.setCreateDate(createDate);
+		userSession.setDeviceType(deviceType);
+		userSession.setEvents(events);
+		userSession.setIndividualId(individualId);
 
 		return _userSessionDTOConverter.toDTO(
 			new FaroDTOConverterContext(
 				false, RandomTestUtil.randomString(), null),
-			responseUserSession);
+			userSession);
+	}
+
+	private UserSession _toDTO(
+		List<GetWorkspaceGroupChannelEventsPageResponse.Event> events) {
+
+		return _toDTO(null, null, null, null, null, events, null);
 	}
 
 	private final UserSessionDTOConverter _userSessionDTOConverter =

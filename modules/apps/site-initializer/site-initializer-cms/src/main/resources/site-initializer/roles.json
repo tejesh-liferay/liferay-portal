@@ -192,11 +192,6 @@
 				"scope": 1
 			},
 			{
-				"actionId": "UPDATE",
-				"resource": "com.liferay.portal.kernel.model.User",
-				"scope": 1
-			},
-			{
 				"actionId": "VIEW",
 				"resource": "com.liferay.portal.kernel.model.User",
 				"scope": 1
@@ -266,6 +261,17 @@
 		"name": "CMS Administrator",
 		"name_i18n": {
 			"en-US": "CMS Administrator"
+		},
+		"scope": 1,
+		"type": 1
+	},
+	{
+		"actions": [
+		],
+		"externalReferenceCode": "L_CMS_SPACE_ADMINISTRATOR",
+		"name": "CMS Space Administrator",
+		"name_i18n": {
+			"en-US": "CMS Space Administrator"
 		},
 		"scope": 1,
 		"type": 1

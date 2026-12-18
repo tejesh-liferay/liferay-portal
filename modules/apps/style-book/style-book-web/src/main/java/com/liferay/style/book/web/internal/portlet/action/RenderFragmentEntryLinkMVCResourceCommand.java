@@ -5,6 +5,7 @@
 
 package com.liferay.style.book.web.internal.portlet.action;
 
+import com.liferay.fragment.constants.FragmentEntryLinkConstants;
 import com.liferay.fragment.contributor.FragmentCollectionContributorRegistry;
 import com.liferay.fragment.entry.processor.constants.FragmentEntryProcessorConstants;
 import com.liferay.fragment.model.FragmentEntry;
@@ -35,9 +36,6 @@ import jakarta.portlet.ResourceRequest;
 import jakarta.portlet.ResourceResponse;
 
 import jakarta.servlet.http.HttpServletRequest;
-
-import java.io.ByteArrayInputStream;
-import java.io.InputStream;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -111,6 +109,8 @@ public class RenderFragmentEntryLinkMVCResourceCommand
 		defaultFragmentRendererContext.setLocale(
 			LocaleUtil.fromLanguageId(languageId));
 
+		defaultFragmentRendererContext.setMode(
+			FragmentEntryLinkConstants.PREVIEW);
 		defaultFragmentRendererContext.setUseCachedContent(false);
 
 		HttpServletRequest httpServletRequest = _portal.getHttpServletRequest(
@@ -131,9 +131,7 @@ public class RenderFragmentEntryLinkMVCResourceCommand
 			themeDisplay.setIsolated(isolated);
 		}
 
-		InputStream inputStream = new ByteArrayInputStream(content.getBytes());
-
-		PortletResponseUtil.write(resourceResponse, inputStream);
+		PortletResponseUtil.write(resourceResponse, content);
 	}
 
 	private FragmentEntry _getFragmentEntry(ResourceRequest resourceRequest) {

@@ -29,14 +29,21 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.test.util.CompanyConfigurationTemporarySwapper;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
+import com.liferay.portal.kernel.model.RoleConstants;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -45,6 +52,7 @@ import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.log.LogCapture;
 import com.liferay.portal.test.log.LogEntry;
@@ -76,8 +84,7 @@ public class FragmentExportImportTest extends BasePortletExportImportTestCase {
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@BeforeClass
 	public static void setUpClass() throws Exception {
@@ -176,7 +183,7 @@ public class FragmentExportImportTest extends BasePortletExportImportTestCase {
 			Group stagingGroup = _group.getStagingGroup();
 
 			FragmentEntry importedGroupFragmentEntry =
-				_fragmentEntryLocalService.getFragmentEntryByUuidAndGroupId(
+				_fragmentEntryLocalService.fetchFragmentEntryByUuidAndGroupId(
 					fragmentEntry.getUuid(), stagingGroup.getGroupId());
 
 			_assertContains(
@@ -187,6 +194,44 @@ public class FragmentExportImportTest extends BasePortletExportImportTestCase {
 	@Override
 	@Test
 	public void testExportImportAssetLinks() throws Exception {
+	}
+
+	@Test
+	@TestInfo("LPD-115198")
+	public void testExportImportLayoutsWithValidation() throws Exception {
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				group, TestPropsValues.getUserId());
+
+		FragmentEntry fragmentEntry = _addFragmentEntry(
+			_fragmentCollectionLocalService.addFragmentCollection(
+				null, TestPropsValues.getUserId(),
+				serviceContext.getScopeGroupId(), RandomTestUtil.randomString(),
+				StringPool.BLANK, serviceContext),
+			RandomTestUtil.randomString(), serviceContext);
+
+		Layout guestLayout = _getGuestLayout();
+
+		_testExportImportLayoutsWithValidation(
+			fragmentEntry, guestLayout.getPlid());
+
+		Layout importedGroupLayout = LayoutTestUtil.addTypePortletLayout(
+			importedGroup);
+
+		_testExportImportLayoutsWithValidation(
+			fragmentEntry, importedGroupLayout.getPlid());
+
+		Role role = _roleLocalService.getRole(
+			importedGroupLayout.getCompanyId(), RoleConstants.GUEST);
+
+		_resourcePermissionLocalService.removeResourcePermission(
+			importedGroupLayout.getCompanyId(), Layout.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(importedGroupLayout.getPlid()), role.getRoleId(),
+			ActionKeys.VIEW);
+
+		_testExportImportLayoutsWithValidation(
+			fragmentEntry, guestLayout.getPlid());
 	}
 
 	@Test
@@ -219,13 +264,13 @@ public class FragmentExportImportTest extends BasePortletExportImportTestCase {
 			_fragmentEntryLocalService.getFragmentEntries(
 				importedFragmentCollection.getFragmentCollectionId());
 
-		Assert.assertEquals(
-			fragmentEntries.toString(), 1, fragmentEntries.size());
-
 		FragmentEntry actualFragmentEntry = fragmentEntries.get(0);
 
 		Assert.assertEquals(
 			fragmentEntry.getUuid(), actualFragmentEntry.getUuid());
+
+		Assert.assertEquals(
+			fragmentEntries.toString(), 1, fragmentEntries.size());
 
 		Assert.assertNull(
 			_fragmentEntryLinkLocalService.
@@ -284,7 +329,7 @@ public class FragmentExportImportTest extends BasePortletExportImportTestCase {
 			exportImportPortlet(FragmentPortletKeys.FRAGMENT, false);
 
 			FragmentEntry importedGroupFragmentEntry =
-				_fragmentEntryLocalService.getFragmentEntryByUuidAndGroupId(
+				_fragmentEntryLocalService.fetchFragmentEntryByUuidAndGroupId(
 					fragmentEntry.getUuid(), importedGroup.getGroupId());
 
 			Assert.assertEquals(
@@ -401,6 +446,15 @@ public class FragmentExportImportTest extends BasePortletExportImportTestCase {
 		throw new AssertionError(exception);
 	}
 
+	private Layout _getGuestLayout() throws Exception {
+		Group group = _groupLocalService.getGroup(
+			importedGroup.getCompanyId(), GroupConstants.GUEST);
+
+		return _layoutLocalService.getLayoutByFriendlyURL(
+			group.getGroupId(), false,
+			PropsValues.DEFAULT_GUEST_PUBLIC_LAYOUT_FRIENDLY_URL);
+	}
+
 	private String _getLayoutContent(Layout layout, Locale locale)
 		throws Exception {
 
@@ -427,6 +481,27 @@ public class FragmentExportImportTest extends BasePortletExportImportTestCase {
 			"[/#if]\n<h1>", RandomTestUtil.randomString(), "</h1>");
 	}
 
+	private void _testExportImportLayoutsWithValidation(
+			FragmentEntry fragmentEntry, long plid)
+		throws Exception {
+
+		fragmentEntry = _updateFragmentEntry(
+			fragmentEntry,
+			StringBundler.concat(
+				"[#if themeDisplay.getPlid() != ", plid,
+				"]${invalidPlid}[/#if][#if themeDisplay.getScopeGroupId() != ",
+				importedGroup.getGroupId(), "]${invalidScopeGroupId}[/#if]"));
+
+		exportImportLayouts(new long[0], getImportParameterMap());
+
+		FragmentEntry importedGroupFragmentEntry =
+			_fragmentEntryLocalService.fetchFragmentEntryByUuidAndGroupId(
+				fragmentEntry.getUuid(), importedGroup.getGroupId());
+
+		Assert.assertEquals(
+			fragmentEntry.getHtml(), importedGroupFragmentEntry.getHtml());
+	}
+
 	private void _testExportImportPortletWithValidation(
 			FragmentEntry fragmentEntry)
 		throws Exception {
@@ -442,7 +517,7 @@ public class FragmentExportImportTest extends BasePortletExportImportTestCase {
 		exportImportPortlet(FragmentPortletKeys.FRAGMENT, false);
 
 		FragmentEntry importedGroupFragmentEntry =
-			_fragmentEntryLocalService.getFragmentEntryByUuidAndGroupId(
+			_fragmentEntryLocalService.fetchFragmentEntryByUuidAndGroupId(
 				fragmentEntry.getUuid(), importedGroup.getGroupId());
 
 		Assert.assertEquals(
@@ -570,6 +645,9 @@ public class FragmentExportImportTest extends BasePortletExportImportTestCase {
 	private PortletDataHandler _fragmentPortletDataHandler;
 
 	@Inject
+	private GroupLocalService _groupLocalService;
+
+	@Inject
 	private LayoutContentProvider _layoutContentProvider;
 
 	@Inject
@@ -580,6 +658,12 @@ public class FragmentExportImportTest extends BasePortletExportImportTestCase {
 
 	@Inject
 	private Portal _portal;
+
+	@Inject
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Inject
+	private RoleLocalService _roleLocalService;
 
 	@Inject
 	private SegmentsExperienceLocalService _segmentsExperienceLocalService;

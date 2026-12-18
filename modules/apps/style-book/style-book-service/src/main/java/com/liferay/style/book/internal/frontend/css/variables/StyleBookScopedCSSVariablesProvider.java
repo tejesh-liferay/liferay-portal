@@ -26,6 +26,7 @@ import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.style.book.constants.StyleBookConstants;
 import com.liferay.style.book.model.StyleBookEntry;
 import com.liferay.style.book.util.DefaultStyleBookEntryUtil;
+import com.liferay.style.book.util.FrontendTokensValuesUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -83,8 +84,9 @@ public class StyleBookScopedCSSVariablesProvider
 							cssVariables.put(
 								frontendTokenValueJSONObject.getString(
 									"cssVariableMapping"),
-								frontendTokenValueJSONObject.getString(
-									"value"));
+								FrontendTokensValuesUtil.getFrontendTokenValue(
+									Collections.emptyMap(),
+									frontendTokensValuesJSONObject, key));
 						}
 					}
 					catch (JSONException jsonException) {
@@ -147,7 +149,7 @@ public class StyleBookScopedCSSVariablesProvider
 
 		List<String> keys = ListUtil.fromCollection(jsonObject.keySet());
 
-		Map<String, Integer> priorities = new HashMap<>(keys.size());
+		Map<String, Integer> priorities = HashMap.newHashMap(keys.size());
 
 		for (String key : keys) {
 			JSONObject tokenValueJSONObject = jsonObject.getJSONObject(key);

@@ -3,6 +3,7 @@
 <model-hints>
 	<model name="com.liferay.commerce.inventory.model.CommerceInventoryAudit">
 		<field name="mvccVersion" type="long" />
+		<field name="externalReferenceCode" type="String" />
 		<field name="commerceInventoryAuditId" type="long" />
 		<field name="companyId" type="long" />
 		<field name="userId" type="long" />
@@ -70,6 +71,7 @@
 		<field name="latitude" type="double" />
 		<field name="longitude" type="double" />
 		<field name="type" type="String" />
+		<field name="status" type="int" />
 	</model>
 	<model name="com.liferay.commerce.inventory.model.CommerceInventoryWarehouseItem">
 		<field name="mvccVersion" type="long" />

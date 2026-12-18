@@ -11,6 +11,8 @@ import {IBulkActionTaskType} from '../../../common/types/BulkActionTask';
 
 export const BULK_ACTION_ADD_OBJECT_TO_PROJECT =
 	'AddObjectToProjectBulkSelectionAction';
+export const BULK_ACTION_APPLY_DEFAULT_VALUES =
+	'ApplyDefaultValuesObjectBulkSelectionAction';
 export const BULK_ACTION_ASSIGN_DEFAULT_WORKFLOW =
 	'AssignStructureDefaultWorkflowBulkSelectionAction';
 export const BULK_ACTION_ASSIGN_TO = 'AssignToObjectBulkSelectionAction';
@@ -27,6 +29,8 @@ export const BULK_ACTION_DUE_DATE = 'DueDateObjectBulkSelectionAction';
 export const BULK_ACTION_DUPLICATE = 'DuplicateObjectBulkSelectionAction';
 export const BULK_ACTION_EXPIRE = 'ExpireObjectBulkSelectionAction';
 export const BULK_ACTION_EXPORT_TRANSLATION = 'ExportTranslationBulkAction';
+export const BULK_ACTION_GENERATE_PIM_PRODUCT_VARIANTS =
+	'GeneratePIMProductVariantsBulkSelectionAction';
 export const BULK_ACTION_MOVE = 'MoveObjectBulkSelectionAction';
 export const BULK_ACTION_PERMISSIONS = 'PermissionObjectBulkSelectionAction';
 export const BULK_ACTION_RESET_PERMISSIONS =
@@ -48,6 +52,9 @@ export const LABELS_BULK_ACTIONS: {[key in keyof IBulkActionTaskType]: string} =
 		[BULK_ACTION_ADD_OBJECT_TO_PROJECT]: Liferay.Language.get(
 			'add-assets-to-project'
 		),
+		[BULK_ACTION_APPLY_DEFAULT_VALUES]: Liferay.Language.get(
+			'apply-default-values'
+		),
 		[BULK_ACTION_ASSIGN_DEFAULT_WORKFLOW]:
 			Liferay.Language.get('assign-workflow'),
 		[BULK_ACTION_ASSIGN_TO]: Liferay.Language.get('assign-to'),
@@ -67,6 +74,9 @@ export const LABELS_BULK_ACTIONS: {[key in keyof IBulkActionTaskType]: string} =
 		[BULK_ACTION_EXPIRE]: Liferay.Language.get('expire'),
 		[BULK_ACTION_EXPORT_TRANSLATION]: Liferay.Language.get(
 			'export-for-translation'
+		),
+		[BULK_ACTION_GENERATE_PIM_PRODUCT_VARIANTS]: Liferay.Language.get(
+			'variants-generation'
 		),
 		[BULK_ACTION_MOVE]: Liferay.Language.get('assets-movement'),
 		[BULK_ACTION_PERMISSIONS]: Liferay.Language.get(

@@ -19,7 +19,6 @@ import com.liferay.portal.kernel.search.Indexer;
 import com.liferay.portal.kernel.search.IndexerPostProcessor;
 import com.liferay.portal.kernel.search.IndexerRegistryUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
-import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.search.test.rule.SearchTestRule;
 import com.liferay.portal.search.test.util.TestIndexer;
@@ -184,8 +183,7 @@ public class IndexerPostProcessorRegistryTest {
 			"com.liferay.portal.test.SampleModel");
 
 		ServiceRegistration<?> serviceRegistration =
-			bundleContext.registerService(
-				Indexer.class, sampleIndexer, new HashMapDictionary<>());
+			bundleContext.registerService(Indexer.class, sampleIndexer, null);
 
 		try {
 			indexer = IndexerRegistryUtil.getIndexer(
@@ -241,14 +239,14 @@ public class IndexerPostProcessorRegistryTest {
 		IndexerPostProcessor[] organizationIndexerPostProcessors =
 			organizationIndexer.getIndexerPostProcessors();
 
-		Assert.assertEquals(
-			Arrays.toString(organizationIndexerPostProcessors), 1,
-			organizationIndexerPostProcessors.length);
-
 		IndexerPostProcessor organizationIndexerPostProcessor =
 			organizationIndexerPostProcessors[0];
 
 		Assert.assertNotNull(organizationIndexerPostProcessor);
+
+		Assert.assertEquals(
+			Arrays.toString(organizationIndexerPostProcessors), 1,
+			organizationIndexerPostProcessors.length);
 	}
 
 	@Test
@@ -259,14 +257,14 @@ public class IndexerPostProcessorRegistryTest {
 		IndexerPostProcessor[] contactIndexerPostProcessors =
 			contactIndexer.getIndexerPostProcessors();
 
-		Assert.assertEquals(
-			Arrays.toString(contactIndexerPostProcessors), 1,
-			contactIndexerPostProcessors.length);
-
 		IndexerPostProcessor contactIndexerPostProcessor =
 			contactIndexerPostProcessors[0];
 
 		Assert.assertNotNull(contactIndexerPostProcessor);
+
+		Assert.assertEquals(
+			Arrays.toString(contactIndexerPostProcessors), 1,
+			contactIndexerPostProcessors.length);
 	}
 
 	@Rule
@@ -300,10 +298,11 @@ public class IndexerPostProcessorRegistryTest {
 		try {
 			indexerPostProcessors = indexer.getIndexerPostProcessors();
 
+			Assert.assertEquals(indexerPostProcessor, indexerPostProcessors[0]);
+
 			Assert.assertEquals(
 				Arrays.toString(indexerPostProcessors), 1,
 				indexerPostProcessors.length);
-			Assert.assertEquals(indexerPostProcessor, indexerPostProcessors[0]);
 		}
 		finally {
 			serviceRegistration.unregister();

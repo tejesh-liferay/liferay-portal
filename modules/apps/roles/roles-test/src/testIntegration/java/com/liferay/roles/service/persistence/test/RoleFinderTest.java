@@ -25,6 +25,8 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
+import com.liferay.portal.kernel.util.LocaleUtil;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -83,9 +85,9 @@ public class RoleFinderTest {
 				null, _TYPES, null, 0, _user.getGroupId(), QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS);
 
-			Assert.assertEquals(roles.toString(), 1, roles.size());
-
 			Assert.assertEquals(_roleWithViewPermission, roles.get(0));
+
+			Assert.assertEquals(roles.toString(), 1, roles.size());
 
 			_roleWithViewPermission.setSubtype("space");
 
@@ -97,9 +99,9 @@ public class RoleFinderTest {
 				null, _TYPES, "space", 0, _user.getGroupId(), QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS);
 
-			Assert.assertEquals(roles.toString(), 1, roles.size());
-
 			Assert.assertEquals(_roleWithViewPermission, roles.get(0));
+
+			Assert.assertEquals(roles.toString(), 1, roles.size());
 
 			roles = _roleFinder.filterFindByGroupRoleAndTeamRole(
 				TestPropsValues.getCompanyId(), null, existingRoleNames, null,
@@ -113,10 +115,29 @@ public class RoleFinderTest {
 				null, _TYPES, null, 0, _user.getGroupId(), QueryUtil.ALL_POS,
 				QueryUtil.ALL_POS);
 
-			Assert.assertEquals(roles.toString(), 1, roles.size());
-
 			Assert.assertEquals(_roleWithViewPermission, roles.get(0));
+
+			Assert.assertEquals(roles.toString(), 1, roles.size());
 		}
+	}
+
+	@Test
+	public void testFindByGroupRoleAndTeamRole() throws Exception {
+		_role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		String title = StringUtil.toLowerCase(RandomTestUtil.randomString());
+
+		_role.setTitle(title, LocaleUtil.getDefault());
+
+		_role = _roleLocalService.updateRole(_role);
+
+		List<Role> roles = _roleFinder.findByGroupRoleAndTeamRole(
+			TestPropsValues.getCompanyId(), null, null, title, null, _TYPES,
+			null, 0, 0, QueryUtil.ALL_POS, QueryUtil.ALL_POS);
+
+		Assert.assertEquals(_role, roles.get(0));
+
+		Assert.assertEquals(roles.toString(), 1, roles.size());
 	}
 
 	private List<String> _getExistingRoleNames() throws Exception {
@@ -129,6 +150,9 @@ public class RoleFinderTest {
 
 	@Inject
 	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@DeleteAfterTestRun
+	private Role _role;
 
 	@Inject
 	private RoleFinder _roleFinder;

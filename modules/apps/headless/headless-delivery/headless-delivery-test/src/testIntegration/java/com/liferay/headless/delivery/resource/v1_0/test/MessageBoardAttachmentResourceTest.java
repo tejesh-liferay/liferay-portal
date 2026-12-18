@@ -6,6 +6,8 @@
 package com.liferay.headless.delivery.resource.v1_0.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.document.library.kernel.model.DLFileEntry;
+import com.liferay.document.library.kernel.service.DLAppLocalServiceUtil;
 import com.liferay.headless.delivery.client.dto.v1_0.MessageBoardAttachment;
 import com.liferay.headless.delivery.client.http.HttpInvoker;
 import com.liferay.headless.delivery.client.pagination.Page;
@@ -13,10 +15,17 @@ import com.liferay.headless.delivery.client.resource.v1_0.MessageBoardAttachment
 import com.liferay.message.boards.constants.MBCategoryConstants;
 import com.liferay.message.boards.model.MBMessage;
 import com.liferay.message.boards.model.MBThread;
+import com.liferay.message.boards.service.MBMessageLocalServiceUtil;
 import com.liferay.message.boards.test.util.MBTestUtil;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.repository.model.FileEntry;
+import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
+import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
+import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermissionRegistryUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalServiceUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.constants.TestDataConstants;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
@@ -69,6 +78,7 @@ public class MessageBoardAttachmentResourceTest
 
 	@Override
 	@Test
+	@TestInfo("LPD-119791")
 	public void testDeleteSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCode()
 		throws Exception {
 
@@ -81,6 +91,8 @@ public class MessageBoardAttachmentResourceTest
 
 		_testDeleteSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCodeWithNonexistentMessageBoardMessage();
 
+		_testDeleteSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCodeWithRootFolderFileEntry();
+
 		_testDeleteSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCodeWithoutUpdatePermission();
 	}
 
@@ -90,6 +102,18 @@ public class MessageBoardAttachmentResourceTest
 		super.testGetMessageBoardAttachment();
 
 		_testGetMessageBoardAttachmentWithoutPermission();
+	}
+
+	@Override
+	@Test
+	@TestInfo("LPD-119791")
+	public void testGetSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCode()
+		throws Exception {
+
+		super.
+			testGetSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCode();
+
+		_testGetSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCodeWithRootFolderFileEntry();
 	}
 
 	@Ignore
@@ -112,6 +136,7 @@ public class MessageBoardAttachmentResourceTest
 
 	@Override
 	@Test
+	@TestInfo("LPD-116076")
 	public void testPostMessageBoardMessageMessageBoardAttachment()
 		throws Exception {
 
@@ -125,6 +150,7 @@ public class MessageBoardAttachmentResourceTest
 			"text/plain", postMessageBoardAttachment.getEncodingFormat());
 
 		_testPostMessageBoardMessageMessageBoardAttachmentWithoutUpdatePermission();
+		_testPostMessageBoardMessageMessageBoardAttachmentWithRestrictedMessageBoardMessage();
 	}
 
 	@Override
@@ -337,6 +363,21 @@ public class MessageBoardAttachmentResourceTest
 				getMultipartFiles());
 	}
 
+	private FileEntry _addRootFolderFileEntry() throws Exception {
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				testGroup.getGroupId(), TestPropsValues.getUserId());
+
+		serviceContext.setAddGroupPermissions(false);
+		serviceContext.setAddGuestPermissions(false);
+
+		return DLAppLocalServiceUtil.addFileEntry(
+			RandomTestUtil.randomString(), TestPropsValues.getUserId(),
+			testGroup.getGroupId(), 0, RandomTestUtil.randomString() + ".txt",
+			"text/plain", RandomTestUtil.randomBytes(), null, null, null,
+			serviceContext);
+	}
+
 	private MBMessage _addSiteMBMessage() throws Exception {
 		ServiceContext serviceContext =
 			ServiceContextTestUtil.getServiceContext(
@@ -419,7 +460,7 @@ public class MessageBoardAttachmentResourceTest
 				_getUserWithoutPermissionsMessageBoardAttachmentResource();
 
 		assertHttpResponseStatusCode(
-			403,
+			404,
 			userWithoutPermissionsMessageBoardAttachmentResource.
 				deleteMessageBoardAttachmentHttpResponse(
 					messageBoardAttachment.getId()));
@@ -479,6 +520,24 @@ public class MessageBoardAttachmentResourceTest
 					messageBoardAttachment.getExternalReferenceCode()));
 	}
 
+	private void _testDeleteSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCodeWithRootFolderFileEntry()
+		throws Exception {
+
+		FileEntry fileEntry = _addRootFolderFileEntry();
+		MBMessage mbMessage = _addSiteMBMessage();
+
+		assertHttpResponseStatusCode(
+			404,
+			messageBoardAttachmentResource.
+				deleteSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCodeHttpResponse(
+					testGroup.getGroupId(),
+					mbMessage.getExternalReferenceCode(),
+					fileEntry.getExternalReferenceCode()));
+
+		Assert.assertNotNull(
+			DLAppLocalServiceUtil.fetchFileEntry(fileEntry.getFileEntryId()));
+	}
+
 	private void _testDeleteSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCodeWithoutUpdatePermission()
 		throws Exception {
 
@@ -532,6 +591,53 @@ public class MessageBoardAttachmentResourceTest
 			userWithoutPermissionsMessageBoardAttachmentResource.
 				getMessageBoardAttachmentHttpResponse(
 					messageBoardAttachment.getId()));
+	}
+
+	private void _testGetSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCodeWithRootFolderFileEntry()
+		throws Exception {
+
+		FileEntry fileEntry = _addRootFolderFileEntry();
+		MBMessage mbMessage = _addSiteMBMessage();
+
+		MessageBoardAttachmentResource
+			siteMemberMessageBoardAttachmentResource =
+				_getSiteMemberMessageBoardAttachmentResource();
+
+		assertHttpResponseStatusCode(
+			404,
+			siteMemberMessageBoardAttachmentResource.
+				getSiteMessageBoardMessageByExternalReferenceCodeMessageBoardMessageExternalReferenceCodeMessageBoardAttachmentByExternalReferenceCodeHttpResponse(
+					testGroup.getGroupId(),
+					mbMessage.getExternalReferenceCode(),
+					fileEntry.getExternalReferenceCode()));
+	}
+
+	private void _testPostMessageBoardMessageMessageBoardAttachmentWithRestrictedMessageBoardMessage()
+		throws Exception {
+
+		MessageBoardAttachment messageBoardAttachment =
+			_addRestrictedMessageBoardAttachment();
+
+		FileEntry fileEntry = DLAppLocalServiceUtil.getFileEntry(
+			messageBoardAttachment.getId());
+
+		DLFileEntry dlFileEntry = (DLFileEntry)fileEntry.getModel();
+
+		Assert.assertEquals(
+			MBMessage.class.getName(), dlFileEntry.getClassName());
+		Assert.assertNotNull(
+			MBMessageLocalServiceUtil.fetchMBMessage(dlFileEntry.getClassPK()));
+
+		ModelResourcePermission<FileEntry> fileEntryModelResourcePermission =
+			ModelResourcePermissionRegistryUtil.getModelResourcePermission(
+				FileEntry.class.getName());
+
+		Assert.assertFalse(
+			fileEntryModelResourcePermission.contains(
+				PermissionCheckerFactoryUtil.create(
+					UserLocalServiceUtil.getGuestUser(
+						testGroup.getCompanyId())),
+				fileEntry.getFileEntryId(), ActionKeys.VIEW));
 	}
 
 	private void _testPostMessageBoardMessageMessageBoardAttachmentWithoutUpdatePermission()

@@ -15,6 +15,7 @@ import com.liferay.exportimport.kernel.staging.StagingUtil;
 import com.liferay.journal.constants.JournalFolderConstants;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.service.JournalArticleLocalServiceUtil;
+import com.liferay.journal.test.util.JournalArticleTestUtil;
 import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.kernel.exception.NoSuchGroupException;
@@ -30,7 +31,6 @@ import com.liferay.portal.kernel.service.SystemEventLocalServiceUtil;
 import com.liferay.portal.kernel.service.persistence.GroupUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.Sync;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -66,8 +66,7 @@ public class SystemEventTest {
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE);
 
 	public long doTestRemoteStaging() throws Exception {
 		try (SafeCloseable safeCloseable1 =
@@ -156,7 +155,7 @@ public class SystemEventTest {
 
 			Assert.assertEquals(
 				0,
-				JournalArticleLocalServiceUtil.getArticlesCount(
+				JournalArticleTestUtil.getArticlesCount(
 					_liveGroup.getGroupId()));
 
 			journalArticle = journalArticles.get(0);
@@ -236,8 +235,7 @@ public class SystemEventTest {
 
 		Assert.assertEquals(
 			0,
-			JournalArticleLocalServiceUtil.getArticlesCount(
-				_liveGroup.getGroupId()));
+			JournalArticleTestUtil.getArticlesCount(_liveGroup.getGroupId()));
 
 		JournalArticle firstJournalArticle = journalArticles.get(0);
 

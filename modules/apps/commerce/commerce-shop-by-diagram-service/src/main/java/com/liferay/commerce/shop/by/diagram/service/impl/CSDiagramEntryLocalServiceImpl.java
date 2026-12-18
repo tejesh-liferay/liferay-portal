@@ -103,14 +103,16 @@ public class CSDiagramEntryLocalServiceImpl
 				QueryUtil.ALL_POS);
 
 		for (CSDiagramPin csDiagramPin : csDiagramPins) {
-			if ((csDiagramEntry.getCPDefinitionId() ==
-					csDiagramPin.getCPDefinitionId()) &&
-				Objects.equals(
+			if ((csDiagramEntry.getCPDefinitionId() !=
+					csDiagramPin.getCPDefinitionId()) ||
+				!Objects.equals(
 					csDiagramEntry.getSequence(), csDiagramPin.getSequence())) {
 
-				_csDiagramPinLocalService.deleteCSDiagramPin(
-					csDiagramPin.getCSDiagramPinId());
+				continue;
 			}
+
+			_csDiagramPinLocalService.deleteCSDiagramPin(
+				csDiagramPin.getCSDiagramPinId());
 		}
 
 		_expandoRowLocalService.deleteRows(
@@ -156,19 +158,6 @@ public class CSDiagramEntryLocalServiceImpl
 			cProductId, start, end, orderByComparator);
 	}
 
-	@Override
-	public List<CSDiagramEntry> getCSDiagramEntries(
-		long cpDefinitionId, int start, int end) {
-
-		return csDiagramEntryPersistence.findByCPDefinitionId(
-			cpDefinitionId, start, end);
-	}
-
-	@Override
-	public int getCSDiagramEntriesCount(long cpDefinitionId) {
-		return csDiagramEntryPersistence.countByCPDefinitionId(cpDefinitionId);
-	}
-
 	@Indexable(type = IndexableType.REINDEX)
 	@Override
 	public CSDiagramEntry getCSDiagramEntry(
@@ -209,7 +198,9 @@ public class CSDiagramEntryLocalServiceImpl
 		CSDiagramEntry csDiagramEntry = csDiagramEntryPersistence.fetchByCPDI_S(
 			cpDefinitionId, sequence);
 
-		if (!Objects.equals(oldCSDiagramEntry, csDiagramEntry)) {
+		if ((csDiagramEntry != null) &&
+			!Objects.equals(oldCSDiagramEntry, csDiagramEntry)) {
+
 			throw new DuplicateCSDiagramEntryException();
 		}
 	}

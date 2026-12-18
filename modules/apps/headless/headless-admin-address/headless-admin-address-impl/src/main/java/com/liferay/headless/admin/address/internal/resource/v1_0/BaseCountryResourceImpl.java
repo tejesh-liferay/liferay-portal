@@ -970,6 +970,8 @@ public abstract class BaseCountryResourceImpl
 
 							return country;
 						}
+
+						throw exception;
 					}
 				}
 				else if (country.getExternalReferenceCode() != null) {
@@ -1683,4 +1685,4 @@ public abstract class BaseCountryResourceImpl
 		LogFactoryUtil.getLog(BaseCountryResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:-437277086
+// LIFERAY-REST-BUILDER-HASH:1063325575

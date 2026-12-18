@@ -9,7 +9,7 @@
 
 <%
 BlogsConfigurationDisplayContext blogsConfigurationDisplayContext = new BlogsConfigurationDisplayContext(request, renderRequest, renderResponse);
-BlogsGroupServiceOverriddenConfiguration blogsGroupServiceOverriddenConfiguration = ConfigurationProviderUtil.getConfiguration(BlogsGroupServiceOverriddenConfiguration.class, new ParameterMapSettingsLocator(request.getParameterMap(), new GroupServiceSettingsLocator(themeDisplay.getSiteGroupId(), BlogsConstants.SERVICE_NAME)));
+BlogsGroupServiceConfiguration blogsGroupServiceConfiguration = ConfigurationProviderUtil.getConfiguration(BlogsGroupServiceConfiguration.class, new ParameterMapSettingsLocator(request.getParameterMap(), new GroupServiceSettingsLocator(themeDisplay.getSiteGroupId(), BlogsConstants.SERVICE_NAME)));
 BlogsGroupServiceSettings blogsGroupServiceSettings = BlogsGroupServiceSettings.getInstance(scopeGroupId, request.getParameterMap());
 
 portletDisplay.setShowBackIcon(true);
@@ -47,12 +47,11 @@ portletDisplay.setURLBackTitle("blogs");
 			lg="9"
 		>
 			<h2>
-				<%= blogsConfigurationDisplayContext.getTitle() %>
+				<%= HtmlUtil.escape(blogsConfigurationDisplayContext.getTitle()) %>
 			</h2>
 
 			<liferay-portlet:actionURL portletConfiguration="<%= true %>" var="configurationActionURL">
 				<portlet:param name="navigation" value="<%= blogsConfigurationDisplayContext.getNavigation() %>" />
-				<portlet:param name="serviceName" value="<%= BlogsConstants.SERVICE_NAME %>" />
 				<portlet:param name="settingsScope" value="group" />
 			</liferay-portlet:actionURL>
 
@@ -109,10 +108,10 @@ portletDisplay.setURLBackTitle("blogs");
 						<c:when test='<%= Objects.equals(blogsConfigurationDisplayContext.getNavigation(), "rss") && PortalUtil.isRSSFeedsEnabled() %>'>
 							<div class="c-px-4 panel-group-flush">
 								<liferay-rss:rss-settings
-									delta="<%= GetterUtil.getInteger(blogsGroupServiceOverriddenConfiguration.rssDelta()) %>"
-									displayStyle="<%= blogsGroupServiceOverriddenConfiguration.rssDisplayStyle() %>"
-									enabled="<%= blogsGroupServiceOverriddenConfiguration.enableRss() %>"
-									feedType="<%= blogsGroupServiceOverriddenConfiguration.rssFeedType() %>"
+									delta="<%= GetterUtil.getInteger(blogsGroupServiceConfiguration.rssDelta()) %>"
+									displayStyle="<%= blogsGroupServiceConfiguration.rssDisplayStyle() %>"
+									enabled="<%= blogsGroupServiceConfiguration.enableRss() %>"
+									feedType="<%= blogsGroupServiceConfiguration.rssFeedType() %>"
 								/>
 							</div>
 						</c:when>

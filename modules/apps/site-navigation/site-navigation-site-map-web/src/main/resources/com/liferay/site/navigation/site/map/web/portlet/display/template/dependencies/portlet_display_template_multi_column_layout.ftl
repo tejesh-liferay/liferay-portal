@@ -10,10 +10,10 @@
 							<#assign layoutType = entry.getLayoutType() />
 
 							<#if layoutType.isBrowsable()>
-								href="${portalUtil.getLayoutURL(entry, themeDisplay)}"
+								href="${getLayoutURLFunction.apply(entry, themeDisplay)}"
 							</#if>
 
-							>${entry.getName(locale)}</a>
+							>${htmlUtil.escape(entry.getName(locale))}</a>
 						</h3>
 					</div>
 
@@ -41,10 +41,10 @@
 						<#assign pageType = page.getLayoutType() />
 
 						<#if pageType.isBrowsable()>
-							href="${portalUtil.getLayoutURL(page, themeDisplay)}"
+							href="${getLayoutURLFunction.apply(page, themeDisplay)}"
 						</#if>
 
-						>${page.getName(locale)}</a>
+						>${htmlUtil.escape(page.getName(locale))}</a>
 
 						<@displayPages
 							depth = depth + 1

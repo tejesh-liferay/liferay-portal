@@ -31,13 +31,14 @@ import com.liferay.portal.kernel.cache.CacheRegistryUtil;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
 import com.liferay.portal.kernel.change.tracking.CTRequiredModelException;
 import com.liferay.portal.kernel.dao.jdbc.DataAccess;
-import com.liferay.portal.kernel.exception.NoSuchResourcePermissionException;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutConstants;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.role.RoleConstants;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
@@ -56,6 +57,7 @@ import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.DateUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
@@ -328,6 +330,8 @@ public class LayoutCTTest {
 	@Test
 	public void testGetLayoutsWithDeletedLayoutInProduction() throws Exception {
 		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+		Layout otherLayout = LayoutTestUtil.addTypeContentLayout(_group);
+		_user = UserTestUtil.addGroupUser(_group, RoleConstants.SITE_MEMBER);
 
 		try (SafeCloseable safeCloseable =
 				CTCollectionThreadLocal.setCTCollectionIdWithSafeCloseable(
@@ -365,22 +369,41 @@ public class LayoutCTTest {
 					_group.getGroupId(), layout.isPrivateLayout(),
 					LayoutConstants.DEFAULT_PARENT_LAYOUT_ID);
 
+				Assert.assertTrue(layouts.contains(layout));
+
+				Assert.assertFalse(
+					_layoutPermission.contains(
+						PermissionCheckerFactoryUtil.create(
+							UserLocalServiceUtil.getGuestUser(
+								_group.getCompanyId())),
+						layout, ActionKeys.VIEW));
+				Assert.assertFalse(
+					_layoutPermission.contains(
+						PermissionCheckerFactoryUtil.create(_user), layout,
+						ActionKeys.VIEW));
+
 				PermissionChecker permissionChecker =
 					PermissionCheckerFactoryUtil.create(
 						UserLocalServiceUtil.getUser(
 							TestPropsValues.getUserId()));
 
-				for (Layout curLayout : layouts) {
-					_layoutPermission.check(
-						permissionChecker, curLayout, ActionKeys.VIEW);
-				}
-			}
-			catch (Exception exception) {
-				Throwable throwable = exception.getCause();
+				Assert.assertFalse(
+					_layoutPermission.contains(
+						permissionChecker, layout, ActionKeys.VIEW));
+				Assert.assertTrue(
+					_layoutPermission.contains(
+						permissionChecker, otherLayout, ActionKeys.VIEW));
 
-				Assert.assertSame(
-					NoSuchResourcePermissionException.class,
-					throwable.getClass());
+				try {
+					_layoutPermission.check(
+						PermissionCheckerFactoryUtil.create(_user), layout,
+						ActionKeys.VIEW);
+
+					Assert.fail();
+				}
+				catch (PrincipalException.MustHavePermission
+							principalException) {
+				}
 			}
 		}
 	}
@@ -410,11 +433,11 @@ public class LayoutCTTest {
 			TestPropsValues.getCompanyId(), _group.getGroupId(),
 			LocaleUtil.getDefault());
 
-		Assert.assertEquals(lockedLayouts.toString(), 1, lockedLayouts.size());
-
 		LockedLayout lockedLayout = lockedLayouts.get(0);
 
 		Assert.assertEquals(draftLayout.getPlid(), lockedLayout.getPlid());
+
+		Assert.assertEquals(lockedLayouts.toString(), 1, lockedLayouts.size());
 	}
 
 	@Test
@@ -475,11 +498,11 @@ public class LayoutCTTest {
 			List<Layout> layouts = _layoutLocalService.getLayouts(
 				_group.getGroupId(), layout.isPrivateLayout(), 0, 2, null);
 
-			Assert.assertEquals(layouts.toString(), 1, layouts.size());
-
 			layout = layouts.get(0);
 
 			Assert.assertEquals(ctDescription, layout.getDescription());
+
+			Assert.assertEquals(layouts.toString(), 1, layouts.size());
 		}
 
 		List<Layout> layouts = _layoutLocalService.getLayouts(
@@ -501,9 +524,9 @@ public class LayoutCTTest {
 				_group.getGroupId(), layout.isPrivateLayout(), 1, 2,
 				OrderByComparatorFactoryUtil.create("Layout", "plid", true));
 
-			Assert.assertEquals(layouts.toString(), 1, layouts.size());
-
 			Assert.assertEquals(newLayout, layouts.get(0));
+
+			Assert.assertEquals(layouts.toString(), 1, layouts.size());
 		}
 	}
 
@@ -719,11 +742,11 @@ public class LayoutCTTest {
 			List<AssetTag> assetTags = _assetTagLocalService.getEntryTags(
 				assetEntry1.getEntryId());
 
-			Assert.assertEquals(assetTags.toString(), 1, assetTags.size());
-
 			AssetTag assetTag = assetTags.get(0);
 
 			Assert.assertEquals(tagName2, assetTag.getName());
+
+			Assert.assertEquals(assetTags.toString(), 1, assetTags.size());
 
 			assetTags = _assetTagLocalService.getEntryTags(
 				assetEntry2.getEntryId());
@@ -734,11 +757,11 @@ public class LayoutCTTest {
 		List<AssetTag> assetTags = _assetTagLocalService.getEntryTags(
 			assetEntry1.getEntryId());
 
-		Assert.assertEquals(assetTags.toString(), 1, assetTags.size());
-
 		AssetTag assetTag = assetTags.get(0);
 
 		Assert.assertEquals(tagName1, assetTag.getName());
+
+		Assert.assertEquals(assetTags.toString(), 1, assetTags.size());
 
 		_ctProcessLocalService.addCTProcess(
 			_ctCollection.getUserId(), _ctCollection.getCtCollectionId());
@@ -746,12 +769,12 @@ public class LayoutCTTest {
 		assetTags = _assetTagLocalService.getEntryTags(
 			assetEntry1.getEntryId());
 
-		Assert.assertEquals(assetTags.toString(), 1, assetTags.size());
-
 		assetTag = assetTags.get(0);
 
 		Assert.assertEquals(tagName2, assetTag.getName());
 		Assert.assertEquals(1, assetTag.getAssetCount());
+
+		Assert.assertEquals(assetTags.toString(), 1, assetTags.size());
 	}
 
 	@Test
@@ -785,12 +808,12 @@ public class LayoutCTTest {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertEquals(
 				"Unable to execute background task", logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 
 		try (SafeCloseable safeCloseable =
@@ -1054,8 +1077,6 @@ public class LayoutCTTest {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Throwable throwable = logEntry.getThrowable();
@@ -1065,6 +1086,8 @@ public class LayoutCTTest {
 			String message = throwable.toString();
 
 			Assert.assertTrue(message, message.contains("Unable to publish "));
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 	}
 
@@ -1439,14 +1462,14 @@ public class LayoutCTTest {
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertEquals(
 				"Caught unexpected exception " +
 					CTRequiredModelException.class.getName(),
 				logEntry.getMessage());
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 		catch (Exception exception) {
 			Assert.assertTrue(
@@ -1510,5 +1533,8 @@ public class LayoutCTTest {
 
 	@Inject
 	private LayoutPermission _layoutPermission;
+
+	@DeleteAfterTestRun
+	private User _user;
 
 }

@@ -20,7 +20,6 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.model.role.RoleConstants;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCResourceCommand;
 import com.liferay.portal.kernel.service.CompanyLocalService;
-import com.liferay.portal.kernel.service.OrganizationLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.test.portlet.MockLiferayResourceRequest;
 import com.liferay.portal.kernel.test.portlet.MockLiferayResourceResponse;
@@ -36,7 +35,6 @@ import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
-import com.liferay.site.dsr.site.initializer.constants.DSRRoleConstants;
 
 import java.io.ByteArrayOutputStream;
 
@@ -167,12 +165,15 @@ public class GetEmailNotificationRolesMVCResourceCommandTest {
 			).put(
 				"regularRoles",
 				JSONUtil.putAll(
+					JSONUtil.put("name", "CMS Space Administrator"),
+					JSONUtil.put("name", "DSR Seller"),
 					JSONUtil.put(
 						"name",
 						AccountRoleConstants.ROLE_NAME_ORDER_ADMINISTRATOR),
 					JSONUtil.put(
+						"name", AccountRoleConstants.ROLE_NAME_RETURNS_MANAGER),
+					JSONUtil.put(
 						"name", AccountRoleConstants.ROLE_NAME_SUPPLIER),
-					JSONUtil.put("name", DSRRoleConstants.NAME_DSR_SELLER),
 					JSONUtil.put("name", RoleConstants.ADMINISTRATOR),
 					JSONUtil.put("name", RoleConstants.ANALYTICS_ADMINISTRATOR),
 					JSONUtil.put("name", RoleConstants.CMS_ADMINISTRATOR),
@@ -238,9 +239,6 @@ public class GetEmailNotificationRolesMVCResourceCommandTest {
 		filter = "mvc.command.name=/notification_templates/get_email_notification_roles"
 	)
 	private MVCResourceCommand _mvcResourceCommand;
-
-	@Inject
-	private OrganizationLocalService _organizationLocalService;
 
 	@Inject
 	private RoleLocalService _roleLocalService;

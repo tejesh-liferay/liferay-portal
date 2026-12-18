@@ -27,7 +27,6 @@ import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.zip.ZipReader;
-import com.liferay.portal.kernel.zip.ZipReaderFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -49,14 +48,13 @@ public class KBArticleImporter {
 		ConfigurationProvider configurationProvider,
 		MarkdownConverter markdownConverter,
 		KBArticleLocalService kbArticleLocalService, Portal portal,
-		DLURLHelper dlURLHelper, ZipReaderFactory zipReaderFactory) {
+		DLURLHelper dlURLHelper) {
 
 		_configurationProvider = configurationProvider;
 		_markdownConverter = markdownConverter;
 		_kbArticleLocalService = kbArticleLocalService;
 		_portal = portal;
 		_dlURLHelper = dlURLHelper;
-		_zipReaderFactory = zipReaderFactory;
 	}
 
 	public int processZipFile(
@@ -69,9 +67,7 @@ public class KBArticleImporter {
 			throw new KBArticleImportException("Input stream is null");
 		}
 
-		try (ZipReader zipReader = _zipReaderFactory.getZipReader(
-				inputStream)) {
-
+		try (ZipReader zipReader = new ZipReader(inputStream)) {
 			return _processKBArticleFiles(
 				userId, groupId, parentKBFolderId, prioritizeByNumericalPrefix,
 				zipReader, _getMetadata(zipReader), serviceContext);
@@ -211,10 +207,11 @@ public class KBArticleImporter {
 			for (Map.Entry<Object, Object> entry : properties.entrySet()) {
 				Object value = entry.getValue();
 
-				if (value != null) {
-					metadata.put(
-						String.valueOf(entry.getKey()), value.toString());
+				if (value == null) {
+					continue;
 				}
+
+				metadata.put(String.valueOf(entry.getKey()), value.toString());
 			}
 
 			return metadata;
@@ -307,20 +304,24 @@ public class KBArticleImporter {
 
 				importedKBArticlesCount++;
 
-				if (prioritizeByNumericalPrefix) {
-					double nonintroFilePriority = _getKBArchiveResourcePriority(
-						file);
-
-					int value = Double.compare(
-						nonintroFilePriority, kbArticle.getPriority());
-
-					if (value != 0) {
-						_kbArticleLocalService.moveKBArticle(
-							userId, kbArticle.getResourcePrimKey(),
-							sectionResourceClassNameId,
-							sectionResourcePrimaryKey, nonintroFilePriority);
-					}
+				if (!prioritizeByNumericalPrefix) {
+					continue;
 				}
+
+				double nonintroFilePriority = _getKBArchiveResourcePriority(
+					file);
+
+				int value = Double.compare(
+					nonintroFilePriority, kbArticle.getPriority());
+
+				if (value == 0) {
+					continue;
+				}
+
+				_kbArticleLocalService.moveKBArticle(
+					userId, kbArticle.getResourcePrimKey(),
+					sectionResourceClassNameId, sectionResourcePrimaryKey,
+					nonintroFilePriority);
 			}
 		}
 
@@ -335,6 +336,5 @@ public class KBArticleImporter {
 	private final KBArticleLocalService _kbArticleLocalService;
 	private final MarkdownConverter _markdownConverter;
 	private final Portal _portal;
-	private final ZipReaderFactory _zipReaderFactory;
 
 }

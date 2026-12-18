@@ -9,6 +9,7 @@ import ClayLayout from '@clayui/layout';
 import {sub} from 'frontend-js-web';
 import React, {useMemo, useState} from 'react';
 
+import {ExportImportProcess} from '../../types/exportImportProcess';
 import FieldSelectWithOption from '../forms/FieldSelectWithOption';
 import DateRangeFields from './DateRangeFields';
 import LastRangeFields from './LastRangeFields';
@@ -32,14 +33,14 @@ const INITIAL_EDITING: EditingState = {
 export default function DateFilter({
 	appliedValue = {range: Range.All} as DateFilterValues,
 	itemsCount = 0,
-	lastPublishDate,
 	onApplyFilter,
+	process,
 	timeZoneId,
 }: {
 	appliedValue?: DateFilterValues;
 	itemsCount?: number;
-	lastPublishDate?: string;
 	onApplyFilter?: (dateFilterValues: DateFilterValues) => void;
+	process?: ExportImportProcess;
 	timeZoneId: string;
 }) {
 	const [editing, setEditing] = useState<EditingState>(() =>
@@ -66,7 +67,7 @@ export default function DateFilter({
 
 	const rangeOptions = useMemo(
 		() =>
-			lastPublishDate || appliedValue.range === Range.FromLastPublishDate
+			process === 'publish'
 				? [
 						...RANGE_OPTIONS,
 						{
@@ -77,7 +78,7 @@ export default function DateFilter({
 						},
 					]
 				: RANGE_OPTIONS,
-		[appliedValue, lastPublishDate]
+		[process]
 	);
 
 	const handleShowResults = () => {
@@ -93,8 +94,8 @@ export default function DateFilter({
 
 	return (
 		<>
-			<ClayLayout.ContentRow className="flex-column flex-lg-row" padded>
-				<ClayLayout.ContentCol>
+			<ClayLayout.Row>
+				<ClayLayout.Col md="auto">
 					<FieldSelectWithOption
 						formGroupProps={{className: 'mb-0'}}
 						id="range"
@@ -108,7 +109,7 @@ export default function DateFilter({
 						options={rangeOptions}
 						value={editing.range}
 					/>
-				</ClayLayout.ContentCol>
+				</ClayLayout.Col>
 
 				{editing.range === Range.Last && (
 					<LastRangeFields
@@ -126,53 +127,46 @@ export default function DateFilter({
 					/>
 				)}
 
-				<ClayLayout.ContentCol
-					className="align-items-end d-flex justify-content-center"
-					expand
-				>
-					{!(
-						editing.range === Range.All &&
-						appliedValue.range === Range.All
-					) && (
+				{!(
+					editing.range === Range.All &&
+					appliedValue.range === Range.All
+				) && (
+					<ClayLayout.Col
+						className="form-group-item-label-spacer pt-3 pt-sm-0"
+						md="auto"
+					>
 						<ClayButton
 							disabled={isDirty ? !validation.isValid : true}
 							displayType="secondary"
 							onClick={handleShowResults}
-							size="sm"
 						>
 							{Liferay.Language.get('show-results')}
 						</ClayButton>
-					)}
-				</ClayLayout.ContentCol>
-			</ClayLayout.ContentRow>
+					</ClayLayout.Col>
+				)}
+			</ClayLayout.Row>
 
 			{appliedValue.range !== Range.All && (
-				<ClayLayout.ContentRow className="mt-4" padded>
-					<ClayLayout.ContentCol expand>
-						<ClayAlert
-							actions={
-								<ClayButton
-									borderless
-									onClick={handleClearFilters}
-									size="sm"
-								>
-									{Liferay.Language.get('clear-filters')}
-								</ClayButton>
-							}
-							className="w-100"
-							displayType="info"
-							title={sub(
-								Liferay.Language.get(
-									'x-results-found-for-colon'
-								),
-								String(itemsCount)
-							)}
-							variant="inline"
+				<ClayAlert
+					actions={
+						<ClayButton
+							borderless
+							onClick={handleClearFilters}
+							size="sm"
 						>
-							{appliedFilterSummary}
-						</ClayAlert>
-					</ClayLayout.ContentCol>
-				</ClayLayout.ContentRow>
+							{Liferay.Language.get('clear-filters')}
+						</ClayButton>
+					}
+					className="mt-4 w-100"
+					displayType="info"
+					title={sub(
+						Liferay.Language.get('x-results-found-for-colon'),
+						String(itemsCount)
+					)}
+					variant="inline"
+				>
+					{appliedFilterSummary}
+				</ClayAlert>
 			)}
 		</>
 	);

@@ -1,8 +1,7 @@
 import * as API from 'shared/api';
 import EnrichedProfilesCard from '../EnrichedProfilesCard';
 import React from 'react';
-import ReactDOM from 'react-dom';
-import {cleanup, queryByText, render} from '@testing-library/react';
+import {cleanup, getByText, render} from 'test/render';
 import {CredentialTypes} from 'shared/util/constants';
 import {DataSource} from 'shared/util/records';
 import {
@@ -11,24 +10,13 @@ import {
 	mockLiferayDataSource,
 	mockSalesforceDataSource
 } from 'test/data';
-import {MemoryRouter} from 'react-router';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
-
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useParams: () => ({
-		groupId: '23'
-	})
-}));
-
-ReactDOM.createPortal = jest.fn();
+import {WorkspacePage} from 'test/mock-page-context';
 
 const DefaultComponent = props => (
-	<MemoryRouter>
+	<WorkspacePage>
 		<EnrichedProfilesCard {...props} />
-	</MemoryRouter>
+	</WorkspacePage>
 );
 
 describe('EnrichedProfilesCard', () => {
@@ -39,7 +27,7 @@ describe('EnrichedProfilesCard', () => {
 	});
 
 	it('should render', async () => {
-		const {container} = render(<EnrichedProfilesCard />);
+		const {container} = render(<DefaultComponent />);
 
 		jest.runAllTimers();
 
@@ -53,7 +41,7 @@ describe('EnrichedProfilesCard', () => {
 			Promise.resolve({total: 0})
 		);
 
-		const {container} = render(<EnrichedProfilesCard />);
+		const {container} = render(<DefaultComponent />);
 
 		jest.runAllTimers();
 
@@ -72,7 +60,7 @@ describe('EnrichedProfilesCard Enrich Profiles Prompt', () => {
 	const enrichPrompt = /Know Your Audience Better/;
 
 	const assertHasEnrichPrompt = container => {
-		expect(queryByText(container, enrichPrompt)).toBeTruthy();
+		expect(getByText(container, enrichPrompt)).toBeInTheDocument();
 	};
 
 	it(baseDescription, () => {

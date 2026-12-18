@@ -83,12 +83,14 @@ public class ClassNameLocalServiceImpl
 	}
 
 	@Override
-	public ClassName fetchByClassNameId(long classNameId) {
+	public ClassName fetchClassName(long classNameId) {
 		ClassName className = ClassNamePool.fetchByClassNameId(classNameId);
 
-		if (className == null) {
-			className = classNamePersistence.fetchByPrimaryKey(classNameId);
+		if (className != null) {
+			return className;
 		}
+
+		className = classNamePersistence.fetchByPrimaryKey(classNameId);
 
 		ClassNamePool.add(className);
 
@@ -98,18 +100,16 @@ public class ClassNameLocalServiceImpl
 	@Override
 	public ClassName fetchClassName(String value) {
 		if (Validator.isNull(value)) {
-			return _nullClassName;
+			return null;
 		}
 
 		ClassName className = ClassNamePool.fetchByValue(value);
 
-		if (className == null) {
-			className = classNamePersistence.fetchByValue(value);
+		if (className != null) {
+			return className;
 		}
 
-		if (className == null) {
-			return _nullClassName;
-		}
+		className = classNamePersistence.fetchByValue(value);
 
 		ClassNamePool.add(className);
 

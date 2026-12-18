@@ -31,7 +31,6 @@ import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.search.aggregation.Aggregations;
 import com.liferay.portal.search.aggregation.bucket.Bucket;
 import com.liferay.portal.search.aggregation.bucket.TermsAggregationResult;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.searcher.SearchRequestBuilder;
 import com.liferay.portal.search.searcher.SearchResponse;
 import com.liferay.portal.search.searcher.Searcher;
@@ -59,10 +58,7 @@ import org.osgi.service.component.annotations.Reference;
 /**
  * @author Alejandro Tardín
  */
-@Component(
-	configurationPid = "com.liferay.document.library.configuration.DLConfiguration",
-	service = ItemSelectorView.class
-)
+@Component(service = ItemSelectorView.class)
 public class ContentDashboardFileExtensionItemSelectorView
 	implements ItemSelectorView<FileExtensionItemSelectorCriterion> {
 
@@ -154,18 +150,17 @@ public class ContentDashboardFileExtensionItemSelectorView
 			searchContext.setGroupIds(new long[0]);
 		}
 
-		SearchRequestBuilder searchRequestBuilder =
-			_searchRequestBuilderFactory.builder(
-				searchContext
-			).emptySearchEnabled(
-				true
-			).entryClassNames(
-				DLFileEntry.class.getName()
-			).fields(
-				Field.ENTRY_CLASS_NAME, Field.ENTRY_CLASS_PK, Field.UID
-			).highlightEnabled(
-				false
-			);
+		SearchRequestBuilder searchRequestBuilder = new SearchRequestBuilder(
+			searchContext
+		).emptySearchEnabled(
+			true
+		).entryClassNames(
+			DLFileEntry.class.getName()
+		).fields(
+			Field.ENTRY_CLASS_NAME, Field.ENTRY_CLASS_PK, Field.UID
+		).highlightEnabled(
+			false
+		);
 
 		SearchResponse searchResponse = _searcher.search(
 			searchRequestBuilder.addAggregation(
@@ -201,9 +196,6 @@ public class ContentDashboardFileExtensionItemSelectorView
 
 	@Reference
 	private Language _language;
-
-	@Reference
-	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
 
 	@Reference
 	private Searcher _searcher;

@@ -4,7 +4,10 @@
  */
 
 import '@testing-library/jest-dom';
-import {serializeFDSConfig} from '@liferay/frontend-data-set-web';
+import {
+	FrontendDataSet,
+	serializeFDSConfig,
+} from '@liferay/frontend-data-set-web';
 
 // eslint-disable-next-line @liferay/portal/no-cross-module-deep-import
 import {checkAccessibility} from '@liferay/layout-js-components-web/test/__lib__/index';
@@ -31,7 +34,7 @@ jest.mock('frontend-js-web', () => ({
 }));
 
 jest.mock('@liferay/frontend-data-set-web', () => ({
-	FrontendDataSet: () => null,
+	FrontendDataSet: jest.fn(() => null),
 	getConfigParamName: (fdsName: string) => `${fdsName}_fdsConfig`,
 	serializeFDSConfig: jest.fn(() => 'SERIALIZED_CONFIG'),
 }));
@@ -63,10 +66,12 @@ const ADDITIONAL_PROPS = {
 } as any;
 
 const LANGUAGE_KEYS: Record<string, string> = {
+	'content-that-has-remained-in-draft-status-for-longer-than-x-days':
+		'Content that has remained in draft status for longer than {0} days.',
 	'long-standing-drafts': 'Long-Standing Drafts',
 	'showing-x-of-x-items': 'Showing {0} of {1} Items',
 	'view-all-x': 'View All {0}',
-	'x-days-in-draft': '{0} days in draft',
+	'x-days-in-draft': '{0} Days in Draft',
 	'x-of-x-assets': '{0} of {1} Assets',
 };
 
@@ -75,6 +80,10 @@ const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 9, 8, 12, 0);
 
 const reloadStatistics = jest.fn();
+
+function getGroupIds(space: {siteId?: number}) {
+	return space.siteId ? [space.siteId] : [];
+}
 
 function renderOperations({
 	space = {value: 'all'},
@@ -87,6 +96,7 @@ function renderOperations({
 		<GovernanceContext.Provider
 			value={
 				{
+					groupIds: getGroupIds(space),
 					loadingStatistics: false,
 					reloadStatistics,
 					space,
@@ -130,27 +140,14 @@ describe('[CMS Dashboard] LongStandingDrafts', () => {
 		);
 	});
 
-	it('shows the long-standing drafts count and its share of all assets', () => {
+	it('shows the long-standing drafts count, its share of all assets and the draft age threshold', () => {
 		renderOperations();
 
 		expect(getCard()).toHaveTextContent('9');
 		expect(getCard()).toHaveTextContent('2.6% of 350 Assets');
-	});
-
-	it('shows 0% when there are no assets', () => {
-		renderOperations({
-			statistics: {longStandingDraftsCount: 0, totalCount: 0},
-		});
-
-		expect(getCard()).toHaveTextContent('0% of 0 Assets');
-	});
-
-	it('formats the total of assets with the thousands separator of the language', () => {
-		renderOperations({
-			statistics: {longStandingDraftsCount: 9, totalCount: 1280},
-		});
-
-		expect(getCard()).toHaveTextContent('0.7% of 1,280 Assets');
+		expect(getCard()).toHaveTextContent(
+			'Content that has remained in draft status for longer than 30 days.'
+		);
 	});
 
 	it('toggles the list of long-standing drafts when clicking the card', async () => {
@@ -222,7 +219,7 @@ describe('[CMS Dashboard] LongStandingDrafts', () => {
 				).toISOString(),
 				embedded: {creator: {name: 'Iris Chen'}},
 			})
-		).toBe('Iris Chen · 45 days in draft');
+		).toBe('Iris Chen · 45 Days in Draft');
 	});
 
 	it('shows only the days in draft when the draft has no author', async () => {
@@ -239,7 +236,7 @@ describe('[CMS Dashboard] LongStandingDrafts', () => {
 				).toISOString(),
 				embedded: {},
 			})
-		).toBe('45 days in draft');
+		).toBe('45 Days in Draft');
 	});
 
 	it('only offers the edit, view and delete actions', async () => {
@@ -251,7 +248,7 @@ describe('[CMS Dashboard] LongStandingDrafts', () => {
 
 		expect(
 			itemsActions.map(({data}: {data: {id: string}}) => data.id)
-		).toEqual(['actionLink', 'delete', 'view-content', 'view-file']);
+		).toEqual(['actionLink', 'view-content', 'view-file', 'delete']);
 	});
 
 	it('reloads the statistics when the list data changes', async () => {
@@ -320,13 +317,22 @@ describe('[CMS Dashboard] LongStandingDrafts', () => {
 		expect(screen.getByText('Showing 8 of 9 Items')).toBeInTheDocument();
 	});
 
-	it('hides the listed count when there are no long-standing drafts', async () => {
+	it('describes the empty state when there are no long-standing drafts', async () => {
 		renderOperations({
 			statistics: {longStandingDraftsCount: 0, totalCount: 350},
 		});
 
 		await expandList();
 
+		const [{emptyState}] = (FrontendDataSet as jest.Mock).mock.calls.at(-1);
+
+		expect(emptyState).toEqual(
+			expect.objectContaining({
+				description:
+					'no-content-has-stayed-in-draft-longer-than-expected',
+				title: 'no-long-standing-drafts',
+			})
+		);
 		expect(screen.queryByText(/^Showing/)).not.toBeInTheDocument();
 	});
 

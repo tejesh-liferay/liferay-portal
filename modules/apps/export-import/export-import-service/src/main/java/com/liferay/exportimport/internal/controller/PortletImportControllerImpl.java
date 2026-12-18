@@ -6,7 +6,6 @@
 package com.liferay.exportimport.internal.controller;
 
 import com.liferay.asset.link.model.adapter.StagedAssetLink;
-import com.liferay.expando.kernel.exception.NoSuchTableException;
 import com.liferay.expando.kernel.model.ExpandoColumn;
 import com.liferay.expando.kernel.model.ExpandoTable;
 import com.liferay.expando.kernel.service.ExpandoColumnLocalService;
@@ -16,6 +15,9 @@ import com.liferay.exportimport.changeset.constants.ChangesetPortletKeys;
 import com.liferay.exportimport.configuration.ExportImportServiceConfiguration;
 import com.liferay.exportimport.constants.ExportImportConstants;
 import com.liferay.exportimport.controller.PortletImportController;
+import com.liferay.exportimport.internal.lar.DeletionSystemEventImporter;
+import com.liferay.exportimport.internal.lar.PortletDataContextThreadLocal;
+import com.liferay.exportimport.internal.lar.PortletLayoutListenerHelper;
 import com.liferay.exportimport.kernel.controller.ExportImportController;
 import com.liferay.exportimport.kernel.exception.ExportImportDocumentException;
 import com.liferay.exportimport.kernel.exception.LARFileException;
@@ -42,7 +44,6 @@ import com.liferay.exportimport.kernel.lifecycle.constants.ExportImportLifecycle
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.exportimport.kernel.staging.MergeLayoutPrototypesThreadLocal;
 import com.liferay.exportimport.kernel.staging.Staging;
-import com.liferay.exportimport.lar.DeletionSystemEventImporter;
 import com.liferay.exportimport.lar.PermissionImporter;
 import com.liferay.exportimport.portlet.data.handler.provider.PortletDataHandlerProvider;
 import com.liferay.exportimport.portlet.element.handler.PortletElementHandler;
@@ -50,6 +51,7 @@ import com.liferay.exportimport.portlet.element.handler.PortletElementHandlerFac
 import com.liferay.exportimport.portlet.preferences.processor.Capability;
 import com.liferay.exportimport.portlet.preferences.processor.ExportImportPortletPreferencesProcessor;
 import com.liferay.exportimport.portlet.preferences.processor.ExportImportPortletPreferencesProcessorRegistryUtil;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
@@ -102,7 +104,6 @@ import com.liferay.portal.kernel.xml.DocumentException;
 import com.liferay.portal.kernel.xml.Element;
 import com.liferay.portal.kernel.xml.SAXReaderUtil;
 import com.liferay.portal.kernel.zip.ZipReader;
-import com.liferay.portal.kernel.zip.ZipReaderFactory;
 import com.liferay.portlet.PortletPreferencesImpl;
 
 import java.io.File;
@@ -240,7 +241,7 @@ public class PortletImportControllerImpl implements PortletImportController {
 
 			Layout layout = _layoutLocalService.getLayout(targetPlid);
 
-			try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+			try (ZipReader zipReader = new ZipReader(file)) {
 				validateFile(
 					layout.getCompanyId(), targetGroupId, portletId, zipReader);
 
@@ -264,7 +265,12 @@ public class PortletImportControllerImpl implements PortletImportController {
 
 				populateDeletionStagedModelTypes(portletDataContext);
 
-				_deletionSystemEventImporter.importDeletionSystemEvents(
+				DeletionSystemEventImporter deletionSystemEventImporter =
+					new DeletionSystemEventImporter(
+						_portletDataHandlerProvider,
+						_portletElementHandlerFactory);
+
+				deletionSystemEventImporter.importDeletionSystemEvents(
 					portletDataContext);
 			}
 		}
@@ -285,7 +291,7 @@ public class PortletImportControllerImpl implements PortletImportController {
 
 		PortletDataContext portletDataContext = null;
 
-		try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+		try (ZipReader zipReader = new ZipReader(file)) {
 			portletDataContext = getPortletDataContext(
 				exportImportConfiguration, zipReader);
 
@@ -620,20 +626,28 @@ public class PortletImportControllerImpl implements PortletImportController {
 								PortletIdCodec.decodePortletName(curPortletId));
 
 				if (exportImportPortletPreferencesProcessor != null) {
-					List<Capability> importCapabilities =
-						exportImportPortletPreferencesProcessor.
-							getImportCapabilities();
+					try (SafeCloseable safeCloseable =
+							PortletDataContextThreadLocal.
+								setPortletDataContextWithSafeCloseable(
+									portletDataContext)) {
 
-					if (ListUtil.isNotEmpty(importCapabilities)) {
-						for (Capability importCapability : importCapabilities) {
-							importCapability.process(
-								portletDataContext, jxPortletPreferences);
+						List<Capability> importCapabilities =
+							exportImportPortletPreferencesProcessor.
+								getImportCapabilities();
+
+						if (ListUtil.isNotEmpty(importCapabilities)) {
+							for (Capability importCapability :
+									importCapabilities) {
+
+								importCapability.process(
+									portletDataContext, jxPortletPreferences);
+							}
 						}
-					}
 
-					exportImportPortletPreferencesProcessor.
-						processImportPortletPreferences(
-							portletDataContext, jxPortletPreferences);
+						exportImportPortletPreferencesProcessor.
+							processImportPortletPreferences(
+								portletDataContext, jxPortletPreferences);
+					}
 				}
 			}
 			finally {
@@ -671,22 +685,17 @@ public class PortletImportControllerImpl implements PortletImportController {
 			PortletDataContext portletDataContext, Element serviceElement)
 		throws PortalException {
 
-		long ownerId = GetterUtil.getLong(
-			serviceElement.attributeValue("owner-id"));
 		int ownerType = GetterUtil.getInteger(
 			serviceElement.attributeValue("owner-type"));
-		String serviceName = serviceElement.attributeValue("service-name");
 
-		if (ownerType == PortletKeys.PREFS_OWNER_TYPE_GROUP) {
-			ownerId = portletDataContext.getGroupId();
-		}
-		else if (ownerType == PortletKeys.PREFS_OWNER_TYPE_COMPANY) {
-			ownerId = portletDataContext.getCompanyId();
+		if (ownerType != PortletKeys.PREFS_OWNER_TYPE_GROUP) {
+			return;
 		}
 
 		PortletPreferences portletPreferences = getPortletPreferences(
-			portletDataContext.getCompanyId(), ownerId, ownerType,
-			LayoutConstants.DEFAULT_PLID, serviceName);
+			portletDataContext.getCompanyId(), portletDataContext.getGroupId(),
+			ownerType, LayoutConstants.DEFAULT_PLID,
+			serviceElement.attributeValue("service-name"));
 
 		for (Attribute attribute : serviceElement.attributes()) {
 			serviceElement.remove(attribute);
@@ -720,20 +729,11 @@ public class PortletImportControllerImpl implements PortletImportController {
 		for (Element expandoTableElement : expandoTableElements) {
 			String className = expandoTableElement.attributeValue("class-name");
 
-			ExpandoTable expandoTable = null;
-
-			try {
-				expandoTable = _expandoTableLocalService.getDefaultTable(
+			ExpandoTable expandoTable =
+				_expandoTableLocalService.fetchDefaultTable(
 					portletDataContext.getCompanyId(), className);
-			}
-			catch (NoSuchTableException noSuchTableException) {
 
-				// LPS-52675
-
-				if (_log.isDebugEnabled()) {
-					_log.debug(noSuchTableException);
-				}
-
+			if (expandoTable == null) {
 				expandoTable = _expandoTableLocalService.addDefaultTable(
 					portletDataContext.getCompanyId(), className);
 			}
@@ -803,12 +803,14 @@ public class PortletImportControllerImpl implements PortletImportController {
 
 			Lock lock = (Lock)portletDataContext.getZipEntryAsObject(path);
 
-			if (lock != null) {
-				String className = assetElement.attributeValue("class-name");
-				String key = assetElement.attributeValue("key");
-
-				portletDataContext.addLocks(className, key, lock);
+			if (lock == null) {
+				continue;
 			}
+
+			String className = assetElement.attributeValue("class-name");
+			String key = assetElement.attributeValue("key");
+
+			portletDataContext.addLocks(className, key, lock);
 		}
 	}
 
@@ -841,7 +843,7 @@ public class PortletImportControllerImpl implements PortletImportController {
 
 			MissingReferences missingReferences = null;
 
-			try (ZipReader zipReader = _zipReaderFactory.getZipReader(file)) {
+			try (ZipReader zipReader = new ZipReader(file)) {
 				validateFile(
 					layout.getCompanyId(), targetGroupId, portletId, zipReader);
 
@@ -1369,6 +1371,16 @@ public class PortletImportControllerImpl implements PortletImportController {
 				portletDataContext, portletDataContext.getGroupId());
 		}
 
+		// Portlet layout listener
+
+		PortletLayoutListenerHelper portletLayoutListenerHelper =
+			new PortletLayoutListenerHelper(
+				_layoutLocalService, _portletLocalService,
+				_portletPreferencesLocalService);
+
+		portletLayoutListenerHelper.setUpPortlet(
+			layout, portletDataContext.getPortletId(), userId);
+
 		// Portlet permissions
 
 		if (importPermissions) {
@@ -1411,7 +1423,11 @@ public class PortletImportControllerImpl implements PortletImportController {
 
 		// Deletion system events
 
-		_deletionSystemEventImporter.importDeletionSystemEvents(
+		DeletionSystemEventImporter deletionSystemEventImporter =
+			new DeletionSystemEventImporter(
+				_portletDataHandlerProvider, _portletElementHandlerFactory);
+
+		deletionSystemEventImporter.importDeletionSystemEvents(
 			portletDataContext);
 
 		if (_log.isInfoEnabled()) {
@@ -1512,13 +1528,15 @@ public class PortletImportControllerImpl implements PortletImportController {
 
 			String scopeType = portletDataContext.getScopeType();
 
-			if (!ArrayUtil.contains(dataPortletPreferences, name) ||
-				(Validator.isNull(portletDataContext.getScopeLayoutUuid()) &&
-				 scopeType.equals("company"))) {
+			if (ArrayUtil.contains(dataPortletPreferences, name) &&
+				(Validator.isNotNull(portletDataContext.getScopeLayoutUuid()) ||
+				 !scopeType.equals("company"))) {
 
-				jxPortletPreferences.setValues(
-					name, newJXPortletPreferences.getValues(name, null));
+				continue;
 			}
+
+			jxPortletPreferences.setValues(
+				name, newJXPortletPreferences.getValues(name, null));
 		}
 
 		_portletPreferencesLocalService.updatePreferences(
@@ -1530,9 +1548,6 @@ public class PortletImportControllerImpl implements PortletImportController {
 
 	@Reference
 	private ConfigurationProvider _configurationProvider;
-
-	@Reference
-	private DeletionSystemEventImporter _deletionSystemEventImporter;
 
 	@Reference
 	private ExpandoColumnLocalService _expandoColumnLocalService;
@@ -1591,8 +1606,5 @@ public class PortletImportControllerImpl implements PortletImportController {
 
 	@Reference
 	private UserLocalService _userLocalService;
-
-	@Reference
-	private ZipReaderFactory _zipReaderFactory;
 
 }

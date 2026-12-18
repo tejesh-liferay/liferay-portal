@@ -25,7 +25,7 @@ String itemSelectedEventName = commerceAccountGroupAccountItemSelectorViewDispla
 		<liferay-ui:search-container-row
 			className="com.liferay.account.model.AccountEntry"
 			cssClass="commerce-account-row"
-			keyProperty="accountEntryId"
+			keyPropertyName="accountEntryId"
 			modelVar="accountEntry"
 		>
 
@@ -40,12 +40,14 @@ String itemSelectedEventName = commerceAccountGroupAccountItemSelectorViewDispla
 
 			<liferay-ui:search-container-column-text
 				cssClass="table-cell-expand"
-				property="name"
+				name="name"
+				value="<%= HtmlUtil.escape(accountEntry.getName()) %>"
 			/>
 
 			<liferay-ui:search-container-column-text
 				cssClass="table-cell-expand"
-				property="active"
+				name="active"
+				value="<%= String.valueOf(accountEntry.isApproved()) %>"
 			/>
 		</liferay-ui:search-container-row>
 

@@ -1,5 +1,3 @@
-jest.unmock('react-dom');
-
 jest.mock('shared/api/connector', () => ({
 	createConnector: jest.fn(() => Promise.resolve({id: 'new-id'})),
 	generateConnectorToken: jest.fn(() =>
@@ -49,12 +47,7 @@ describe('ConnectorAuth', () => {
 		const config = buildConfig();
 
 		render(
-			<ConnectorAuth
-				addAlert={jest.fn() as any}
-				config={config}
-				groupId="23"
-				onSubmit={jest.fn()}
-			/>
+			<ConnectorAuth config={config} groupId="23" onSubmit={jest.fn()} />
 		);
 
 		await waitFor(() =>
@@ -69,18 +62,13 @@ describe('ConnectorAuth', () => {
 		const config = buildConfig();
 
 		const {getByText} = render(
-			<ConnectorAuth
-				addAlert={jest.fn() as any}
-				config={config}
-				groupId="23"
-				onSubmit={jest.fn()}
-			/>
+			<ConnectorAuth config={config} groupId="23" onSubmit={jest.fn()} />
 		);
 
 		await waitFor(() => expect(generateConnectorToken).toHaveBeenCalled());
 
-		expect(getByText('ENDPOINT_LABEL_ACME')).toBeTruthy();
-		expect(getByText('TOKEN_LABEL_ACME')).toBeTruthy();
+		expect(getByText('ENDPOINT_LABEL_ACME')).toBeInTheDocument();
+		expect(getByText('TOKEN_LABEL_ACME')).toBeInTheDocument();
 	});
 
 	it('uses the connector slug when creating a new data source', async () => {
@@ -88,12 +76,7 @@ describe('ConnectorAuth', () => {
 		const onSubmit = jest.fn();
 
 		const {container} = render(
-			<ConnectorAuth
-				addAlert={jest.fn() as any}
-				config={config}
-				groupId="23"
-				onSubmit={onSubmit}
-			/>
+			<ConnectorAuth config={config} groupId="23" onSubmit={onSubmit} />
 		);
 
 		await waitFor(() => expect(generateConnectorToken).toHaveBeenCalled());

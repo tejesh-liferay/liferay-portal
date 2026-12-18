@@ -1,5 +1,5 @@
 import * as API from 'shared/api';
-import * as useStatefulPaginationModule from 'shared/hooks/useStatefulPagination';
+import {useStatefulPagination} from 'shared/hooks/useStatefulPagination';
 
 import IndividualsList from '../IndividualsList';
 import React from 'react';
@@ -7,22 +7,26 @@ import {AccountTypes} from 'segment/segment-editor/dynamic/utils/constants';
 import {createOrderIOMap, NAME} from 'shared/util/pagination';
 import {Map, Set} from 'immutable';
 import {RangeKeyTimeRanges} from 'shared/util/constants';
-import {render} from '@testing-library/react';
-import {MemoryRouter} from 'react-router-dom';
+import {fireEvent, render} from 'test/render';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
+import {WorkspacePage} from 'test/mock-page-context';
 
-jest.unmock('react-dom');
+const {useStatefulPagination: actualUseStatefulPagination} = jest.requireActual(
+	'shared/hooks/useStatefulPagination'
+);
 
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useParams: () => ({
-		channelId: '123',
-		groupId: '23',
-	}),
+jest.mock('shared/hooks/useStatefulPagination', () => ({
+	...jest.requireActual('shared/hooks/useStatefulPagination'),
+	useStatefulPagination: jest.fn(),
 }));
+
+const mockedUseStatefulPagination = useStatefulPagination as jest.Mock;
 
 describe('Individuals List', () => {
 	beforeEach(() => {
+		mockedUseStatefulPagination.mockImplementation(
+			actualUseStatefulPagination
+		);
 
 		// @ts-ignore
 		API.individuals.fetchFieldValues.mockReturnValue(
@@ -80,14 +84,14 @@ describe('Individuals List', () => {
 		);
 
 		const {getByText} = render(
-			<MemoryRouter>
+			<WorkspacePage channelId="123" groupId="23">
 				<IndividualsList />
-			</MemoryRouter>
+			</WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved(document.body);
 
-		expect(getByText('Individual Profiles')).toBeInTheDocument();
+		expect(getByText(/^individual profiles$/i)).toBeInTheDocument();
 		expect(getByText('Test Test')).toBeInTheDocument();
 	});
 
@@ -99,9 +103,9 @@ describe('Individuals List', () => {
 		);
 
 		render(
-			<MemoryRouter>
+			<WorkspacePage channelId="123" groupId="23">
 				<IndividualsList />
-			</MemoryRouter>
+			</WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved(document.body);
@@ -124,24 +128,93 @@ describe('Individuals List', () => {
 		);
 
 		const {getByText} = render(
-			<MemoryRouter>
+			<WorkspacePage channelId="123" groupId="23">
 				<IndividualsList />
-			</MemoryRouter>
+			</WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved(document.body);
 
 		expect(
-			getByText('No Individuals Synced from Data Sources')
+			getByText(/^no individuals have been synced from data sources$/i)
 		).toBeInTheDocument();
 
 		expect(
-			getByText('Connect a data source with people data.')
+			getByText(/^connect a data source with people data\.$/i)
 		).toBeInTheDocument();
 
 		expect(
-			getByText('Access our documentation to learn more.')
+			getByText(/^access our documentation to learn more\.$/i)
 		).toBeInTheDocument();
+	});
+
+	it('sends the selected campaign to the search API', async () => {
+
+		// @ts-ignore
+		API.individuals.search.mockReturnValue(
+			Promise.resolve({items: [], total: 0})
+		);
+
+		render(
+			<WorkspacePage channelId="123" groupId="23">
+				<IndividualsList campaignId="7" />
+			</WorkspacePage>
+		);
+
+		await waitForLoadingToBeRemoved(document.body);
+
+		expect(API.individuals.search as jest.Mock).toHaveBeenCalledWith(
+			expect.objectContaining({campaignId: '7'})
+		);
+	});
+
+	it('renders the filtered empty state when the campaign has no individuals', async () => {
+
+		// @ts-ignore
+		API.individuals.search.mockReturnValue(
+			Promise.resolve({items: [], total: 0})
+		);
+
+		const {getByText, queryByText} = render(
+			<WorkspacePage channelId="123" groupId="23">
+				<IndividualsList campaignId="7" onClearFilters={jest.fn()} />
+			</WorkspacePage>
+		);
+
+		await waitForLoadingToBeRemoved(document.body);
+
+		expect(getByText(/^no results were found$/i)).toBeInTheDocument();
+		expect(
+			getByText(/^review your filters and try again\.$/i)
+		).toBeInTheDocument();
+		expect(getByText(/^clear filters$/i)).toBeInTheDocument();
+		expect(
+			queryByText('No Individuals Have Been Synced from Data Sources')
+		).toBeNull();
+	});
+
+	it('clears the filters from the filtered empty state', async () => {
+		const onClearFilters = jest.fn();
+
+		// @ts-ignore
+		API.individuals.search.mockReturnValue(
+			Promise.resolve({items: [], total: 0})
+		);
+
+		const {getByText} = render(
+			<WorkspacePage channelId="123" groupId="23">
+				<IndividualsList
+					campaignId="7"
+					onClearFilters={onClearFilters}
+				/>
+			</WorkspacePage>
+		);
+
+		await waitForLoadingToBeRemoved(document.body);
+
+		fireEvent.click(getByText(/^clear filters$/i));
+
+		expect(onClearFilters).toHaveBeenCalledTimes(1);
 	});
 
 	it('passes Last 30 Days as the default range key to the search API', async () => {
@@ -152,9 +225,9 @@ describe('Individuals List', () => {
 		);
 
 		render(
-			<MemoryRouter>
+			<WorkspacePage channelId="123" groupId="23">
 				<IndividualsList />
-			</MemoryRouter>
+			</WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved(document.body);
@@ -174,28 +247,26 @@ describe('Individuals List', () => {
 			Promise.resolve({items: [], total: 0})
 		);
 
-		const spy = jest
-			.spyOn(useStatefulPaginationModule, 'useStatefulPagination')
-			.mockReturnValue({
-				delta: 20,
-				filterBy: Map({
-					activeUsers: Set([RangeKeyTimeRanges.Last7Days]),
-				}) as any,
-				onDeltaChange: jest.fn(),
-				onFilterByChange: jest.fn(),
-				onOrderIOMapChange: jest.fn(),
-				onPageChange: jest.fn(),
-				onQueryChange: jest.fn(),
-				orderIOMap: createOrderIOMap(NAME),
-				page: 1,
-				query: '',
-				resetPage: jest.fn(),
-			});
+		mockedUseStatefulPagination.mockReturnValue({
+			delta: 20,
+			filterBy: Map({
+				activeUsers: Set([RangeKeyTimeRanges.Last7Days]),
+			}) as any,
+			onDeltaChange: jest.fn(),
+			onFilterByChange: jest.fn(),
+			onOrderIOMapChange: jest.fn(),
+			onPageChange: jest.fn(),
+			onQueryChange: jest.fn(),
+			orderIOMap: createOrderIOMap(NAME),
+			page: 1,
+			query: '',
+			resetPage: jest.fn(),
+		});
 
 		render(
-			<MemoryRouter>
+			<WorkspacePage channelId="123" groupId="23">
 				<IndividualsList />
-			</MemoryRouter>
+			</WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved(document.body);
@@ -205,8 +276,6 @@ describe('Individuals List', () => {
 				rangeKey: 7,
 			})
 		);
-
-		spy.mockRestore();
 	});
 
 	it('passes null rangeKey when activeUsers filter is cleared', async () => {
@@ -214,28 +283,26 @@ describe('Individuals List', () => {
 			Promise.resolve({items: [], total: 0})
 		);
 
-		const spy = jest
-			.spyOn(useStatefulPaginationModule, 'useStatefulPagination')
-			.mockReturnValue({
-				delta: 20,
-				filterBy: Map({
-					activeUsers: Set([]),
-				}) as any,
-				onDeltaChange: jest.fn(),
-				onFilterByChange: jest.fn(),
-				onOrderIOMapChange: jest.fn(),
-				onPageChange: jest.fn(),
-				onQueryChange: jest.fn(),
-				orderIOMap: createOrderIOMap(NAME),
-				page: 1,
-				query: '',
-				resetPage: jest.fn(),
-			});
+		mockedUseStatefulPagination.mockReturnValue({
+			delta: 20,
+			filterBy: Map({
+				activeUsers: Set([]),
+			}) as any,
+			onDeltaChange: jest.fn(),
+			onFilterByChange: jest.fn(),
+			onOrderIOMapChange: jest.fn(),
+			onPageChange: jest.fn(),
+			onQueryChange: jest.fn(),
+			orderIOMap: createOrderIOMap(NAME),
+			page: 1,
+			query: '',
+			resetPage: jest.fn(),
+		});
 
 		render(
-			<MemoryRouter>
+			<WorkspacePage channelId="123" groupId="23">
 				<IndividualsList />
-			</MemoryRouter>
+			</WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved(document.body);
@@ -245,8 +312,6 @@ describe('Individuals List', () => {
 				rangeKey: null,
 			})
 		);
-
-		spy.mockRestore();
 	});
 
 	it('passes the selected account types to the search API', async () => {
@@ -254,28 +319,26 @@ describe('Individuals List', () => {
 			Promise.resolve({items: [], total: 0})
 		);
 
-		const spy = jest
-			.spyOn(useStatefulPaginationModule, 'useStatefulPagination')
-			.mockReturnValue({
-				delta: 20,
-				filterBy: Map({
-					accountTypes: Set([AccountTypes.UNKNOWN]),
-				}) as any,
-				onDeltaChange: jest.fn(),
-				onFilterByChange: jest.fn(),
-				onOrderIOMapChange: jest.fn(),
-				onPageChange: jest.fn(),
-				onQueryChange: jest.fn(),
-				orderIOMap: createOrderIOMap(NAME),
-				page: 1,
-				query: '',
-				resetPage: jest.fn(),
-			});
+		mockedUseStatefulPagination.mockReturnValue({
+			delta: 20,
+			filterBy: Map({
+				accountTypes: Set([AccountTypes.UNKNOWN]),
+			}) as any,
+			onDeltaChange: jest.fn(),
+			onFilterByChange: jest.fn(),
+			onOrderIOMapChange: jest.fn(),
+			onPageChange: jest.fn(),
+			onQueryChange: jest.fn(),
+			orderIOMap: createOrderIOMap(NAME),
+			page: 1,
+			query: '',
+			resetPage: jest.fn(),
+		});
 
 		render(
-			<MemoryRouter>
+			<WorkspacePage channelId="123" groupId="23">
 				<IndividualsList />
-			</MemoryRouter>
+			</WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved(document.body);
@@ -285,8 +348,6 @@ describe('Individuals List', () => {
 				accountTypes: [AccountTypes.UNKNOWN],
 			})
 		);
-
-		spy.mockRestore();
 	});
 
 	it('does not pass accountTypes to the search API when no account type is selected', async () => {
@@ -295,9 +356,9 @@ describe('Individuals List', () => {
 		);
 
 		render(
-			<MemoryRouter>
+			<WorkspacePage channelId="123" groupId="23">
 				<IndividualsList />
-			</MemoryRouter>
+			</WorkspacePage>
 		);
 
 		await waitForLoadingToBeRemoved(document.body);

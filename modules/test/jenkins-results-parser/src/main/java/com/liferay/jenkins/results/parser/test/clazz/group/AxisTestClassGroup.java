@@ -11,6 +11,9 @@ import com.liferay.jenkins.results.parser.Job;
 import com.liferay.jenkins.results.parser.history.BatchHistory;
 import com.liferay.jenkins.results.parser.test.clazz.TestClass;
 import com.liferay.jenkins.results.parser.test.clazz.TestClassFactory;
+import com.liferay.jenkins.results.parser.testray.TestrayContext;
+import com.liferay.jenkins.results.parser.testray.TestrayFactory;
+import com.liferay.jenkins.results.parser.testray.TestrayRun;
 
 import java.io.File;
 
@@ -149,6 +152,10 @@ public class AxisTestClassGroup extends BaseTestClassGroup {
 		return _batchTestClassGroup.getDownstreamJobName();
 	}
 
+	public String getEnhancedBatchName() {
+		return getBatchName();
+	}
+
 	public JSONObject getJSONObject() {
 		JSONObject jsonObject = new JSONObject();
 
@@ -213,6 +220,23 @@ public class AxisTestClassGroup extends BaseTestClassGroup {
 
 	public File getTestBaseDir() {
 		return null;
+	}
+
+	public TestrayRun getTestrayRun() {
+		Job job = getJob();
+
+		if (job == null) {
+			return null;
+		}
+
+		TestrayContext testrayContext = job.getTestrayContext();
+
+		if (testrayContext == null) {
+			return null;
+		}
+
+		return TestrayFactory.newTestrayRun(
+			this, testrayContext.getTestrayBuild(getTestBaseDir()));
 	}
 
 	public boolean isBuildCachingEnabled() {

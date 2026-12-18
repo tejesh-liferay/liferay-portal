@@ -5,8 +5,10 @@
 
 package com.liferay.jenkins.results.parser.monitor;
 
+import com.liferay.jenkins.results.parser.JenkinsMaster;
 import com.liferay.jenkins.results.parser.JenkinsResultsParserUtil;
 import com.liferay.jenkins.results.parser.RandomTestUtil;
+import com.liferay.jenkins.results.parser.ReflectionTestUtil;
 
 import java.io.FileNotFoundException;
 import java.io.IOException;
@@ -37,36 +39,38 @@ public class HTTPEndpointMonitorTest
 	}
 
 	@Test
-	public void testExecuteLatencyMaximum() throws Exception {
+	public void testExecuteMasterName() throws Exception {
 		mockURLReaders();
 
-		setURLReaderOutput(
-			_MILLIS_LATENCY, RandomTestUtil.randomString(), _URL);
+		String exceptionMessage = RandomTestUtil.randomString();
 
-		Properties monitorProperties = _newMonitorProperties();
+		setURLReaderException(new IOException(exceptionMessage), _URL);
 
-		monitorProperties.setProperty(
-			"monitor[a].threshold[latency.maximum.millis]", "1");
+		String unreadableMessage = JenkinsResultsParserUtil.combine(
+			"Unable to read ", _REMOTE_URL, ": ", exceptionMessage);
 
-		MonitorResult monitorResult = _execute(monitorProperties);
+		_testExecuteMasterName(
+			unreadableMessage, MonitorResult.Status.CRITICAL, "");
+		_testExecuteMasterName(
+			unreadableMessage, MonitorResult.Status.CRITICAL,
+			MonitorTestUtil.newJenkinsMasterName());
 
-		testEquals(MonitorResult.Status.CRITICAL, monitorResult.getStatus());
+		String masterName = MonitorTestUtil.newJenkinsMasterName();
 
-		Map<String, String> metrics = monitorResult.getMetrics();
+		ReflectionTestUtil.setFieldValue(
+			JenkinsMaster.getInstance(masterName), "_blacklisted", true);
 
-		testEquals(
-			JenkinsResultsParserUtil.combine(
-				"Endpoint ", _URL, " responded in ",
-				metrics.get("latency.millis"),
-				" ms, exceeding its maximum latency of 1 ms"),
-			monitorResult.getMessage());
-	}
+		_testExecuteMasterName(
+			unreadableMessage, MonitorResult.Status.CRITICAL, masterName);
 
-	@Test
-	public void testExecuteLatencyMaximumWithinBound() throws Exception {
-		_testExecuteLatencyMaximumWithinBound("0");
-		_testExecuteLatencyMaximumWithinBound("60000");
-		_testExecuteLatencyMaximumWithinBound(null);
+		ReflectionTestUtil.setFieldValue(
+			JenkinsMaster.getInstance(masterName), "_whitelisted", true);
+
+		_testExecuteMasterName(
+			masterName + " is blacklisted", MonitorResult.Status.OK,
+			masterName);
+
+		verifyURLReaderAttemptsCount(3, _URL);
 	}
 
 	@Test
@@ -80,7 +84,7 @@ public class HTTPEndpointMonitorTest
 		testEquals(MonitorResult.Status.CRITICAL, monitorResult.getStatus());
 		testEquals(
 			JenkinsResultsParserUtil.combine(
-				"Unable to read ", _URL, ": java.io.IOException"),
+				"Unable to read ", _REMOTE_URL, ": java.io.IOException"),
 			monitorResult.getMessage());
 
 		Map<String, String> metrics = monitorResult.getMetrics();
@@ -99,7 +103,7 @@ public class HTTPEndpointMonitorTest
 		testEquals(MonitorResult.Status.CRITICAL, monitorResult.getStatus());
 		testEquals(
 			JenkinsResultsParserUtil.combine(
-				"Endpoint ", _URL, " was not found"),
+				"Endpoint ", _REMOTE_URL, " was not found"),
 			monitorResult.getMessage());
 
 		Map<String, String> metrics = monitorResult.getMetrics();
@@ -117,12 +121,13 @@ public class HTTPEndpointMonitorTest
 
 		testEquals(MonitorResult.Status.OK, monitorResult.getStatus());
 		testEquals(
-			JenkinsResultsParserUtil.combine("Endpoint ", _URL, " is OK"),
+			JenkinsResultsParserUtil.combine(
+				"Endpoint ", _REMOTE_URL, " is OK"),
 			monitorResult.getMessage());
 
 		Map<String, String> metrics = monitorResult.getMetrics();
 
-		Assert.assertNotNull(metrics.get("latency.millis"));
+		Assert.assertTrue(metrics.isEmpty());
 
 		verifyURLReaderRead(false, 0, 27000);
 	}
@@ -141,7 +146,7 @@ public class HTTPEndpointMonitorTest
 		testEquals(MonitorResult.Status.CRITICAL, monitorResult.getStatus());
 		testEquals(
 			JenkinsResultsParserUtil.combine(
-				"Endpoint ", _URL, " returned the response code 503"),
+				"Endpoint ", _REMOTE_URL, " returned the response code 503"),
 			monitorResult.getMessage());
 
 		Map<String, String> metrics = monitorResult.getMetrics();
@@ -161,12 +166,22 @@ public class HTTPEndpointMonitorTest
 		testEquals(MonitorResult.Status.CRITICAL, monitorResult.getStatus());
 		testEquals(
 			JenkinsResultsParserUtil.combine(
-				"Unable to read ", _URL, ": Read timed out"),
+				"Unable to read ", _REMOTE_URL, ": Read timed out"),
 			monitorResult.getMessage());
 
 		Map<String, String> metrics = monitorResult.getMetrics();
 
 		Assert.assertTrue(metrics.isEmpty());
+	}
+
+	@Test
+	public void testGetLinkURLs() {
+		HTTPEndpointMonitor httpEndpointMonitor = _newHTTPEndpointMonitor(
+			_newMonitorProperties());
+
+		testEquals(
+			Collections.singletonList(_REMOTE_URL),
+			httpEndpointMonitor.getLinkURLs());
 	}
 
 	@Test
@@ -176,10 +191,6 @@ public class HTTPEndpointMonitorTest
 			"file:///" + RandomTestUtil.randomString());
 		_testHTTPEndpointMonitorInvalidProperty(
 			"monitor[a].parameter[url]", RandomTestUtil.randomString());
-		_testHTTPEndpointMonitorInvalidProperty(
-			"monitor[a].threshold[latency.maximum.millis]", "-1");
-		_testHTTPEndpointMonitorInvalidProperty(
-			"monitor[a].threshold[latency.maximum.millis]", "not-a-number");
 
 		_testHTTPEndpointMonitorMissingProperty("monitor[a].parameter[url]");
 	}
@@ -224,26 +235,24 @@ public class HTTPEndpointMonitorTest
 		return monitorProperties;
 	}
 
-	private void _testExecuteLatencyMaximumWithinBound(
-			String latencyMaximumMillis)
-		throws Exception {
-
-		mockURLReaders();
-
-		setURLReaderOutput(
-			_MILLIS_LATENCY, RandomTestUtil.randomString(), _URL);
+	private void _testExecuteMasterName(
+		String expectedMessage, MonitorResult.Status expectedStatus,
+		String masterName) {
 
 		Properties monitorProperties = _newMonitorProperties();
 
-		if (latencyMaximumMillis != null) {
-			monitorProperties.setProperty(
-				"monitor[a].threshold[latency.maximum.millis]",
-				latencyMaximumMillis);
-		}
+		monitorProperties.setProperty(
+			"monitor[a].parameter[master.name]", masterName);
 
 		MonitorResult monitorResult = _execute(monitorProperties);
 
-		testEquals(MonitorResult.Status.OK, monitorResult.getStatus());
+		testEquals(expectedMessage, monitorResult.getMessage());
+
+		Map<String, String> metrics = monitorResult.getMetrics();
+
+		Assert.assertTrue(metrics.isEmpty());
+
+		testEquals(expectedStatus, monitorResult.getStatus());
 	}
 
 	private void _testHTTPEndpointMonitorAtSignBeyondAuthority(
@@ -315,9 +324,9 @@ public class HTTPEndpointMonitorTest
 		Assert.assertTrue(message.contains("[REDACTED]"));
 	}
 
-	private static final long _MILLIS_LATENCY = 50;
+	private static final String _REMOTE_URL =
+		"https://test-9-1.liferay.com/api/json";
 
-	private static final String _URL =
-		"https://" + RandomTestUtil.randomString();
+	private static final String _URL = "http://test-9-1/api/json";
 
 }

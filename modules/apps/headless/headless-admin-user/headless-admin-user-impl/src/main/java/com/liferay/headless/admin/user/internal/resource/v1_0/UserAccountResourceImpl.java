@@ -37,6 +37,7 @@ import com.liferay.headless.admin.user.internal.dto.v1_0.util.ServiceBuilderList
 import com.liferay.headless.admin.user.internal.dto.v1_0.util.ServiceBuilderPhoneUtil;
 import com.liferay.headless.admin.user.internal.dto.v1_0.util.ServiceBuilderWebsiteUtil;
 import com.liferay.headless.admin.user.internal.odata.entity.v1_0.UserAccountEntityModel;
+import com.liferay.headless.admin.user.internal.util.v1_0.OrganizationUtil;
 import com.liferay.headless.admin.user.resource.v1_0.AccountRoleResource;
 import com.liferay.headless.admin.user.resource.v1_0.UserAccountResource;
 import com.liferay.headless.common.spi.odata.entity.EntityFieldsUtil;
@@ -72,6 +73,7 @@ import com.liferay.portal.kernel.search.filter.BooleanFilter;
 import com.liferay.portal.kernel.search.filter.Filter;
 import com.liferay.portal.kernel.search.filter.TermFilter;
 import com.liferay.portal.kernel.security.auth.Authenticator;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.ldap.LDAPSettingsUtil;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
@@ -395,13 +397,15 @@ public class UserAccountResourceImpl extends BaseUserAccountResourceImpl {
 			Filter filter, Pagination pagination, Sort[] sorts)
 		throws Exception {
 
+		Organization organization = OrganizationUtil.getOrganization(
+			_organizationResourceDTOConverter, organizationId);
+
 		return _getUserAccountsPage(
 			_getModelActions(
 				Collections.singletonMap(
 					ActionKeys.MANAGE_USERS,
 					new String[] {"getOrganizationUserAccountsPage"}),
-				DTOConverterUtil.getModelPrimaryKey(
-					_organizationOrganizationDTOConverter, organizationId),
+				organization.getOrganizationId(),
 				_organizationModelResourcePermission),
 			booleanQuery -> {
 				BooleanFilter booleanFilter =
@@ -410,10 +414,7 @@ public class UserAccountResourceImpl extends BaseUserAccountResourceImpl {
 				booleanFilter.add(
 					new TermFilter(
 						"organizationIds",
-						String.valueOf(
-							DTOConverterUtil.getModelPrimaryKey(
-								_organizationOrganizationDTOConverter,
-								organizationId))),
+						String.valueOf(organization.getOrganizationId())),
 					BooleanClauseOccur.MUST);
 			},
 			filter, search, pagination, sorts, null);
@@ -649,6 +650,10 @@ public class UserAccountResourceImpl extends BaseUserAccountResourceImpl {
 				accountId, userAccountId);
 		Group group = _groupService.getGroup(siteId);
 
+		_userModelResourcePermission.check(
+			PermissionThreadLocal.getPermissionChecker(),
+			accountEntryUserRel.getAccountUserId(), ActionKeys.UPDATE);
+
 		PortalPreferences portalPreferences =
 			_portletPreferencesFactory.getPortalPreferences(
 				accountEntryUserRel.getAccountUserId(), false);
@@ -741,7 +746,8 @@ public class UserAccountResourceImpl extends BaseUserAccountResourceImpl {
 		ServiceContext serviceContext = _createServiceContext(userAccount);
 
 		user = _userService.updateUser(
-			userAccountId, null, null, null, false, null, null,
+			userAccountId, userAccount.getCurrentPassword(), null, null, false,
+			null, null,
 			GetterUtil.getString(
 				userAccount.getAlternateName(), user.getScreenName()),
 			GetterUtil.getString(
@@ -799,12 +805,13 @@ public class UserAccountResourceImpl extends BaseUserAccountResourceImpl {
 
 				RoleBrief[] accountRoleBriefs = accountBrief.getRoleBriefs();
 
-				if (accountRoleBriefs != null) {
-					for (RoleBrief roleBrief : accountRoleBriefs) {
-						_accountRoleService.associateUser(
-							accountBrief.getId(), roleBrief.getId(),
-							userAccountId);
-					}
+				if (accountRoleBriefs == null) {
+					continue;
+				}
+
+				for (RoleBrief roleBrief : accountRoleBriefs) {
+					_accountRoleService.associateUser(
+						accountBrief.getId(), roleBrief.getId(), userAccountId);
 				}
 			}
 		}
@@ -1044,6 +1051,12 @@ public class UserAccountResourceImpl extends BaseUserAccountResourceImpl {
 		}
 
 		if (contextUser.isGuestUser()) {
+			if (!contextCompany.isStrangers()) {
+				throw new PrincipalException.MustBeEnabled(
+					contextCompany.getCompanyId(),
+					PropsKeys.COMPANY_SECURITY_STRANGERS);
+			}
+
 			if (_captchaSettings.isCreateAccountCaptchaEnabled()) {
 				try {
 					_captchaResource.setContextCompany(contextCompany);
@@ -1196,9 +1209,9 @@ public class UserAccountResourceImpl extends BaseUserAccountResourceImpl {
 		ServiceContext serviceContext = _createServiceContext(userAccount);
 
 		user = _userService.updateUser(
-			userAccountId, null, null, null, false, null, null,
-			userAccount.getAlternateName(), userAccount.getEmailAddress(),
-			_hasPortrait(null, userAccount),
+			userAccountId, userAccount.getCurrentPassword(), null, null, false,
+			null, null, userAccount.getAlternateName(),
+			userAccount.getEmailAddress(), _hasPortrait(null, userAccount),
 			_getPortraitBytes(false, user, userAccount),
 			GetterUtil.getString(
 				userAccount.getLanguageId(), user.getLanguageId()),
@@ -1834,7 +1847,8 @@ public class UserAccountResourceImpl extends BaseUserAccountResourceImpl {
 				contextAcceptLanguage.isAcceptAllLanguages(), actionsMap,
 				_dtoConverterRegistry, userId,
 				contextAcceptLanguage.getPreferredLocale(), contextUriInfo,
-				contextUser));
+				contextUser),
+			_userLocalService.getUser(userId));
 	}
 
 	private UserAccount _toUserAccount(User user) throws Exception {
@@ -1988,7 +2002,7 @@ public class UserAccountResourceImpl extends BaseUserAccountResourceImpl {
 	)
 	private DTOConverter
 		<Organization, com.liferay.headless.admin.user.dto.v1_0.Organization>
-			_organizationOrganizationDTOConverter;
+			_organizationResourceDTOConverter;
 
 	@Reference
 	private OrganizationService _organizationService;

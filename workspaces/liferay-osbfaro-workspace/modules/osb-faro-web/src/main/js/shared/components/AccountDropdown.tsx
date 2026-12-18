@@ -3,36 +3,32 @@ import FilterPicker, {IFilterPickerItem} from './FilterPicker';
 import React, {useMemo} from 'react';
 import {getSafeDecodedURIComponent, getSafeTouchpoint} from 'shared/util/util';
 import {IPaginatedDataSourceParams} from 'shared/hooks/usePaginatedRequest';
-import {useParams} from 'react-router-dom';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 interface IAccountDropdownProps {
 	assetType?: string;
+	campaignTouched?: boolean;
 	className?: string;
 	initialAccountId?: string | null;
 	initialAccountName?: string | null;
 	onFilterChange: (item: IFilterPickerItem | null) => void;
+	rangeQueryValues?: Record<string, string | null>;
 }
 
 const AccountDropdown: React.FC<IAccountDropdownProps> = ({
 	assetType,
+	campaignTouched,
 	className,
 	initialAccountId,
 	initialAccountName,
 	onFilterChange,
+	rangeQueryValues,
 }) => {
 	const {
-		assetId = '',
 		channelId,
 		groupId,
-		title = '',
-		touchpoint = '',
-	} = useParams<{
-		assetId: string;
-		channelId: string;
-		groupId: string;
-		title: string;
-		touchpoint: string;
-	}>();
+		params: {assetId = '', title = '', touchpoint = ''},
+	} = usePageConfig();
 
 	// The account comes from the URL, which may name one that is not on the
 	// fetched page, so it is passed as the selection rather than looked up.
@@ -66,11 +62,15 @@ const AccountDropdown: React.FC<IAccountDropdownProps> = ({
 					? getSafeDecodedURIComponent(title)
 					: undefined,
 				assetType,
+				campaignTouched,
 				channelId,
 				groupId,
 				page: page - 1,
 				pageSize,
 				query,
+				rangeEnd: rangeQueryValues?.rangeEnd,
+				rangeKey: rangeQueryValues?.rangeKey,
+				rangeStart: rangeQueryValues?.rangeStart,
 			})
 			.then(({items, totalCount}) => ({items, total: totalCount}));
 

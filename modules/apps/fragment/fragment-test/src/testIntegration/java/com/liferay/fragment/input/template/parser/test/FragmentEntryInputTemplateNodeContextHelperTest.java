@@ -37,6 +37,7 @@ import com.liferay.object.field.attachment.AttachmentManager;
 import com.liferay.object.field.builder.AttachmentObjectFieldBuilder;
 import com.liferay.object.field.builder.DateObjectFieldBuilder;
 import com.liferay.object.field.builder.DateTimeObjectFieldBuilder;
+import com.liferay.object.field.builder.LocationObjectFieldBuilder;
 import com.liferay.object.field.builder.MultiselectPicklistObjectFieldBuilder;
 import com.liferay.object.field.builder.PicklistObjectFieldBuilder;
 import com.liferay.object.field.builder.TextObjectFieldBuilder;
@@ -60,6 +61,7 @@ import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.service.CompanyLocalService;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.servlet.SessionMessages;
@@ -82,7 +84,9 @@ import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.MimeTypesUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.TempFileEntryUtil;
+import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.util.WebKeys;
+import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -111,6 +115,7 @@ import java.util.Map;
 
 import junit.framework.Assert;
 
+import org.junit.After;
 import org.junit.Before;
 import org.junit.ClassRule;
 import org.junit.Rule;
@@ -165,6 +170,16 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 				"myText", RandomTestUtil.randomString()
 			).build(),
 			ServiceContextTestUtil.getServiceContext());
+	}
+
+	@After
+	public void tearDown() throws Exception {
+		for (ObjectDefinition objectDefinition : _objectDefinitions) {
+			_objectDefinitionLocalService.deleteObjectDefinition(
+				objectDefinition);
+		}
+
+		_objectDefinitionLocalService.deleteObjectDefinition(_objectDefinition);
 	}
 
 	@Test
@@ -226,6 +241,36 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 	}
 
 	@Test
+	public void testToInputTemplateNodeWithDateInfoFieldType()
+		throws Exception {
+
+		ObjectEntry objectEntry = _objectEntryLocalService.addObjectEntry(
+			_group.getGroupId(), TestPropsValues.getUserId(),
+			_objectDefinition.getObjectDefinitionId(),
+			ObjectEntryFolderConstants.PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
+			null,
+			HashMapBuilder.<String, Serializable>put(
+				"myDate",
+				DateUtil.parseDate("yyyy-MM-dd", "2021-05-31", LocaleUtil.US)
+			).put(
+				"myText", RandomTestUtil.randomString()
+			).build(),
+			ServiceContextTestUtil.getServiceContext());
+
+		InputTemplateNode inputTemplateNode = _toInputTemplateNode(
+			_objectDefinition.getClassName(), "ObjectField_myDate",
+			LocaleUtil.fromLanguageId("ar_SA"), objectEntry);
+
+		Assert.assertEquals("2021-05-31", inputTemplateNode.getInputValue());
+
+		inputTemplateNode = _toInputTemplateNode(
+			_objectDefinition.getClassName(), "ObjectField_myDate",
+			LocaleUtil.US, objectEntry);
+
+		Assert.assertEquals("2021-05-31", inputTemplateNode.getInputValue());
+	}
+
+	@Test
 	public void testToInputTemplateNodeWithFileInfoFieldType()
 		throws Exception {
 
@@ -253,6 +298,8 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 								"100"))
 					).build()),
 				ObjectDefinitionConstants.SCOPE_SITE);
+
+		_objectDefinitions.add(objectDefinition);
 
 		Assert.assertNotNull(
 			_getPreviewURL(
@@ -363,6 +410,8 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 									VALUE_CONVERT_TO_UTC))
 					).build()),
 				ObjectDefinitionConstants.SCOPE_SITE);
+
+		_objectDefinitions.add(objectDefinition);
 
 		DLFileEntry dlFileEntry = _addDLFileEntry();
 
@@ -519,6 +568,55 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 			).build());
 	}
 
+	@FeatureFlag("LPD-70668")
+	@Test
+	public void testToInputTemplateNodeWithLocationInfoFieldType()
+		throws Exception {
+
+		ObjectDefinition objectDefinition =
+			ObjectDefinitionTestUtil.publishObjectDefinition(
+				Collections.singletonList(
+					new LocationObjectFieldBuilder(
+					).labelMap(
+						LocalizedMapUtil.getLocalizedMap(
+							RandomTestUtil.randomString())
+					).name(
+						"myLocation"
+					).build()),
+				ObjectDefinitionConstants.SCOPE_SITE);
+
+		_objectDefinitions.add(objectDefinition);
+
+		_groupLocalService.updateGroup(
+			_group.getGroupId(),
+			UnicodePropertiesBuilder.create(
+				_group.getTypeSettingsProperties(), true
+			).put(
+				"googleMapsAPIKey", "myGoogleMapsAPIKey"
+			).put(
+				"MAP_PROVIDER_KEY", "GoogleMaps"
+			).buildString());
+
+		InputTemplateNode inputTemplateNode = _toInputTemplateNode(
+			objectDefinition.getClassName(), "ObjectField_myLocation",
+			LocaleUtil.US,
+			_objectEntryLocalService.addObjectEntry(
+				_group.getGroupId(), TestPropsValues.getUserId(),
+				objectDefinition.getObjectDefinitionId(),
+				ObjectEntryFolderConstants.
+					PARENT_OBJECT_ENTRY_FOLDER_ID_DEFAULT,
+				null, Collections.emptyMap(),
+				ServiceContextTestUtil.getServiceContext()));
+
+		Assert.assertEquals("location", inputTemplateNode.getType());
+
+		Map<String, Object> attributes = inputTemplateNode.getAttributes();
+
+		Assert.assertEquals(
+			"myGoogleMapsAPIKey", attributes.get("googleMapsAPIKey"));
+		Assert.assertEquals("GoogleMaps", attributes.get("mapProviderKey"));
+	}
+
 	@Test
 	public void testToInputTemplateNodeWithMultiselectPicklistSelectInfoFieldType()
 		throws Exception {
@@ -557,6 +655,8 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 						ObjectFieldConstants.DB_TYPE_STRING, "myText", "myText",
 						false)),
 				ObjectDefinitionConstants.SCOPE_SITE);
+
+		_objectDefinitions.add(objectDefinition);
 
 		LayoutDisplayPageProvider<?> layoutDisplayPageProvider =
 			_layoutDisplayPageProviderRegistry.
@@ -771,15 +871,6 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 	}
 
 	private ObjectDefinition _addObjectDefinition() throws Exception {
-		ObjectDefinition objectDefinition =
-			_objectDefinitionLocalService.fetchObjectDefinition(
-				_group.getCompanyId(), "C_CustomObjectDefinition");
-
-		if (objectDefinition != null) {
-			_objectDefinitionLocalService.deleteObjectDefinition(
-				objectDefinition.getObjectDefinitionId());
-		}
-
 		_listTypeEntries.add(
 			ListTypeEntryUtil.createListTypeEntry(
 				"Apple", Collections.singletonMap(LocaleUtil.US, "Apple")));
@@ -876,7 +967,7 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 				RandomTestUtil.randomString(), "myPrecisionDecimal", false),
 			myRichTextObjectField);
 
-		objectDefinition =
+		ObjectDefinition objectDefinition =
 			_objectDefinitionLocalService.addCustomObjectDefinition(
 				null, TestPropsValues.getUserId(), 0, null, null, true, false,
 				true, false, true, true, false, false, false, null,
@@ -1056,16 +1147,16 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 			Map<String, String> actualValueI18nMap =
 				inputTemplateNode.getValueI18n();
 
-			Assert.assertEquals(
-				MapUtil.toString(actualValueI18nMap), valueI18nMap.size(),
-				actualValueI18nMap.size());
-
 			for (Map.Entry<Locale, Object> curEntry : valueI18nMap.entrySet()) {
 				Assert.assertEquals(
 					curEntry.getValue(),
 					actualValueI18nMap.get(
 						LocaleUtil.toLanguageId(curEntry.getKey())));
 			}
+
+			Assert.assertEquals(
+				MapUtil.toString(actualValueI18nMap), valueI18nMap.size(),
+				actualValueI18nMap.size());
 		}
 	}
 
@@ -1143,6 +1234,9 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 	private Group _group;
 
 	@Inject
+	private GroupLocalService _groupLocalService;
+
+	@Inject
 	private InfoItemServiceRegistry _infoItemServiceRegistry;
 
 	private Layout _layout;
@@ -1160,6 +1254,7 @@ public class FragmentEntryInputTemplateNodeContextHelperTest {
 	@Inject
 	private ObjectDefinitionLocalService _objectDefinitionLocalService;
 
+	private final List<ObjectDefinition> _objectDefinitions = new ArrayList<>();
 	private ObjectEntry _objectEntry;
 
 	@Inject

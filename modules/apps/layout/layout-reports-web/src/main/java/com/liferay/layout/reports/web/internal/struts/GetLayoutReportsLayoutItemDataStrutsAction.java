@@ -45,6 +45,7 @@ import com.liferay.portal.kernel.servlet.PipingServletResponse;
 import com.liferay.portal.kernel.servlet.ServletResponseUtil;
 import com.liferay.portal.kernel.struts.StrutsAction;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.Validator;
@@ -256,6 +257,8 @@ public class GetLayoutReportsLayoutItemDataStrutsAction
 				));
 		}
 
+		httpServletResponse.setContentType(ContentTypes.APPLICATION_JSON);
+
 		ServletResponseUtil.write(httpServletResponse, jsonArray.toString());
 
 		return null;
@@ -406,11 +409,13 @@ public class GetLayoutReportsLayoutItemDataStrutsAction
 		for (int i = 0; i < layoutStructureHierarchy.size(); i++) {
 			sb.append(layoutStructureHierarchy.get(i));
 
-			if (i < (layoutStructureHierarchy.size() - 1)) {
-				sb.append(StringPool.SPACE);
-				sb.append(StringPool.GREATER_THAN);
-				sb.append(StringPool.SPACE);
+			if (i >= (layoutStructureHierarchy.size() - 1)) {
+				continue;
 			}
+
+			sb.append(StringPool.SPACE);
+			sb.append(StringPool.GREATER_THAN);
+			sb.append(StringPool.SPACE);
 		}
 
 		return sb.toString();

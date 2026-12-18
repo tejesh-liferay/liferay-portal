@@ -11,6 +11,7 @@ import {
 } from '../../../common/types/BulkActionTask';
 import {
 	BULK_ACTION_ADD_OBJECT_TO_PROJECT,
+	BULK_ACTION_APPLY_DEFAULT_VALUES,
 	BULK_ACTION_ASSIGN_DEFAULT_WORKFLOW,
 	BULK_ACTION_ASSIGN_TO,
 	BULK_ACTION_CATEGORIES,
@@ -24,6 +25,7 @@ import {
 	BULK_ACTION_DUPLICATE,
 	BULK_ACTION_EXPIRE,
 	BULK_ACTION_EXPORT_TRANSLATION,
+	BULK_ACTION_GENERATE_PIM_PRODUCT_VARIANTS,
 	BULK_ACTION_MOVE,
 	BULK_ACTION_PERMISSIONS,
 	BULK_ACTION_RESET_PERMISSIONS,
@@ -68,6 +70,7 @@ const BULK_ACTION_MESSAGES: BulkActionMessage = {
 			singular: Liferay.Language.get('x-was-successfully-added-to-x'),
 		},
 	},
+	[BULK_ACTION_APPLY_DEFAULT_VALUES]: {},
 	[BULK_ACTION_ASSIGN_DEFAULT_WORKFLOW]: {
 		info: {
 			all: Liferay.Language.get(
@@ -301,6 +304,15 @@ const BULK_ACTION_MESSAGES: BulkActionMessage = {
 			singular: Liferay.Language.get(
 				'download-action-started-for-one-asset'
 			),
+		},
+	},
+	[BULK_ACTION_GENERATE_PIM_PRODUCT_VARIANTS]: {
+		info: {
+			singular: Liferay.Language.get('generating-the-variants-of-x'),
+		},
+		success: {
+			plural: Liferay.Language.get('x-variants-of-x-were-generated'),
+			singular: Liferay.Language.get('one-variant-of-x-was-generated'),
 		},
 	},
 	[BULK_ACTION_MOVE]: {

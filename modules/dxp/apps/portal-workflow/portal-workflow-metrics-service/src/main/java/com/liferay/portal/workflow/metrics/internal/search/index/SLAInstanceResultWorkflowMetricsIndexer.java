@@ -5,8 +5,8 @@
 
 package com.liferay.portal.workflow.metrics.internal.search.index;
 
+import com.liferay.portal.kernel.search.IndexWriterHelperUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.PortalRunMode;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.search.document.Document;
 import com.liferay.portal.search.document.DocumentBuilder;
@@ -192,24 +192,21 @@ public class SLAInstanceResultWorkflowMetricsIndexer
 				).scriptType(
 					ScriptType.INLINE
 				).build(),
-				WorkflowMetricsIndex.getIndexName(
-					_indexNameBuilder,
-					WorkflowMetricsIndexNameConstants.SUFFIX_INSTANCE,
-					companyId));
+				WorkflowMetricsIndexUtil.getIndexName(
+					companyId, _indexNameBuilder,
+					WorkflowMetricsIndexNameConstants.SUFFIX_INSTANCE));
 
-		if (PortalRunMode.isTestMode()) {
-			updateByQueryDocumentRequest.setRefresh(true);
-		}
+		updateByQueryDocumentRequest.setRefresh(
+			IndexWriterHelperUtil.isIndexCommitImmediately());
 
 		searchEngineAdapter.execute(updateByQueryDocumentRequest);
 	}
 
 	@Override
 	public String getIndexName(long companyId) {
-		return WorkflowMetricsIndex.getIndexName(
-			_indexNameBuilder,
-			WorkflowMetricsIndexNameConstants.SUFFIX_SLA_INSTANCE_RESULT,
-			companyId);
+		return WorkflowMetricsIndexUtil.getIndexName(
+			companyId, _indexNameBuilder,
+			WorkflowMetricsIndexNameConstants.SUFFIX_SLA_INSTANCE_RESULT);
 	}
 
 	@Override

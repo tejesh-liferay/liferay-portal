@@ -20,13 +20,16 @@ import {
 import {waitForAlert} from '../../../../utils/waitForAlert';
 import getPageDefinition from '../../../layout-content-page-editor-web/main/utils/getPageDefinition';
 import getWidgetDefinition from '../../../layout-content-page-editor-web/main/utils/getWidgetDefinition';
-import {commerceReturnSetUp, miniumSetUp} from '../../utils/commerce';
+import {
+	activateChannelPaymentMethod,
+	commerceReturnSetUp,
+	miniumSetUp,
+} from '../../utils/commerce';
 
 export const test = mergeTests(
 	commercePagesTest,
 	dataApiHelpersTest,
 	featureFlagsTest({
-		'LPD-10562': {enabled: true},
 		'LPS-178052': {enabled: true},
 	}),
 	loginTest(),
@@ -247,6 +250,77 @@ test('LPD-32519 Warning message before submitting a return should not be shown o
 	).not.toBeVisible();
 });
 
+test(
+	'Return note dialog falls back to the current page when the redirect is not allowed',
+	{tag: '@LPD-119989'},
+	async ({apiHelpers, page}) => {
+		const {commerceReturn, site} = await commerceReturnSetUp(
+			apiHelpers,
+			0,
+			0,
+			0,
+			1,
+			'draft'
+		);
+
+		const layout = await apiHelpers.headlessDelivery.createSitePage({
+			pageDefinition: getPageDefinition([
+				getWidgetDefinition({
+					id: getRandomString(),
+					widgetName:
+						'com_liferay_commerce_order_content_web_internal_portlet_CommerceReturnContentPortlet',
+				}),
+			]),
+			siteId: site.id,
+			title: getRandomString(),
+		});
+
+		const dialogMessages: string[] = [];
+
+		page.on('dialog', async (dialog) => {
+			dialogMessages.push(dialog.message());
+
+			await dialog.dismiss();
+		});
+
+		const note = getRandomString();
+
+		await test.step('Open the note dialog with a redirect that is not allowed', async () => {
+			const portletId =
+				'com_liferay_commerce_order_content_web_internal_portlet_CommerceReturnContentPortlet';
+
+			const searchParams = new URLSearchParams({
+				[`_${portletId}_commerceReturnId`]: String(commerceReturn.id),
+				[`_${portletId}_mvcRenderCommandName`]:
+					'/commerce_return_content/edit_commerce_return_note',
+				[`_${portletId}_redirect`]: 'javascript:alert(document.domain)',
+				p_p_id: portletId,
+				p_p_lifecycle: '0',
+				p_p_state: 'pop_up',
+			});
+
+			await page.goto(
+				`${liferayConfig.environment.baseUrl}/web${site.friendlyUrlPath}${layout.friendlyUrlPath}?${searchParams}`,
+				{waitUntil: 'networkidle'}
+			);
+		});
+
+		await test.step('Save the note', async () => {
+			await page.getByLabel('Note').fill(note);
+
+			await Promise.all([
+				page.waitForEvent('load'),
+				page.getByRole('button', {name: 'Submit'}).click(),
+			]);
+		});
+
+		await test.step('Check that the dialog reloaded with the saved note', async () => {
+			await expect(page.getByLabel('Note')).toHaveValue(note);
+			expect(dialogMessages).toEqual([]);
+		});
+	}
+);
+
 test('LPD-32514 Return external reference code can not be edited in returns widget', async ({
 	apiHelpers,
 	page,
@@ -428,6 +502,8 @@ test('LPD-41539 Buyer users are missing permissions to view refunds', async ({
 
 	const {channel, site} = await miniumSetUp(apiHelpers, siteName);
 
+	await activateChannelPaymentMethod(apiHelpers, channel.id, 'paypal');
+
 	const account = await apiHelpers.headlessAdminUser.postAccount({
 		name: getRandomString(),
 		type: 'business',
@@ -607,6 +683,8 @@ test('LPD-41539 Returns Manager users are missing permissions to manage refunds'
 
 	const {channel, site} = await miniumSetUp(apiHelpers, siteName);
 
+	await activateChannelPaymentMethod(apiHelpers, channel.id, 'paypal');
+
 	const account = await apiHelpers.headlessAdminUser.postAccount({
 		name: 'Account Business',
 		type: 'business',
@@ -727,7 +805,9 @@ test('LPD-41539 Returns Manager users are missing permissions to manage refunds'
 	await performLoginViaApi({page, screenName: 'demo.unprivileged'});
 
 	await commercePaymentsPage.goto();
-	await commercePaymentsPage.makeRefundButton.click();
+	await commercePaymentsPage.searchInput.fill(String(payment.id));
+	await commercePaymentsPage.searchInput.press('Enter');
+	await commercePaymentsPage.makeRefund(payment.id);
 	await commercePaymentsPage.reasonInput.selectOption('return');
 	await commercePaymentsPage.saveButton.click();
 

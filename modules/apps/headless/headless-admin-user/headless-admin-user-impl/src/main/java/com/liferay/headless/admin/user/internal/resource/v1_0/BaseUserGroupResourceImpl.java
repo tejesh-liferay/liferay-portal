@@ -898,6 +898,8 @@ public abstract class BaseUserGroupResourceImpl
 
 							return userGroup;
 						}
+
+						throw exception;
 					}
 				}
 				else if (userGroup.getExternalReferenceCode() != null) {
@@ -1604,4 +1606,4 @@ public abstract class BaseUserGroupResourceImpl
 		LogFactoryUtil.getLog(BaseUserGroupResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:-1454646039
+// LIFERAY-REST-BUILDER-HASH:2061145934

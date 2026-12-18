@@ -53,6 +53,16 @@ public class MasterPageSerDes {
 		DateFormat liferayToJSONDateFormat = new SimpleDateFormat(
 			"yyyy-MM-dd'T'HH:mm:ssXX");
 
+		if (masterPage.getActions() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"actions\": ");
+
+			sb.append(_toJSON(masterPage.getActions()));
+		}
+
 		if (masterPage.getCreator() != null) {
 			if (sb.length() > 1) {
 				sb.append(", ");
@@ -223,6 +233,18 @@ public class MasterPageSerDes {
 			sb.append("]");
 		}
 
+		if (masterPage.getStatus() != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"status\": ");
+
+			sb.append("\"");
+			sb.append(masterPage.getStatus());
+			sb.append("\"");
+		}
+
 		if (masterPage.getTaxonomyCategoryBriefs() != null) {
 			if (sb.length() > 1) {
 				sb.append(", ");
@@ -290,6 +312,13 @@ public class MasterPageSerDes {
 
 		DateFormat liferayToJSONDateFormat = new SimpleDateFormat(
 			"yyyy-MM-dd'T'HH:mm:ssXX");
+
+		if (masterPage.getActions() == null) {
+			map.put("actions", null);
+		}
+		else {
+			map.put("actions", String.valueOf(masterPage.getActions()));
+		}
 
 		if (masterPage.getCreator() == null) {
 			map.put("creator", null);
@@ -380,6 +409,13 @@ public class MasterPageSerDes {
 			map.put("permissions", String.valueOf(masterPage.getPermissions()));
 		}
 
+		if (masterPage.getStatus() == null) {
+			map.put("status", null);
+		}
+		else {
+			map.put("status", String.valueOf(masterPage.getStatus()));
+		}
+
 		if (masterPage.getTaxonomyCategoryBriefs() == null) {
 			map.put("taxonomyCategoryBriefs", null);
 		}
@@ -423,7 +459,10 @@ public class MasterPageSerDes {
 
 		@Override
 		protected boolean parseMaps(String jsonParserFieldName) {
-			if (Objects.equals(jsonParserFieldName, "creator")) {
+			if (Objects.equals(jsonParserFieldName, "actions")) {
+				return true;
+			}
+			else if (Objects.equals(jsonParserFieldName, "creator")) {
 				return false;
 			}
 			else if (Objects.equals(jsonParserFieldName, "dateCreated")) {
@@ -460,6 +499,9 @@ public class MasterPageSerDes {
 			else if (Objects.equals(jsonParserFieldName, "permissions")) {
 				return false;
 			}
+			else if (Objects.equals(jsonParserFieldName, "status")) {
+				return false;
+			}
 			else if (Objects.equals(
 						jsonParserFieldName, "taxonomyCategoryBriefs")) {
 
@@ -482,7 +524,13 @@ public class MasterPageSerDes {
 			MasterPage masterPage, String jsonParserFieldName,
 			Object jsonParserFieldValue) {
 
-			if (Objects.equals(jsonParserFieldName, "creator")) {
+			if (Objects.equals(jsonParserFieldName, "actions")) {
+				if (jsonParserFieldValue != null) {
+					masterPage.setActions(
+						(Map<String, Map<String, String>>)jsonParserFieldValue);
+				}
+			}
+			else if (Objects.equals(jsonParserFieldName, "creator")) {
 				if (jsonParserFieldValue != null) {
 					masterPage.setCreator(
 						CreatorSerDes.toDTO((String)jsonParserFieldValue));
@@ -573,6 +621,12 @@ public class MasterPageSerDes {
 					}
 
 					masterPage.setPermissions(permissionsArray);
+				}
+			}
+			else if (Objects.equals(jsonParserFieldName, "status")) {
+				if (jsonParserFieldValue != null) {
+					masterPage.setStatus(
+						MasterPage.Status.create((String)jsonParserFieldValue));
 				}
 			}
 			else if (Objects.equals(
@@ -698,4 +752,4 @@ public class MasterPageSerDes {
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-859129066
+// LIFERAY-REST-BUILDER-HASH:773267628

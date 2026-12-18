@@ -10,6 +10,7 @@ import com.liferay.dynamic.data.mapping.internal.report.CheckboxMultipleDDMFormF
 import com.liferay.dynamic.data.mapping.internal.report.NumericDDMFormFieldTypeReportProcessor;
 import com.liferay.dynamic.data.mapping.internal.report.RadioDDMFormFieldTypeReportProcessor;
 import com.liferay.dynamic.data.mapping.internal.report.TextDDMFormFieldTypeReportProcessor;
+import com.liferay.dynamic.data.mapping.internal.util.DDMFormDeserializeUtil;
 import com.liferay.dynamic.data.mapping.io.DDMFormDeserializer;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
 import com.liferay.dynamic.data.mapping.model.DDMFormField;
@@ -20,7 +21,6 @@ import com.liferay.dynamic.data.mapping.model.Value;
 import com.liferay.dynamic.data.mapping.report.DDMFormFieldTypeReportProcessor;
 import com.liferay.dynamic.data.mapping.storage.DDMFormFieldValue;
 import com.liferay.dynamic.data.mapping.storage.DDMFormValues;
-import com.liferay.dynamic.data.mapping.util.DDMFormDeserializeUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.dao.jdbc.AutoBatchPreparedStatementUtil;
 import com.liferay.portal.kernel.json.JSONArray;
@@ -260,37 +260,39 @@ public class DDMFormInstanceReportUpgradeProcess extends UpgradeProcess {
 					ddmFormFieldValue.getDDMFormField(),
 					ddmFormFieldValue.getType());
 
-			if (ddmFormFieldTypeReportProcessor != null) {
-				String ddmFormFieldValueName = ddmFormFieldValue.getName();
+			if (ddmFormFieldTypeReportProcessor == null) {
+				continue;
+			}
 
-				JSONObject fieldJSONObject = dataJSONObject.getJSONObject(
-					ddmFormFieldValueName);
+			String ddmFormFieldValueName = ddmFormFieldValue.getName();
 
-				if (fieldJSONObject == null) {
-					fieldJSONObject = JSONUtil.put(
-						"type", ddmFormFieldValue.getType()
-					).put(
-						"values", _jsonFactory.createJSONObject()
-					);
-				}
+			JSONObject fieldJSONObject = dataJSONObject.getJSONObject(
+				ddmFormFieldValueName);
 
-				try {
-					JSONObject processedFieldJSONObject =
-						ddmFormFieldTypeReportProcessor.process(
-							ddmFormFieldValue,
-							_jsonFactory.createJSONObject(
-								fieldJSONObject.toString()),
-							formInstanceRecordId,
-							DDMFormInstanceReportConstants.
-								EVENT_ADD_RECORD_VERSION);
+			if (fieldJSONObject == null) {
+				fieldJSONObject = JSONUtil.put(
+					"type", ddmFormFieldValue.getType()
+				).put(
+					"values", _jsonFactory.createJSONObject()
+				);
+			}
 
-					dataJSONObject.put(
-						ddmFormFieldValueName, processedFieldJSONObject);
-				}
-				catch (JSONException jsonException) {
-					if (_log.isWarnEnabled()) {
-						_log.warn(jsonException);
-					}
+			try {
+				JSONObject processedFieldJSONObject =
+					ddmFormFieldTypeReportProcessor.process(
+						ddmFormFieldValue,
+						_jsonFactory.createJSONObject(
+							fieldJSONObject.toString()),
+						formInstanceRecordId,
+						DDMFormInstanceReportConstants.
+							EVENT_ADD_RECORD_VERSION);
+
+				dataJSONObject.put(
+					ddmFormFieldValueName, processedFieldJSONObject);
+			}
+			catch (JSONException jsonException) {
+				if (_log.isWarnEnabled()) {
+					_log.warn(jsonException);
 				}
 			}
 		}

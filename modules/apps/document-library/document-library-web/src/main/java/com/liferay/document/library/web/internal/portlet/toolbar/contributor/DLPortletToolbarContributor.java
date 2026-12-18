@@ -75,7 +75,7 @@ public class DLPortletToolbarContributor extends BasePortletToolbarContributor {
 		}
 
 		Folder folder = DLPortletToolbarContributorUtil.getFolder(
-			_dlAppLocalService, themeDisplay, portletRequest);
+			_dlAppLocalService, portletRequest);
 
 		List<MenuItem> menuItems = new ArrayList<>();
 
@@ -107,7 +107,7 @@ public class DLPortletToolbarContributor extends BasePortletToolbarContributor {
 		MenuItem lastStaticMenuItem = null;
 
 		if (!menuItems.isEmpty()) {
-			lastStaticMenuItem = menuItems.get(menuItems.size() - 1);
+			lastStaticMenuItem = menuItems.getLast();
 		}
 
 		for (DLPortletToolbarContributorContext
@@ -121,13 +121,12 @@ public class DLPortletToolbarContributor extends BasePortletToolbarContributor {
 
 		_add(
 			menuItems,
-			_menuItemProvider.getAICreatorMenuItem(
-				folder, themeDisplay, portletRequest));
+			_menuItemProvider.getAICreatorMenuItem(folder, themeDisplay));
 
 		MenuItem lastExtensionMenuItem = null;
 
 		if (!menuItems.isEmpty()) {
-			lastExtensionMenuItem = menuItems.get(menuItems.size() - 1);
+			lastExtensionMenuItem = menuItems.getLast();
 		}
 
 		menuItems.addAll(
@@ -135,13 +134,13 @@ public class DLPortletToolbarContributor extends BasePortletToolbarContributor {
 				folder, themeDisplay, portletRequest));
 
 		if ((lastStaticMenuItem != null) &&
-			(lastStaticMenuItem != menuItems.get(menuItems.size() - 1))) {
+			(lastStaticMenuItem != menuItems.getLast())) {
 
 			lastStaticMenuItem.setSeparator(true);
 		}
 
 		if ((lastExtensionMenuItem != null) &&
-			(lastExtensionMenuItem != menuItems.get(menuItems.size() - 1))) {
+			(lastExtensionMenuItem != menuItems.getLast())) {
 
 			lastExtensionMenuItem.setSeparator(true);
 		}

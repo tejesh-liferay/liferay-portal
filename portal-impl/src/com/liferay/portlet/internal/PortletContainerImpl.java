@@ -94,7 +94,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import java.io.Serializable;
-import java.io.Writer;
 
 import java.util.Arrays;
 import java.util.HashMap;
@@ -386,14 +385,16 @@ public class PortletContainerImpl implements PortletContainer {
 		}
 		finally {
 			if (themeDisplay != null) {
-				if (GroupLocalServiceUtil.fetchGroup(previousScopeGroupId) !=
-						null) {
+				if ((themeDisplay.getScopeGroupId() != previousScopeGroupId) &&
+					(GroupLocalServiceUtil.fetchGroup(previousScopeGroupId) !=
+						null)) {
 
 					themeDisplay.setScopeGroupId(previousScopeGroupId);
 				}
 
-				if (GroupLocalServiceUtil.fetchGroup(previousSiteGroupId) !=
-						null) {
+				if ((themeDisplay.getSiteGroupId() != previousSiteGroupId) &&
+					(GroupLocalServiceUtil.fetchGroup(previousSiteGroupId) !=
+						null)) {
 
 					themeDisplay.setSiteGroupId(previousSiteGroupId);
 				}
@@ -452,26 +453,24 @@ public class PortletContainerImpl implements PortletContainer {
 			_log.debug("Content type " + contentType);
 		}
 
+		LiferayActionRequest liferayActionRequest = ActionRequestFactory.create(
+			httpServletRequest, portlet, invokerPortlet, portletContext,
+			windowState, portletMode, portletPreferences, layout.getPlid());
+
+		LiferayActionResponse liferayActionResponse =
+			ActionResponseFactory.create(
+				liferayActionRequest, httpServletResponse,
+				PortalUtil.getUser(httpServletRequest), layout);
+
+		liferayActionRequest.defineObjects(
+			portletConfig, liferayActionResponse);
+
+		ServiceContext serviceContext = ServiceContextFactory.getInstance(
+			liferayActionRequest);
+
+		ServiceContextThreadLocal.pushServiceContext(serviceContext);
+
 		try {
-			LiferayActionRequest liferayActionRequest =
-				ActionRequestFactory.create(
-					httpServletRequest, portlet, invokerPortlet, portletContext,
-					windowState, portletMode, portletPreferences,
-					layout.getPlid());
-
-			LiferayActionResponse liferayActionResponse =
-				ActionResponseFactory.create(
-					liferayActionRequest, httpServletResponse,
-					PortalUtil.getUser(httpServletRequest), layout);
-
-			liferayActionRequest.defineObjects(
-				portletConfig, liferayActionResponse);
-
-			ServiceContext serviceContext = ServiceContextFactory.getInstance(
-				liferayActionRequest);
-
-			ServiceContextThreadLocal.pushServiceContext(serviceContext);
-
 			invokerPortlet.processAction(
 				liferayActionRequest, liferayActionResponse);
 
@@ -689,11 +688,19 @@ public class PortletContainerImpl implements PortletContainer {
 		long scopeGroupId = PortalUtil.getScopeGroupId(
 			httpServletRequest, portlet.getPortletId());
 
-		themeDisplay.setScopeGroupId(scopeGroupId);
-
-		long siteGroupId = 0;
+		if (scopeGroupId != themeDisplay.getScopeGroupId()) {
+			themeDisplay.setScopeGroupId(scopeGroupId);
+		}
 
 		Layout layout = (Layout)httpServletRequest.getAttribute(WebKeys.LAYOUT);
+
+		if (!layout.isTypeControlPanel() &&
+			(layout.getGroupId() == themeDisplay.getSiteGroupId())) {
+
+			return;
+		}
+
+		long siteGroupId = 0;
 
 		if (layout.isTypeControlPanel()) {
 			siteGroupId = PortalUtil.getSiteGroupId(scopeGroupId);
@@ -702,7 +709,9 @@ public class PortletContainerImpl implements PortletContainer {
 			siteGroupId = PortalUtil.getSiteGroupId(layout.getGroupId());
 		}
 
-		themeDisplay.setSiteGroupId(siteGroupId);
+		if (siteGroupId != themeDisplay.getSiteGroupId()) {
+			themeDisplay.setSiteGroupId(siteGroupId);
+		}
 	}
 
 	private void _processPublicRenderParameters(
@@ -892,9 +901,10 @@ public class PortletContainerImpl implements PortletContainer {
 			}
 
 			if (writeOutput) {
-				Writer writer = httpServletResponse.getWriter();
+				StringBundler sb =
+					bufferCacheServletResponse.getStringBundler();
 
-				writer.write(bufferCacheServletResponse.getString());
+				sb.writeTo(httpServletResponse.getWriter());
 			}
 		}
 		finally {
@@ -1019,12 +1029,12 @@ public class PortletContainerImpl implements PortletContainer {
 		liferayResourceRequest.defineObjects(
 			portletConfig, liferayResourceResponse);
 
+		ServiceContext serviceContext = ServiceContextFactory.getInstance(
+			liferayResourceRequest);
+
+		ServiceContextThreadLocal.pushServiceContext(serviceContext);
+
 		try {
-			ServiceContext serviceContext = ServiceContextFactory.getInstance(
-				liferayResourceRequest);
-
-			ServiceContextThreadLocal.pushServiceContext(serviceContext);
-
 			invokerPortlet.serveResource(
 				liferayResourceRequest, liferayResourceResponse);
 

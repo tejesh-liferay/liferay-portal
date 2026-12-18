@@ -1,22 +1,27 @@
 import * as API from 'shared/api';
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
+import ClayLabel from '@clayui/label';
 import Form from 'shared/components/form';
 import getCN from 'classnames';
-import Label from 'shared/components/Label';
 import Loading, {Align} from 'shared/components/Loading';
 import React, {useEffect, useMemo, useRef, useState} from 'react';
-import {close, modalTypes, open} from 'shared/actions/modals';
-import {connect, ConnectedProps} from 'react-redux';
+import SearchableTableModal from 'shared/components/modals/SearchableTableModal';
 import {COUNT, createOrderIOMap} from 'shared/util/pagination';
 import {
 	activityAssetsListColumns,
 	detailsListColumns,
 } from 'shared/util/table-columns';
-import {getEventId} from '../../utils/activity-keys';
+import {
+	AssetSummaryType,
+	DXP_ASSET_TYPES,
+	getEventId,
+} from '../../utils/activity-keys';
 import {Option, Picker} from '@clayui/core';
 import {OrderedMap} from 'immutable';
-import {useLDPEnabled} from 'shared/hooks/useLDPEnabled';
+import {RangeKeyTimeRanges} from 'shared/util/constants';
+import {usePageConfig} from 'shared/context/pageConfig';
+import {useModal} from '@clayui/modal';
 import {useRequest} from 'shared/hooks/useRequest';
 
 export type PageAssetItem = {id: string; name: string};
@@ -40,8 +45,6 @@ export type BehaviorSelection = {
 	objectDefinitionName?: string;
 	selections: PageAssetSelection[];
 };
-
-type AssetSummaryType = {id: string; name: string};
 
 type SelectorType = 'page' | 'assetType';
 
@@ -78,29 +81,6 @@ const getCanonicalKey = (value: string): string =>
 
 const resolveApplicationId = (typeId: string): string =>
 	APPLICATION_ID_MAP[getCanonicalKey(typeId)] ?? 'ObjectEntry';
-
-// The canonical asset-summary type slug and localized label for each known DXP
-// applicationId. These are fixed: a DXP type is offered for every event it
-// supports, regardless of whether the channel has tracked activity for it.
-// Labels use literal Liferay.Language.get keys because it is a build-time macro
-// — it cannot take a variable key.
-
-const DXP_ASSET_TYPES: {
-	[applicationId: string]: AssetSummaryType & {label: string};
-} = {
-	Blog: {id: 'blogs', label: Liferay.Language.get('blogs'), name: 'blogs'},
-	Document: {
-		id: 'document',
-		label: Liferay.Language.get('documents-and-media'),
-		name: 'document',
-	},
-	Form: {id: 'forms', label: Liferay.Language.get('forms'), name: 'forms'},
-	WebContent: {
-		id: 'webContent',
-		label: Liferay.Language.get('web-content'),
-		name: 'webContent',
-	},
-};
 
 // A predefined DXP type id maps to its friendly label; every other type (e.g.
 // ObjectEntry object-definition names) shows the raw value returned by
@@ -163,11 +143,11 @@ const getCountColumn = (action?: string, actionLabel?: string) => {
 // list from the same activity/asset endpoint (which keys items by the same id
 // the activityKey stores).
 
-const getColumns = (groupId: string, countColumn: {[key: string]: any}) => [
+const getColumns = (countColumn: {[key: string]: any}) => [
 	activityAssetsListColumns.nameUrl,
 	countColumn,
 	{
-		...detailsListColumns.getDataSourceName(groupId),
+		...detailsListColumns.getDataSourceName(),
 		className: 'table-cell-expand',
 		sortable: false,
 	},
@@ -208,11 +188,7 @@ const AssetTypeTrigger = React.forwardRef<
 	</button>
 ));
 
-const connector = connect(null, {close, open});
-
-type PropsFromRedux = ConnectedProps<typeof connector>;
-
-interface ISelectPageAssetInputProps extends PropsFromRedux {
+interface ISelectPageAssetInputProps {
 	action?: string;
 	actionLabel?: string;
 
@@ -232,13 +208,15 @@ const SelectPageAssetInput: React.FC<ISelectPageAssetInputProps> = ({
 	actionLabel,
 	applicationId,
 	channelId,
-	close,
 	groupId,
 	objectDefinitionName,
 	onSelectionsChange,
-	open,
 	selectedItems = [],
 }) => {
+	const {ldpEnabled} = usePageConfig();
+
+	const assetsModal = useModal();
+
 	const isAssetOnly = !!action && ASSET_ONLY_ACTIONS.includes(action);
 
 	const [selectorType, setSelectorType] = useState<SelectorType>(
@@ -265,37 +243,33 @@ const SelectPageAssetInput: React.FC<ISelectPageAssetInputProps> = ({
 	// Object definitions only exist on LDP plans, so a non-LDP plan has no
 	// object-definition types to fetch — it offers just the fixed DXP types.
 
-	const ldpEnabled = useLDPEnabled({groupId});
-
-	const shouldRequestAssetTypes = ldpEnabled;
-
 	const {data: assetTypesData, loading} = useRequest<
 		{
 			channelId: string;
 			groupId: string;
 			page: number;
 			pageSize: number;
-			rangeKey: null;
+			rangeKey: number;
 		},
 		{items: AssetSummaryType[]}
 	>({
 		dataSourceFn: (variables) => API.assets.searchTypes(variables),
-		skipRequest: !shouldRequestAssetTypes,
+		skipRequest: !ldpEnabled,
 		variables: {
 			channelId,
 			groupId,
 			page: 1,
 			pageSize: 100,
-			rangeKey: null,
+			rangeKey: Number(RangeKeyTimeRanges.AllTime),
 		},
 	});
 
 	// All-or-nothing loading: while the (LDP-only) asset-summary-types request is
 	// in flight, the type picker shows a loading indicator instead of a partial
-	// list. Guarded by shouldRequestAssetTypes because useRequest leaves `loading`
+	// list. Guarded by ldpEnabled because useRequest leaves `loading`
 	// true when the request is skipped (non-LDP), which must not block the picker.
 
-	const isLoadingAssetTypes = shouldRequestAssetTypes && loading;
+	const isLoadingAssetTypes = ldpEnabled && loading;
 
 	const compatibleAssetTypes = useMemo(
 		() => getCompatibleAssetTypes(assetTypesData?.items ?? []),
@@ -339,7 +313,7 @@ const SelectPageAssetInput: React.FC<ISelectPageAssetInputProps> = ({
 			didPreselectRef.current ||
 			!applicationId ||
 			applicationId === 'Page' ||
-			(shouldRequestAssetTypes && !assetTypesData)
+			(ldpEnabled && !assetTypesData)
 		) {
 			return;
 		}
@@ -363,7 +337,6 @@ const SelectPageAssetInput: React.FC<ISelectPageAssetInputProps> = ({
 		assetTypesData,
 		compatibleAssetTypes,
 		objectDefinitionName,
-		shouldRequestAssetTypes,
 	]);
 
 	const isPage = !isAssetOnly && selectorType === 'page';
@@ -411,7 +384,7 @@ const SelectPageAssetInput: React.FC<ISelectPageAssetInputProps> = ({
 		});
 	};
 
-	const handleOpenModal = () => {
+	const getModalProps = () => {
 
 		// Pages and assets both list from the activity/asset endpoint, keyed by
 		// the same id the activityKey stores. currentApplicationId drives both
@@ -469,13 +442,12 @@ const SelectPageAssetInput: React.FC<ISelectPageAssetInputProps> = ({
 
 		const countColumn = getCountColumn(action, actionLabel);
 
-		open(modalTypes.SEARCHABLE_TABLE_MODAL, {
-			columns: getColumns(groupId, countColumn),
+		return {
+			columns: getColumns(countColumn),
 			dataSourceFn,
 			initialOrderIOMap: createOrderIOMap(COUNT),
 			initialSelectedItems: selectedItems,
 			noResultsIcon: 'web-content',
-			onClose: close,
 			onSubmit: (items: OrderedMap<string, PageAssetItem>) => {
 				emit(
 					items
@@ -485,16 +457,18 @@ const SelectPageAssetInput: React.FC<ISelectPageAssetInputProps> = ({
 						.toArray()
 				);
 
-				close();
+				assetsModal.onOpenChange(false);
 			},
 			orderByOptions: [{label: countColumn.label, value: COUNT}],
 			rowIdentifier: 'id',
-			submitMessage: Liferay.Language.get('select'),
+			submitMessage: Liferay.Language.get('add'),
 			title: isPage
-				? Liferay.Language.get('select-page')
-				: Liferay.Language.get('select-asset'),
-		});
+				? Liferay.Language.get('add-page')
+				: Liferay.Language.get('add-asset'),
+		};
 	};
+
+	const handleOpenModal = () => assetsModal.onOpenChange(true);
 
 	const handleSelectorTypeChange = (value: SelectorType) => {
 		const nextIsPage = value === 'page';
@@ -586,19 +560,23 @@ const SelectPageAssetInput: React.FC<ISelectPageAssetInputProps> = ({
 								}}
 							>
 								{selectedItems.map((item) => (
-									<Label
-										display="secondary"
+									<ClayLabel
+										closeButtonProps={{
+											'aria-label':
+												Liferay.Language.get('close'),
+											onClick: () =>
+												emit(
+													selectedItems.filter(
+														({id}) => id !== item.id
+													)
+												),
+										}}
+										displayType="secondary"
+										inverse
 										key={item.id}
-										onRemove={() =>
-											emit(
-												selectedItems.filter(
-													({id}) => id !== item.id
-												)
-											)
-										}
 									>
 										{item.name}
-									</Label>
+									</ClayLabel>
 								))}
 
 								<ClayButton
@@ -621,7 +599,11 @@ const SelectPageAssetInput: React.FC<ISelectPageAssetInputProps> = ({
 							displayType="secondary"
 							onClick={handleOpenModal}
 						>
-							{Liferay.Language.get('select')}
+							{`+ ${
+								isPage
+									? Liferay.Language.get('add-page')
+									: Liferay.Language.get('add-asset')
+							}`}
 						</ClayButton>
 					</Form.GroupItem>
 				</>
@@ -641,8 +623,16 @@ const SelectPageAssetInput: React.FC<ISelectPageAssetInputProps> = ({
 					</ClayButton>
 				</Form.GroupItem>
 			)}
+
+			{assetsModal.open && (
+				<SearchableTableModal
+					{...getModalProps()}
+					observer={assetsModal.observer}
+					onClose={() => assetsModal.onOpenChange(false)}
+				/>
+			)}
 		</>
 	);
 };
 
-export default connector(SelectPageAssetInput);
+export default SelectPageAssetInput;

@@ -11,6 +11,7 @@ import com.liferay.invitation.invite.members.exception.MemberRequestServiceConte
 import com.liferay.invitation.invite.members.model.MemberRequest;
 import com.liferay.invitation.invite.members.service.MemberRequestLocalService;
 import com.liferay.invitation.invite.members.service.MemberRequestService;
+import com.liferay.invitation.invite.members.service.persistence.MemberRequestUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.Team;
@@ -30,10 +31,16 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.RoleTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.test.util.TransactionTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
+import com.liferay.portal.test.log.LogCapture;
+import com.liferay.portal.test.log.LogEntry;
+import com.liferay.portal.test.log.LoggerTestUtil;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
+
+import java.util.List;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -105,10 +112,9 @@ public class MemberRequestServiceTest {
 		_addMemberRequests(
 			role.getRoleId(), 0, receiverUser, _getServiceContext(), user);
 
-		MemberRequest memberRequest =
-			_memberRequestLocalService.getMemberRequest(
-				_group.getGroupId(), receiverUser.getUserId(),
-				InviteMembersConstants.STATUS_PENDING);
+		MemberRequest memberRequest = _getMemberRequest(
+			_group.getGroupId(), receiverUser.getUserId(),
+			InviteMembersConstants.STATUS_PENDING);
 
 		Assert.assertEquals(role.getRoleId(), memberRequest.getInvitedRoleId());
 
@@ -117,7 +123,7 @@ public class MemberRequestServiceTest {
 		_addMemberRequests(
 			0, team.getTeamId(), receiverUser, _getServiceContext(), user);
 
-		memberRequest = _memberRequestLocalService.getMemberRequest(
+		memberRequest = _getMemberRequest(
 			_group.getGroupId(), receiverUser.getUserId(),
 			InviteMembersConstants.STATUS_PENDING);
 
@@ -138,44 +144,37 @@ public class MemberRequestServiceTest {
 	@Test
 	@TestInfo("LPD-106189")
 	public void testAddMemberRequestsWithInvalidURL() throws Exception {
-		User user = UserTestUtil.addGroupAdminUser(_group);
+		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
+				"com.liferay.portal.util.PortalImpl", LoggerTestUtil.WARN)) {
 
-		String url = "http://" + RandomTestUtil.randomString() + ".com";
+			User user = UserTestUtil.addGroupAdminUser(_group);
 
-		for (String invalidURL :
-				new String[] {url, RandomTestUtil.randomString() + ".com"}) {
+			_testAddMemberRequestsWithInvalidURL(
+				RandomTestUtil.randomString() + ".com", user);
 
-			for (String name :
-					new String[] {
-						"createAccountURL", "loginURL", "redirectURL"
-					}) {
+			String url = "http://" + RandomTestUtil.randomString() + ".com";
 
-				ServiceContext serviceContext = _getServiceContext();
-
-				serviceContext.setAttribute(name, invalidURL);
-
-				_testAddMemberRequests(
-					MemberRequestServiceContextException.class, 0, 0,
-					serviceContext, user);
-			}
+			_testAddMemberRequestsWithInvalidURL(url, user);
 
 			ServiceContext serviceContext = _getServiceContext();
 
-			serviceContext.setCurrentURL(invalidURL);
+			serviceContext.setAttribute("loginURL", url);
+			serviceContext.setPortalURL(url);
 
 			_testAddMemberRequests(
 				MemberRequestServiceContextException.class, 0, 0,
 				serviceContext, user);
+
+			List<LogEntry> logEntries = logCapture.getLogEntries();
+
+			for (LogEntry logEntry : logEntries) {
+				Assert.assertEquals(
+					"Redirect URL " + url + " is not allowed",
+					logEntry.getMessage());
+			}
+
+			Assert.assertEquals(logEntries.toString(), 10, logEntries.size());
 		}
-
-		ServiceContext serviceContext = _getServiceContext();
-
-		serviceContext.setAttribute("loginURL", url);
-		serviceContext.setPortalURL(url);
-
-		_testAddMemberRequests(
-			MemberRequestServiceContextException.class, 0, 0, serviceContext,
-			user);
 	}
 
 	private void _addMemberRequests(
@@ -190,6 +189,16 @@ public class MemberRequestServiceTest {
 				_group.getGroupId(), new long[] {receiverUser.getUserId()},
 				invitedRoleId, invitedTeamId, serviceContext);
 		}
+	}
+
+	private MemberRequest _getMemberRequest(
+			long groupId, long receiverUserId, int status)
+		throws Exception {
+
+		return TransactionTestUtil.invoke(
+			MemberRequestUtil.getPersistence(),
+			memberRequestPersistence -> memberRequestPersistence.findByG_R_S(
+				groupId, receiverUserId, status));
 	}
 
 	private ServiceContext _getServiceContext() throws Exception {
@@ -239,6 +248,39 @@ public class MemberRequestServiceTest {
 		Assert.assertFalse(
 			_memberRequestLocalService.hasPendingMemberRequest(
 				_group.getGroupId(), receiverUser.getUserId()));
+	}
+
+	private void _testAddMemberRequestsWithInvalidURL(
+			String invalidURL, User user)
+		throws Exception {
+
+		_testAddMemberRequestsWithInvalidURLAttribute(
+			invalidURL, "createAccountURL", user);
+		_testAddMemberRequestsWithInvalidURLAttribute(
+			invalidURL, "loginURL", user);
+		_testAddMemberRequestsWithInvalidURLAttribute(
+			invalidURL, "redirectURL", user);
+
+		ServiceContext serviceContext = _getServiceContext();
+
+		serviceContext.setCurrentURL(invalidURL);
+
+		_testAddMemberRequests(
+			MemberRequestServiceContextException.class, 0, 0, serviceContext,
+			user);
+	}
+
+	private void _testAddMemberRequestsWithInvalidURLAttribute(
+			String invalidURL, String name, User user)
+		throws Exception {
+
+		ServiceContext serviceContext = _getServiceContext();
+
+		serviceContext.setAttribute(name, invalidURL);
+
+		_testAddMemberRequests(
+			MemberRequestServiceContextException.class, 0, 0, serviceContext,
+			user);
 	}
 
 	@DeleteAfterTestRun

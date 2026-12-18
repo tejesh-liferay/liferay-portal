@@ -27,6 +27,7 @@ import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.reports.engine.console.model.Entry;
 import com.liferay.portal.reports.engine.console.status.ReportStatus;
 
+import java.io.InputStream;
 import java.io.Serializable;
 
 import java.util.Date;
@@ -78,16 +79,6 @@ public interface EntryLocalService
 			String emailDelivery, String portletId, String pageURL,
 			String reportName, String reportParameters,
 			ServiceContext serviceContext)
-		throws PortalException;
-
-	public void addEntryResources(
-			Entry entry, boolean addCommunityPermissions,
-			boolean addGuestPermissions)
-		throws PortalException;
-
-	public void addEntryResources(
-			Entry entry, String[] communityPermissions,
-			String[] guestPermissions)
 		throws PortalException;
 
 	/**
@@ -219,13 +210,15 @@ public interface EntryLocalService
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public Entry fetchEntry(long entryId);
 
-	public void generateReport(long entryId) throws PortalException;
-
 	public void generateReport(long entryId, String reportName)
 		throws PortalException;
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ActionableDynamicQuery getActionableDynamicQuery();
+
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+	public InputStream getAttachmentAsStream(long companyId, String fileName)
+		throws PortalException;
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public String[] getAttachmentsFileNames(Entry entry);
@@ -244,12 +237,6 @@ public interface EntryLocalService
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public List<Entry> getEntries(int start, int end);
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<Entry> getEntries(
-		long groupId, String definitionName, String userName, Date createDateGT,
-		Date createDateLT, boolean andSearch, int start, int end,
-		OrderByComparator<Entry> orderByComparator);
-
 	/**
 	 * Returns the number of entries.
 	 *
@@ -257,11 +244,6 @@ public interface EntryLocalService
 	 */
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getEntriesCount();
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getEntriesCount(
-		long groupId, String definitionName, String userName, Date createDateGT,
-		Date createDateLT, boolean andSearch);
 
 	/**
 	 * Returns the entry with the primary key.
@@ -320,4 +302,4 @@ public interface EntryLocalService
 		throws PortalException;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-2092253898
+// LIFERAY-SERVICE-BUILDER-HASH:2120580088

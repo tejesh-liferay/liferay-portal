@@ -18,7 +18,6 @@ import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.bean.BeanReference;
 import com.liferay.portal.kernel.cache.thread.local.ThreadLocalCachable;
-import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.increment.BufferedIncrement;
 import com.liferay.portal.kernel.increment.NumberIncrement;
@@ -45,6 +44,8 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.ServiceContextThreadLocal;
 import com.liferay.portal.kernel.service.persistence.UserPersistence;
+import com.liferay.portal.kernel.service.persistence.impl.TableMapper;
+import com.liferay.portal.kernel.service.persistence.impl.TableMapperFactory;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.GetterUtil;
@@ -60,7 +61,11 @@ import java.io.Serializable;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Provides the local service for accessing, adding, checking, deleting,
@@ -157,9 +162,11 @@ public class AssetTagLocalServiceImpl extends AssetTagLocalServiceBaseImpl {
 					null, userId, group.getGroupId(), name, serviceContext);
 			}
 
-			if (tag != null) {
-				tags.add(tag);
+			if (tag == null) {
+				continue;
 			}
+
+			tags.add(tag);
 		}
 
 		return tags;
@@ -296,6 +303,54 @@ public class AssetTagLocalServiceImpl extends AssetTagLocalServiceBaseImpl {
 	}
 
 	/**
+	 * Returns the asset tags of the asset entries, mapped by the primary key of
+	 * the asset entry. An asset entry without asset tags is left out of the
+	 * map.
+	 *
+	 * @param  entryIds the primary keys of the asset entries
+	 * @return the asset tags of the asset entries, mapped by the primary key of
+	 *         the asset entry
+	 */
+	@Override
+	public Map<Long, List<AssetTag>> getEntryTagsMap(long[] entryIds) {
+		Map<Long, List<AssetTag>> assetEntryTagsMap = new HashMap<>();
+
+		TableMapper<AssetEntry, AssetTag> tableMapper =
+			TableMapperFactory.getTableMapper(
+				"AssetEntries_AssetTags", "companyId", "entryId", "tagId",
+				assetEntryPersistence, assetTagPersistence);
+
+		Map<Long, long[]> assetEntryTagIdsMap = tableMapper.getRightPrimaryKeys(
+			entryIds);
+
+		Set<Serializable> assetTagIds = new HashSet<>();
+
+		for (long[] assetEntryTagIds : assetEntryTagIdsMap.values()) {
+			for (long assetTagId : assetEntryTagIds) {
+				assetTagIds.add(assetTagId);
+			}
+		}
+
+		Map<Serializable, AssetTag> assetTagsMap =
+			assetTagPersistence.fetchByPrimaryKeys(assetTagIds);
+
+		for (Map.Entry<Long, long[]> entry : assetEntryTagIdsMap.entrySet()) {
+			long[] assetEntryTagIds = entry.getValue();
+
+			if (assetEntryTagIds.length == 0) {
+				continue;
+			}
+
+			assetEntryTagsMap.put(
+				entry.getKey(),
+				TransformUtil.transformToList(
+					assetEntryTagIds, assetTagsMap::get));
+		}
+
+		return assetEntryTagsMap;
+	}
+
+	/**
 	 * Returns the asset tags in the group.
 	 *
 	 * @param  groupId the primary key of the group
@@ -304,19 +359,6 @@ public class AssetTagLocalServiceImpl extends AssetTagLocalServiceBaseImpl {
 	@Override
 	public List<AssetTag> getGroupTags(long groupId) {
 		return assetTagPersistence.findByGroupId(groupId);
-	}
-
-	/**
-	 * Returns a range of all the asset tags in the group.
-	 *
-	 * @param  groupId the primary key of the group
-	 * @param  start the lower bound of the range of asset tags
-	 * @param  end the upper bound of the range of asset tags (not inclusive)
-	 * @return the range of matching asset tags
-	 */
-	@Override
-	public List<AssetTag> getGroupTags(long groupId, int start, int end) {
-		return assetTagPersistence.findByGroupId(groupId, start, end);
 	}
 
 	/**
@@ -339,17 +381,6 @@ public class AssetTagLocalServiceImpl extends AssetTagLocalServiceBaseImpl {
 	}
 
 	/**
-	 * Returns the number of asset tags in the group.
-	 *
-	 * @param  groupId the primary key of the group
-	 * @return the number of asset tags in the group
-	 */
-	@Override
-	public int getGroupTagsCount(long groupId) {
-		return assetTagPersistence.countByGroupId(groupId);
-	}
-
-	/**
 	 * Returns the asset tags in the groups.
 	 *
 	 * @param  groupIds the primary keys of the groups
@@ -364,17 +395,6 @@ public class AssetTagLocalServiceImpl extends AssetTagLocalServiceBaseImpl {
 		}
 
 		return groupsTags;
-	}
-
-	/**
-	 * Returns the asset tag with the primary key.
-	 *
-	 * @param  tagId the primary key of the asset tag
-	 * @return the asset tag with the primary key
-	 */
-	@Override
-	public AssetTag getTag(long tagId) throws PortalException {
-		return assetTagPersistence.findByPrimaryKey(tagId);
 	}
 
 	/**
@@ -484,16 +504,6 @@ public class AssetTagLocalServiceImpl extends AssetTagLocalServiceBaseImpl {
 	}
 
 	/**
-	 * Returns the names of all the asset tags.
-	 *
-	 * @return the names of all the asset tags
-	 */
-	@Override
-	public String[] getTagNames() {
-		return getTagNames(getTags());
-	}
-
-	/**
 	 * Returns the names of the asset tags of the entity.
 	 *
 	 * @param  classNameId the class name ID of the entity
@@ -546,21 +556,6 @@ public class AssetTagLocalServiceImpl extends AssetTagLocalServiceBaseImpl {
 		}
 
 		return assetEntryPersistence.getAssetTags(entry.getEntryId());
-	}
-
-	@Override
-	public List<AssetTag> getTags(long groupId, long classNameId, String name) {
-		return assetTagFinder.findByG_C_N(
-			groupId, classNameId, name, QueryUtil.ALL_POS, QueryUtil.ALL_POS,
-			null);
-	}
-
-	@Override
-	public List<AssetTag> getTags(
-		long groupId, long classNameId, String name, int start, int end) {
-
-		return assetTagFinder.findByG_C_N(
-			groupId, classNameId, name, start, end, null);
 	}
 
 	/**

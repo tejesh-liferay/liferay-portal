@@ -101,9 +101,11 @@ public class GetObjectEntriesValuesStrutsAction implements StrutsAction {
 				themeDisplay.getLocale(), objectDefinition, objectEntry,
 				new HashSet<>());
 
-			if (resultJSONObject != null) {
-				resultJSONArray.put(resultJSONObject);
+			if (resultJSONObject == null) {
+				continue;
 			}
+
+			resultJSONArray.put(resultJSONObject);
 		}
 
 		ServletResponseUtil.write(
@@ -228,7 +230,7 @@ public class GetObjectEntriesValuesStrutsAction implements StrutsAction {
 					objectRelationship.getObjectDefinitionId2());
 
 			List<ObjectEntry> relatedObjectEntries =
-				_objectEntryService.getOneToManyObjectEntries(
+				_objectEntryService.getRelatedObjectEntries(
 					objectEntry.getGroupId(),
 					objectRelationship.getObjectRelationshipId(), null, false,
 					objectEntry.getObjectEntryId(), true, null, -1, -1, null);

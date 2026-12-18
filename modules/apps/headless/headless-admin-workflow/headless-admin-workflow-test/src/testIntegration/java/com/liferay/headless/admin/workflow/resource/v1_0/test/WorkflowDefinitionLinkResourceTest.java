@@ -12,7 +12,6 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
-import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.UserLocalServiceUtil;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
 import com.liferay.portal.kernel.test.rule.DataGuard;
@@ -120,6 +119,25 @@ public class WorkflowDefinitionLinkResourceTest
 	@Override
 	protected Long
 			testGetWorkflowDefinitionWorkflowDefinitionLinksPage_getWorkflowDefinitionId()
+		throws Exception {
+
+		return _kaleoDefinition.getKaleoDefinitionId();
+	}
+
+	@Override
+	protected WorkflowDefinitionLink
+			testGraphQLGetWorkflowDefinitionByExternalReferenceCodeWorkflowDefinitionLinksPageWorkflowDefinitionWorkflowDefinitionLink_addWorkflowDefinitionLink(
+				String externalReferenceCode,
+				WorkflowDefinitionLink workflowDefinitionLink)
+		throws Exception {
+
+		return testGetWorkflowDefinitionByExternalReferenceCodeWorkflowDefinitionLinksPage_addWorkflowDefinitionLink(
+			externalReferenceCode, workflowDefinitionLink);
+	}
+
+	@Override
+	protected Long
+			testGraphQLPostWorkflowDefinitionByExternalReferenceCodeWorkflowDefinitionLink_getWorkflowDefinitionId()
 		throws Exception {
 
 		return _kaleoDefinition.getKaleoDefinitionId();
@@ -240,9 +258,6 @@ public class WorkflowDefinitionLinkResourceTest
 			}
 		};
 	}
-
-	@Inject
-	private GroupLocalService _groupLocalService;
 
 	@DeleteAfterTestRun
 	private KaleoDefinition _kaleoDefinition;

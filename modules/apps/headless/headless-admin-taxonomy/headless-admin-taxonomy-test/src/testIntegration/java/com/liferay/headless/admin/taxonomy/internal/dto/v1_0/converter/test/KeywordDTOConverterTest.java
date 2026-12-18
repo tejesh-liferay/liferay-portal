@@ -14,6 +14,7 @@ import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryLocalServiceUtil;
 import com.liferay.headless.admin.taxonomy.dto.v1_0.AssetLibrary;
 import com.liferay.headless.admin.taxonomy.dto.v1_0.Keyword;
+import com.liferay.headless.admin.taxonomy.dto.v1_0.Project;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -56,16 +57,7 @@ public class KeywordDTOConverterTest {
 
 	@Before
 	public void setUp() throws Exception {
-		_depotEntry = DepotEntryLocalServiceUtil.addDepotEntry(
-			Collections.singletonMap(
-				LocaleUtil.getDefault(), RandomTestUtil.randomString()),
-			null, DepotConstants.TYPE_SPACE,
-			new ServiceContext() {
-				{
-					setCompanyId(TestPropsValues.getCompanyId());
-					setUserId(TestPropsValues.getUserId());
-				}
-			});
+		_depotEntry = _addDepotEntry(DepotConstants.TYPE_SPACE);
 
 		_depotEntryGroup = _depotEntry.getGroup();
 
@@ -93,9 +85,6 @@ public class KeywordDTOConverterTest {
 
 		AssetLibrary[] assetLibraries = keyword.getAssetLibraries();
 
-		Assert.assertEquals(
-			Arrays.toString(assetLibraries), 1, assetLibraries.length);
-
 		AssetLibrary assetLibrary = assetLibraries[0];
 
 		Assert.assertEquals(
@@ -103,6 +92,57 @@ public class KeywordDTOConverterTest {
 		Assert.assertEquals(
 			_depotEntryGroup.getExternalReferenceCode(),
 			assetLibrary.getExternalReferenceCode());
+
+		Assert.assertEquals(
+			Arrays.toString(assetLibraries), 1, assetLibraries.length);
+	}
+
+	@Test
+	public void testToDTOWithProjects() throws Exception {
+		_projectDepotEntry = _addDepotEntry(DepotConstants.TYPE_PROJECT);
+
+		Group projectDepotEntryGroup = _projectDepotEntry.getGroup();
+
+		AssetTag assetTag = _assetTagLocalService.addTag(
+			null, TestPropsValues.getUserId(), _group.getGroupId(),
+			RandomTestUtil.randomString(), _serviceContext);
+
+		_assetTagGroupRelLocalService.setAssetTagGroupRels(
+			assetTag.getTagId(),
+			new long[] {projectDepotEntryGroup.getGroupId()},
+			DepotConstants.TYPE_PROJECT);
+
+		Keyword keyword = _toDTO(assetTag);
+
+		AssetLibrary[] assetLibraries = keyword.getAssetLibraries();
+
+		Assert.assertEquals(
+			Arrays.toString(assetLibraries), 0, assetLibraries.length);
+
+		Project[] projects = keyword.getProjects();
+
+		Project project = projects[0];
+
+		Assert.assertEquals(
+			projectDepotEntryGroup.getGroupId(), (long)project.getId());
+		Assert.assertEquals(
+			projectDepotEntryGroup.getExternalReferenceCode(),
+			project.getExternalReferenceCode());
+
+		Assert.assertEquals(Arrays.toString(projects), 1, projects.length);
+	}
+
+	private DepotEntry _addDepotEntry(int depotEntryType) throws Exception {
+		return DepotEntryLocalServiceUtil.addDepotEntry(
+			Collections.singletonMap(
+				LocaleUtil.getDefault(), RandomTestUtil.randomString()),
+			null, depotEntryType,
+			new ServiceContext() {
+				{
+					setCompanyId(TestPropsValues.getCompanyId());
+					setUserId(TestPropsValues.getUserId());
+				}
+			});
 	}
 
 	private Keyword _toDTO(AssetTag assetTag) throws Exception {
@@ -134,6 +174,9 @@ public class KeywordDTOConverterTest {
 
 	@DeleteAfterTestRun
 	private Group _group;
+
+	@DeleteAfterTestRun
+	private DepotEntry _projectDepotEntry;
 
 	private ServiceContext _serviceContext;
 

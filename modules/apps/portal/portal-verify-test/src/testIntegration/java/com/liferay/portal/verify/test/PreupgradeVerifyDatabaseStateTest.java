@@ -168,7 +168,7 @@ public class PreupgradeVerifyDatabaseStateTest
 
 	@Test
 	public void testVerifyPreupgradeMissingColumnName() throws Exception {
-		alterColumnName("UserTracker", "companyId", "companyId_backup LONG");
+		alterColumnName("UserTracker", "companyId", "companyId_backup");
 
 		try (LogCapture logCapture = LoggerTestUtil.configureLog4JLogger(
 				PreupgradeVerifyDatabaseState.class.getName(),
@@ -187,8 +187,7 @@ public class PreupgradeVerifyDatabaseStateTest
 				exception.getMessage());
 		}
 		finally {
-			alterColumnName(
-				"UserTracker", "companyId_backup", "companyId LONG");
+			alterColumnName("UserTracker", "companyId_backup", "companyId");
 		}
 	}
 
@@ -231,10 +230,10 @@ public class PreupgradeVerifyDatabaseStateTest
 			catch (Exception exception) {
 				List<LogEntry> logEntries = logCapture.getLogEntries();
 
+				LogEntry logEntry = logEntries.get(0);
+
 				Assert.assertEquals(
 					logEntries.toString(), 1, logEntries.size());
-
-				LogEntry logEntry = logEntries.get(0);
 
 				String prefix = "A missing table was detected";
 
@@ -293,10 +292,10 @@ public class PreupgradeVerifyDatabaseStateTest
 			catch (Exception exception) {
 				List<LogEntry> logEntries = logCapture.getLogEntries();
 
+				LogEntry logEntry = logEntries.get(0);
+
 				Assert.assertEquals(
 					logEntries.toString(), 1, logEntries.size());
-
-				LogEntry logEntry = logEntries.get(0);
 
 				String prefix = "A missing table was detected";
 
@@ -511,8 +510,6 @@ public class PreupgradeVerifyDatabaseStateTest
 
 			List<LogEntry> logEntries = logCapture.getLogEntries();
 
-			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
-
 			LogEntry logEntry = logEntries.get(0);
 
 			Assert.assertEquals(
@@ -521,6 +518,8 @@ public class PreupgradeVerifyDatabaseStateTest
 					"Column ", getNormalizedName("city"),
 					" is not defined as VARCHAR(75) null for ",
 					getNormalizedName("Address"), _getPartitionSuffix()));
+
+			Assert.assertEquals(logEntries.toString(), 1, logEntries.size());
 		}
 		finally {
 			alterColumnType("Address", "city", "VARCHAR(75)");

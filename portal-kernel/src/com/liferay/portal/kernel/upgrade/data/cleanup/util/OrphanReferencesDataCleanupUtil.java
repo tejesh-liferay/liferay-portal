@@ -17,6 +17,7 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.service.RetryAcceptor;
 import com.liferay.portal.kernel.service.SQLStateAcceptor;
+import com.liferay.portal.kernel.upgrade.recorder.UpgradeSQLRecorder;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.StringUtil;
 
@@ -50,13 +51,15 @@ public class OrphanReferencesDataCleanupUtil {
 
 		if (firstIndexColumnNames != null) {
 			for (String columnName : columnNames) {
-				if (!firstIndexColumnNames.contains(
+				if (firstIndexColumnNames.contains(
 						StringUtil.toLowerCase(columnName))) {
 
-					safeCloseables.add(
-						db.addTemporaryIndex(
-							connection, tableName, false, columnName));
+					continue;
 				}
+
+				safeCloseables.add(
+					db.addTemporaryIndex(
+						connection, tableName, false, columnName));
 			}
 		}
 
@@ -107,6 +110,10 @@ public class OrphanReferencesDataCleanupUtil {
 
 			ResultSet resultSet = preparedStatement1.executeQuery()) {
 
+			if (!resultSet.next()) {
+				return;
+			}
+
 			if (!readOnly) {
 				_executeDelete(
 					connection,
@@ -122,7 +129,7 @@ public class OrphanReferencesDataCleanupUtil {
 				return;
 			}
 
-			while (resultSet.next()) {
+			do {
 				DataCleanupLoggingUtil.logDelete(
 					_log, resultSet.getLong("count"), readOnly, sourceTableName,
 					StringBundler.concat(
@@ -133,6 +140,7 @@ public class OrphanReferencesDataCleanupUtil {
 						String.join(", ", targetColumnNames), " from table ",
 						targetTableName));
 			}
+			while (resultSet.next());
 		}
 		finally {
 			for (SafeCloseable safeCloseable : safeCloseables) {
@@ -250,11 +258,18 @@ public class OrphanReferencesDataCleanupUtil {
 
 				retryCount++;
 
-				if (_log.isWarnEnabled()) {
-					_log.warn(
+				UpgradeSQLRecorder.removeFailedSQL(sqlException);
+
+				if (_log.isDebugEnabled()) {
+					_log.debug(
 						"Retrying delete after a database deadlock: " +
 							deleteSQL,
 						sqlException);
+				}
+				else if (_log.isInfoEnabled()) {
+					_log.info(
+						"Retrying delete after a database deadlock: " +
+							deleteSQL);
 				}
 
 				try {
@@ -289,18 +304,19 @@ public class OrphanReferencesDataCleanupUtil {
 			while (resultSet.next()) {
 				String indexName = resultSet.getString("INDEX_NAME");
 
-				if (indexName == null) {
+				if ((indexName == null) ||
+					(resultSet.getShort("ORDINAL_POSITION") != 1)) {
+
 					continue;
 				}
 
-				if (resultSet.getShort("ORDINAL_POSITION") == 1) {
-					String columnName = resultSet.getString("COLUMN_NAME");
+				String columnName = resultSet.getString("COLUMN_NAME");
 
-					if (columnName != null) {
-						firstIndexColumnNames.add(
-							StringUtil.lowerCase(columnName));
-					}
+				if (columnName == null) {
+					continue;
 				}
+
+				firstIndexColumnNames.add(StringUtil.lowerCase(columnName));
 			}
 		}
 
@@ -473,8 +489,7 @@ public class OrphanReferencesDataCleanupUtil {
 		OrphanReferencesDataCleanupUtil.class);
 
 	private static final List<String> _excludedTableNames = new ArrayList<>(
-		Arrays.asList(
-			"Audit_AuditEvent", "CyrusUser", "CyrusVirtual", "SystemEvent"));
+		Arrays.asList("Audit_AuditEvent", "SystemEvent"));
 	private static final List<String> _normalizedExcludedTableNames =
 		new ArrayList<>();
 	private static final RetryAcceptor _retryAcceptor = new SQLStateAcceptor();

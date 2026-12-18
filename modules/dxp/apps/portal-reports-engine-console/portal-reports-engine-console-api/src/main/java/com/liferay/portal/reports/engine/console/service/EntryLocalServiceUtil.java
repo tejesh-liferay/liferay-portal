@@ -13,6 +13,7 @@ import com.liferay.portal.kernel.module.service.Snapshot;
 import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.reports.engine.console.model.Entry;
 
+import java.io.InputStream;
 import java.io.Serializable;
 
 import java.util.List;
@@ -64,24 +65,6 @@ public class EntryLocalServiceUtil {
 			userId, groupId, definitionId, format, schedulerRequest, startDate,
 			endDate, repeating, recurrence, emailNotifications, emailDelivery,
 			portletId, pageURL, reportName, reportParameters, serviceContext);
-	}
-
-	public static void addEntryResources(
-			Entry entry, boolean addCommunityPermissions,
-			boolean addGuestPermissions)
-		throws PortalException {
-
-		getService().addEntryResources(
-			entry, addCommunityPermissions, addGuestPermissions);
-	}
-
-	public static void addEntryResources(
-			Entry entry, String[] communityPermissions,
-			String[] guestPermissions)
-		throws PortalException {
-
-		getService().addEntryResources(
-			entry, communityPermissions, guestPermissions);
 	}
 
 	/**
@@ -239,10 +222,6 @@ public class EntryLocalServiceUtil {
 		return getService().fetchEntry(entryId);
 	}
 
-	public static void generateReport(long entryId) throws PortalException {
-		getService().generateReport(entryId);
-	}
-
 	public static void generateReport(long entryId, String reportName)
 		throws PortalException {
 
@@ -253,6 +232,13 @@ public class EntryLocalServiceUtil {
 		getActionableDynamicQuery() {
 
 		return getService().getActionableDynamicQuery();
+	}
+
+	public static InputStream getAttachmentAsStream(
+			long companyId, String fileName)
+		throws PortalException {
+
+		return getService().getAttachmentAsStream(companyId, fileName);
 	}
 
 	public static String[] getAttachmentsFileNames(Entry entry) {
@@ -274,17 +260,6 @@ public class EntryLocalServiceUtil {
 		return getService().getEntries(start, end);
 	}
 
-	public static List<Entry> getEntries(
-		long groupId, String definitionName, String userName,
-		java.util.Date createDateGT, java.util.Date createDateLT,
-		boolean andSearch, int start, int end,
-		OrderByComparator<Entry> orderByComparator) {
-
-		return getService().getEntries(
-			groupId, definitionName, userName, createDateGT, createDateLT,
-			andSearch, start, end, orderByComparator);
-	}
-
 	/**
 	 * Returns the number of entries.
 	 *
@@ -292,16 +267,6 @@ public class EntryLocalServiceUtil {
 	 */
 	public static int getEntriesCount() {
 		return getService().getEntriesCount();
-	}
-
-	public static int getEntriesCount(
-		long groupId, String definitionName, String userName,
-		java.util.Date createDateGT, java.util.Date createDateLT,
-		boolean andSearch) {
-
-		return getService().getEntriesCount(
-			groupId, definitionName, userName, createDateGT, createDateLT,
-			andSearch);
 	}
 
 	/**
@@ -392,4 +357,4 @@ public class EntryLocalServiceUtil {
 		new Snapshot<>(EntryLocalServiceUtil.class, EntryLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1844110257
+// LIFERAY-SERVICE-BUILDER-HASH:1253277509

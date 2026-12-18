@@ -27,6 +27,7 @@ import com.liferay.portal.kernel.servlet.taglib.BaseDynamicInclude;
 import com.liferay.portal.kernel.servlet.taglib.DynamicInclude;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.HtmlUtil;
 import com.liferay.portal.kernel.util.HttpComponentsUtil;
 import com.liferay.portal.kernel.util.ParamUtil;
 import com.liferay.portal.kernel.util.Portal;
@@ -51,7 +52,10 @@ import org.osgi.service.component.annotations.Reference;
 /**
  * @author David Truong
  */
-@Component(service = DynamicInclude.class)
+@Component(
+	property = "dynamic.include.key=/html/common/themes/body_top.jsp#post",
+	service = DynamicInclude.class
+)
 public class CTPreviewIndicatorDynamicInclude extends BaseDynamicInclude {
 
 	@Override
@@ -136,7 +140,7 @@ public class CTPreviewIndicatorDynamicInclude extends BaseDynamicInclude {
 				writer.write(
 					_language.format(
 						themeDisplay.getLocale(), "viewing-x",
-						previewCTCollection.getName()));
+						HtmlUtil.escape(previewCTCollection.getName()), false));
 			}
 
 			writer.write("</span></button></div>");
@@ -156,12 +160,6 @@ public class CTPreviewIndicatorDynamicInclude extends BaseDynamicInclude {
 		catch (JspException | PortalException exception) {
 			ReflectionUtil.throwException(exception);
 		}
-	}
-
-	@Override
-	public void register(DynamicIncludeRegistry dynamicIncludeRegistry) {
-		dynamicIncludeRegistry.register(
-			"/html/common/themes/body_top.jsp#post");
 	}
 
 	private Map<String, Object> _getReactData(

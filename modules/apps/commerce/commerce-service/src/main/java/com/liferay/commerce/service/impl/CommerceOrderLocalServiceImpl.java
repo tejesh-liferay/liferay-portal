@@ -25,12 +25,16 @@ import com.liferay.commerce.discount.service.CommerceDiscountUsageEntryLocalServ
 import com.liferay.commerce.discount.validator.helper.CommerceDiscountValidatorHelper;
 import com.liferay.commerce.exception.CommerceOrderAccountLimitException;
 import com.liferay.commerce.exception.CommerceOrderDateException;
+import com.liferay.commerce.exception.CommerceOrderPaymentMethodException;
 import com.liferay.commerce.exception.CommerceOrderPurchaseOrderNumberException;
 import com.liferay.commerce.exception.CommerceOrderRequestedDeliveryDateException;
+import com.liferay.commerce.exception.CommerceOrderStatusException;
 import com.liferay.commerce.exception.GuestCartMaxAllowedException;
-import com.liferay.commerce.internal.order.comparator.CommerceOrderModifiedDateComparator;
+import com.liferay.commerce.exception.NoSuchOrderException;
+import com.liferay.commerce.internal.util.CommerceAddressUtil;
 import com.liferay.commerce.model.CommerceAddress;
 import com.liferay.commerce.model.CommerceOrder;
+import com.liferay.commerce.model.CommerceOrderAttachment;
 import com.liferay.commerce.model.CommerceOrderItem;
 import com.liferay.commerce.model.CommerceOrderTable;
 import com.liferay.commerce.model.CommerceOrderType;
@@ -63,6 +67,7 @@ import com.liferay.commerce.service.CommerceOrderPaymentLocalService;
 import com.liferay.commerce.service.CommerceOrderTypeLocalService;
 import com.liferay.commerce.service.CommerceShippingOptionAccountEntryRelService;
 import com.liferay.commerce.service.base.CommerceOrderLocalServiceBaseImpl;
+import com.liferay.commerce.service.persistence.CommerceOrderAttachmentPersistence;
 import com.liferay.commerce.service.persistence.CommerceOrderItemPersistence;
 import com.liferay.commerce.service.persistence.CommerceShippingMethodPersistence;
 import com.liferay.commerce.shipping.engine.fixed.model.CommerceShippingFixedOption;
@@ -73,6 +78,7 @@ import com.liferay.commerce.util.CommerceOrderThreadLocal;
 import com.liferay.commerce.util.CommerceShippingEngineRegistry;
 import com.liferay.commerce.util.CommerceUtil;
 import com.liferay.commerce.util.comparator.CommerceShippingMethodPriorityComparator;
+import com.liferay.document.library.kernel.exception.NoSuchFileEntryException;
 import com.liferay.document.library.kernel.util.DLAppHelperThreadLocal;
 import com.liferay.expando.kernel.service.ExpandoRowLocalService;
 import com.liferay.petra.sql.dsl.DSLQueryFactoryUtil;
@@ -351,6 +357,9 @@ public class CommerceOrderLocalServiceImpl
 		}
 
 		if (Validator.isNotNull(commercePaymentMethodKey)) {
+			_validateCommercePaymentMethodKey(
+				commercePaymentMethodKey, StringPool.BLANK, groupId);
+
 			commerceOrder.setCommercePaymentMethodKey(commercePaymentMethodKey);
 		}
 		else {
@@ -490,6 +499,11 @@ public class CommerceOrderLocalServiceImpl
 
 		// Add
 
+		CommerceAddressUtil.validateCommerceAddress(
+			commerceAccountId, billingAddressId, 0);
+		CommerceAddressUtil.validateCommerceAddress(
+			commerceAccountId, shippingAddressId, 0);
+
 		commerceOrder = commerceOrderLocalService.addCommerceOrder(
 			userId, groupId, billingAddressId, commerceAccountId,
 			commerceCurrencyCode, commerceOrderTypeId, commerceShippingMethodId,
@@ -562,6 +576,20 @@ public class CommerceOrderLocalServiceImpl
 			commerceOrderId);
 
 		LocalRepository localRepository = commerceOrder.getLocalRepository();
+
+		FileEntry fileEntry = localRepository.getFileEntry(
+			attachmentFileEntryId);
+		Folder folder = commerceOrder.getFolder(localRepository);
+
+		if ((folder == null) ||
+			(fileEntry.getFolderId() != folder.getFolderId()) ||
+			_hasCommerceOrderAttachment(
+				commerceOrderId, attachmentFileEntryId)) {
+
+			throw new NoSuchFileEntryException(
+				"No DLFileEntry exists with the primary key " +
+					attachmentFileEntryId);
+		}
 
 		localRepository.deleteFileEntry(attachmentFileEntryId);
 	}
@@ -641,15 +669,6 @@ public class CommerceOrderLocalServiceImpl
 		}
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x), delete by commerceAccountId
-	 */
-	@Deprecated
-	@Override
-	public void deleteCommerceOrders(long userId, Date date, int status) {
-		commerceOrderPersistence.removeByU_LtC_O(userId, date, status);
-	}
-
 	@Override
 	public void deleteCommerceOrdersByAccountId(
 			long commerceAccountId, Date date, int status)
@@ -692,19 +711,6 @@ public class CommerceOrderLocalServiceImpl
 		return commerceOrder;
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	@Override
-	public CommerceOrder fetchCommerceOrder(
-		long commerceAccountId, long groupId, int orderStatus) {
-
-		return commerceOrderPersistence.fetchByG_C_O_First(
-			groupId, commerceAccountId, orderStatus,
-			CommerceOrderModifiedDateComparator.getInstance(false));
-	}
-
 	@Override
 	public CommerceOrder fetchCommerceOrder(
 		long commerceAccountId, long groupId, long userId, int orderStatus) {
@@ -735,15 +741,6 @@ public class CommerceOrderLocalServiceImpl
 
 		return commerceOrderFinder.findByG_O(
 			groupId, orderStatuses, start, end);
-	}
-
-	@Override
-	public List<CommerceOrder> getCommerceOrders(
-		long groupId, long commerceAccountId, int start, int end,
-		OrderByComparator<CommerceOrder> orderByComparator) {
-
-		return commerceOrderPersistence.findByG_C(
-			groupId, commerceAccountId, start, end, orderByComparator);
 	}
 
 	@Override
@@ -798,46 +795,12 @@ public class CommerceOrderLocalServiceImpl
 	}
 
 	@Override
-	public List<CommerceOrder> getCommerceOrders(
-		long groupId, String commercePaymentMethodKey) {
-
-		return commerceOrderPersistence.findByG_CP(
-			groupId, commercePaymentMethodKey);
-	}
-
-	@Override
-	public List<CommerceOrder> getCommerceOrdersByBillingAddress(
-		long billingAddressId) {
-
-		return commerceOrderPersistence.findByBillingAddressId(
-			billingAddressId);
-	}
-
-	@Override
 	public List<CommerceOrder> getCommerceOrdersByCommerceAccountId(
 		long commerceAccountId, int start, int end,
 		OrderByComparator<CommerceOrder> orderByComparator) {
 
 		return commerceOrderPersistence.findByCommerceAccountId(
 			commerceAccountId, start, end, orderByComparator);
-	}
-
-	@Override
-	public List<CommerceOrder> getCommerceOrdersByShippingAddress(
-		long shippingAddressId) {
-
-		return commerceOrderPersistence.findByShippingAddressId(
-			shippingAddressId);
-	}
-
-	@Override
-	public int getCommerceOrdersCount(long groupId) {
-		return commerceOrderPersistence.countByGroupId(groupId);
-	}
-
-	@Override
-	public int getCommerceOrdersCount(long groupId, long commerceAccountId) {
-		return commerceOrderPersistence.countByG_C(groupId, commerceAccountId);
 	}
 
 	@Override
@@ -882,59 +845,25 @@ public class CommerceOrderLocalServiceImpl
 			commerceShipmentId, start, end);
 	}
 
-	/**
-	 * @deprecated As of Mueller (7.2.x)
-	 */
-	@Deprecated
-	@Override
-	public List<CommerceOrder> getUserCommerceOrders(
-		long groupId, long userId, long commerceAccountId, Integer orderStatus,
-		boolean excludeOrderStatus, String keywords, int start, int end) {
-
-		try {
-			Group group = _groupLocalService.getGroup(groupId);
-
-			return commerceOrderLocalService.getCommerceOrders(
-				group.getCompanyId(), groupId, new long[] {commerceAccountId},
-				keywords, new int[] {CommerceOrderConstants.ORDER_STATUS_OPEN},
-				false, start, end);
-		}
-		catch (PortalException portalException) {
-			_log.error(portalException);
-		}
-
-		return Collections.emptyList();
-	}
-
-	/**
-	 * @deprecated As of Mueller (7.2.x)
-	 */
-	@Deprecated
-	@Override
-	public int getUserCommerceOrdersCount(
-		long groupId, long userId, long commerceAccountId, Integer orderStatus,
-		boolean excludeOrderStatus, String keywords) {
-
-		try {
-			Group group = _groupLocalService.getGroup(groupId);
-
-			return (int)commerceOrderLocalService.getCommerceOrdersCount(
-				group.getCompanyId(), groupId, new long[] {commerceAccountId},
-				keywords, new int[] {CommerceOrderConstants.ORDER_STATUS_OPEN},
-				false);
-		}
-		catch (PortalException portalException) {
-			_log.error(portalException);
-		}
-
-		return 0;
-	}
-
 	@Override
 	public void mergeGuestCommerceOrder(
 			long userId, long guestCommerceOrderId, long userCommerceOrderId,
 			CommerceContext commerceContext, ServiceContext serviceContext)
 		throws PortalException {
+
+		CommerceOrder guestCommerceOrder =
+			commerceOrderPersistence.findByPrimaryKey(guestCommerceOrderId);
+
+		if (!guestCommerceOrder.isGuestOrder()) {
+			throw new NoSuchOrderException();
+		}
+
+		CommerceOrder userCommerceOrder =
+			commerceOrderPersistence.findByPrimaryKey(userCommerceOrderId);
+
+		if (!guestCommerceOrder.isOpen() || !userCommerceOrder.isOpen()) {
+			throw new CommerceOrderStatusException();
+		}
 
 		List<CommerceOrderItem> guestCommerceOrderItems =
 			_commerceOrderItemPersistence.findByCommerceOrderId(
@@ -1312,6 +1241,10 @@ public class CommerceOrderLocalServiceImpl
 		CommerceOrder commerceOrder = commerceOrderPersistence.findByPrimaryKey(
 			commerceOrderId);
 
+		_validateCommerceAddresses(
+			billingAddressId, commerceOrder.getCommerceAccountId(),
+			commerceOrder, commerceOrder.getShippingAddressId());
+
 		commerceOrder.setBillingAddressId(billingAddressId);
 
 		return commerceOrderPersistence.update(commerceOrder);
@@ -1424,6 +1357,10 @@ public class CommerceOrderLocalServiceImpl
 			commerceOrder.setUserId(user.getUserId());
 			commerceOrder.setUserName(user.getFullName());
 		}
+
+		_validateCommerceAddresses(
+			billingAddressId, commerceAccountId, commerceOrder,
+			shippingAddressId);
 
 		commerceOrder.setExternalReferenceCode(externalReferenceCode);
 		commerceOrder.setBillingAddressId(billingAddressId);
@@ -1767,6 +1704,10 @@ public class CommerceOrderLocalServiceImpl
 		CommerceOrder commerceOrder = commerceOrderPersistence.findByPrimaryKey(
 			commerceOrderId);
 
+		_validateCommerceAddresses(
+			billingAddressId, commerceOrder.getCommerceAccountId(),
+			commerceOrder, shippingAddressId);
+
 		commerceOrder.setExternalReferenceCode(externalReferenceCode);
 
 		CommerceChannel commerceChannel =
@@ -1789,6 +1730,11 @@ public class CommerceOrderLocalServiceImpl
 		_setAccountDefaultShippingOption(commerceChannel, commerceOrder, user);
 
 		commerceOrder.setAdvanceStatus(advanceStatus);
+
+		_validateCommercePaymentMethodKey(
+			commercePaymentMethodKey,
+			commerceOrder.getCommercePaymentMethodKey(),
+			commerceOrder.getGroupId());
 
 		commerceOrder.setCommercePaymentMethodKey(commercePaymentMethodKey);
 
@@ -2017,6 +1963,11 @@ public class CommerceOrderLocalServiceImpl
 		CommerceOrder commerceOrder = commerceOrderPersistence.findByPrimaryKey(
 			commerceOrderId);
 
+		_validateCommercePaymentMethodKey(
+			commercePaymentMethodKey,
+			commerceOrder.getCommercePaymentMethodKey(),
+			commerceOrder.getGroupId());
+
 		commerceOrder.setCommercePaymentMethodKey(commercePaymentMethodKey);
 
 		return commerceOrderPersistence.update(commerceOrder);
@@ -2220,6 +2171,11 @@ public class CommerceOrderLocalServiceImpl
 
 		CommerceOrder commerceOrder = commerceOrderPersistence.findByPrimaryKey(
 			commerceOrderId);
+
+		_validateCommerceAddresses(
+			commerceOrder.getBillingAddressId(),
+			commerceOrder.getCommerceAccountId(), commerceOrder,
+			shippingAddressId);
 
 		commerceOrder.setShippingAddressId(shippingAddressId);
 
@@ -2611,6 +2567,21 @@ public class CommerceOrderLocalServiceImpl
 		}
 
 		return commerceOrder.getUserId();
+	}
+
+	private boolean _hasCommerceOrderAttachment(
+		long commerceOrderId, long fileEntryId) {
+
+		for (CommerceOrderAttachment commerceOrderAttachment :
+				_commerceOrderAttachmentPersistence.findByCommerceOrderId(
+					commerceOrderId)) {
+
+			if (commerceOrderAttachment.getFileEntryId() == fileEntryId) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private boolean _hasWorkflowDefinition(long groupId, long typePK)
@@ -3119,14 +3090,16 @@ public class CommerceOrderLocalServiceImpl
 				}
 			}
 
-			if (defaultCommerceShippingOption != null) {
-				commerceOrder.setCommerceShippingMethodId(
-					commerceShippingMethod.getCommerceShippingMethodId());
-				commerceOrder.setShippingAmount(
-					defaultCommerceShippingOption.getAmount());
-				commerceOrder.setShippingOptionName(
-					defaultCommerceShippingOption.getKey());
+			if (defaultCommerceShippingOption == null) {
+				continue;
 			}
+
+			commerceOrder.setCommerceShippingMethodId(
+				commerceShippingMethod.getCommerceShippingMethodId());
+			commerceOrder.setShippingAmount(
+				defaultCommerceShippingOption.getAmount());
+			commerceOrder.setShippingOptionName(
+				defaultCommerceShippingOption.getKey());
 		}
 	}
 
@@ -3383,6 +3356,12 @@ public class CommerceOrderLocalServiceImpl
 		if (commerceAddressId > 0) {
 			commerceAddress = _commerceAddressLocalService.getCommerceAddress(
 				commerceAddressId);
+		}
+
+		if ((commerceAddress != null) &&
+			CommerceAddressUtil.isCommerceAddress(
+				commerceOrder.getCommerceAccountId(), commerceAddress,
+				commerceOrderId)) {
 
 			commerceAddress =
 				_commerceAddressLocalService.updateCommerceAddress(
@@ -3475,6 +3454,24 @@ public class CommerceOrderLocalServiceImpl
 		}
 	}
 
+	private void _validateCommerceAddresses(
+			long billingAddressId, long commerceAccountId,
+			CommerceOrder commerceOrder, long shippingAddressId)
+		throws PortalException {
+
+		if (billingAddressId != commerceOrder.getBillingAddressId()) {
+			CommerceAddressUtil.validateCommerceAddress(
+				commerceAccountId, billingAddressId,
+				commerceOrder.getCommerceOrderId());
+		}
+
+		if (shippingAddressId != commerceOrder.getShippingAddressId()) {
+			CommerceAddressUtil.validateCommerceAddress(
+				commerceAccountId, shippingAddressId,
+				commerceOrder.getCommerceOrderId());
+		}
+	}
+
 	private void _validateCommerceChannelAccount(
 			long commerceChannelGroupId, long accountEntryId)
 		throws PortalException {
@@ -3499,6 +3496,30 @@ public class CommerceOrderLocalServiceImpl
 			throw new NoSuchChannelAccountEntryRelException(
 				"This commerce account is not eligible for this commerce " +
 					"channel");
+		}
+	}
+
+	private void _validateCommercePaymentMethodKey(
+			String commercePaymentMethodKey,
+			String currentCommercePaymentMethodKey, long groupId)
+		throws PortalException {
+
+		if (Validator.isNull(commercePaymentMethodKey) ||
+			commercePaymentMethodKey.equals(currentCommercePaymentMethodKey)) {
+
+			return;
+		}
+
+		CommercePaymentMethodGroupRel commercePaymentMethodGroupRel =
+			_commercePaymentMethodGroupRelLocalService.
+				fetchCommercePaymentMethodGroupRel(
+					groupId, commercePaymentMethodKey);
+
+		if ((commercePaymentMethodGroupRel == null) ||
+			!commercePaymentMethodGroupRel.isActive()) {
+
+			throw new CommerceOrderPaymentMethodException(
+				"Invalid payment method key " + commercePaymentMethodKey);
 		}
 	}
 
@@ -3547,6 +3568,10 @@ public class CommerceOrderLocalServiceImpl
 
 	@Reference
 	private CommerceModelAttributesProvider _commerceModelAttributesProvider;
+
+	@Reference
+	private CommerceOrderAttachmentPersistence
+		_commerceOrderAttachmentPersistence;
 
 	private CommerceOrderConfiguration _commerceOrderConfiguration;
 

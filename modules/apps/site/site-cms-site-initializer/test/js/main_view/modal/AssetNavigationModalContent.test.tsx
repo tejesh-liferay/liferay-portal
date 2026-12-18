@@ -11,8 +11,13 @@ import {fireEvent, render, screen} from '@testing-library/react';
 import React from 'react';
 
 import {IAssetObjectEntry} from '../../../../src/main/resources/META-INF/resources/js/common/types/AssetType';
+import CommentService from '../../../../src/main/resources/META-INF/resources/js/content_editor/services/CommentService';
 import AssetNavigationModalContent from '../../../../src/main/resources/META-INF/resources/js/main_view/modal/asset_navigation_view/AssetNavigationModalContent';
 import {addParams} from '../../__mocks__/frontend-js-web';
+
+jest.mock('@ckeditor/ckeditor5-react', () => ({
+	CKEditor: () => <div />,
+}));
 
 const ACTIONS = {
 	get: {href: '/link-to-get-action', method: 'GET'},
@@ -250,21 +255,67 @@ describe('AssetNavigationModalContent', () => {
 			expect(screen.getByText('add-comment')).toBeInTheDocument();
 		});
 
-		it('comment panel is hidden if sharing item has no permission', () => {
+		it('comments panel is read-only if sharing item has no comment permission', () => {
+			addParams.mockReturnValue('/my-random-add-url?someParams');
+
 			const {getByLabelText, queryByText} = renderComponentInSharing({
 				...DEFAULT_PROPS,
 				items: [item1, item2, sharingItem],
 			});
 
-			expect(getByLabelText('show-comments')).toBeInTheDocument();
+			fireEvent.click(getByLabelText('previous'));
+
+			fireEvent.click(getByLabelText('show-comments'));
+
+			expect(queryByText('add-comment')).not.toBeInTheDocument();
+			expect(
+				screen.getByText('you-do-not-have-permission-to-add-comments')
+			).toBeInTheDocument();
 
 			fireEvent.click(getByLabelText('previous'));
 
-			expect(queryByText('show-comments')).not.toBeInTheDocument();
+			expect(screen.getByText('add-comment')).toBeInTheDocument();
+			expect(
+				queryByText('you-do-not-have-permission-to-add-comments')
+			).not.toBeInTheDocument();
+		});
 
-			fireEvent.click(getByLabelText('previous'));
+		it('does not tell that there are no comments while the comments of the next item are loading', async () => {
+			addParams.mockImplementation(
+				(params: {classPK: number}, url: string) =>
+					`${url}?classPK=${params.classPK}`
+			);
 
-			expect(getByLabelText('show-comments')).toBeInTheDocument();
+			jest.spyOn(CommentService, 'getComments').mockImplementation(
+				({url}: {url: string}) =>
+					url.endsWith(String(item1.embedded.id))
+						? Promise.resolve({data: []} as any)
+						: new Promise(() => {})
+			);
+
+			renderComponentInSharing({
+				...DEFAULT_PROPS,
+				additionalProps: {
+					...DEFAULT_PROPS.additionalProps,
+					commentsProps: {
+						...DEFAULT_PROPS.additionalProps.commentsProps,
+						comments: undefined,
+						getCommentsURL: '/get-comments',
+					},
+				} as any,
+			});
+
+			fireEvent.click(screen.getByLabelText('show-comments'));
+
+			expect(
+				await screen.findByText('there-are-no-comments-yet')
+			).toBeInTheDocument();
+
+			fireEvent.click(screen.getByLabelText('next'));
+
+			expect(
+				screen.queryByText('there-are-no-comments-yet')
+			).not.toBeInTheDocument();
 		});
 	});
 });

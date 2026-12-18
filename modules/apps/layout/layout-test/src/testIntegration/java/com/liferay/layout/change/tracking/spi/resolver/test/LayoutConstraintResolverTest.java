@@ -107,7 +107,8 @@ public class LayoutConstraintResolverTest {
 				LayoutFriendlyURL layoutFriendlyURL =
 					_layoutFriendlyURLLocalService.fetchLayoutFriendlyURL(
 						layout.getPlid(),
-						LocaleUtil.toLanguageId(LocaleUtil.getSiteDefault()));
+						LocaleUtil.toLanguageId(LocaleUtil.getSiteDefault()),
+						true);
 
 				Assert.assertEquals(
 					resolvedLayout.getFriendlyURL(),
@@ -139,12 +140,14 @@ public class LayoutConstraintResolverTest {
 					conflictInfoMap.entrySet()) {
 
 				for (ConflictInfo conflictInfo : entry.getValue()) {
-					if (!conflictInfo.isResolved()) {
-						ClassName className =
-							_classNameLocalService.getClassName(entry.getKey());
-
-						unresolvedClassNames.add(className.getValue());
+					if (conflictInfo.isResolved()) {
+						continue;
 					}
+
+					ClassName className = _classNameLocalService.getClassName(
+						entry.getKey());
+
+					unresolvedClassNames.add(className.getValue());
 				}
 			}
 

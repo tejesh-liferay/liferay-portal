@@ -1,8 +1,22 @@
-import {ACTIVITY_KEY, Conjunctions, TIME_PERIOD_OPTIONS} from './constants';
-import {createNewGroup} from './utils';
+import {
+	ACTIVITY_KEY,
+	Conjunctions,
+	EVER,
+	FunctionalOperators,
+	INPUT_DATE_FORMAT,
+	RelationalOperators,
+	SINCE,
+	TIME_CONJUNCTION_OPTIONS,
+	TIME_PERIOD_OPTIONS,
+} from './constants';
+import {createNewGroup, parseActivityKey} from './utils';
+import {Criterion} from './types';
 import {CustomValue} from 'shared/util/records';
+import {formatUTCDate} from 'shared/util/date';
 import {fromJS, List, Map} from 'immutable';
+import {ILifecycleDetail} from 'shared/api/lifecycle';
 import {isArray} from 'lodash';
+import {sub} from 'shared/util/lang';
 
 /**
  * Create the valueIMap for a custom input.
@@ -128,6 +142,151 @@ export const getActivityKeysFromValue = (valueIMap: CustomValue): string[] => {
 };
 
 /**
+ * The applicationId of a behavior: the one in its first activityKey when it
+ * targets specific assets, otherwise the stored applicationId.
+ */
+export const getApplicationIdFromValue = (
+	valueIMap: CustomValue
+): string | undefined => {
+	const [activityKey] = getActivityKeysFromValue(valueIMap);
+
+	if (activityKey) {
+		return parseActivityKey(activityKey).objectType;
+	}
+
+	return getFilterValueByPropertyName(valueIMap, 'applicationId');
+};
+
+type LifecycleStatusItem = {
+	lifecycleERC?: string;
+	lifecycleStageERC?: string;
+};
+
+/**
+ * Reads the lifecycle and the stage out of a lifecycleStatus item. Returns null
+ * for an item that is not a lifecycleStatus item.
+ * @param {unknown} item - The Immutable Map of the criterion item.
+ * @returns {LifecycleStatusItem|null} The lifecycle and the stage of the item.
+ */
+const toLifecycleStatusItem = (item: unknown): LifecycleStatusItem | null => {
+	if (!Map.isMap(item)) return null;
+
+	const itemIMap = item as Map<string, unknown>;
+
+	const propertyName = itemIMap.get('propertyName');
+
+	if (
+		typeof propertyName !== 'string' ||
+		!propertyName.startsWith('lifecycleStatus')
+	) {
+		return null;
+	}
+
+	const [, lifecycleERC] = propertyName.split('@');
+
+	const value = itemIMap.get('value');
+
+	return {
+		lifecycleERC,
+		lifecycleStageERC:
+			itemIMap.get('operatorName') === RelationalOperators.EQ &&
+			typeof value === 'string' &&
+			value
+				? value
+				: undefined,
+	};
+};
+
+/**
+ * Reads every lifecycleStatus item out of a Lifecycle criterion value. A
+ * lifecycle with no stage or a single stage is stored as a flat lifecycleStatus
+ * item; N stages are stored as an "or" group of lifecycleStatus items. Returns
+ * the items for either shape.
+ * @param {CustomValue} valueIMap - The Immutable Map representing the custom input value.
+ * @returns {LifecycleStatusItem[]} The lifecycleStatus items.
+ */
+const getLifecycleStatusItems = (
+	valueIMap: CustomValue
+): LifecycleStatusItem[] => {
+	const items: unknown = valueIMap.getIn(['criterionGroup', 'items']);
+
+	if (!List.isList(items)) return [];
+
+	const itemsList = items as List<unknown>;
+
+	const orGroup = itemsList.find(
+		(item) =>
+			Map.isMap(item) &&
+			(item as Map<string, unknown>).get('conjunctionName') ===
+				Conjunctions.Or
+	) as Map<string, unknown> | undefined;
+
+	const statusItems: unknown = orGroup ? orGroup.get('items') : itemsList;
+
+	if (!List.isList(statusItems)) return [];
+
+	return (statusItems as List<unknown>)
+		.toArray()
+		.map(toLifecycleStatusItem)
+		.filter((item): item is LifecycleStatusItem => item !== null);
+};
+
+/**
+ * Reads the lifecycle external reference code out of a Lifecycle criterion
+ * value. A criterion saved before accounts had several lifecycles holds a stage
+ * without its lifecycle, so its lifecycle is undefined.
+ * @param {CustomValue} valueIMap - The Immutable Map representing the custom input value.
+ * @returns {string|undefined} The lifecycle external reference code.
+ */
+export const getLifecycleERCFromValue = (
+	valueIMap: CustomValue
+): string | undefined => getLifecycleStatusItems(valueIMap)[0]?.lifecycleERC;
+
+/**
+ * Reads every stage external reference code out of a Lifecycle criterion
+ * value. A criterion that matches the lifecycle at any stage has none.
+ * @param {CustomValue} valueIMap - The Immutable Map representing the custom input value.
+ * @returns {string[]} The stage external reference codes.
+ */
+export const getLifecycleStageERCsFromValue = (
+	valueIMap: CustomValue
+): string[] =>
+	getLifecycleStatusItems(valueIMap)
+		.map(({lifecycleStageERC}) => lifecycleStageERC)
+		.filter((lifecycleStageERC): lifecycleStageERC is string =>
+			Boolean(lifecycleStageERC)
+		);
+
+/**
+ * Finds the lifecycle of a Lifecycle criterion value. A criterion saved before
+ * accounts had several lifecycles has no lifecycle, so it is the lifecycle that
+ * holds its first stage.
+ * @param {ILifecycleDetail[]} lifecycles - The lifecycles of the channel.
+ * @param {CustomValue} valueIMap - The Immutable Map representing the custom input value.
+ * @returns {ILifecycleDetail|undefined} The lifecycle.
+ */
+export const findLifecycleFromValue = (
+	lifecycles: ILifecycleDetail[],
+	valueIMap: CustomValue
+): ILifecycleDetail | undefined => {
+	const lifecycleERC = getLifecycleERCFromValue(valueIMap);
+
+	if (lifecycleERC) {
+		return lifecycles.find(
+			({externalReferenceCode}) => externalReferenceCode === lifecycleERC
+		);
+	}
+
+	const [stageERC] = getLifecycleStageERCsFromValue(valueIMap);
+
+	return lifecycles.find(({accountLifecycleStages = []}) =>
+		accountLifecycleStages.some(
+			({externalReferenceCode}) => externalReferenceCode === stageERC
+		)
+	);
+};
+
+/**
  * The criterion item with the given propertyName (e.g. the applicationId,
  * eventId, or day item). Undefined when the item is absent.
  * @param {CustomValue} valueIMap - The Immutable Map representing the custom input value.
@@ -190,6 +349,44 @@ export const getPropertyValue = (
 ): any => valueIMap.getIn(['criterionGroup', 'items', index, propertyName]);
 
 /**
+ * The builder writes the IDs as an `in` list, but a segment created through the
+ * API can compare a single ID with `eq`, which reads back as a string.
+ */
+export const getCampaignIds = (valueIMap: CustomValue): string[] => {
+	const value = getPropertyValue(valueIMap, 'value', 0);
+
+	if (List.isList(value)) {
+		return (value as List<string>).toArray();
+	}
+
+	return value ? [value] : [];
+};
+
+const TIME_PERIOD_VALUES = TIME_PERIOD_OPTIONS.map(({value}) => value);
+
+/**
+ * The time conjunction a date filter criterion reads as, such as "since" for a
+ * relative time period or "ever" when it has no operator.
+ */
+export const getInitialConjunction = (
+	conjunctionCriterion: Criterion
+): FunctionalOperators | RelationalOperators | 'since' | 'ever' => {
+	const {operatorName, value} = conjunctionCriterion;
+
+	if (
+		operatorName === RelationalOperators.GT &&
+		TIME_PERIOD_VALUES.includes(value)
+	) {
+		return SINCE;
+	}
+	else if (!operatorName) {
+		return EVER;
+	}
+
+	return operatorName as FunctionalOperators | RelationalOperators;
+};
+
+/**
  * Get the time period label from the time period value.
  * @param {string} timePeriod - The time period value.
  * @returns {string} The time period label that matches the timePeriodValue.
@@ -200,6 +397,50 @@ export const getTimePeriodLabel = (value: string): string => {
 	);
 
 	return timePeriod ? timePeriod.label : '';
+};
+
+const formatDate = (date: string): string =>
+	formatUTCDate(date, INPUT_DATE_FORMAT);
+
+/**
+ * The readable parts of a date filter criterion, such as `since` and `Last 24
+ * hours`. The value label is left out when there is nothing to read yet, such
+ * as "ever" or a date range missing one of its dates.
+ */
+export const getDateFilterLabels = (
+	dateFilterCriterion: Criterion
+): {
+	conjunction: ReturnType<typeof getInitialConjunction>;
+	conjunctionLabel: string;
+	valueLabel?: string;
+} => {
+	const {value} = dateFilterCriterion;
+
+	const conjunction = getInitialConjunction(dateFilterCriterion);
+
+	const {label: conjunctionLabel = ''} =
+		TIME_CONJUNCTION_OPTIONS.find(
+			(option) => option.value === conjunction
+		) ?? {};
+
+	let valueLabel: string | undefined;
+
+	if (conjunction === SINCE) {
+		valueLabel = getTimePeriodLabel(value);
+	}
+	else if (conjunction === FunctionalOperators.Between) {
+		if (value?.start && value?.end) {
+			valueLabel = sub(Liferay.Language.get('x-to-x'), [
+				formatDate(value.start),
+				formatDate(value.end),
+			]) as string;
+		}
+	}
+	else if (conjunction !== EVER && value) {
+		valueLabel = formatDate(value);
+	}
+
+	return {conjunction, conjunctionLabel, valueLabel};
 };
 
 /**

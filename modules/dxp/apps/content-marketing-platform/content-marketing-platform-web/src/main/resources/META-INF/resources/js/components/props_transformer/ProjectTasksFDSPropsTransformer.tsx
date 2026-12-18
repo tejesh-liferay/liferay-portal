@@ -11,24 +11,25 @@ import {
 } from '@liferay/frontend-data-set-web';
 import {
 	SimpleActionLinkRenderer,
+	StateLabel,
 	addOnClickToCreationMenuItems,
-	deleteAssetEntriesBulkAction,
 	deleteItemAction,
 } from '@liferay/site-cms-site-initializer';
-import {sub} from 'frontend-js-web';
 import React from 'react';
 
 import {styleActions, styleBulkActions} from '../../utils/actionStyles';
-import {
-	installCMPTabPersistence,
-	registerTabFDS,
-} from '../../utils/cmpTabPersistence';
+import {SUBTASKS_NESTED_FIELDS} from '../../utils/constants';
+import deleteTasksBulkAction from '../../utils/deleteTasksBulkAction';
 import getCMPProjectObjectEntryIds from '../../utils/getCMPProjectObjectEntryIds';
 import {getFormattedLabel} from '../../utils/getFormattedText';
 import {openCMPModal} from '../../utils/openCMPModal';
+import {addSubtaskWatchActions} from '../../utils/subtaskWatchActions';
+import {
+	getDeleteTaskConfirmationMessage,
+	getSubtasksCount,
+} from '../../utils/subtasksUtil';
 import {transformFDSBulkActions} from '../../utils/transformFDSBulkActions';
 import {ProjectTaskItemData, TaskAction} from '../../utils/types';
-import StateLabel from '../StateLabel';
 import BulkEditAssigneeModalContent from '../modal/BulkEditAssigneeModalContent';
 import BulkEditDueDateModalContent from '../modal/BulkEditDueDateModalContent';
 import BulkEditStateModalContent from '../modal/BulkEditStateModalContent';
@@ -39,6 +40,7 @@ import {cmpTasksFDSAtom} from './atoms';
 import AssigneeRenderer from './cell_renderers/AssigneeRenderer';
 import CalendarView from './views/calendar_view/CalendarView';
 import KanbanView from './views/kanban_view/KanbanView';
+import TaskTreeTableView from './views/tree_table_view/TaskTreeTableView';
 
 export default function ProjectTasksFDSPropsTransformer({
 	additionalProps,
@@ -63,9 +65,6 @@ export default function ProjectTasksFDSPropsTransformer({
 		default: false,
 		initialPaginationDelta: 20,
 	}));
-
-	registerTabFDS(id, 1);
-	installCMPTabPersistence();
 
 	const calendarView: IView = {
 		component: (props: any) =>
@@ -103,6 +102,7 @@ export default function ProjectTasksFDSPropsTransformer({
 				cmpProjectObjectEntryId:
 					additionalProps.cmpProjectObjectEntryId,
 				hasAddTaskPermission: additionalProps.hasAddTaskPermission,
+				states: additionalProps.states,
 			}),
 		default: false,
 		initialPaginationDelta: FDS_PAGINATION_DELTA_ALL,
@@ -121,8 +121,46 @@ export default function ProjectTasksFDSPropsTransformer({
 		thumbnail: 'columns',
 	};
 
+	const treeTableDataSetProps = {
+		additionalAPIURLParameters: `filter=cmpSubtask ne true&nestedFields=${SUBTASKS_NESTED_FIELDS}`,
+
+		// The tree table asks for the top-level tasks only. A search, a filter
+		// or a view that loads every item (Kanban, Calendar) shows a flat
+		// list, so it asks for the subtasks too.
+
+		additionalAPIURLParametersTransformer: ({
+			additionalAPIURLParameters,
+			delta,
+			odataFiltersStrings,
+			searchParam,
+		}: {
+			additionalAPIURLParameters?: string;
+			delta?: number;
+			odataFiltersStrings?: string[];
+			searchParam?: string;
+		}) =>
+			delta === FDS_PAGINATION_DELTA_ALL ||
+			odataFiltersStrings?.length ||
+			searchParam
+				? `nestedFields=${SUBTASKS_NESTED_FIELDS}`
+				: additionalAPIURLParameters,
+		showSelectAll: true,
+	};
+
+	const treeTableView: IView = {
+		component: TaskTreeTableView,
+		default: true,
+		initialPaginationDelta: 20,
+		label: Liferay.Language.get('table'),
+		name: 'treeTable',
+		selectable: true,
+		showPagination: false,
+		thumbnail: 'table',
+	};
+
 	return {
 		...otherProps,
+		...(Liferay.FeatureFlags['LPD-107678'] && treeTableDataSetProps),
 		atom: cmpTasksFDSAtom,
 		bulkActions: transformFDSBulkActions(
 			styleBulkActions(bulkActions).map((action) => ({
@@ -209,7 +247,7 @@ export default function ProjectTasksFDSPropsTransformer({
 		},
 		hideManagementBarInEmptyState: true,
 		id,
-		itemsActions: styleActions(itemsActions),
+		itemsActions: addSubtaskWatchActions(styleActions(itemsActions)),
 		async onActionDropdownItemClick({
 			action,
 			itemData,
@@ -221,9 +259,9 @@ export default function ProjectTasksFDSPropsTransformer({
 		}) {
 			if (action?.data?.id === 'delete') {
 				await deleteItemAction(
-					sub(
-						Liferay.Language.get('delete-task-confirmation-body'),
-						getFormattedLabel(itemData.embedded.title)
+					getDeleteTaskConfirmationMessage(
+						getFormattedLabel(itemData.embedded.title),
+						await getSubtasksCount(itemData.embedded)
 					),
 					itemData,
 					loadData
@@ -304,45 +342,10 @@ export default function ProjectTasksFDSPropsTransformer({
 				});
 			}
 			else if (action?.data?.id === 'delete') {
-				deleteAssetEntriesBulkAction({
+				await deleteTasksBulkAction({
 					apiURL: otherProps.apiURL,
 					dataSetId: id,
-					getCustomBulkDeleteMessage: (selectedData) => {
-						if (selectedData.selectAll) {
-							return {
-								messages: [
-									Liferay.Language.get(
-										'delete-tasks-confirmation'
-									),
-								],
-								title: Liferay.Language.get('delete-all-tasks'),
-							};
-						}
-						else if (selectedData.items.length > 1) {
-							return {
-								messages: [
-									Liferay.Language.get(
-										'delete-tasks-confirmation'
-									),
-								],
-								title: sub(
-									Liferay.Language.get('delete-x-tasks'),
-									[selectedData.items.length]
-								),
-							};
-						}
-
-						return {
-							messages: [
-								Liferay.Language.get(
-									'delete-tasks-confirmation'
-								),
-							],
-							title: Liferay.Language.get('delete-task'),
-						};
-					},
 					selectedData,
-					showConfirmationModal: true,
 				});
 			}
 			else if (action?.data?.id === 'update-due-date') {
@@ -381,6 +384,8 @@ export default function ProjectTasksFDSPropsTransformer({
 				});
 			}
 		},
-		views: [...nonDefaultViews, kanbanView, calendarView],
+		views: Liferay.FeatureFlags['LPD-107678']
+			? [treeTableView, kanbanView, calendarView]
+			: [...nonDefaultViews, kanbanView, calendarView],
 	};
 }

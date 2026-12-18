@@ -9,20 +9,31 @@ import com.liferay.exportimport.kernel.background.task.BackgroundTaskExecutorNam
 import com.liferay.exportimport.kernel.configuration.ExportImportConfigurationSettingsMapFactory;
 import com.liferay.exportimport.kernel.configuration.constants.ExportImportConfigurationConstants;
 import com.liferay.exportimport.kernel.lar.ExportImportHelper;
+import com.liferay.exportimport.kernel.lar.ManifestSummary;
 import com.liferay.exportimport.kernel.model.ExportImportConfiguration;
 import com.liferay.exportimport.kernel.service.ExportImportConfigurationLocalService;
-import com.liferay.exportimport.kernel.service.ExportImportLocalService;
+import com.liferay.exportimport.rest.dto.v1_0.ImportPreview;
 import com.liferay.exportimport.rest.dto.v1_0.ImportProcess;
 import com.liferay.exportimport.rest.dto.v1_0.ImportProcessRequest;
+import com.liferay.exportimport.rest.dto.v1_0.InstanceImportProcessRequest;
+import com.liferay.exportimport.rest.dto.v1_0.PortletDataHandler;
 import com.liferay.exportimport.rest.dto.v1_0.ProcessProgress;
 import com.liferay.exportimport.rest.dto.v1_0.Status;
 import com.liferay.exportimport.rest.internal.util.BackgroundTaskUtil;
 import com.liferay.exportimport.rest.internal.util.GroupUtil;
+import com.liferay.exportimport.rest.internal.util.ImportPreviewUtil;
+import com.liferay.exportimport.rest.internal.util.ImportTempFileEntryUtil;
+import com.liferay.exportimport.rest.internal.util.ImportUploadUtil;
+import com.liferay.exportimport.rest.internal.util.LayoutUtil;
 import com.liferay.exportimport.rest.internal.util.ParameterMapUtil;
 import com.liferay.exportimport.rest.internal.util.PermissionUtil;
-import com.liferay.exportimport.rest.resource.v1_0.ImportPreviewResource;
+import com.liferay.exportimport.rest.internal.util.PortletDataHandlerUtil;
 import com.liferay.exportimport.rest.resource.v1_0.ImportProcessResource;
+import com.liferay.exportimport.upload.ImportUpload;
+import com.liferay.exportimport.upload.ImportUploadException;
+import com.liferay.exportimport.upload.ImportUploadManager;
 import com.liferay.headless.delivery.dto.v1_0.util.CreatorUtil;
+import com.liferay.petra.function.UnsafeFunction;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.background.task.model.BackgroundTask;
 import com.liferay.portal.background.task.service.BackgroundTaskLocalService;
@@ -32,29 +43,30 @@ import com.liferay.portal.kernel.dao.orm.RestrictionsFactoryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.Layout;
+import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
 import com.liferay.portal.kernel.repository.model.FileEntry;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
+import com.liferay.portal.kernel.service.PortletLocalService;
+import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.ListUtil;
+import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.StringUtil;
-import com.liferay.portal.kernel.util.TempFileEntryUtil;
 import com.liferay.portal.kernel.util.Validator;
-import com.liferay.portal.kernel.xml.Document;
-import com.liferay.portal.kernel.xml.Element;
-import com.liferay.portal.kernel.xml.SAXReaderUtil;
-import com.liferay.portal.kernel.zip.ZipReader;
-import com.liferay.portal.kernel.zip.ZipReaderFactory;
 import com.liferay.portal.vulcan.pagination.Page;
 import com.liferay.portal.vulcan.pagination.Pagination;
 
 import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.NotFoundException;
 
-import java.io.InputStream;
 import java.io.Serializable;
 
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -83,6 +95,13 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 
 		BackgroundTaskUtil.checkTaskExecutorClassName(
 			backgroundTask, _CLASS_NAMES_TASK_EXECUTOR);
+
+		if (!backgroundTask.isCompleted() &&
+			(backgroundTask.getStatus() !=
+				BackgroundTaskConstants.STATUS_IN_PROGRESS)) {
+
+			_deleteImportFile(backgroundTask);
+		}
 
 		_backgroundTaskLocalService.deleteBackgroundTask(backgroundTask);
 	}
@@ -156,63 +175,125 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 	@Override
 	public Page<ImportProcess> getSiteImportProcessesPage(
 			String siteExternalReferenceCode, Long creatorId, String portletId,
-			String search, Integer status, Pagination pagination, Sort[] sorts)
+			String search, String sitePageExternalReferenceCode, Integer status,
+			Pagination pagination, Sort[] sorts)
 		throws Exception {
 
+		Group group = GroupUtil.getSiteGroup(
+			contextCompany.getCompanyId(), siteExternalReferenceCode,
+			portletId);
+
+		Layout layout = LayoutUtil.fetchPortletLayout(
+			group, portletId, sitePageExternalReferenceCode);
+
+		if ((layout == null) &&
+			Validator.isNotNull(sitePageExternalReferenceCode)) {
+
+			return Page.of(Collections.emptyList());
+		}
+
 		return _getImportProcessesPage(
-			creatorId,
-			GroupUtil.getSiteGroup(
-				contextCompany.getCompanyId(), siteExternalReferenceCode),
+			creatorId, GroupUtil.getScopeGroup(group, layout, portletId),
 			pagination, portletId, search, sorts, status);
 	}
 
 	@Override
 	public ImportProcess postAssetLibraryImportProcess(
-			String assetLibraryExternalReferenceCode, Long plid,
-			String portletId, ImportProcessRequest importProcessRequest)
+			String assetLibraryExternalReferenceCode, String portletId,
+			ImportProcessRequest importProcessRequest)
 		throws Exception {
 
 		return _postImportProcess(
 			GroupUtil.getAssetLibraryGroup(
 				contextCompany.getCompanyId(),
 				assetLibraryExternalReferenceCode),
-			importProcessRequest, GetterUtil.getLong(plid), portletId);
+			importProcessRequest, portletId, null, null);
 	}
 
 	@Override
 	public ImportProcess postImportProcess(
-			Long plid, String portletId,
-			ImportProcessRequest importProcessRequest)
+			String portletId,
+			InstanceImportProcessRequest instanceImportProcessRequest)
 		throws Exception {
 
 		return _postImportProcess(
 			GroupUtil.getCompanyGroup(contextCompany.getCompanyId()),
-			importProcessRequest, GetterUtil.getLong(plid), portletId);
+			_toImportProcessRequest(instanceImportProcessRequest), portletId,
+			GroupUtil.getGroupExternalReferenceCodes(
+				contextCompany.getCompanyId(),
+				instanceImportProcessRequest.getAssetLibraries(),
+				instanceImportProcessRequest.getSites()),
+			null);
 	}
 
 	@Override
 	public ImportProcess postSiteImportProcess(
-			String siteExternalReferenceCode, Long plid, String portletId,
+			String siteExternalReferenceCode, String portletId,
+			String sitePageExternalReferenceCode,
 			ImportProcessRequest importProcessRequest)
 		throws Exception {
 
 		return _postImportProcess(
 			GroupUtil.getSiteGroup(
-				contextCompany.getCompanyId(), siteExternalReferenceCode),
-			importProcessRequest, GetterUtil.getLong(plid), portletId);
+				contextCompany.getCompanyId(), siteExternalReferenceCode,
+				portletId),
+			importProcessRequest, portletId, null,
+			sitePageExternalReferenceCode);
+	}
+
+	private ImportProcess _addImportProcess(
+			String backgroundTaskExecutorName,
+			ExportImportConfiguration exportImportConfiguration,
+			Map<String, Serializable> fileTaskContextMap,
+			boolean resolvePrivateLayout)
+		throws Exception {
+
+		BackgroundTask backgroundTask =
+			_backgroundTaskLocalService.addBackgroundTask(
+				contextUser.getUserId(), exportImportConfiguration.getGroupId(),
+				exportImportConfiguration.getName(), backgroundTaskExecutorName,
+				HashMapBuilder.<String, Serializable>put(
+					"exportImportConfigurationId",
+					exportImportConfiguration.getExportImportConfigurationId()
+				).put(
+					"resolvePrivateLayout", resolvePrivateLayout
+				).putAll(
+					fileTaskContextMap
+				).build(),
+				new ServiceContext());
+
+		return _toImportProcess(backgroundTask);
+	}
+
+	private void _deleteImportFile(BackgroundTask backgroundTask)
+		throws Exception {
+
+		Map<String, Serializable> taskContextMap =
+			backgroundTask.getTaskContextMap();
+
+		if (taskContextMap.containsKey("importUploadId")) {
+			_importUploadManager.deleteImportUpload(
+				MapUtil.getLong(taskContextMap, "importUploadGroupId"),
+				MapUtil.getString(taskContextMap, "importUploadId"),
+				backgroundTask.getUserId());
+
+			return;
+		}
+
+		long tempFileEntryId = MapUtil.getLong(
+			taskContextMap, "tempFileEntryId");
+
+		if (tempFileEntryId > 0) {
+			PortletFileRepositoryUtil.deletePortletFileEntry(tempFileEntryId);
+		}
 	}
 
 	private List<BackgroundTask> _getBackgroundTasks(
-			Long creatorId, long groupId, Pagination pagination,
-			String portletId, String search, Sort[] sorts, Integer status)
-		throws Exception {
-
-		PermissionUtil.checkImportPermission(
-			contextCompany.getCompanyId(), groupId,
-			PermissionUtil.getGroupActionId(portletId));
+		Long creatorId, long groupId, Pagination pagination, String search,
+		Sort[] sorts, Integer status) {
 
 		DynamicQuery dynamicQuery = _getDynamicQuery(
-			creatorId, groupId, portletId, search, status);
+			creatorId, groupId, null, search, status);
 
 		BackgroundTaskUtil.addOrders(dynamicQuery, sorts);
 
@@ -265,6 +346,140 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 		return dynamicQuery;
 	}
 
+	private Map<String, Serializable> _getFileTaskContextMap(
+			long groupId, ImportProcessRequest importProcessRequest,
+			long importUploadGroupId, long plid, String portletId)
+		throws Exception {
+
+		String importUploadId = importProcessRequest.getImportUploadId();
+
+		if (Validator.isNull(importUploadId)) {
+			FileEntry fileEntry = ImportTempFileEntryUtil.getTempFileEntry(
+				GetterUtil.getLong(importProcessRequest.getImportPreviewId()),
+				groupId, contextUser.getUserId());
+
+			return HashMapBuilder.<String, Serializable>put(
+				"fileName", ImportTempFileEntryUtil.getFileName(fileEntry)
+			).put(
+				"tempFileEntryId", fileEntry.getFileEntryId()
+			).build();
+		}
+
+		ImportUpload importUpload = null;
+
+		try {
+			importUpload = _importUploadManager.fetchImportUpload(
+				importUploadGroupId, importUploadId, contextUser.getUserId());
+		}
+		catch (ImportUploadException importUploadException) {
+			throw new BadRequestException(
+				importUploadException.getMessage(), importUploadException);
+		}
+
+		if (importUpload == null) {
+			throw new BadRequestException(
+				_language.get(
+					contextAcceptLanguage.getPreferredLocale(),
+					"the-uploaded-file-has-expired-please-upload-it-again"));
+		}
+
+		if ((importUpload.getPlid() != plid) ||
+			!StringUtil.equals(importUpload.getPortletId(), portletId)) {
+
+			throw new BadRequestException(
+				_language.get(
+					contextAcceptLanguage.getPreferredLocale(),
+					"the-upload-was-uploaded-for-a-different-page-or-portlet"));
+		}
+
+		if (ImportUploadUtil.hasPendingImport(
+				new long[] {groupId, importUploadGroupId}, importUploadId)) {
+
+			throw new BadRequestException(
+				_language.get(
+					contextAcceptLanguage.getPreferredLocale(),
+					"the-upload-is-already-being-imported"));
+		}
+
+		BackgroundTask backgroundTask =
+			_backgroundTaskLocalService.fetchBackgroundTask(
+				ImportUploadUtil.fetchPreviewBackgroundTaskId(
+					importUploadGroupId, importUploadId));
+
+		if (backgroundTask == null) {
+			throw new BadRequestException(
+				_language.get(
+					contextAcceptLanguage.getPreferredLocale(),
+					"the-upload-is-not-complete"));
+		}
+
+		int status = backgroundTask.getStatus();
+
+		if ((status == BackgroundTaskConstants.STATUS_CANCELLED) ||
+			(status == BackgroundTaskConstants.STATUS_FAILED)) {
+
+			String errorMessage = ImportUploadUtil.getErrorMessage(
+				backgroundTask.getStatusMessage());
+
+			if (errorMessage == null) {
+				errorMessage = _language.get(
+					contextAcceptLanguage.getPreferredLocale(),
+					"an-unexpected-error-occurred");
+			}
+
+			throw new BadRequestException(errorMessage);
+		}
+
+		if (status != BackgroundTaskConstants.STATUS_SUCCESSFUL) {
+			throw new BadRequestException(
+				_language.get(
+					contextAcceptLanguage.getPreferredLocale(),
+					"the-upload-is-not-complete"));
+		}
+
+		if (!importUpload.isComplete()) {
+			throw new BadRequestException(
+				_language.get(
+					contextAcceptLanguage.getPreferredLocale(),
+					"the-uploaded-file-has-expired-please-upload-it-again"));
+		}
+
+		return HashMapBuilder.<String, Serializable>put(
+			"fileName", importUpload.getFileName()
+		).put(
+			"importUploadGroupId", importUploadGroupId
+		).put(
+			"importUploadId", importUploadId
+		).build();
+	}
+
+	private PortletDataHandler[] _getImportPortletDataHandlers(
+			Map<String, Serializable> fileTaskContextMap,
+			long importUploadGroupId,
+			UnsafeFunction<FileEntry, PortletDataHandler[], Exception>
+				unsafeFunction)
+		throws Exception {
+
+		String importUploadId = MapUtil.getString(
+			fileTaskContextMap, "importUploadId");
+
+		if (Validator.isNull(importUploadId)) {
+			return unsafeFunction.apply(
+				PortletFileRepositoryUtil.getPortletFileEntry(
+					MapUtil.getLong(fileTaskContextMap, "tempFileEntryId")));
+		}
+
+		BackgroundTask backgroundTask =
+			_backgroundTaskLocalService.getBackgroundTask(
+				ImportUploadUtil.fetchPreviewBackgroundTaskId(
+					importUploadGroupId, importUploadId));
+
+		ImportPreview importPreview = ImportPreviewUtil.toImportPreview(
+			backgroundTask.getStatusMessage());
+
+		return importPreview.getPortletDataHandlers();
+	}
+
 	private Page<ImportProcess> _getImportProcessesPage(
 			Long creatorId, Group group, Pagination pagination,
 			String portletId, String search, Sort[] sorts, Integer status)
@@ -272,71 +487,69 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 
 		long groupId = group.getGroupId();
 
+		PermissionUtil.checkImportPermission(
+			contextCompany.getCompanyId(), groupId,
+			PermissionUtil.getGroupActionId(portletId));
+
+		if (Validator.isNotNull(portletId)) {
+			List<BackgroundTask> backgroundTasks = _getPortletBackgroundTasks(
+				creatorId, groupId, portletId, search, sorts, status);
+
+			return Page.of(
+				transform(
+					ListUtil.subList(
+						backgroundTasks, pagination.getStartPosition(),
+						pagination.getEndPosition()),
+					this::_toImportProcess),
+				pagination, backgroundTasks.size());
+		}
+
 		return Page.of(
 			transform(
 				_getBackgroundTasks(
-					creatorId, groupId, pagination, portletId, search, sorts,
-					status),
+					creatorId, groupId, pagination, search, sorts, status),
 				this::_toImportProcess),
 			pagination,
 			_backgroundTaskLocalService.dynamicQueryCount(
-				_getDynamicQuery(
-					creatorId, groupId, portletId, search, status)));
+				_getDynamicQuery(creatorId, groupId, null, search, status)));
 	}
 
-	private FileEntry _getImportTempFileEntry(long groupId) throws Exception {
-		FileEntry fileEntry = _exportImportHelper.getTempFileEntry(
-			groupId, contextUser.getUserId(),
-			ImportPreviewResource.class.getName());
+	private List<BackgroundTask> _getPortletBackgroundTasks(
+		Long creatorId, long groupId, String portletId, String search,
+		Sort[] sorts, Integer status) {
 
-		if (fileEntry == null) {
-			throw new NotFoundException();
-		}
+		DynamicQuery dynamicQuery = _getDynamicQuery(
+			creatorId, groupId, portletId, null, status);
 
-		return fileEntry;
-	}
+		BackgroundTaskUtil.addOrders(dynamicQuery, sorts);
 
-	private boolean _isPrivateLayout(FileEntry fileEntry) throws Exception {
-		try (InputStream inputStream = fileEntry.getContentStream();
-
-			ZipReader zipReader = _zipReaderFactory.getZipReader(inputStream)) {
-
-			Document document = SAXReaderUtil.read(
-				zipReader.getEntryAsString("/manifest.xml"));
-
-			Element rootElement = document.getRootElement();
-
-			Element headerElement = rootElement.element("header");
-
-			if (headerElement == null) {
-				return false;
-			}
-
-			return GetterUtil.getBoolean(
-				headerElement.attributeValue("private-layout"));
-		}
+		return BackgroundTaskUtil.filterAndSortByName(
+			_backgroundTaskLocalService.dynamicQuery(dynamicQuery), search,
+			sorts);
 	}
 
 	private ImportProcess _postImportProcess(
-			Group group, ImportProcessRequest importProcessRequest, long plid,
-			String portletId)
+			Group group, ImportProcessRequest importProcessRequest,
+			String portletId, String[] groupExternalReferenceCodes,
+			String sitePageExternalReferenceCode)
 		throws Exception {
 
-		if (Validator.isBlank(portletId)) {
-			return _postLayoutImportProcess(group, importProcessRequest);
-		}
+		Layout layout = LayoutUtil.getPortletLayout(
+			group, portletId, sitePageExternalReferenceCode);
 
-		if (plid <= 0) {
-			throw new BadRequestException(
-				"Importing the portlet " + portletId + " requires a PLID");
+		if (layout == null) {
+			return _postLayoutImportProcess(
+				group, importProcessRequest, groupExternalReferenceCodes);
 		}
 
 		return _postPortletImportProcess(
-			group, importProcessRequest, plid, portletId);
+			GroupUtil.getScopeGroup(group, layout, portletId),
+			importProcessRequest, group.getGroupId(), layout, portletId);
 	}
 
 	private ImportProcess _postLayoutImportProcess(
-			Group group, ImportProcessRequest importProcessRequest)
+			Group group, ImportProcessRequest importProcessRequest,
+			String[] groupExternalReferenceCodes)
 		throws Exception {
 
 		long groupId = group.getGroupId();
@@ -345,22 +558,41 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 			contextCompany.getCompanyId(), groupId,
 			ActionKeys.EXPORT_IMPORT_LAYOUTS);
 
-		FileEntry fileEntry = _getImportTempFileEntry(groupId);
+		Map<String, Serializable> fileTaskContextMap = _getFileTaskContextMap(
+			groupId, importProcessRequest, groupId, 0, StringPool.BLANK);
+
+		Map<String, String[]> parameterMap = ParameterMapUtil.toParameterMap(
+			importProcessRequest,
+			_getImportPortletDataHandlers(
+				fileTaskContextMap, groupId,
+				fileEntry -> {
+					ManifestSummary manifestSummary =
+						_exportImportHelper.getManifestSummary(
+							contextUser.getUserId(), groupId, new HashMap<>(),
+							fileEntry);
+
+					return PortletDataHandlerUtil.getImportPortletDataHandlers(
+						false, group,
+						contextAcceptLanguage.getPreferredLocale(),
+						manifestSummary, manifestSummary.getDataPortlets(),
+						false);
+				}),
+			false);
+
+		ParameterMapUtil.putGroupExternalReferenceCodes(
+			parameterMap, groupExternalReferenceCodes);
 
 		String name = importProcessRequest.getName();
 
 		if (Validator.isBlank(name)) {
-			name = fileEntry.getFileName();
+			name = MapUtil.getString(fileTaskContextMap, "fileName");
 		}
-
-		Map<String, String[]> parameterMap = ParameterMapUtil.toParameterMap(
-			importProcessRequest, false);
 
 		Map<String, Serializable> settingsMap =
 			_exportImportConfigurationSettingsMapFactory.
 				buildImportLayoutSettingsMap(
 					contextUser.getUserId(), groupId,
-					_isPrivateLayout(fileEntry), null, parameterMap,
+					group.isLayoutSetPrototype(), null, parameterMap,
 					contextAcceptLanguage.getPreferredLocale(),
 					contextUser.getTimeZone());
 
@@ -371,23 +603,15 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 					ExportImportConfigurationConstants.TYPE_IMPORT_LAYOUT,
 					settingsMap);
 
-		try (InputStream inputStream = fileEntry.getContentStream()) {
-			long backgroundTaskId =
-				_exportImportLocalService.importLayoutsInBackground(
-					contextUser.getUserId(), exportImportConfiguration,
-					inputStream);
-
-			TempFileEntryUtil.deleteTempFileEntry(fileEntry.getFileEntryId());
-
-			return _toImportProcess(
-				_backgroundTaskLocalService.getBackgroundTask(
-					backgroundTaskId));
-		}
+		return _addImportProcess(
+			BackgroundTaskExecutorNames.LAYOUT_IMPORT_BACKGROUND_TASK_EXECUTOR,
+			exportImportConfiguration, fileTaskContextMap,
+			!group.isLayoutSetPrototype());
 	}
 
 	private ImportProcess _postPortletImportProcess(
-			Group group, ImportProcessRequest importProcessRequest, long plid,
-			String portletId)
+			Group group, ImportProcessRequest importProcessRequest,
+			long importUploadGroupId, Layout layout, String portletId)
 		throws Exception {
 
 		long groupId = group.getGroupId();
@@ -396,22 +620,39 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 			contextCompany.getCompanyId(), groupId,
 			ActionKeys.EXPORT_IMPORT_PORTLET_INFO);
 
-		FileEntry fileEntry = _getImportTempFileEntry(groupId);
+		Map<String, Serializable> fileTaskContextMap = _getFileTaskContextMap(
+			groupId, importProcessRequest, importUploadGroupId,
+			layout.getPlid(), portletId);
+
+		Map<String, String[]> parameterMap = ParameterMapUtil.toParameterMap(
+			importProcessRequest,
+			_getImportPortletDataHandlers(
+				fileTaskContextMap, importUploadGroupId,
+				fileEntry ->
+					PortletDataHandlerUtil.getImportPortletDataHandlers(
+						false, group,
+						contextAcceptLanguage.getPreferredLocale(),
+						_exportImportHelper.getManifestSummary(
+							contextUser.getUserId(), groupId, new HashMap<>(),
+							fileEntry),
+						ListUtil.fromArray(
+							_portletLocalService.getPortletById(
+								contextCompany.getCompanyId(), portletId)),
+						true)),
+			true);
 
 		String name = importProcessRequest.getName();
 
 		if (Validator.isBlank(name)) {
-			name = fileEntry.getFileName();
+			name = MapUtil.getString(fileTaskContextMap, "fileName");
 		}
-
-		Map<String, String[]> parameterMap = ParameterMapUtil.toParameterMap(
-			importProcessRequest, true);
 
 		Map<String, Serializable> settingsMap =
 			_exportImportConfigurationSettingsMapFactory.
 				buildImportPortletSettingsMap(
-					contextUser.getUserId(), plid, groupId, portletId,
-					parameterMap, contextAcceptLanguage.getPreferredLocale(),
+					contextUser.getUserId(), layout.getPlid(), groupId,
+					portletId, parameterMap,
+					contextAcceptLanguage.getPreferredLocale(),
 					contextUser.getTimeZone());
 
 		settingsMap.put("name", name);
@@ -423,18 +664,9 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 					ExportImportConfigurationConstants.TYPE_IMPORT_PORTLET,
 					settingsMap);
 
-		try (InputStream inputStream = fileEntry.getContentStream()) {
-			long backgroundTaskId =
-				_exportImportLocalService.importPortletInfoInBackground(
-					contextUser.getUserId(), exportImportConfiguration,
-					inputStream);
-
-			TempFileEntryUtil.deleteTempFileEntry(fileEntry.getFileEntryId());
-
-			return _toImportProcess(
-				_backgroundTaskLocalService.getBackgroundTask(
-					backgroundTaskId));
-		}
+		return _addImportProcess(
+			BackgroundTaskExecutorNames.PORTLET_IMPORT_BACKGROUND_TASK_EXECUTOR,
+			exportImportConfiguration, fileTaskContextMap, false);
 	}
 
 	private ImportProcess _toImportProcess(BackgroundTask backgroundTask)
@@ -471,6 +703,52 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 		};
 	}
 
+	private ImportProcessRequest _toImportProcessRequest(
+		InstanceImportProcessRequest instanceImportProcessRequest) {
+
+		return new ImportProcessRequest() {
+			{
+				setComments(instanceImportProcessRequest::getComments);
+				setDataStrategy(
+					() -> {
+						InstanceImportProcessRequest.DataStrategy dataStrategy =
+							instanceImportProcessRequest.getDataStrategy();
+
+						if (dataStrategy == null) {
+							return null;
+						}
+
+						return ImportProcessRequest.DataStrategy.create(
+							dataStrategy.getValue());
+					});
+				setDeletions(instanceImportProcessRequest::getDeletions);
+				setImportPreviewId(
+					instanceImportProcessRequest::getImportPreviewId);
+				setImportUploadId(
+					instanceImportProcessRequest::getImportUploadId);
+				setName(instanceImportProcessRequest::getName);
+				setPermissions(instanceImportProcessRequest::getPermissions);
+				setPortletDataHandlers(
+					instanceImportProcessRequest::getPortletDataHandlers);
+				setRatings(instanceImportProcessRequest::getRatings);
+				setUserIdStrategy(
+					() -> {
+						InstanceImportProcessRequest.UserIdStrategy
+							userIdStrategy =
+								instanceImportProcessRequest.
+									getUserIdStrategy();
+
+						if (userIdStrategy == null) {
+							return null;
+						}
+
+						return ImportProcessRequest.UserIdStrategy.create(
+							userIdStrategy.getValue());
+					});
+			}
+		};
+	}
+
 	private static final String[] _CLASS_NAMES_TASK_EXECUTOR = {
 		BackgroundTaskExecutorNames.LAYOUT_IMPORT_BACKGROUND_TASK_EXECUTOR,
 		BackgroundTaskExecutorNames.PORTLET_IMPORT_BACKGROUND_TASK_EXECUTOR
@@ -491,7 +769,7 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 	private ExportImportHelper _exportImportHelper;
 
 	@Reference
-	private ExportImportLocalService _exportImportLocalService;
+	private ImportUploadManager _importUploadManager;
 
 	@Reference
 	private Language _language;
@@ -500,9 +778,9 @@ public class ImportProcessResourceImpl extends BaseImportProcessResourceImpl {
 	private Portal _portal;
 
 	@Reference
-	private UserLocalService _userLocalService;
+	private PortletLocalService _portletLocalService;
 
 	@Reference
-	private ZipReaderFactory _zipReaderFactory;
+	private UserLocalService _userLocalService;
 
 }

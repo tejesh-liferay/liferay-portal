@@ -30,13 +30,13 @@ import org.osgi.service.component.annotations.Reference;
 public class AssetListPanelApp extends BasePanelApp {
 
 	@Override
-	public Portlet getPortlet() {
-		return _portlet;
+	public String getIcon() {
+		return "analytics";
 	}
 
 	@Override
-	public String getPortletId() {
-		return AssetListPortletKeys.ASSET_LIST;
+	public Portlet getPortlet() {
+		return _portlet;
 	}
 
 	@Override

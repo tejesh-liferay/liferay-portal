@@ -1,4 +1,4 @@
-{{- if and .Values.enabled .Values.overlayBucket.enabled -}}
+{{- if .Values.overlayBucket.enabled -}}
 {{- $overlayBucket := .Values.overlayBucket -}}
 apiVersion: liferay.com/v1alpha1
 kind: LiferayOverlay
@@ -13,7 +13,9 @@ spec:
     commonTags:
         {{- . | toYaml | nindent 8 }}
     {{- end }}
-    forceDestroy: {{ $overlayBucket.forceDestroy }}
+    {{- if hasKey $overlayBucket "deletionProtection" }}
+    deletionProtection: {{ $overlayBucket.deletionProtection }}
+    {{- end }}
     orphanOnDelete: {{ $overlayBucket.orphanOnDelete }}
     projectId: {{ .Values.projectId | quote }}
 {{- end -}}

@@ -29,6 +29,7 @@ import com.liferay.headless.commerce.admin.catalog.client.resource.v1_0.CatalogR
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringPool;
+import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
@@ -38,6 +39,7 @@ import com.liferay.portal.kernel.test.util.UserTestUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.odata.entity.EntityField;
 import com.liferay.portal.test.rule.Inject;
 
 import java.io.Serializable;
@@ -80,10 +82,43 @@ public class CatalogResourceTest extends BaseCatalogResourceTestCase {
 
 	@Override
 	@Test
+	public void testDeleteCatalog() throws Exception {
+		super.testDeleteCatalog();
+
+		_testDeleteCatalogWithProducts();
+		_testDeleteSystemCatalog();
+	}
+
+	@Override
+	@Test
 	public void testGetCatalogsPage() throws Exception {
 		super.testGetCatalogsPage();
 
 		_testGetCatalogsPageWithExportImportDescriptorFilter();
+	}
+
+	@Override
+	@Test
+	public void testGetCatalogsPageWithFilterDateTimeEquals() throws Exception {
+		List<EntityField> entityFields = getEntityFields(
+			EntityField.Type.DATE_TIME);
+
+		if (entityFields.isEmpty()) {
+			return;
+		}
+
+		Catalog catalog = testGetCatalogsPage_addCatalog(randomCatalog());
+
+		for (EntityField entityField : entityFields) {
+			Page<Catalog> catalogsPage = catalogResource.getCatalogsPage(
+				null, getFilterString(entityField, "between", catalog),
+				Pagination.of(1, 10), null);
+
+			List<Long> ids = TransformUtil.transform(
+				catalogsPage.getItems(), Catalog::getId);
+
+			Assert.assertTrue(ids.contains(catalog.getId()));
+		}
 	}
 
 	@Override
@@ -368,6 +403,56 @@ public class CatalogResourceTest extends BaseCatalogResourceTestCase {
 		catalog.setCurrencyId((Long)null);
 
 		return catalog;
+	}
+
+	private void _testDeleteCatalogWithProducts() throws Exception {
+		Catalog catalog = catalogResource.postCatalog(randomCatalog());
+
+		CommerceCatalog commerceCatalog =
+			_commerceCatalogLocalService.getCommerceCatalog(catalog.getId());
+
+		CPTestUtil.addCPDefinition(commerceCatalog.getGroupId());
+
+		try {
+			catalogResource.deleteCatalog(catalog.getId());
+
+			Assert.fail();
+		}
+		catch (Problem.ProblemException problemException) {
+			Problem problem = problemException.getProblem();
+
+			Assert.assertEquals("FORBIDDEN", problem.getStatus());
+			Assert.assertEquals(
+				LanguageUtil.get(
+					LocaleUtil.getDefault(),
+					"you-cannot-delete-catalogs-that-have-products"),
+				problem.getTitle());
+		}
+	}
+
+	private void _testDeleteSystemCatalog() throws Exception {
+		List<CommerceCatalog> commerceCatalogs =
+			_commerceCatalogLocalService.getCommerceCatalogs(
+				testCompany.getCompanyId(), true);
+
+		CommerceCatalog commerceCatalog = commerceCatalogs.get(0);
+
+		try {
+			catalogResource.deleteCatalog(
+				commerceCatalog.getCommerceCatalogId());
+
+			Assert.fail();
+		}
+		catch (Problem.ProblemException problemException) {
+			Problem problem = problemException.getProblem();
+
+			Assert.assertEquals("FORBIDDEN", problem.getStatus());
+			Assert.assertEquals(
+				LanguageUtil.get(
+					LocaleUtil.getDefault(),
+					"you-cannot-delete-master-catalog"),
+				problem.getTitle());
+		}
 	}
 
 	private void _testGetCatalogsPageWithExportImportDescriptorFilter()

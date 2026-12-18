@@ -1661,6 +1661,14 @@ export class PageEditorPage {
 			.waitFor();
 	}
 
+	async openImageSelector(imageId: string) {
+		await this.selectEditable(imageId, 'image-square');
+
+		await this.page.getByTitle('Select Image').click();
+
+		return this.page.frameLocator('iframe[title="Select"]');
+	}
+
 	async openMappingSelector() {
 		await this.selectItemMappingButton.click();
 
@@ -1703,6 +1711,22 @@ export class PageEditorPage {
 		await this.page.keyboard.press('Control+V');
 
 		await this.waitForChangesSaved();
+	}
+
+	async prioritizeExperience(name: string) {
+		await this.openExperienceSelector();
+
+		const experience = this.page.locator('.dropdown-menu__experience', {
+			hasText: name,
+		});
+
+		await experience
+			.getByLabel('Prioritize Experience', {exact: true})
+			.click();
+
+		await expect(experience).toContainText('Active');
+
+		await this.closeExperienceSelector();
 	}
 
 	async publishPage() {
@@ -1850,13 +1874,9 @@ export class PageEditorPage {
 	}
 
 	async selectDirectImage(fileName: string, imageId: string) {
-		await this.selectEditable(imageId, 'image-square');
+		const itemSelector = await this.openImageSelector(imageId);
 
-		await this.page.getByTitle('Select Image').click();
-
-		const articleCard = this.page
-			.frameLocator('iframe[title="Select"]')
-			.getByText(fileName, {exact: false});
+		const articleCard = itemSelector.getByText(fileName, {exact: false});
 
 		await clickAndExpectToBeHidden({
 			target: this.page.locator('.modal-dialog'),

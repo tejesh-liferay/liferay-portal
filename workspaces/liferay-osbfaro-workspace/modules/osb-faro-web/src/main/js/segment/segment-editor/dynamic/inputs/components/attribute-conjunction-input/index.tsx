@@ -1,5 +1,5 @@
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import FilterPicker, {IFilterPickerItem} from 'shared/components/FilterPicker';
 import Form from 'shared/components/form';
 import OperatorSelect from './OperatorSelect';
@@ -134,7 +134,6 @@ const AttributeFilterConjunctionInput: React.FC<
 		);
 
 		onChange({
-			attribute,
 			criterion: {
 				operatorName:
 					defaultAttributeOperator as unknown as Criterion['operatorName'],
@@ -184,7 +183,6 @@ const AttributeFilterConjunctionInput: React.FC<
 				dataType={attribute.dataType}
 				onChange={(params: {criterion: Criterion}) =>
 					onChange({
-						attribute,
 						criterion: params.criterion,
 						touched,
 						valid,
@@ -198,7 +196,6 @@ const AttributeFilterConjunctionInput: React.FC<
 				dataType={attribute.dataType}
 				onChange={(params) =>
 					onChange({
-						attribute,
 						criterion: params.criterion ?? {},
 						touched: {
 							...touched,

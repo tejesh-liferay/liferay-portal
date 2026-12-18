@@ -17,8 +17,6 @@ import com.liferay.portal.kernel.exception.ModelListenerException;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.language.Language;
-import com.liferay.portal.kernel.log.Log;
-import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.model.BaseModelListener;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.ModelListener;
@@ -28,6 +26,7 @@ import com.liferay.portal.kernel.search.SearchException;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.LayoutRevisionLocalService;
 import com.liferay.portal.kernel.service.persistence.change.tracking.CTPersistence;
+import com.liferay.portal.kernel.util.DateUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Portal;
 
@@ -85,23 +84,27 @@ public class LayoutModelListener extends BaseModelListener<Layout> {
 					layout.getGroupId(), LocaleUtil.toLanguageId(locale),
 					layout.getPlid());
 
-			if (layoutLocalization != null) {
-				_layoutLocalizationLocalService.deleteLayoutLocalization(
-					layoutLocalization);
+			if (layoutLocalization == null) {
+				continue;
 			}
+
+			_layoutLocalizationLocalService.deleteLayoutLocalization(
+				layoutLocalization);
 		}
 	}
 
 	@Override
 	public void onAfterUpdate(Layout originalLayout, Layout layout) {
 		if ((originalLayout == null) || (layout == null) ||
-			(originalLayout.getPriority() == layout.getPriority())) {
+			(DateUtil.equals(
+				originalLayout.getModifiedDate(), layout.getModifiedDate()) &&
+			 (originalLayout.getPriority() == layout.getPriority()))) {
 
 			return;
 		}
 
 		try {
-			Indexer<Layout> indexer = IndexerRegistryUtil.getIndexer(
+			Indexer<Layout> indexer = IndexerRegistryUtil.nullSafeGetIndexer(
 				Layout.class);
 
 			indexer.reindex(layout);
@@ -128,15 +131,6 @@ public class LayoutModelListener extends BaseModelListener<Layout> {
 			_layoutRevisionLocalService.deleteLayoutLayoutRevisions(
 				layout.getPlid());
 		}
-		catch (IllegalStateException illegalStateException) {
-			if (_log.isDebugEnabled()) {
-				_log.debug(illegalStateException);
-			}
-
-			// This is only needed because of LayoutPersistenceTest but should
-			// never happen in a deployed environment
-
-		}
 		catch (PortalException portalException) {
 			throw new ModelListenerException(portalException);
 		}
@@ -144,9 +138,6 @@ public class LayoutModelListener extends BaseModelListener<Layout> {
 			throw new ModelListenerException(systemException);
 		}
 	}
-
-	private static final Log _log = LogFactoryUtil.getLog(
-		LayoutModelListener.class);
 
 	@Reference
 	private ClientExtensionEntryRelLocalService

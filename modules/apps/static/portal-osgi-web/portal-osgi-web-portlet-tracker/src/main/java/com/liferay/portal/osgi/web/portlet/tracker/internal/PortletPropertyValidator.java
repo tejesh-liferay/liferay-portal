@@ -33,9 +33,11 @@ public class PortletPropertyValidator {
 		List<String> invalidKeys = new ArrayList<>();
 
 		for (String key : keys) {
-			if (!validate(key)) {
-				invalidKeys.add(key);
+			if (validate(key)) {
+				continue;
 			}
+
+			invalidKeys.add(key);
 		}
 
 		return invalidKeys;
@@ -48,7 +50,6 @@ public class PortletPropertyValidator {
 		"com.liferay.portlet.ajaxable", "com.liferay.portlet.application-type",
 		"com.liferay.portlet.autopropagated-parameters",
 		"com.liferay.portlet.configuration-path",
-		"com.liferay.portlet.control-panel-entry-category",
 		"com.liferay.portlet.control-panel-entry-weight",
 		"com.liferay.portlet.css-class-wrapper",
 		"com.liferay.portlet.display-category",

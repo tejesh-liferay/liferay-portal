@@ -263,6 +263,7 @@
 		<column name="expirationDate" type="Date" />
 		<column name="reviewDate" type="Date" />
 		<column name="treePath" type="String" />
+		<column name="type" type="int" />
 		<column name="version" type="int" />
 		<column name="lastPublishDate" type="Date" />
 		<column name="status" type="int" />
@@ -278,11 +279,14 @@
 
 		<!-- Finder methods -->
 
-		<finder name="HeadObjectEntryId" return-type="ObjectEntry" where="objectEntryId != headObjectEntryId">
+		<finder name="HeadObjectEntryId" return-type="ObjectEntry" where="type = 1">
 			<finder-column name="headObjectEntryId" />
 		</finder>
 		<finder name="ObjectDefinitionId" return-type="Collection" where="objectEntryId = headObjectEntryId">
 			<finder-column name="objectDefinitionId" />
+		</finder>
+		<finder name="RootObjectEntryId" return-type="Collection" where="objectEntryId = headObjectEntryId">
+			<finder-column name="rootObjectEntryId" />
 		</finder>
 		<finder name="G_ODI" return-type="Collection" where="objectEntryId = headObjectEntryId">
 			<finder-column name="groupId" />
@@ -295,6 +299,10 @@
 		<finder name="U_ODI" return-type="Collection" where="objectEntryId = headObjectEntryId">
 			<finder-column name="userId" />
 			<finder-column name="objectDefinitionId" />
+		</finder>
+		<finder name="HOEI_T" return-type="Collection">
+			<finder-column name="headObjectEntryId" />
+			<finder-column name="type" />
 		</finder>
 		<finder name="ODI_NotS" return-type="Collection" where="objectEntryId = headObjectEntryId">
 			<finder-column name="objectDefinitionId" />
@@ -373,11 +381,6 @@
 			<finder-column name="groupId" />
 			<finder-column name="companyId" />
 			<finder-column name="parentObjectEntryFolderId" />
-		</finder>
-		<finder name="G_C_LikeT" return-type="Collection">
-			<finder-column name="groupId" />
-			<finder-column name="companyId" />
-			<finder-column comparator="LIKE" name="treePath" />
 		</finder>
 		<finder name="G_C_P_N_NotS" return-type="Collection">
 			<finder-column name="groupId" />
@@ -496,10 +499,6 @@
 		<finder name="C_U" return-type="Collection">
 			<finder-column name="companyId" />
 			<finder-column name="userId" />
-		</finder>
-		<finder name="C_BT" return-type="Collection">
-			<finder-column name="companyId" />
-			<finder-column name="businessType" />
 		</finder>
 		<finder name="LTDI_S" return-type="Collection">
 			<finder-column name="listTypeDefinitionId" />
@@ -1057,10 +1056,6 @@
 			<finder-column name="objectDefinitionId" />
 			<finder-column name="active" />
 		</finder>
-		<finder name="ODI_E" return-type="Collection">
-			<finder-column name="objectDefinitionId" />
-			<finder-column name="engine" />
-		</finder>
 		<finder name="ODI_O" return-type="Collection">
 			<finder-column name="objectDefinitionId" />
 			<finder-column name="outputType" />
@@ -1300,6 +1295,7 @@
 		<exception>ObjectEntryScope</exception>
 		<exception>ObjectEntryValues</exception>
 		<exception>ObjectFieldBusinessType</exception>
+		<exception>ObjectFieldDBColumnName</exception>
 		<exception>ObjectFieldDBType</exception>
 		<exception>ObjectFieldLabel</exception>
 		<exception>ObjectFieldListTypeDefinitionId</exception>

@@ -13,11 +13,13 @@ import com.liferay.account.service.AccountEntryLocalService;
 import com.liferay.account.service.AccountEntryUserRelLocalService;
 import com.liferay.account.service.AccountRoleLocalService;
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
+import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.audit.AuditMessage;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.service.RoleLocalService;
+import com.liferay.portal.kernel.test.util.FeatureFlagTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
@@ -28,11 +30,13 @@ import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.security.audit.event.generators.constants.EventTypes;
 import com.liferay.portal.security.audit.rest.client.dto.v1_0.AuditEvent;
+import com.liferay.portal.security.audit.rest.client.dto.v1_0.Creator;
 import com.liferay.portal.security.audit.rest.client.pagination.Page;
 import com.liferay.portal.security.audit.rest.client.pagination.Pagination;
 import com.liferay.portal.security.audit.rest.client.problem.Problem;
 import com.liferay.portal.security.audit.rest.client.resource.v1_0.AuditEventResource;
 import com.liferay.portal.security.audit.storage.service.AuditEventLocalService;
+import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 
 import java.util.ArrayList;
@@ -62,14 +66,10 @@ public class AuditEventResourceTest extends BaseAuditEventResourceTestCase {
 		}
 	}
 
+	@FeatureFlag("LPD-113659")
 	@Override
 	@Test
 	public void testGetAuditEventsPage() throws Exception {
-		Page<AuditEvent> page = auditEventResource.getAuditEventsPage(
-			null, null, null, null, null, Pagination.of(1, 10), null);
-
-		long totalCount = page.getTotalCount();
-
 		AccountEntry accountEntry1 = _accountEntryLocalService.addAccountEntry(
 			StringPool.BLANK, TestPropsValues.getUserId(), 0L,
 			RandomTestUtil.randomString(), RandomTestUtil.randomString(), null,
@@ -78,13 +78,6 @@ public class AuditEventResourceTest extends BaseAuditEventResourceTestCase {
 			WorkflowConstants.STATUS_APPROVED,
 			ServiceContextTestUtil.getServiceContext());
 
-		String contextName = RandomTestUtil.randomString();
-
-		AuditEvent auditEvent1 = testGetAuditEventsPage_addAuditEvent(
-			_randomAuditEvent(
-				accountEntry1.getAccountEntryId(), contextName,
-				EventTypes.ADD));
-
 		AccountEntry accountEntry2 = _accountEntryLocalService.addAccountEntry(
 			StringPool.BLANK, TestPropsValues.getUserId(), 0L,
 			RandomTestUtil.randomString(), RandomTestUtil.randomString(), null,
@@ -92,6 +85,18 @@ public class AuditEventResourceTest extends BaseAuditEventResourceTestCase {
 			AccountConstants.ACCOUNT_ENTRY_TYPE_BUSINESS,
 			WorkflowConstants.STATUS_APPROVED,
 			ServiceContextTestUtil.getServiceContext());
+
+		Page<AuditEvent> page = auditEventResource.getAuditEventsPage(
+			null, null, null, null, null, Pagination.of(1, 10), null);
+
+		long totalCount = page.getTotalCount();
+
+		String contextName = RandomTestUtil.randomString();
+
+		AuditEvent auditEvent1 = testGetAuditEventsPage_addAuditEvent(
+			_randomAuditEvent(
+				accountEntry1.getAccountEntryId(), contextName,
+				EventTypes.ADD));
 
 		AuditEvent auditEvent2 = testGetAuditEventsPage_addAuditEvent(
 			_randomAuditEvent(
@@ -110,6 +115,19 @@ public class AuditEventResourceTest extends BaseAuditEventResourceTestCase {
 
 		assertContains(auditEvent1, (List<AuditEvent>)page.getItems());
 
+		AuditEvent auditEvent3 = page.fetchFirstItem();
+
+		Assert.assertEquals(
+			auditEvent1.getImpersonated(), auditEvent3.getImpersonated());
+
+		Creator impersonatedCreator1 = auditEvent1.getImpersonatedCreator();
+		Creator impersonatedCreator3 = auditEvent3.getImpersonatedCreator();
+
+		Assert.assertEquals(
+			impersonatedCreator1.getId(), impersonatedCreator3.getId());
+		Assert.assertEquals(
+			impersonatedCreator1.getName(), impersonatedCreator3.getName());
+
 		page = auditEventResource.getAuditEventsPage(
 			new Long[] {
 				accountEntry1.getAccountEntryId(),
@@ -121,6 +139,44 @@ public class AuditEventResourceTest extends BaseAuditEventResourceTestCase {
 
 		assertContains(auditEvent1, (List<AuditEvent>)page.getItems());
 		assertContains(auditEvent2, (List<AuditEvent>)page.getItems());
+
+		page = auditEventResource.getAuditEventsPage(
+			new Long[] {
+				accountEntry1.getAccountEntryId(),
+				accountEntry2.getAccountEntryId()
+			},
+			null, null, null, null, Pagination.of(1, 10), null);
+
+		Assert.assertEquals(2, page.getTotalCount());
+
+		assertContains(auditEvent1, (List<AuditEvent>)page.getItems());
+		assertContains(auditEvent2, (List<AuditEvent>)page.getItems());
+
+		AuditMessage auditMessage = new AuditMessage(
+			0, testCompany.getCompanyId(), 0, null, null, 0, null, null, null,
+			contextName, EventTypes.LOGIN, null);
+
+		auditMessage.setUserAccountEntryIds(
+			new long[] {accountEntry1.getAccountEntryId()});
+
+		com.liferay.portal.security.audit.storage.model.AuditEvent
+			serviceBuilderAuditEvent = _auditEventLocalService.addAuditEvent(
+				auditMessage);
+
+		_serviceBuilderAuditEvents.add(serviceBuilderAuditEvent);
+
+		AuditEvent auditEvent4 = new AuditEvent() {
+			{
+				id = serviceBuilderAuditEvent.getAuditEventId();
+			}
+		};
+
+		page = auditEventResource.getAuditEventsPage(
+			null, contextName, null, null, null, Pagination.of(1, 10), null);
+
+		Assert.assertEquals(1, page.getTotalCount());
+
+		assertContains(auditEvent4, (List<AuditEvent>)page.getItems());
 
 		User user = UserTestUtil.addUser(
 			testCompany, PropsValues.DEFAULT_ADMIN_PASSWORD);
@@ -164,6 +220,28 @@ public class AuditEventResourceTest extends BaseAuditEventResourceTestCase {
 					accountEntry2.getAccountEntryId()
 				},
 				contextName, null, null, null, Pagination.of(1, 10), null));
+
+		page = auditEventResource.getAuditEventsPage(
+			new Long[] {accountEntry1.getAccountEntryId()}, contextName, null,
+			null, null, Pagination.of(1, 10), null);
+
+		Assert.assertEquals(2, page.getTotalCount());
+
+		assertContains(auditEvent1, (List<AuditEvent>)page.getItems());
+		assertContains(auditEvent4, (List<AuditEvent>)page.getItems());
+
+		try (SafeCloseable safeCloseable =
+				FeatureFlagTestUtil.setFeatureFlagsWithSafeCloseable(
+					false, "LPD-113659")) {
+
+			page = auditEventResource.getAuditEventsPage(
+				new Long[] {accountEntry1.getAccountEntryId()}, contextName,
+				null, null, null, Pagination.of(1, 10), null);
+
+			Assert.assertEquals(1, page.getTotalCount());
+
+			assertContains(auditEvent1, (List<AuditEvent>)page.getItems());
+		}
 	}
 
 	@Override
@@ -171,7 +249,16 @@ public class AuditEventResourceTest extends BaseAuditEventResourceTestCase {
 		AuditEvent auditEvent = super.randomAuditEvent();
 
 		auditEvent.setAccountId(0L);
-		auditEvent.setContextName((String)null);
+
+		User user = TestPropsValues.getUser();
+
+		auditEvent.setImpersonatedCreator(
+			new Creator() {
+				{
+					id = user.getUserId();
+					name = user.getFullName();
+				}
+			});
 
 		return auditEvent;
 	}
@@ -180,20 +267,29 @@ public class AuditEventResourceTest extends BaseAuditEventResourceTestCase {
 	protected AuditEvent testGetAuditEventsPage_addAuditEvent(
 		AuditEvent auditEvent) {
 
+		AuditMessage auditMessage = new AuditMessage(
+			0, testCompany.getCompanyId(), 0, null, null,
+			auditEvent.getAccountId(), null, auditEvent.getEntityType(),
+			String.valueOf(auditEvent.getEntityId()),
+			auditEvent.getContextName(), auditEvent.getEventType(), null);
+
+		auditMessage.setImpersonated(auditEvent.getImpersonated());
+
+		Creator impersonatedCreator = auditEvent.getImpersonatedCreator();
+
+		auditMessage.setImpersonatedUserId(impersonatedCreator.getId());
+
 		com.liferay.portal.security.audit.storage.model.AuditEvent
 			serviceBuilderAuditEvent = _auditEventLocalService.addAuditEvent(
-				new AuditMessage(
-					0L, testCompany.getCompanyId(), 0L, null, null,
-					auditEvent.getAccountId(), null, auditEvent.getEntityType(),
-					String.valueOf(auditEvent.getEntityId()),
-					auditEvent.getContextName(), auditEvent.getEventType(),
-					null));
+				auditMessage);
 
 		_serviceBuilderAuditEvents.add(serviceBuilderAuditEvent);
 
 		return new AuditEvent() {
 			{
 				id = serviceBuilderAuditEvent.getAuditEventId();
+				impersonated = auditEvent.getImpersonated();
+				impersonatedCreator = auditEvent.getImpersonatedCreator();
 			}
 		};
 	}

@@ -327,14 +327,6 @@ public class SegmentsEntryLocalServiceUtil {
 	}
 
 	public static List<SegmentsEntry> getSegmentsEntries(
-		long groupId, int start, int end,
-		OrderByComparator<SegmentsEntry> orderByComparator) {
-
-		return getService().getSegmentsEntries(
-			groupId, start, end, orderByComparator);
-	}
-
-	public static List<SegmentsEntry> getSegmentsEntries(
 		long groupId, String[] sources, int[] types, int start, int end,
 		OrderByComparator<SegmentsEntry> orderByComparator) {
 
@@ -409,16 +401,6 @@ public class SegmentsEntryLocalServiceUtil {
 	 */
 	public static int getSegmentsEntriesCount() {
 		return getService().getSegmentsEntriesCount();
-	}
-
-	public static int getSegmentsEntriesCount(long groupId) {
-		return getService().getSegmentsEntriesCount(groupId);
-	}
-
-	public static int getSegmentsEntriesCount(
-		long groupId, String[] sources, int[] types) {
-
-		return getService().getSegmentsEntriesCount(groupId, sources, types);
 	}
 
 	/**
@@ -515,4 +497,4 @@ public class SegmentsEntryLocalServiceUtil {
 			SegmentsEntryLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:558184410
+// LIFERAY-SERVICE-BUILDER-HASH:2095638895

@@ -106,7 +106,6 @@ public class PortalRequestProcessor {
 		_publicPaths.add(_PATH_PORTAL_API_JSONWS);
 		_publicPaths.add(_PATH_PORTAL_J_LOGIN);
 		_publicPaths.add(_PATH_PORTAL_LAYOUT);
-		_publicPaths.add(_PATH_PORTAL_LICENSE);
 		_publicPaths.add(_PATH_PORTAL_LOGIN);
 		_publicPaths.add(_PATH_PORTAL_RENDER_PORTLET);
 		_publicPaths.add(_PATH_PORTAL_TCK);
@@ -265,11 +264,13 @@ public class PortalRequestProcessor {
 		for (Map.Entry<String, String[]> entry : parameterMap.entrySet()) {
 			String key = entry.getKey();
 
-			if (key.startsWith(namespace)) {
-				key = key.substring(namespace.length());
-
-				portletURL.setParameter(key, entry.getValue());
+			if (!key.startsWith(namespace)) {
+				continue;
 			}
+
+			key = key.substring(namespace.length());
+
+			portletURL.setParameter(key, entry.getValue());
 		}
 
 		String portletFriendlyURL = friendlyURLMapper.buildPath(portletURL);
@@ -345,7 +346,7 @@ public class PortalRequestProcessor {
 	private void _internalModuleRelativeForward(
 			String uri, HttpServletRequest httpServletRequest,
 			HttpServletResponse httpServletResponse)
-		throws IOException, ServletException {
+		throws ServletException {
 
 		Definition definition = _definitions.get(uri);
 
@@ -375,7 +376,7 @@ public class PortalRequestProcessor {
 	private boolean _isPublicPath(String path) {
 		if ((path != null) &&
 			(_publicPaths.contains(path) || path.startsWith(_PATH_COMMON) ||
-			 AuthPublicPathRegistry.contains(path))) {
+			 AuthPublicPathRegistry.hasPath(path))) {
 
 			return true;
 		}
@@ -424,7 +425,7 @@ public class PortalRequestProcessor {
 			HttpServletRequest httpServletRequest,
 			HttpServletResponse httpServletResponse,
 			ActionMapping actionMapping)
-		throws IOException, ServletException {
+		throws ServletException {
 
 		String forward = actionMapping.getForward();
 
@@ -574,7 +575,7 @@ public class PortalRequestProcessor {
 		// Setup wizard
 
 		if (PropsValues.SETUP_WIZARD_ENABLED) {
-			if (!path.equals(_PATH_PORTAL_LICENSE) &&
+			if (!ActivationPathRegistry.hasPath(path) &&
 				!path.equals(_PATH_PORTAL_STATUS)) {
 
 				return _PATH_PORTAL_SETUP_WIZARD;
@@ -689,12 +690,17 @@ public class PortalRequestProcessor {
 			return _PATH_PORTAL_LOGIN;
 		}
 
-		// Authenticated users must have access to at least one layout
-
 		if (SessionErrors.contains(
 				httpSession, LayoutPermissionException.class.getName())) {
 
-			return _PATH_PORTAL_ERROR;
+			ActionMapping actionMapping = _moduleConfig.getActionMapping(path);
+
+			if ((actionMapping == null) || actionMapping.isLayoutRequired()) {
+				return _PATH_PORTAL_ERROR;
+			}
+
+			SessionErrors.remove(
+				httpServletRequest, LayoutPermissionException.class.getName());
 		}
 
 		return path;
@@ -704,7 +710,7 @@ public class PortalRequestProcessor {
 			HttpServletRequest httpServletRequest,
 			HttpServletResponse httpServletResponse,
 			ActionMapping actionMapping)
-		throws IOException, ServletException {
+		throws ServletException {
 
 		String path = actionMapping.getPath();
 
@@ -837,8 +843,6 @@ public class PortalRequestProcessor {
 		"/portal/json_service";
 
 	private static final String _PATH_PORTAL_LAYOUT = "/portal/layout";
-
-	private static final String _PATH_PORTAL_LICENSE = "/portal/license";
 
 	private static final String _PATH_PORTAL_LOGIN = "/portal/login";
 

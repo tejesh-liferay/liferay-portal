@@ -14,11 +14,13 @@ import com.liferay.commerce.product.service.CPInstanceLocalService;
 import com.liferay.commerce.product.service.CommerceCatalogLocalService;
 import com.liferay.commerce.product.type.virtual.model.CPDefinitionVirtualSetting;
 import com.liferay.commerce.product.type.virtual.service.base.CPDefinitionVirtualSettingServiceBaseImpl;
+import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
 import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermission;
+import com.liferay.portal.kernel.service.ClassNameLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 
 import java.util.Locale;
@@ -53,6 +55,9 @@ public class CPDefinitionVirtualSettingServiceImpl
 			ServiceContext serviceContext)
 		throws PortalException {
 
+		_checkFileEntry(fileEntryId);
+		_checkFileEntry(sampleFileEntryId);
+
 		_checkPermission(className, classPK, ActionKeys.UPDATE);
 
 		return cpDefinitionVirtualSettingLocalService.
@@ -81,8 +86,8 @@ public class CPDefinitionVirtualSettingServiceImpl
 		throws PortalException {
 
 		CPDefinitionVirtualSetting cpDefinitionVirtualSetting =
-			cpDefinitionVirtualSettingLocalService.
-				fetchCPDefinitionVirtualSetting(className, classPK);
+			cpDefinitionVirtualSettingPersistence.fetchByC_C(
+				_classNameLocalService.getClassNameId(className), classPK);
 
 		if (cpDefinitionVirtualSetting != null) {
 			_checkPermission(className, classPK, ActionKeys.VIEW);
@@ -97,8 +102,8 @@ public class CPDefinitionVirtualSettingServiceImpl
 		throws PortalException {
 
 		CPDefinitionVirtualSetting cpDefinitionVirtualSetting =
-			cpDefinitionVirtualSettingLocalService.
-				getCPDefinitionVirtualSetting(cpDefinitionVirtualSettingId);
+			cpDefinitionVirtualSettingPersistence.findByPrimaryKey(
+				cpDefinitionVirtualSettingId);
 
 		_checkPermission(
 			cpDefinitionVirtualSetting.getClassName(),
@@ -118,9 +123,12 @@ public class CPDefinitionVirtualSettingServiceImpl
 			ServiceContext serviceContext)
 		throws PortalException {
 
+		_checkFileEntry(fileEntryId);
+		_checkFileEntry(sampleFileEntryId);
+
 		CPDefinitionVirtualSetting cpDefinitionVirtualSetting =
-			cpDefinitionVirtualSettingLocalService.
-				getCPDefinitionVirtualSetting(cpDefinitionVirtualSettingId);
+			cpDefinitionVirtualSettingPersistence.findByPrimaryKey(
+				cpDefinitionVirtualSettingId);
 
 		_checkPermission(
 			cpDefinitionVirtualSetting.getClassName(),
@@ -146,9 +154,12 @@ public class CPDefinitionVirtualSettingServiceImpl
 			ServiceContext serviceContext)
 		throws PortalException {
 
+		_checkFileEntry(fileEntryId);
+		_checkFileEntry(sampleFileEntryId);
+
 		CPDefinitionVirtualSetting cpDefinitionVirtualSetting =
-			cpDefinitionVirtualSettingLocalService.
-				getCPDefinitionVirtualSetting(cpDefinitionVirtualSettingId);
+			cpDefinitionVirtualSettingPersistence.findByPrimaryKey(
+				cpDefinitionVirtualSettingId);
 
 		_checkPermission(
 			cpDefinitionVirtualSetting.getClassName(),
@@ -191,6 +202,13 @@ public class CPDefinitionVirtualSettingServiceImpl
 			getPermissionChecker(), commerceCatalog, actionId);
 	}
 
+	private void _checkFileEntry(long fileEntryId) throws PortalException {
+		if (fileEntryId > 0) {
+			_dlFileEntryModelResourcePermission.check(
+				getPermissionChecker(), fileEntryId, ActionKeys.VIEW);
+		}
+	}
+
 	private void _checkPermission(String className, long classPK, String action)
 		throws PortalException {
 
@@ -206,6 +224,9 @@ public class CPDefinitionVirtualSettingServiceImpl
 		_checkCommerceCatalog(cpDefinitionId, action);
 	}
 
+	@Reference
+	private ClassNameLocalService _classNameLocalService;
+
 	@Reference(
 		target = "(model.class.name=com.liferay.commerce.product.model.CommerceCatalog)"
 	)
@@ -214,5 +235,11 @@ public class CPDefinitionVirtualSettingServiceImpl
 
 	@Reference
 	private CPInstanceLocalService _cpInstanceLocalService;
+
+	@Reference(
+		target = "(model.class.name=com.liferay.document.library.kernel.model.DLFileEntry)"
+	)
+	private ModelResourcePermission<DLFileEntry>
+		_dlFileEntryModelResourcePermission;
 
 }

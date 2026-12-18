@@ -6,8 +6,6 @@
 package com.liferay.portal.upgrade.data.cleanup.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
-import com.liferay.dynamic.data.mapping.model.DDMStructure;
-import com.liferay.dynamic.data.mapping.model.DDMStructureVersion;
 import com.liferay.dynamic.data.mapping.service.DDMFieldLocalService;
 import com.liferay.dynamic.data.mapping.service.DDMStructureLocalService;
 import com.liferay.dynamic.data.mapping.service.DDMTemplateLocalService;
@@ -24,7 +22,6 @@ import com.liferay.portal.kernel.model.ResourceConstants;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.security.auth.PrincipalThreadLocal;
 import com.liferay.portal.kernel.security.permission.ActionKeys;
-import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
@@ -71,7 +68,7 @@ public class JournalDataCleanupPreupgradeProcessTest
 	@After
 	public void tearDown() throws Exception {
 		if (_group != null) {
-			_groupLocalService.deleteGroup(_group);
+			GroupTestUtil.deleteGroupAndSystemEvent(_group);
 		}
 
 		_classNamesSavepointSafeCloseable.close();
@@ -166,15 +163,10 @@ public class JournalDataCleanupPreupgradeProcessTest
 	private void _deleteDDMStructure(JournalArticle journalArticle)
 		throws Exception {
 
-		DDMStructure ddmStructure = journalArticle.getDDMStructure();
+		_ddmFieldLocalService.deleteDDMFormValues(journalArticle.getId());
 
-		DDMStructureVersion ddmStructureVersion =
-			ddmStructure.getStructureVersion();
-
-		_ddmFieldLocalService.deleteDDMFields(
-			ddmStructureVersion.getStructureId());
-
-		_ddmStructureLocalService.deleteStructure(ddmStructure);
+		_ddmStructureLocalService.deleteStructure(
+			journalArticle.getDDMStructure());
 	}
 
 	private SafeCloseable _classNamesSavepointSafeCloseable;
@@ -189,9 +181,6 @@ public class JournalDataCleanupPreupgradeProcessTest
 	private DDMTemplateLocalService _ddmTemplateLocalService;
 
 	private Group _group;
-
-	@Inject
-	private GroupLocalService _groupLocalService;
 
 	@Inject
 	private LayoutLocalService _layoutLocalService;

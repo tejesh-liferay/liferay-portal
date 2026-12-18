@@ -10,6 +10,7 @@ import com.liferay.fragment.constants.FragmentConfigurationFieldDataType;
 import com.liferay.fragment.model.FragmentEntryLink;
 import com.liferay.fragment.service.FragmentEntryLinkLocalServiceUtil;
 import com.liferay.fragment.util.configuration.FragmentEntryConfigurationParser;
+import com.liferay.frontend.js.audiences.DetectedAudienceEntryUtil;
 import com.liferay.info.collection.provider.RepeatableFieldInfoItemCollectionProvider;
 import com.liferay.info.constants.InfoDisplayWebKeys;
 import com.liferay.info.exception.NoSuchInfoItemException;
@@ -562,17 +563,19 @@ public class RenderCollectionLayoutStructureItemDisplayContext {
 						"targetCollections",
 						FragmentConfigurationFieldDataType.ARRAY);
 
-			if ((targetCollectionsJSONArray != null) &&
-				JSONUtil.hasValue(
+			if ((targetCollectionsJSONArray == null) ||
+				!JSONUtil.hasValue(
 					targetCollectionsJSONArray,
 					_collectionStyledLayoutStructureItem.getItemId())) {
 
-				filterValues.put(
-					parameterName.replaceFirst(
-						FragmentCollectionFilterConstants.FILTER_PREFIX,
-						StringPool.BLANK),
-					entry.getValue());
+				continue;
 			}
+
+			filterValues.put(
+				parameterName.replaceFirst(
+					FragmentCollectionFilterConstants.FILTER_PREFIX,
+					StringPool.BLANK),
+				entry.getValue());
 		}
 
 		return filterValues;
@@ -633,6 +636,9 @@ public class RenderCollectionLayoutStructureItemDisplayContext {
 		DefaultLayoutListRetrieverContext defaultLayoutListRetrieverContext =
 			new DefaultLayoutListRetrieverContext();
 
+		defaultLayoutListRetrieverContext.setAudienceEntryERCs(
+			DetectedAudienceEntryUtil.getAudienceEntryERCs(
+				_httpServletRequest));
 		defaultLayoutListRetrieverContext.setConfiguration(_getConfiguration());
 		defaultLayoutListRetrieverContext.setContextObject(_getContextObject());
 		defaultLayoutListRetrieverContext.setInfoFilters(

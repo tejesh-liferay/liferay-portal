@@ -1,33 +1,25 @@
-jest.mock('shared/actions/modals', () => ({
-	actionTypes: {},
-	close: jest.fn(),
-	modalTypes: {},
-	open: jest.fn(() => ({meta: {}, payload: {}, type: 'open'}))
-}));
+jest.mock('shared/components/modals/onboarding-modal', () => () => (
+	<div data-testid="onboarding-modal" />
+));
 
 import * as API from 'shared/api';
 import mockStore from 'test/mock-store';
 import NoPropertiesAvailable from '../NoPropertiesAvailable';
 import React from 'react';
-import {cleanup, fireEvent, render} from '@testing-library/react';
+import {cleanup, fireEvent, render, screen} from '@testing-library/react';
 import {getImmutableMock, mockMemberUser, mockUser} from 'test/data';
-import {open} from 'shared/actions/modals';
 import {Provider} from 'react-redux';
-import {MemoryRouter} from 'react-router';
 import {User} from 'shared/util/records';
 import {waitForLoadingToBeRemoved} from 'test/helpers';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 const DefaultComponent = props => (
 	<Provider store={mockStore()}>
-		<MemoryRouter>
-			<NoPropertiesAvailable
-				currentUser={getImmutableMock(User, mockUser)}
-				groupId='123123'
-				{...props}
-			/>
-		</MemoryRouter>
+		<NoPropertiesAvailable
+			currentUser={getImmutableMock(User, mockUser)}
+			groupId='123123'
+			{...props}
+		/>
 	</Provider>
 );
 
@@ -37,7 +29,7 @@ describe('NoPropertiesAvailable', () => {
 	it('should render', async () => {
 		API.dataSource.search.mockReturnValueOnce(Promise.resolve({total: 0}));
 
-		const {container} = render(<DefaultComponent />);
+		const {container} = render(<WorkspacePage><DefaultComponent /></WorkspacePage>);
 
 		jest.runAllTimers();
 
@@ -48,9 +40,9 @@ describe('NoPropertiesAvailable', () => {
 
 	it('should not display the "Start" button to trigger onboarding if the user is not an AC admin', () => {
 		const {queryByRole} = render(
-			<DefaultComponent
+			<WorkspacePage><DefaultComponent
 				currentUser={getImmutableMock(User, mockMemberUser)}
-			/>
+			/></WorkspacePage>
 		);
 
 		jest.runAllTimers();
@@ -58,21 +50,19 @@ describe('NoPropertiesAvailable', () => {
 		expect(queryByRole('button')).toBeNull();
 	});
 
-	it('should call open on "Start" click', async () => {
+	it('should open the onboarding modal on "Start" click', async () => {
 		API.dataSource.search.mockReturnValueOnce(Promise.resolve({total: 0}));
 
-		const {container, queryByText} = render(
-			<DefaultComponent open={open} />
-		);
+		const {container, queryByText} = render(<WorkspacePage><DefaultComponent /></WorkspacePage>);
 
-		expect(open).not.toBeCalled();
+		expect(screen.queryByTestId('onboarding-modal')).toBeNull();
 
 		jest.runAllTimers();
 
 		await waitForLoadingToBeRemoved(container);
 
-		fireEvent.click(queryByText('Start'));
+		fireEvent.click(queryByText(/^start$/i));
 
-		expect(open).toBeCalled();
+		expect(await screen.findByTestId('onboarding-modal')).toBeInTheDocument();
 	});
 });

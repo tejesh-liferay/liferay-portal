@@ -135,8 +135,8 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 	}
 
 	@Override
-	public void deleteCommerceNotificationQueueEntries(
-		java.util.Date sentDate) {
+	public void deleteCommerceNotificationQueueEntries(java.util.Date sentDate)
+		throws com.liferay.portal.kernel.exception.PortalException {
 
 		_commerceNotificationQueueEntryLocalService.
 			deleteCommerceNotificationQueueEntries(sentDate);
@@ -326,20 +326,22 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 	}
 
 	@Override
+	public
+		com.liferay.commerce.notification.model.CommerceNotificationQueueEntry
+			fetchCommerceNotificationQueueEntryByExternalReferenceCode(
+				String externalReferenceCode, long companyId) {
+
+		return _commerceNotificationQueueEntryLocalService.
+			fetchCommerceNotificationQueueEntryByExternalReferenceCode(
+				externalReferenceCode, companyId);
+	}
+
+	@Override
 	public com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery
 		getActionableDynamicQuery() {
 
 		return _commerceNotificationQueueEntryLocalService.
 			getActionableDynamicQuery();
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.commerce.notification.model.CommerceNotificationQueueEntry>
-			getCommerceNotificationQueueEntries(boolean sent) {
-
-		return _commerceNotificationQueueEntryLocalService.
-			getCommerceNotificationQueueEntries(sent);
 	}
 
 	/**
@@ -360,20 +362,6 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 
 		return _commerceNotificationQueueEntryLocalService.
 			getCommerceNotificationQueueEntries(start, end);
-	}
-
-	@Override
-	public java.util.List
-		<com.liferay.commerce.notification.model.CommerceNotificationQueueEntry>
-			getCommerceNotificationQueueEntries(
-				long groupId, int start, int end,
-				com.liferay.portal.kernel.util.OrderByComparator
-					<com.liferay.commerce.notification.model.
-						CommerceNotificationQueueEntry> orderByComparator) {
-
-		return _commerceNotificationQueueEntryLocalService.
-			getCommerceNotificationQueueEntries(
-				groupId, start, end, orderByComparator);
 	}
 
 	@Override
@@ -404,12 +392,6 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 	}
 
 	@Override
-	public int getCommerceNotificationQueueEntriesCount(long groupId) {
-		return _commerceNotificationQueueEntryLocalService.
-			getCommerceNotificationQueueEntriesCount(groupId);
-	}
-
-	@Override
 	public int getCommerceNotificationQueueEntriesCount(
 		long groupId, String className, long classPK, boolean sent) {
 
@@ -434,6 +416,18 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 
 		return _commerceNotificationQueueEntryLocalService.
 			getCommerceNotificationQueueEntry(commerceNotificationQueueEntryId);
+	}
+
+	@Override
+	public
+		com.liferay.commerce.notification.model.CommerceNotificationQueueEntry
+				getCommerceNotificationQueueEntryByExternalReferenceCode(
+					String externalReferenceCode, long companyId)
+			throws com.liferay.portal.kernel.exception.PortalException {
+
+		return _commerceNotificationQueueEntryLocalService.
+			getCommerceNotificationQueueEntryByExternalReferenceCode(
+				externalReferenceCode, companyId);
 	}
 
 	@Override
@@ -550,4 +544,4 @@ public class CommerceNotificationQueueEntryLocalServiceWrapper
 		_commerceNotificationQueueEntryLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1347826454
+// LIFERAY-SERVICE-BUILDER-HASH:-197105920

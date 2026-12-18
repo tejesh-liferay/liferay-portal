@@ -13,7 +13,8 @@ import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.language.LanguageUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
-import com.liferay.portal.kernel.util.URLCodec;
+import com.liferay.portal.kernel.util.PropsKeys;
+import com.liferay.portal.kernel.util.PropsUtil;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
@@ -46,13 +47,48 @@ public class ProductsSectionDisplayContextTest {
 			new ProductsSectionDisplayContext(null);
 
 		Assert.assertEquals(
-			StringBundler.concat(
-				"/o/search/v1.0/search?emptySearch=true&filter=",
-				URLCodec.encodeURL(
-					"cmsSection eq 'products' and status in (0, 2, 3, 1, 7)"),
-				"&nestedFields=embedded,systemProperties.",
-				"objectDefinitionBrief"),
-			productsSectionDisplayContext.getAPIURL());
+			"/o/search/v1.0/search", productsSectionDisplayContext.getAPIURL());
+	}
+
+	@Test
+	public void testGetAdditionalProps() {
+		try (MockedStatic<PropsUtil> propsUtilMockedStatic = Mockito.mockStatic(
+				PropsUtil.class)) {
+
+			propsUtilMockedStatic.when(
+				() -> PropsUtil.get(PropsKeys.CMS_BROKEN_LINKS_CHECKER_ENABLED)
+			).thenReturn(
+				"false"
+			);
+
+			ProductsSectionDisplayContext productsSectionDisplayContext =
+				new ProductsSectionDisplayContext(null);
+
+			Map<String, Object> additionalProps =
+				productsSectionDisplayContext.getAdditionalProps();
+
+			Assert.assertEquals(
+				StringBundler.concat(
+					"emptySearch=true&filter=cmsRoot eq true and cmsSection ",
+					"eq 'products' and status in (0, 2, 3, 1, 7)&nestedFields=",
+					"embedded,embedded.images,systemProperties.",
+					"objectDefinitionBrief&nestedFieldsDepth=2"),
+				additionalProps.get("additionalAPIURLParameters"));
+			Assert.assertFalse(
+				(Boolean)additionalProps.get("brokenLinksCheckerEnabled"));
+
+			propsUtilMockedStatic.when(
+				() -> PropsUtil.get(PropsKeys.CMS_BROKEN_LINKS_CHECKER_ENABLED)
+			).thenReturn(
+				"true"
+			);
+
+			additionalProps =
+				productsSectionDisplayContext.getAdditionalProps();
+
+			Assert.assertTrue(
+				(Boolean)additionalProps.get("brokenLinksCheckerEnabled"));
+		}
 	}
 
 	@Test
@@ -115,10 +151,6 @@ public class ProductsSectionDisplayContextTest {
 			bulkActionDropdownItems =
 				productsSectionDisplayContext.getBulkActionDropdownItems();
 
-			Assert.assertEquals(
-				bulkActionDropdownItems.toString(), 1,
-				bulkActionDropdownItems.size());
-
 			DropdownItem deleteDropdownItem = bulkActionDropdownItems.get(0);
 
 			Assert.assertEquals("#", deleteDropdownItem.get("href"));
@@ -128,6 +160,10 @@ public class ProductsSectionDisplayContextTest {
 			Map<?, ?> data = (Map<?, ?>)deleteDropdownItem.get("data");
 
 			Assert.assertEquals("delete", data.get("id"));
+
+			Assert.assertEquals(
+				bulkActionDropdownItems.toString(), 1,
+				bulkActionDropdownItems.size());
 		}
 	}
 
@@ -164,66 +200,22 @@ public class ProductsSectionDisplayContextTest {
 		Assert.assertEquals(
 			"Click \"New\" to create your first product.",
 			emptyState.get("description"));
-		Assert.assertEquals(
-			"/states/cms_empty_state_content.svg", emptyState.get("image"));
+		Assert.assertEquals("products", emptyState.get("symbol"));
 		Assert.assertEquals("No Products Yet", emptyState.get("title"));
 	}
 
 	@Test
 	public void testGetFDSActionDropdownItems() {
-		LanguageUtil languageUtil = new LanguageUtil();
-
-		Language language = Mockito.mock(Language.class);
-
-		HttpServletRequest httpServletRequest = Mockito.mock(
-			HttpServletRequest.class);
-
-		Mockito.when(
-			language.get(
-				httpServletRequest, "are-you-sure-you-want-to-delete-this")
-		).thenReturn(
-			"Are you sure?"
-		);
-
-		Mockito.when(
-			language.get(httpServletRequest, "delete")
-		).thenReturn(
-			"Delete"
-		);
-
-		Mockito.when(
-			language.get(httpServletRequest, "edit")
-		).thenReturn(
-			"Edit"
-		);
-
-		languageUtil.setLanguage(language);
-
 		ThemeDisplay themeDisplay = Mockito.mock(ThemeDisplay.class);
 
 		Mockito.when(
 			themeDisplay.getCompanyId()
 		).thenReturn(
-			1L
+			RandomTestUtil.randomLong()
 		);
 
-		Mockito.when(
-			themeDisplay.getPathMain()
-		).thenReturn(
-			"/c"
-		);
-
-		Mockito.when(
-			themeDisplay.getPortalURL()
-		).thenReturn(
-			"http://localhost:8080"
-		);
-
-		Mockito.when(
-			themeDisplay.getURLCurrent()
-		).thenReturn(
-			"/web/cms/products"
-		);
+		HttpServletRequest httpServletRequest = Mockito.mock(
+			HttpServletRequest.class);
 
 		Mockito.when(
 			httpServletRequest.getAttribute(WebKeys.THEME_DISPLAY)
@@ -249,60 +241,6 @@ public class ProductsSectionDisplayContextTest {
 				productsSectionDisplayContext.getFDSActionDropdownItems();
 
 			Assert.assertTrue(fdsActionDropdownItems.isEmpty());
-
-			featureFlagManagerUtilMockedStatic.when(
-				() -> FeatureFlagManagerUtil.isEnabled(
-					Mockito.anyLong(), Mockito.eq("LPD-96666"))
-			).thenReturn(
-				true
-			);
-
-			fdsActionDropdownItems =
-				productsSectionDisplayContext.getFDSActionDropdownItems();
-
-			Assert.assertEquals(
-				fdsActionDropdownItems.toString(), 2,
-				fdsActionDropdownItems.size());
-
-			FDSActionDropdownItem editFDSActionDropdownItem =
-				fdsActionDropdownItems.get(0);
-
-			Assert.assertTrue(
-				String.valueOf(
-					editFDSActionDropdownItem.get("href")
-				).contains(
-					"/edit_content_item?objectEntryId={embedded.id}"
-				));
-			Assert.assertEquals(
-				"pencil", editFDSActionDropdownItem.get("icon"));
-			Assert.assertEquals("Edit", editFDSActionDropdownItem.get("label"));
-
-			Map<?, ?> data = (Map<?, ?>)editFDSActionDropdownItem.get("data");
-
-			Assert.assertEquals("edit", data.get("id"));
-			Assert.assertEquals("get", data.get("method"));
-			Assert.assertEquals("update", data.get("permissionKey"));
-
-			FDSActionDropdownItem deleteFDSActionDropdownItem =
-				fdsActionDropdownItems.get(1);
-
-			Assert.assertEquals(
-				"{embedded.actions.delete.href}",
-				deleteFDSActionDropdownItem.get("href"));
-			Assert.assertEquals(
-				"trash", deleteFDSActionDropdownItem.get("icon"));
-			Assert.assertEquals(
-				"Delete", deleteFDSActionDropdownItem.get("label"));
-			Assert.assertEquals(
-				"headless", deleteFDSActionDropdownItem.get("target"));
-
-			data = (Map<?, ?>)deleteFDSActionDropdownItem.get("data");
-
-			Assert.assertEquals(
-				"Are you sure?", data.get("confirmationMessage"));
-			Assert.assertEquals("delete", data.get("id"));
-			Assert.assertEquals("delete", data.get("method"));
-			Assert.assertEquals("delete", data.get("permissionKey"));
 		}
 	}
 

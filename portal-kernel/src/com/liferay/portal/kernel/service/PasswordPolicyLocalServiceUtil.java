@@ -355,19 +355,6 @@ public class PasswordPolicyLocalServiceUtil {
 		return getService().getPasswordPolicy(companyId, organizationIds);
 	}
 
-	public static PasswordPolicy getPasswordPolicyByUser(
-			com.liferay.portal.kernel.model.User user)
-		throws PortalException {
-
-		return getService().getPasswordPolicyByUser(user);
-	}
-
-	public static PasswordPolicy getPasswordPolicyByUserId(long userId)
-		throws PortalException {
-
-		return getService().getPasswordPolicyByUserId(userId);
-	}
-
 	/**
 	 * Returns the password policy with the matching UUID and company.
 	 *
@@ -391,18 +378,6 @@ public class PasswordPolicyLocalServiceUtil {
 		throws PortalException {
 
 		return getService().getPersistedModel(primaryKeyObj);
-	}
-
-	public static List<PasswordPolicy> search(
-		long companyId, String name, int start, int end,
-		OrderByComparator<PasswordPolicy> orderByComparator) {
-
-		return getService().search(
-			companyId, name, start, end, orderByComparator);
-	}
-
-	public static int searchCount(long companyId, String name) {
-		return getService().searchCount(companyId, name);
 	}
 
 	public static PasswordPolicy updatePasswordPolicy(
@@ -453,4 +428,4 @@ public class PasswordPolicyLocalServiceUtil {
 	private static volatile PasswordPolicyLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1524807190
+// LIFERAY-SERVICE-BUILDER-HASH:-1579578732

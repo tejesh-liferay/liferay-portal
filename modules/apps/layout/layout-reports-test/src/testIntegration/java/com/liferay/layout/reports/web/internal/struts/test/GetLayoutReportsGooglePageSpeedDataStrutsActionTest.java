@@ -36,8 +36,8 @@ import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.LocaleThreadLocal;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.ObjectValuePair;
@@ -104,12 +104,12 @@ public class GetLayoutReportsGooglePageSpeedDataStrutsActionTest {
 					JSONArray pageURLsJSONArray = jsonObject.getJSONArray(
 						"pageURLs");
 
+					JSONObject pageURLJSONObject1 =
+						pageURLsJSONArray.getJSONObject(0);
+
 					Assert.assertEquals(
 						String.valueOf(pageURLsJSONArray), 2,
 						pageURLsJSONArray.length());
-
-					JSONObject pageURLJSONObject1 =
-						pageURLsJSONArray.getJSONObject(0);
 
 					String imagesPath = jsonObject.getString("imagesPath");
 
@@ -180,8 +180,7 @@ public class GetLayoutReportsGooglePageSpeedDataStrutsActionTest {
 							bundleContext.registerService(
 								(Class<InfoItemFieldValuesProvider<?>>)
 									(Class<?>)InfoItemFieldValuesProvider.class,
-								new MockInfoItemFieldValuesProvider(),
-								new HashMapDictionary<>());
+								new MockInfoItemFieldValuesProvider(), null);
 
 					try {
 						Layout layout = LayoutTestUtil.addTypePortletLayout(
@@ -217,10 +216,6 @@ public class GetLayoutReportsGooglePageSpeedDataStrutsActionTest {
 						JSONArray pageURLsJSONArray = jsonObject.getJSONArray(
 							"pageURLs");
 
-						Assert.assertEquals(
-							String.valueOf(pageURLsJSONArray), 2,
-							pageURLsJSONArray.length());
-
 						JSONObject pageURLJSONObject1 =
 							pageURLsJSONArray.getJSONObject(0);
 
@@ -233,6 +228,10 @@ public class GetLayoutReportsGooglePageSpeedDataStrutsActionTest {
 
 						JSONObject pageURLJSONObject2 =
 							pageURLsJSONArray.getJSONObject(1);
+
+						Assert.assertEquals(
+							String.valueOf(pageURLsJSONArray), 2,
+							pageURLsJSONArray.length());
 
 						String imagesPath = jsonObject.getString("imagesPath");
 
@@ -345,10 +344,6 @@ public class GetLayoutReportsGooglePageSpeedDataStrutsActionTest {
 					JSONArray pageURLsJSONArray = jsonObject.getJSONArray(
 						"pageURLs");
 
-					Assert.assertEquals(
-						String.valueOf(pageURLsJSONArray), 3,
-						pageURLsJSONArray.length());
-
 					JSONObject englishJSONObject =
 						pageURLsJSONArray.getJSONObject(0);
 
@@ -369,6 +364,10 @@ public class GetLayoutReportsGooglePageSpeedDataStrutsActionTest {
 					Assert.assertEquals(
 						"Spanish (Spain)",
 						spanishJSONObject.get("languageLabel"));
+
+					Assert.assertEquals(
+						String.valueOf(pageURLsJSONArray), 3,
+						pageURLsJSONArray.length());
 				});
 	}
 
@@ -435,6 +434,10 @@ public class GetLayoutReportsGooglePageSpeedDataStrutsActionTest {
 		finally {
 			LocaleThreadLocal.setSiteDefaultLocale(originalSiteDefaultLocale);
 		}
+
+		Assert.assertEquals(
+			ContentTypes.APPLICATION_JSON,
+			mockHttpServletResponse.getContentType());
 
 		return JSONFactoryUtil.createJSONObject(
 			mockHttpServletResponse.getContentAsString());

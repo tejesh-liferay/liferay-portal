@@ -1,64 +1,6 @@
 definition {
 
 	@summary = "Default summary"
-	macro activateStaging(depotName = null, groupId = null, remotePort = null, remoteStaging = null) {
-		Breadcrumb.viewActiveEntry(breadcrumbName = "Staging");
-
-		if (${remoteStaging} == "true") {
-			Check.checkHiddenToggleSwitch(locator1 = "SiteSettingsStaging#STAGING_REMOTE_LIVE");
-
-			Type(
-				locator1 = "SiteSettingsStaging#REMOTE_STAGING_IP",
-				value1 = "localhost");
-
-			if (isSet(remotePort)) {
-				Type(
-					locator1 = "SiteSettingsStaging#REMOTE_STAGING_PORT",
-					value1 = ${remotePort});
-			}
-			else {
-				Type(
-					locator1 = "SiteSettingsStaging#REMOTE_STAGING_PORT",
-					value1 = 8080);
-			}
-
-			Type(
-				locator1 = "SiteSettingsStaging#REMOTE_STAGING_SITE_ID",
-				value1 = ${groupId});
-		}
-		else {
-			Check.checkHiddenToggleSwitch(locator1 = "SiteSettingsStaging#STAGING_LOCAL_LIVE");
-		}
-
-		AssertClickNoError(
-			locator1 = "Button#SAVE",
-			value1 = "Save");
-
-		if (${remoteStaging} == "true") {
-			AssertConfirm(value1 = "Are you sure you want to activate remote staging for ${depotName}?");
-
-			WaitForVisible(locator1 = "Message#SUCCESS");
-
-			AssertTextEquals(
-				locator1 = "Staging#STAGING_INDICATOR_TITLE_DEPOT",
-				value1 = "Staging");
-		}
-		else {
-			AssertConfirm(value1 = "Are you sure you want to activate local staging for ${depotName}?");
-
-			WaitForVisible(locator1 = "Staging#PROCESS_SUCCESSFUL");
-
-			AssertTextEquals(
-				locator1 = "Staging#PROCESS_RESULT",
-				value1 = "SUCCESSFUL");
-
-			AssertTextEquals(
-				locator1 = "Staging#STAGING_INDICATOR_TITLE_DEPOT",
-				value1 = "Staging");
-		}
-	}
-
-	@summary = "Default summary"
 	macro addDepot(depotName = null, depotDescription = null, duplicate = null) {
 		LexiconEntry.gotoAdd();
 
@@ -202,30 +144,6 @@ definition {
 	}
 
 	@summary = "Default summary"
-	macro configureApplication(status = null) {
-		DepotNavigator.gotoGeneral();
-
-		Panel.expandPanel(panel = "Applications");
-
-		if (${status} == "Enabled") {
-			for (var applicationList : list ${applicationList}) {
-				Check(
-					checkboxName = ${applicationList},
-					locator1 = "Checkbox#ANY_CHECKBOX");
-			}
-		}
-		else if (${status} == "Disabled") {
-			for (var applicationList : list ${applicationList}) {
-				Uncheck(
-					checkboxName = ${applicationList},
-					locator1 = "Checkbox#ANY_CHECKBOX");
-			}
-		}
-
-		PortletEntry.save();
-	}
-
-	@summary = "Default summary"
 	macro configureAutoTagging(autoTagging = null) {
 		if (${autoTagging} == "Enabled") {
 			Check.checkToggleSwitch(
@@ -313,24 +231,6 @@ definition {
 	}
 
 	@summary = "Default summary"
-	macro configureDefaultLanguage(defaultDepotLanguage = null, locale = null) {
-		Click(
-			key_language = ${defaultDepotLanguage},
-			locator1 = "Icon#DEPOT_LANGUAGES_ELLIPSIS");
-
-		Click.clickNoMouseOverNoWaitForVisible(
-			key_language = ${locale},
-			locator1 = "Button#MAKE_DEFAULT");
-
-		Button.click(button = "Save");
-
-		AssertTextEquals.assertPartialText(
-			key_language = ${defaultDepotLanguage},
-			locator1 = "LanguageConfiguration#DEPOT_DEFAULT_LANGUAGE",
-			value1 = ${defaultDepotLanguage});
-	}
-
-	@summary = "Default summary"
 	macro configureDirectoryIndexing(directoryIndexing = null) {
 		if (${directoryIndexing} == "Enabled") {
 			Check.checkToggleSwitch(
@@ -381,29 +281,6 @@ definition {
 	}
 
 	@summary = "Default summary"
-	macro configureSearch(depotName = null, item = null, tableEntryText = null, siteList = null) {
-		for (var siteName : list ${siteList}) {
-			DepotNavigator.gotoEdit(depotName = ${depotName});
-
-			DepotNavigator.gotoSites(depotName = ${depotName});
-
-			LexiconTable.clickEllipsisItem(
-				item = ${item},
-				tableEntry = ${siteName});
-
-			SelectFrame(value1 = "relative=top");
-
-			Alert.viewSuccessMessage();
-
-			AssertTextEquals(
-				key_tableEntry = ${siteName},
-				key_tableEntryText = ${tableEntryText},
-				locator1 = "LexiconTable#TABLE_ENTRY_TEXT",
-				value1 = ${tableEntryText});
-		}
-	}
-
-	@summary = "Default summary"
 	macro configureSharing(sharing = null) {
 		if (${sharing} == "Enabled") {
 			Check.checkToggleSwitch(
@@ -439,16 +316,11 @@ definition {
 
 			SelectFrame(value1 = "relative=top");
 
-			if (isSet(connectStagedSite)) {
-				Alert.viewErrorMessage(errorMessage = "An unstaged asset library cannot be connected to a staged site.");
-			}
-			else {
-				Alert.viewSuccessMessage();
+			Alert.viewSuccessMessage();
 
-				AssertElementPresent.pauseAssertVisible(
-					key_tableEntry = ${siteName},
-					locator1 = "LexiconTable#TABLE_ENTRY");
-			}
+			AssertElementPresent.pauseAssertVisible(
+				key_tableEntry = ${siteName},
+				locator1 = "LexiconTable#TABLE_ENTRY");
 		}
 	}
 
@@ -580,7 +452,11 @@ definition {
 			AssertElementNotPresent(locator1 = "Button#BACK");
 		}
 		else {
-			DepotNavigator.gotoEdit(depotName = ${depotName});
+			Click.waitForMenuToggleJSClick(
+				key_card = ${depotName},
+				locator1 = "Card#CARD_ELLIPSIS_EXACT_MATCH");
+
+			MenuItem.click(menuItem = "Edit");
 		}
 
 		if (isSet(depotNameEdit)) {
@@ -664,49 +540,6 @@ definition {
 		Button.click(button = "Save");
 
 		Alert.viewSuccessMessage();
-	}
-
-	@summary = "Default summary"
-	macro remoteStagingSetUp(depotName = null, remotePort = null) {
-		if (isSet(remotePort)) {
-			User.logoutPG();
-
-			User.firstLoginUI(
-				password = PropsUtil.get("default.admin.password"),
-				specificURL = "http://localhost:${remotePort}",
-				userEmailAddress = "test@liferay.com");
-		}
-		else {
-			Navigator.openURL();
-		}
-
-		ApplicationsMenu.gotoPortlet(
-			category = "In Maintenance",
-			panel = "Applications",
-			portlet = "Asset Libraries");
-
-		Depot.addDepot(depotName = "Remote Depot");
-
-		var groupId = Depot.getGroupID(depotName = "Remote Depot");
-
-		if (isSet(remotePort)) {
-			User.loginPG(
-				nodePort = 8080,
-				password = PropsUtil.get("default.admin.password"),
-				userEmailAddress = "test@liferay.com");
-		}
-
-		DepotNavigator.openDepotAdmin();
-
-		DepotNavigator.gotoDepot(depotName = ${depotName});
-
-		DepotNavigator.gotoPortlet(portlet = "Staging");
-
-		Depot.activateStaging(
-			depotName = ${depotName},
-			groupId = ${groupId},
-			remotePort = ${remotePort},
-			remoteStaging = "true");
 	}
 
 	@summary = "Default summary"
@@ -845,7 +678,7 @@ definition {
 	}
 
 	@summary = "Default summary"
-	macro viewApplication(depotName = null) {
+	macro viewApplication(applicationList = null, depotName = null, noApplication = null) {
 		LexiconEntry.changeDisplayStyle(displayStyle = "cards");
 
 		Click(
@@ -884,47 +717,6 @@ definition {
 	}
 
 	@summary = "Default summary"
-	macro viewConnectedSiteNumber(depotName = null, connectedSiteNumber = null) {
-		if (isSet(tableView)) {
-			LexiconEntry.changeDisplayStyle(displayStyle = "table");
-
-			LexiconTable.viewTableEntryText(
-				tableEntry = ${depotName},
-				tableEntryText = ${connectedSiteNumber});
-		}
-		else if (isSet(cardView)) {
-			LexiconEntry.changeDisplayStyle(displayStyle = "cards");
-
-			if (${connectedSiteNumber} == 1) {
-				LexiconCard.viewCardSubtitle(
-					card = ${depotName},
-					cardSubtitle = "1 Connected Site");
-			}
-			else {
-				LexiconCard.viewCardSubtitle(
-					card = ${depotName},
-					cardSubtitle = "${connectedSiteNumber} Connected Sites");
-			}
-		}
-		else {
-			LexiconEntry.changeDisplayStyle(displayStyle = "list");
-
-			if (${connectedSiteNumber} == 1) {
-				LexiconList.viewListEntrySubtitle(
-					listEntry = ${depotName},
-					listEntrySubtitle = "${connectedSiteNumber} Connected Site");
-			}
-			else {
-				LexiconList.viewListEntrySubtitle(
-					listEntry = ${depotName},
-					listEntrySubtitle = "${connectedSiteNumber} Connected Sites");
-			}
-
-			LexiconEntry.changeDisplayStyle(displayStyle = "cards");
-		}
-	}
-
-	@summary = "Default summary"
 	macro viewCurrentLanguages(currentLanguages = null) {
 		for (var currentLanguage : list ${currentLanguages}) {
 			AssertTextEquals.assertPartialText(
@@ -942,13 +734,6 @@ definition {
 		}
 
 		Click(locator1 = "Icon#TIMES");
-	}
-
-	@summary = "Default summary"
-	macro viewDefaultCP() {
-		AssertTextEquals.assertPartialText(
-			locator1 = "Message#EMPTY_INFO",
-			value1 = "No asset libraries were found.");
 	}
 
 	@summary = "Default summary"
@@ -984,21 +769,6 @@ definition {
 				key_toggleSwitchLabel = ${toggleSwitchLabel},
 				locator1 = "ToggleSwitch#ANY_TOGGLE_SWITCH");
 		}
-	}
-
-	@summary = "Default summary"
-	macro viewDMWorkflowPresent(dmFolderName = null) {
-		DMFolder.gotoEditCP(folderName = ${dmFolderName});
-
-		if (IsElementNotPresent.isNotVisible(locator1 = "Radio#WORKFLOW_PARENT_FOLDER")) {
-			Click(locator1 = "DocumentsAndMediaEditFolder#WORKFLOW_DOCUMENT_TYPE_RESTRICTIONS_TOGGLE");
-		}
-
-		AssertVisible(locator1 = "Radio#WORKFLOW_PARENT_FOLDER");
-
-		AssertVisible(locator1 = "Radio#WORKFLOW_SPECIFIC_RESTRICTIONS");
-
-		AssertVisible(locator1 = "Radio#WORKFLOW_DEFAULT_WORKFLOW");
 	}
 
 	@summary = "Default summary"
@@ -1162,7 +932,7 @@ definition {
 	@summary = "Default summary"
 	macro viewNoConnectedSiteCP() {
 		AssertTextEquals(
-			locator1 = "Message#SUBTITLE",
+			locator1 = "Message#EMPTY_INFO_COMPACT",
 			value1 = "No sites are connected yet.");
 	}
 
@@ -1189,45 +959,6 @@ definition {
 		AssertElementNotPresent(
 			key_panel = ${panelName},
 			locator1 = "Panel#PANEL");
-	}
-
-	@summary = "Default summary"
-	macro viewNoWorkflowResource() {
-		AssertTextEquals.assertPartialText(
-			locator1 = "Message#EMPTY_INFO",
-			value1 = "No entries were found.");
-	}
-
-	@summary = "Default summary"
-	macro viewSearchResult(resultCount = null, includedResults = null, excludedResults = null) {
-		var searchTerm = '''"${searchTerm}"''';
-
-		if (${resultCount} != 1) {
-			AssertTextEquals.assertPartialText(
-				locator1 = "ManagementBar#SEARCH_RESULT_SUMMARY",
-				value1 = "${resultCount} Results Found for ${searchTerm}");
-		}
-		else {
-			AssertTextEquals.assertPartialText(
-				locator1 = "ManagementBar#SEARCH_RESULT_SUMMARY",
-				value1 = "1 Result Found for ${searchTerm}");
-		}
-
-		for (var depotName : list ${includedResults}) {
-			var key_card = ${depotName};
-
-			AssertTextEquals(
-				locator1 = "Card#CARD_TITLE",
-				value1 = ${depotName});
-		}
-
-		if (isSet(excludedResults)) {
-			for (var depotName : list ${excludedResults}) {
-				var key_card = ${depotName};
-
-				AssertElementNotPresent(locator1 = "Card#CARD_TITLE");
-			}
-		}
 	}
 
 }

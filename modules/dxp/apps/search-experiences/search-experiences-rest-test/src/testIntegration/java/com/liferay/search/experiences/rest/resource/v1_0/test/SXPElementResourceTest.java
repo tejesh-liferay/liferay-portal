@@ -19,7 +19,6 @@ import com.liferay.search.experiences.rest.client.dto.v1_0.SXPElement;
 import com.liferay.search.experiences.rest.client.http.HttpInvoker;
 import com.liferay.search.experiences.rest.client.pagination.Page;
 import com.liferay.search.experiences.rest.client.serdes.v1_0.ElementDefinitionSerDes;
-import com.liferay.search.experiences.service.SXPElementLocalService;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -369,9 +368,11 @@ public class SXPElementResourceTest extends BaseSXPElementResourceTestCase {
 		for (SXPElement sxpElement : page.getItems()) {
 			String title = sxpElement.getTitle();
 
-			if (title.startsWith(_TITLE_PREFIX)) {
-				sxpElementResource.deleteSXPElement(sxpElement.getId());
+			if (!title.startsWith(_TITLE_PREFIX)) {
+				continue;
 			}
+
+			sxpElementResource.deleteSXPElement(sxpElement.getId());
 		}
 	}
 
@@ -390,8 +391,5 @@ public class SXPElementResourceTest extends BaseSXPElementResourceTestCase {
 
 	@Inject
 	private Language _language;
-
-	@Inject
-	private SXPElementLocalService _sxpElementLocalService;
 
 }

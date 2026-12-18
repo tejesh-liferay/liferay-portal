@@ -142,9 +142,11 @@ public class WikiPageImpl extends WikiPageBaseImpl {
 			int value = DateUtil.compareTo(
 				fileEntry.getModifiedDate(), getStatusDate());
 
-			if (value <= 0) {
-				fileEntries.add(fileEntry);
+			if (value > 0) {
+				continue;
 			}
+
+			fileEntries.add(fileEntry);
 		}
 
 		return fileEntries;
@@ -190,8 +192,10 @@ public class WikiPageImpl extends WikiPageBaseImpl {
 
 		long attachmentsFolderId = getAttachmentsFolderId();
 
-		if (attachmentsFolderId ==
-				portletFileEntryByExternalReferenceCode.getFolderId()) {
+		if ((attachmentsFolderId !=
+				DLFolderConstants.DEFAULT_PARENT_FOLDER_ID) &&
+			(attachmentsFolderId ==
+				portletFileEntryByExternalReferenceCode.getFolderId())) {
 
 			return portletFileEntryByExternalReferenceCode;
 		}

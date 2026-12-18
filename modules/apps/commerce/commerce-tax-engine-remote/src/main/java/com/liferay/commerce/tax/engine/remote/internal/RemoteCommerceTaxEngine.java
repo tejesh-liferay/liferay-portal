@@ -30,6 +30,7 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.util.ResourceBundleUtil;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.security.key.secret.SecretContextFactory;
 import com.liferay.portal.security.key.secret.SecretResolver;
 
 import java.io.IOException;
@@ -165,11 +166,8 @@ public class RemoteCommerceTaxEngine implements CommerceTaxEngine {
 		throws CommerceTaxEngineException {
 
 		try {
-			return _configurationProvider.getConfiguration(
-				RemoteCommerceTaxConfiguration.class,
-				new GroupServiceSettingsLocator(
-					commerceChannelGroupId,
-					RemoteCommerceTaxConfiguration.class.getName()));
+			return _configurationProvider.getGroupConfiguration(
+				RemoteCommerceTaxConfiguration.class, commerceChannelGroupId);
 		}
 		catch (ConfigurationException configurationException) {
 			throw new CommerceTaxEngineException(configurationException);
@@ -302,6 +300,11 @@ public class RemoteCommerceTaxEngine implements CommerceTaxEngine {
 
 			String taxValueEndpointAuthorizationToken = _secretResolver.resolve(
 				group.getCompanyId(),
+				SecretContextFactory.fromSettings(
+					"taxValueEndpointAuthorizationToken",
+					new GroupServiceSettingsLocator(
+						group.getGroupId(),
+						RemoteCommerceTaxConfiguration.class.getName())),
 				remoteCommerceTaxConfiguration.
 					taxValueEndpointAuthorizationToken());
 

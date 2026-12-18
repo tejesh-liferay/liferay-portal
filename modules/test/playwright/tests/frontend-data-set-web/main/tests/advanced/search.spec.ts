@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import {expect, mergeTests} from '@playwright/test';
+import {Locator, expect, mergeTests} from '@playwright/test';
 
 import {apiHelpersTest} from '../../../../../fixtures/apiHelpersTest';
 import {dataSetManagerApiHelpersTest} from '../../../../../fixtures/dataSetManagerApiHelpersTest';
@@ -251,6 +251,37 @@ test(
 	}
 );
 
+test(
+	'Search resume matches the filter resume style',
+	{tag: '@LPD-116248'},
+	async ({fdsSamplePage}) => {
+		await fdsSamplePage.managementToolbar.searchInput.fill('Sample55');
+
+		await fdsSamplePage.managementToolbar.searchButton.click();
+
+		const {filterResume, searchResume} = fdsSamplePage.activeFiltersToolbar;
+
+		await expect(filterResume.first()).toBeVisible();
+		await expect(searchResume).toBeVisible();
+
+		const getStyle = (locator: Locator) =>
+			locator.evaluate((element) => {
+				const computedStyle = getComputedStyle(element);
+
+				return {
+					borderColor: computedStyle.borderTopColor,
+					borderRadius: computedStyle.borderTopLeftRadius,
+					height: element.getBoundingClientRect().height,
+					padding: computedStyle.padding,
+				};
+			});
+
+		expect(await getStyle(searchResume)).toEqual(
+			await getStyle(filterResume.first())
+		);
+	}
+);
+
 test('Search Bar is shown/hidden according to FDS configuration', async ({
 	dataSetManagerApiHelpers,
 	fdsSamplePage,
@@ -311,6 +342,85 @@ test('Search Bar is shown/hidden according to FDS configuration', async ({
 		}
 	});
 });
+
+test(
+	'Pagination is hidden and only the first page is shown according to FDS configuration',
+	{
+		tag: ['@LPD-112739'],
+	},
+	async ({dataSetManagerApiHelpers, fdsSamplePage, page}) => {
+		const defaultItemsPerPage = 4;
+		const erc =
+			'com_liferay_frontend_data_set_sample_web_internal_portlet_FDSSamplePortlet-advanced';
+
+		const response = await dataSetManagerApiHelpers.getResponse(
+			getDataSetResourceURL({dataSetERC: erc})
+		);
+
+		const originalDataSet = response.ok() ? await response.json() : null;
+
+		let createdDataSet = false;
+
+		try {
+			await test.step('Pagination is shown by default', async () => {
+				await expect(
+					page.locator('.data-set-pagination-wrapper')
+				).toBeVisible();
+			});
+
+			await test.step('Hide the pagination', async () => {
+				if (originalDataSet) {
+					await dataSetManagerApiHelpers.updateDataSet({
+						defaultItemsPerPage,
+						erc,
+						listOfItemsPerPage: '4, 8, 20',
+						showPagination: false,
+					});
+				}
+				else {
+					await dataSetManagerApiHelpers.createDataSet({
+						defaultItemsPerPage,
+						erc,
+						label: 'Advanced Sample',
+						listOfItemsPerPage: '4, 8, 20',
+						restApplication: '/c/fdssamples',
+						restEndpoint: '/',
+						restSchema: 'FDSSample',
+						showPagination: false,
+						snapshotsEnabled: true,
+					});
+
+					createdDataSet = true;
+				}
+			});
+
+			await test.step('Only the first page is shown', async () => {
+				await page.reload();
+
+				await expect(fdsSamplePage.table.bodyRows).toHaveCount(
+					defaultItemsPerPage
+				);
+
+				await expect(
+					page.locator('.data-set-pagination-wrapper')
+				).not.toBeVisible();
+			});
+		}
+		finally {
+			if (createdDataSet) {
+				await dataSetManagerApiHelpers.deleteDataSet({erc});
+			}
+			else if (originalDataSet) {
+				await dataSetManagerApiHelpers.updateDataSet({
+					defaultItemsPerPage: originalDataSet.defaultItemsPerPage,
+					erc,
+					listOfItemsPerPage: originalDataSet.listOfItemsPerPage,
+					showPagination: originalDataSet.showPagination,
+				});
+			}
+		}
+	}
+);
 
 test(
 	'Search suggestions',
@@ -483,7 +593,7 @@ test(
 				(await fdsSamplePage.searchSuggestions.menu.boundingBox())!
 					.width;
 
-			await page.setViewportSize({height: 800, width: 960});
+			await page.setViewportSize({height: 800, width: 768});
 
 			await expect(async () => {
 				const menuBoundingBox =

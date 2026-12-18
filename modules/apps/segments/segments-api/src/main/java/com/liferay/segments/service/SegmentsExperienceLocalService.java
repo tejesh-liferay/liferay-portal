@@ -114,13 +114,6 @@ public interface SegmentsExperienceLocalService
 			long userId, long groupId, String segmentsEntryERC,
 			String segmentsEntryScopeERC, long plid,
 			Map<Locale, String> nameMap, boolean active,
-			ServiceContext serviceContext)
-		throws PortalException;
-
-	public SegmentsExperience appendSegmentsExperience(
-			long userId, long groupId, String segmentsEntryERC,
-			String segmentsEntryScopeERC, long plid,
-			Map<Locale, String> nameMap, boolean active,
 			UnicodeProperties typeSettingsUnicodeProperties,
 			ServiceContext serviceContext)
 		throws PortalException;
@@ -141,6 +134,11 @@ public interface SegmentsExperienceLocalService
 	public SegmentsExperience createSegmentsExperience(
 		long segmentsExperienceId);
 
+	public void deleteCompanySegmentsEntrySegmentsExperiences(
+			long companyId, String segmentsEntryERC,
+			String segmentsEntryScopeERC)
+		throws PortalException;
+
 	/**
 	 * @throws PortalException
 	 */
@@ -150,10 +148,6 @@ public interface SegmentsExperienceLocalService
 
 	public void deleteSegmentsEntrySegmentsExperiences(
 			long groupId, String segmentsEntryERC, String segmentsEntryScopeERC)
-		throws PortalException;
-
-	public void deleteSegmentsEntrySegmentsExperiences(
-			String segmentsEntryERC, String segmentsEntryScopeERC)
 		throws PortalException;
 
 	/**
@@ -305,6 +299,10 @@ public interface SegmentsExperienceLocalService
 	public ActionableDynamicQuery getActionableDynamicQuery();
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
+	public List<SegmentsExperience> getCompanySegmentsEntrySegmentsExperiences(
+		long companyId, String segmentsEntryERC, String segmentsEntryScopeERC);
+
+	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ExportActionableDynamicQuery getExportActionableDynamicQuery(
 		PortletDataContext portletDataContext);
 
@@ -403,12 +401,6 @@ public interface SegmentsExperienceLocalService
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public List<SegmentsExperience> getSegmentsExperiences(
-		long groupId, String[] segmentsEntryERCs, String segmentsEntryScopeERC,
-		long plid, boolean active, int start, int end,
-		OrderByComparator<SegmentsExperience> orderByComparator);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<SegmentsExperience> getSegmentsExperiences(
 		long[] groupIds, boolean active);
 
 	/**
@@ -502,4 +494,4 @@ public interface SegmentsExperienceLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1808348869
+// LIFERAY-SERVICE-BUILDER-HASH:-1356389649

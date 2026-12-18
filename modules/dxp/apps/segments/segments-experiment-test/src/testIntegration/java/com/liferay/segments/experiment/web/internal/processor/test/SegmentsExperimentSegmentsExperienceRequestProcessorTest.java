@@ -14,7 +14,6 @@ import com.liferay.portal.configuration.test.util.CompanyConfigurationTemporaryS
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.service.CompanyLocalService;
-import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
@@ -35,7 +34,6 @@ import com.liferay.segments.model.SegmentsExperiment;
 import com.liferay.segments.processor.SegmentsExperienceRequestProcessor;
 import com.liferay.segments.service.SegmentsExperienceLocalService;
 import com.liferay.segments.service.SegmentsExperimentLocalService;
-import com.liferay.segments.service.SegmentsExperimentRelLocalService;
 import com.liferay.segments.test.util.SegmentsTestUtil;
 
 import jakarta.servlet.http.Cookie;
@@ -108,12 +106,12 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 					new long[] {segmentsExperience.getSegmentsExperienceId()});
 
 			Assert.assertEquals(
-				Arrays.toString(segmentsExperienceIds), 1,
-				segmentsExperienceIds.length);
-
-			Assert.assertEquals(
 				segmentsExperience.getSegmentsExperienceId(),
 				segmentsExperienceIds[0]);
+
+			Assert.assertEquals(
+				Arrays.toString(segmentsExperienceIds), 1,
+				segmentsExperienceIds.length);
 		}
 	}
 
@@ -173,10 +171,11 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 					new long[] {defaultSegmentsExperienceId});
 
 			Assert.assertEquals(
+				defaultSegmentsExperienceId, segmentsExperienceIds[0]);
+
+			Assert.assertEquals(
 				Arrays.toString(segmentsExperienceIds), 1,
 				segmentsExperienceIds.length);
-			Assert.assertEquals(
-				defaultSegmentsExperienceId, segmentsExperienceIds[0]);
 		}
 	}
 
@@ -225,12 +224,12 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 					_group.getGroupId(), _layout.getPlid(), new long[0]);
 
 			Assert.assertEquals(
-				Arrays.toString(segmentsExperienceIds), 1,
-				segmentsExperienceIds.length);
-
-			Assert.assertEquals(
 				segmentsExperience.getSegmentsExperienceId(),
 				segmentsExperienceIds[0]);
+
+			Assert.assertEquals(
+				Arrays.toString(segmentsExperienceIds), 1,
+				segmentsExperienceIds.length);
 		}
 	}
 
@@ -286,11 +285,11 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 					new long[] {defaultSegmentsExperienceId});
 
 			Assert.assertEquals(
-				Arrays.toString(segmentsExperienceIds), 1,
-				segmentsExperienceIds.length);
+				defaultSegmentsExperienceId, segmentsExperienceIds[0]);
 
 			Assert.assertEquals(
-				defaultSegmentsExperienceId, segmentsExperienceIds[0]);
+				Arrays.toString(segmentsExperienceIds), 1,
+				segmentsExperienceIds.length);
 		}
 	}
 
@@ -335,12 +334,12 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 					new long[] {segmentsExperience.getSegmentsExperienceId()});
 
 			Assert.assertEquals(
-				Arrays.toString(segmentsExperienceIds), 1,
-				segmentsExperienceIds.length);
-
-			Assert.assertEquals(
 				segmentsExperience.getSegmentsExperienceId(),
 				segmentsExperienceIds[0]);
+
+			Assert.assertEquals(
+				Arrays.toString(segmentsExperienceIds), 1,
+				segmentsExperienceIds.length);
 		}
 	}
 
@@ -380,12 +379,12 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 					_group.getGroupId(), _layout.getPlid(), new long[0]);
 
 			Assert.assertEquals(
-				Arrays.toString(segmentsExperienceIds), 1,
-				segmentsExperienceIds.length);
-
-			Assert.assertEquals(
 				segmentsExperience.getSegmentsExperienceId(),
 				segmentsExperienceIds[0]);
+
+			Assert.assertEquals(
+				Arrays.toString(segmentsExperienceIds), 1,
+				segmentsExperienceIds.length);
 		}
 	}
 
@@ -423,12 +422,12 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 					_group.getGroupId(), _layout.getPlid(), new long[0]);
 
 			Assert.assertEquals(
-				Arrays.toString(segmentsExperienceIds), 1,
-				segmentsExperienceIds.length);
-
-			Assert.assertEquals(
 				segmentsExperience.getSegmentsExperienceId(),
 				segmentsExperienceIds[0]);
+
+			Assert.assertEquals(
+				Arrays.toString(segmentsExperienceIds), 1,
+				segmentsExperienceIds.length);
 		}
 	}
 
@@ -474,12 +473,12 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 					_group.getGroupId(), _layout.getPlid(), new long[0]);
 
 			Assert.assertEquals(
-				Arrays.toString(segmentsExperienceIds), 1,
-				segmentsExperienceIds.length);
-
-			Assert.assertEquals(
 				segmentsExperience.getSegmentsExperienceId(),
 				segmentsExperienceIds[0]);
+
+			Assert.assertEquals(
+				Arrays.toString(segmentsExperienceIds), 1,
+				segmentsExperienceIds.length);
 		}
 	}
 
@@ -511,11 +510,11 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 					_group.getGroupId(), _layout.getPlid(),
 					new long[] {12345L});
 
+			Assert.assertEquals(12345L, segmentsExperienceIds[0]);
+
 			Assert.assertEquals(
 				Arrays.toString(segmentsExperienceIds), 1,
 				segmentsExperienceIds.length);
-
-			Assert.assertEquals(12345L, segmentsExperienceIds[0]);
 		}
 	}
 
@@ -607,9 +606,6 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 	private Layout _layout;
 
 	@Inject
-	private LayoutLocalService _layoutLocalService;
-
-	@Inject
 	private SegmentsExperienceLocalService _segmentsExperienceLocalService;
 
 	@Inject(
@@ -620,9 +616,5 @@ public class SegmentsExperimentSegmentsExperienceRequestProcessorTest {
 
 	@Inject
 	private SegmentsExperimentLocalService _segmentsExperimentLocalService;
-
-	@Inject
-	private SegmentsExperimentRelLocalService
-		_segmentsExperimentRelLocalService;
 
 }

@@ -102,13 +102,19 @@ public class JenkinsMasterTestUtil {
 	public static JenkinsMaster getJenkinsMaster(
 		String masterName, String masterURL) {
 
+		return getJenkinsMaster(
+			masterName, "http://" + masterName + ".liferay.com", masterURL);
+	}
+
+	public static JenkinsMaster getJenkinsMaster(
+		String masterName, String masterRemoteURL, String masterURL) {
+
 		Properties properties = new Properties();
 
 		properties.setProperty(
 			"jenkins.local.url[" + masterName + "]", masterURL);
 		properties.setProperty(
-			"jenkins.remote.url[" + masterName + "]",
-			"http://" + masterName + ".liferay.com");
+			"jenkins.remote.url[" + masterName + "]", masterRemoteURL);
 
 		JenkinsResultsParserUtil.setBuildProperties(properties);
 
@@ -168,6 +174,9 @@ public class JenkinsMasterTestUtil {
 			JenkinsMaster.class, "_jenkinsMastersBlacklist");
 
 		jenkinsMastersBlacklist.clear();
+
+		ReflectionTestUtil.setFieldValue(
+			JenkinsMaster.class, "_jenkinsMastersWhitelist", null);
 
 		Map<String, ?> jenkinsMastersMap = ReflectionTestUtil.getFieldValue(
 			LoadBalancerUtil.class, "_jenkinsMastersMap");

@@ -136,7 +136,9 @@ public class CommerceDiscountOrderTypeRelLocalServiceWrapper
 	}
 
 	@Override
-	public void deleteCommerceDiscountOrderTypeRels(long commerceDiscountId) {
+	public void deleteCommerceDiscountOrderTypeRels(long commerceDiscountId)
+		throws com.liferay.portal.kernel.exception.PortalException {
+
 		_commerceDiscountOrderTypeRelLocalService.
 			deleteCommerceDiscountOrderTypeRels(commerceDiscountId);
 	}
@@ -265,16 +267,6 @@ public class CommerceDiscountOrderTypeRelLocalServiceWrapper
 
 		return _commerceDiscountOrderTypeRelLocalService.
 			fetchCommerceDiscountOrderTypeRel(commerceDiscountOrderTypeRelId);
-	}
-
-	@Override
-	public com.liferay.commerce.discount.model.CommerceDiscountOrderTypeRel
-		fetchCommerceDiscountOrderTypeRel(
-			long commerceDiscountId, long commerceOrderTypeId) {
-
-		return _commerceDiscountOrderTypeRelLocalService.
-			fetchCommerceDiscountOrderTypeRel(
-				commerceDiscountId, commerceOrderTypeId);
 	}
 
 	/**
@@ -493,4 +485,4 @@ public class CommerceDiscountOrderTypeRelLocalServiceWrapper
 		_commerceDiscountOrderTypeRelLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-531953368
+// LIFERAY-SERVICE-BUILDER-HASH:886134094

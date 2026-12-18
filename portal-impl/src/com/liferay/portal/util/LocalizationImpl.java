@@ -6,6 +6,7 @@
 package com.liferay.portal.util;
 
 import com.liferay.petra.concurrent.ConcurrentReferenceKeyHashMap;
+import com.liferay.petra.concurrent.DCLSingleton;
 import com.liferay.petra.io.unsync.UnsyncStringReader;
 import com.liferay.petra.io.unsync.UnsyncStringWriter;
 import com.liferay.petra.lang.SafeCloseable;
@@ -45,6 +46,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.io.Serializable;
 
+import java.nio.charset.StandardCharsets;
+
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Locale;
@@ -52,6 +55,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 import javax.xml.stream.XMLInputFactory;
@@ -80,9 +84,11 @@ public class LocalizationImpl implements Localization {
 
 			String value = jsonObject.getString(languageId);
 
-			if (Validator.isNotNull(value)) {
-				map.put(locale, value);
+			if (Validator.isNull(value)) {
+				continue;
 			}
+
+			map.put(locale, value);
 		}
 
 		return map;
@@ -267,11 +273,8 @@ public class LocalizationImpl implements Localization {
 
 		XMLStreamReader xmlStreamReader = null;
 
-		try (SafeCloseable safeCloseable = ThreadContextClassLoaderUtil.swap(
-				PortalClassLoaderUtil.getClassLoader())) {
-
-			XMLInputFactory xmlInputFactory =
-				SecureXMLFactoryProviderUtil.newXMLInputFactory();
+		try {
+			XMLInputFactory xmlInputFactory = _getXMLInputFactory();
 
 			xmlStreamReader = xmlInputFactory.createXMLStreamReader(
 				new UnsyncStringReader(xml));
@@ -548,9 +551,11 @@ public class LocalizationImpl implements Localization {
 
 			String value = getLocalization(xml, languageId, useDefault);
 
-			if (Validator.isNotNull(value)) {
-				map.put(locale, value);
+			if (Validator.isNull(value)) {
+				continue;
 			}
+
+			map.put(locale, value);
 		}
 
 		return map;
@@ -591,9 +596,11 @@ public class LocalizationImpl implements Localization {
 			String value = _getLocalization(
 				bundleName, locale, classLoader, key, null);
 
-			if (Validator.isNotNull(value) && !value.equals(defaultValue)) {
-				map.put(locale, value);
+			if (Validator.isNull(value) || value.equals(defaultValue)) {
+				continue;
 			}
+
+			map.put(locale, value);
 		}
 
 		return map;
@@ -659,9 +666,11 @@ public class LocalizationImpl implements Localization {
 				portletRequest, prefixedLocalizedKey,
 				portletPreferences.getValue(localizedKey, null));
 
-			if (value != null) {
-				xml = updateLocalization(xml, parameter, value, languageId);
+			if (value == null) {
+				continue;
 			}
+
+			xml = updateLocalization(xml, parameter, value, languageId);
 		}
 
 		if (getLocalization(xml, defaultLanguageId, true, null) == null) {
@@ -835,16 +844,18 @@ public class LocalizationImpl implements Localization {
 			for (Locale locale : availableLocales) {
 				String value = localizedValuesMap.get(locale);
 
-				if (value != null) {
-					xmlStreamWriter.writeStartElement(key);
-
-					xmlStreamWriter.writeAttribute(
-						"language-id", locale.toString());
-
-					xmlStreamWriter.writeCharacters(value);
-
-					xmlStreamWriter.writeEndElement();
+				if (value == null) {
+					continue;
 				}
+
+				xmlStreamWriter.writeStartElement(key);
+
+				xmlStreamWriter.writeAttribute(
+					"language-id", locale.toString());
+
+				xmlStreamWriter.writeCharacters(value);
+
+				xmlStreamWriter.writeEndElement();
 			}
 
 			xmlStreamWriter.writeEndElement();
@@ -894,10 +905,12 @@ public class LocalizationImpl implements Localization {
 			sb.append(defaultLanguageId);
 
 			for (String languageId : map.keySet()) {
-				if (!defaultLanguageId.equals(languageId)) {
-					sb.append(StringPool.COMMA);
-					sb.append(languageId);
+				if (defaultLanguageId.equals(languageId)) {
+					continue;
 				}
+
+				sb.append(StringPool.COMMA);
+				sb.append(languageId);
 			}
 
 			xmlStreamWriter.writeAttribute(_AVAILABLE_LOCALES, sb.toString());
@@ -956,11 +969,13 @@ public class LocalizationImpl implements Localization {
 		for (Locale availableLocale :
 				LanguageUtil.getAvailableLocales(groupId)) {
 
-			if (!localizationMap.containsKey(availableLocale) ||
-				Validator.isNull(localizationMap.get(availableLocale))) {
+			if (localizationMap.containsKey(availableLocale) &&
+				Validator.isNotNull(localizationMap.get(availableLocale))) {
 
-				localizationMap.put(availableLocale, defaultValue);
+				continue;
 			}
+
+			localizationMap.put(availableLocale, defaultValue);
 		}
 
 		return localizationMap;
@@ -1001,8 +1016,7 @@ public class LocalizationImpl implements Localization {
 		try (SafeCloseable safeCloseable = ThreadContextClassLoaderUtil.swap(
 				PortalClassLoaderUtil.getClassLoader())) {
 
-			XMLInputFactory xmlInputFactory =
-				SecureXMLFactoryProviderUtil.newXMLInputFactory();
+			XMLInputFactory xmlInputFactory = _getXMLInputFactory();
 
 			xmlStreamReader = xmlInputFactory.createXMLStreamReader(
 				new UnsyncStringReader(xml));
@@ -1147,11 +1161,13 @@ public class LocalizationImpl implements Localization {
 				Locale locale = entry.getKey();
 				String value = entry.getValue();
 
-				if (availableLocales.contains(locale) &&
-					Validator.isNotNull(value)) {
+				if (!availableLocales.contains(locale) ||
+					Validator.isNull(value)) {
 
-					map.put(LocaleUtil.toLanguageId(locale), value);
+					continue;
 				}
+
+				map.put(LocaleUtil.toLanguageId(locale), value);
 			}
 
 			if (map.isEmpty()) {
@@ -1230,8 +1246,7 @@ public class LocalizationImpl implements Localization {
 		try (SafeCloseable safeCloseable = ThreadContextClassLoaderUtil.swap(
 				PortalClassLoaderUtil.getClassLoader())) {
 
-			XMLInputFactory xmlInputFactory =
-				SecureXMLFactoryProviderUtil.newXMLInputFactory();
+			XMLInputFactory xmlInputFactory = _getXMLInputFactory();
 
 			xmlStreamReader = xmlInputFactory.createXMLStreamReader(
 				new UnsyncStringReader(xml));
@@ -1425,7 +1440,8 @@ public class LocalizationImpl implements Localization {
 				value = ResourceBundleUtil.getString(resourceBundle, key);
 
 				value = new String(
-					value.getBytes(StringPool.ISO_8859_1), StringPool.UTF8);
+					value.getBytes(StandardCharsets.ISO_8859_1),
+					StandardCharsets.UTF_8);
 			}
 			catch (Exception exception) {
 				if (_log.isDebugEnabled()) {
@@ -1476,11 +1492,8 @@ public class LocalizationImpl implements Localization {
 
 		XMLStreamReader xmlStreamReader = null;
 
-		try (SafeCloseable safeCloseable = ThreadContextClassLoaderUtil.swap(
-				PortalClassLoaderUtil.getClassLoader())) {
-
-			XMLInputFactory xmlInputFactory =
-				SecureXMLFactoryProviderUtil.newXMLInputFactory();
+		try {
+			XMLInputFactory xmlInputFactory = _getXMLInputFactory();
 
 			xmlStreamReader = xmlInputFactory.createXMLStreamReader(
 				new UnsyncStringReader(xml));
@@ -1516,6 +1529,18 @@ public class LocalizationImpl implements Localization {
 		return value;
 	}
 
+	private XMLInputFactory _getXMLInputFactory() {
+		return _xmlInputFactoryDCLSingleton.getSingleton(
+			() -> {
+				try (SafeCloseable safeCloseable =
+						ThreadContextClassLoaderUtil.swap(
+							PortalClassLoaderUtil.getClassLoader())) {
+
+					return SecureXMLFactoryProviderUtil.newXMLInputFactory();
+				}
+			});
+	}
+
 	private String _sanitizeXML(String xml) {
 		if (Validator.isNull(xml) || !xml.contains("<root")) {
 			xml = _EMPTY_ROOT_NODE;
@@ -1528,19 +1553,26 @@ public class LocalizationImpl implements Localization {
 		String xml, String requestedLanguageId, boolean useDefault,
 		String value) {
 
-		if (Validator.isNotNull(xml) && !xml.equals(_EMPTY_ROOT_NODE)) {
-			_cache.compute(
-				xml,
-				(key, map) -> {
-					if (map == null) {
-						map = new HashMap<>();
-					}
+		if (Validator.isNull(xml) || xml.equals(_EMPTY_ROOT_NODE) ||
+			(value == null)) {
 
-					map.put(new Tuple(useDefault, requestedLanguageId), value);
-
-					return map;
-				});
+			return;
 		}
+
+		Map<Tuple, String> valueMap = _cache.get(xml);
+
+		if (valueMap == null) {
+			valueMap = new ConcurrentHashMap<>();
+
+			Map<Tuple, String> previousValueMap = _cache.putIfAbsent(
+				xml, valueMap);
+
+			if (previousValueMap != null) {
+				valueMap = previousValueMap;
+			}
+		}
+
+		valueMap.put(new Tuple(useDefault, requestedLanguageId), value);
 	}
 
 	private static final String _AVAILABLE_LOCALES = "available-locales";
@@ -1555,6 +1587,9 @@ public class LocalizationImpl implements Localization {
 
 	private static final Log _log = LogFactoryUtil.getLog(
 		LocalizationImpl.class);
+
+	private static final DCLSingleton<XMLInputFactory>
+		_xmlInputFactoryDCLSingleton = new DCLSingleton<>();
 
 	private final Map<String, Map<Tuple, String>> _cache =
 		new ConcurrentReferenceKeyHashMap<>(

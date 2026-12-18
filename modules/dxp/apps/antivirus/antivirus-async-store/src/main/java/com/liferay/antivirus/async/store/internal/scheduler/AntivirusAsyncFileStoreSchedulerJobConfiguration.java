@@ -10,6 +10,7 @@ import com.liferay.antivirus.async.store.constants.AntivirusAsyncConstants;
 import com.liferay.antivirus.async.store.constants.AntivirusAsyncDestinationNames;
 import com.liferay.antivirus.async.store.internal.event.AntivirusAsyncEventListenerManager;
 import com.liferay.antivirus.async.store.util.AntivirusAsyncUtil;
+import com.liferay.document.library.kernel.antivirus.AntivirusScannerUtil;
 import com.liferay.document.library.kernel.model.DLFileEntry;
 import com.liferay.document.library.kernel.model.DLFileVersion;
 import com.liferay.document.library.kernel.service.DLFileVersionLocalService;
@@ -24,14 +25,19 @@ import com.liferay.portal.kernel.dao.orm.ActionableDynamicQuery;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.messaging.Destination;
+import com.liferay.portal.kernel.messaging.DestinationConfiguration;
+import com.liferay.portal.kernel.messaging.DestinationFactory;
 import com.liferay.portal.kernel.messaging.Message;
 import com.liferay.portal.kernel.messaging.MessageBus;
+import com.liferay.portal.kernel.module.util.SystemBundleUtil;
 import com.liferay.portal.kernel.scheduler.SchedulerJobConfiguration;
 import com.liferay.portal.kernel.scheduler.TimeUnit;
 import com.liferay.portal.kernel.scheduler.TriggerConfiguration;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.util.File;
 import com.liferay.portal.kernel.util.GetterUtil;
+import com.liferay.portal.kernel.util.MapUtil;
 import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsUtil;
 import com.liferay.portal.kernel.util.StringUtil;
@@ -45,13 +51,18 @@ import java.nio.file.Paths;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 
+import java.util.Collection;
 import java.util.Date;
+import java.util.Iterator;
 import java.util.Map;
 
+import org.osgi.framework.BundleContext;
 import org.osgi.framework.ServiceReference;
+import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.ConfigurationPolicy;
+import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
 
 /**
@@ -61,7 +72,6 @@ import org.osgi.service.component.annotations.Reference;
 @Component(
 	configurationPid = "com.liferay.antivirus.async.store.configuration.AntivirusAsyncConfiguration",
 	configurationPolicy = ConfigurationPolicy.REQUIRE,
-	property = {"osgi.command.function=scan", "osgi.command.scope=antivirus"},
 	service = SchedulerJobConfiguration.class
 )
 public class AntivirusAsyncFileStoreSchedulerJobConfiguration
@@ -74,14 +84,30 @@ public class AntivirusAsyncFileStoreSchedulerJobConfiguration
 
 	@Override
 	public UnsafeRunnable<Exception> getJobExecutorUnsafeRunnable() {
+		String dlStoreImpl = PropsUtil.get(PropsKeys.DL_STORE_IMPL);
+
 		if (StringUtil.startsWith(
-				PropsUtil.get(PropsKeys.DL_STORE_IMPL),
-				"com.liferay.portal.store.file.system")) {
+				dlStoreImpl, "com.liferay.portal.store.file.system")) {
 
-			java.io.File file =
-				(java.io.File)_storeServiceReference.getProperty("rootDir");
+			return () -> {
+				Collection<ServiceReference<Store>> serviceReferences =
+					_bundleContext.getServiceReferences(
+						Store.class,
+						StringBundler.concat(
+							"(&(rootDir=*)(store.type=",
+							SystemBundleUtil.escapeFilterValue(dlStoreImpl),
+							"))"));
 
-			return () -> _scan((String)file.getAbsolutePath());
+				Iterator<ServiceReference<Store>> iterator =
+					serviceReferences.iterator();
+
+				ServiceReference<Store> serviceReference = iterator.next();
+
+				java.io.File file = (java.io.File)serviceReference.getProperty(
+					"rootDir");
+
+				_scan(file.getAbsolutePath());
+			};
 		}
 
 		return this::_scanDLFileEntries;
@@ -93,7 +119,25 @@ public class AntivirusAsyncFileStoreSchedulerJobConfiguration
 	}
 
 	@Activate
-	protected void activate(Map<String, Object> properties) {
+	protected void activate(
+		BundleContext bundleContext, Map<String, Object> properties) {
+
+		_bundleContext = bundleContext;
+
+		DestinationConfiguration destinationConfiguration =
+			DestinationConfiguration.createSerialDestinationConfiguration(
+				AntivirusAsyncDestinationNames.ANTIVIRUS_BATCH);
+
+		destinationConfiguration.setMaximumQueueSize(1);
+
+		Destination destination = _destinationFactory.createDestination(
+			destinationConfiguration);
+
+		_destinationServiceRegistration = bundleContext.registerService(
+			Destination.class, destination,
+			MapUtil.singletonDictionary(
+				"destination.name", destination.getName()));
+
 		AntivirusAsyncConfiguration antivirusAsyncConfiguration =
 			ConfigurableUtil.createConfigurable(
 				AntivirusAsyncConfiguration.class, properties);
@@ -106,7 +150,16 @@ public class AntivirusAsyncFileStoreSchedulerJobConfiguration
 				System.currentTimeMillis() + TimeUnit.SECOND.toMillis(30)));
 	}
 
+	@Deactivate
+	protected void deactivate() {
+		_destinationServiceRegistration.unregister();
+	}
+
 	private void _scan(String rootDirAbsolutePathString) throws IOException {
+		if (!AntivirusScannerUtil.isActive()) {
+			return;
+		}
+
 		if (_log.isDebugEnabled()) {
 			_log.debug("Scanning " + rootDirAbsolutePathString);
 		}
@@ -146,6 +199,10 @@ public class AntivirusAsyncFileStoreSchedulerJobConfiguration
 	}
 
 	private void _scanDLFileEntries() {
+		if (!AntivirusScannerUtil.isActive()) {
+			return;
+		}
+
 		try {
 			ActionableDynamicQuery actionableDynamicQuery =
 				_dlFileVersionLocalService.getActionableDynamicQuery();
@@ -314,6 +371,13 @@ public class AntivirusAsyncFileStoreSchedulerJobConfiguration
 	private AntivirusAsyncEventListenerManager
 		_antivirusAsyncEventListenerManager;
 
+	private BundleContext _bundleContext;
+
+	@Reference
+	private DestinationFactory _destinationFactory;
+
+	private ServiceRegistration<Destination> _destinationServiceRegistration;
+
 	@Reference
 	private DLFileVersionLocalService _dlFileVersionLocalService;
 
@@ -322,9 +386,6 @@ public class AntivirusAsyncFileStoreSchedulerJobConfiguration
 
 	@Reference
 	private MessageBus _messageBus;
-
-	@Reference(target = "(rootDir=*)")
-	private ServiceReference<Store> _storeServiceReference;
 
 	private TriggerConfiguration _triggerConfiguration;
 

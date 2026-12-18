@@ -14,7 +14,6 @@ import com.liferay.document.library.kernel.service.DLAppService;
 import com.liferay.document.library.kernel.service.DLFolderLocalService;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.repository.model.Folder;
-import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
@@ -54,36 +53,6 @@ public class DLFolderLocalServiceTest {
 	}
 
 	@Test
-	public void testDeleteAllByGroup() throws Exception {
-		ServiceContext serviceContext =
-			ServiceContextTestUtil.getServiceContext(
-				_group.getGroupId(), TestPropsValues.getUserId());
-
-		Folder parentFolder = _dlAppService.addFolder(
-			null, _group.getGroupId(),
-			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
-			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			serviceContext);
-
-		_dlAppService.addFolder(
-			null, _group.getGroupId(), parentFolder.getFolderId(),
-			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			serviceContext);
-
-		Assert.assertEquals(
-			2,
-			_dlFolderLocalService.getRepositoryFoldersCount(
-				_group.getGroupId()));
-
-		_dlFolderLocalService.deleteAllByGroup(_group.getGroupId());
-
-		Assert.assertEquals(
-			0,
-			_dlFolderLocalService.getRepositoryFoldersCount(
-				_group.getGroupId()));
-	}
-
-	@Test
 	public void testGetNoAssetEntries() throws Exception {
 		Folder folder = _dlAppService.addFolder(
 			null, _group.getGroupId(),
@@ -110,8 +79,9 @@ public class DLFolderLocalServiceTest {
 
 		dlFolders.removeAll(noAssetDLFolders);
 
-		Assert.assertEquals(dlFolders.toString(), 1, dlFolders.size());
 		Assert.assertEquals(dlFolder, dlFolders.get(0));
+
+		Assert.assertEquals(dlFolders.toString(), 1, dlFolders.size());
 	}
 
 	@Inject

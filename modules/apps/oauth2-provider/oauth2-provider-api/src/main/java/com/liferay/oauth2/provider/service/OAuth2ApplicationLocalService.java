@@ -124,6 +124,9 @@ public interface OAuth2ApplicationLocalService
 			boolean trustedApplication, ServiceContext serviceContext)
 		throws PortalException;
 
+	public void checkDynamicRegistratorOAuth2Application(long companyId)
+		throws PortalException;
+
 	/**
 	 * Creates a new o auth2 application with the primary key. Does not add the o auth2 application to the database.
 	 *
@@ -409,5 +412,9 @@ public interface OAuth2ApplicationLocalService
 			List<String> scopeAliasesList)
 		throws PortalException;
 
+	public boolean verifyClientSecret(
+			long companyId, String clientId, String clientSecret)
+		throws PortalException;
+
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-962047129
+// LIFERAY-SERVICE-BUILDER-HASH:632700145

@@ -1,9 +1,9 @@
 import ClayButton from '@clayui/button';
 import ClayDropDown, {Align} from '@clayui/drop-down';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import getCN from 'classnames';
 import moment from 'moment';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Text as ClayText} from '@clayui/core';
 import {Data, DropdownRangeKeyIProps} from './DropdownRangeKey';
 import {DEFAULT_DATE_FORMAT} from 'shared/util/date';
@@ -12,8 +12,8 @@ import {DropdownRangeKeyLegacy} from './DropdownRangeKeyLegacy';
 import {formatTimeRange, getFilteredItems, getSelectedItem} from './utils';
 import {MomentDateRange} from 'shared/components/DateRangeInput';
 import {RangeKeyTimeRanges} from 'shared/util/constants';
-import {useLocation} from 'react-router-dom';
 import {useRetentionPeriod} from 'shared/hooks/useRetentionPeriod';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 export const DropdownRangeKeyContent: React.FC<
 	DropdownRangeKeyIProps & {data: Data}
@@ -35,6 +35,10 @@ export const DropdownRangeKeyContent: React.FC<
 	rangeKeys,
 	rangeSelectors,
 }) => {
+	const {
+		params: {downloadReport, rangeEnd, rangeKey, rangeStart},
+	} = usePageConfig();
+
 	const [active, setActive] = useState(false);
 	const [customDateRange, setCustomDateRange] = useState<MomentDateRange>({
 		end: rangeSelectors?.rangeEnd
@@ -46,17 +50,23 @@ export const DropdownRangeKeyContent: React.FC<
 	});
 	const [seeMore, setSeeMore] = useState(false);
 	const [showDatePicker, setShowDatePicker] = useState(false);
-	const location = useLocation();
+	const firstExtraItemRef = useRef<HTMLElement | null>(null);
 	const retentionPeriod = useRetentionPeriod();
 	const timeRange = formatTimeRange(data.timeRange);
-	const filteredItems = getFilteredItems({
+	const filterArgs = {
 		legacy,
 		rangeKey: rangeSelectors?.rangeKey as RangeKeyTimeRanges,
 		rangeKeys,
 		retentionPeriod: retentionPeriod as number,
-		seeMore,
 		timeRange,
-	});
+	};
+	const baseItems = getFilteredItems({...filterArgs, seeMore: false});
+	const moreItems = getFilteredItems({...filterArgs, seeMore: true});
+	const filteredItems = seeMore ? moreItems : baseItems;
+	const baseValues = new Set(baseItems.map(({value}) => value));
+	const firstExtraValue = moreItems.find(
+		({value}) => !baseValues.has(value)
+	)?.value;
 
 	let selectedItem = null;
 
@@ -70,20 +80,16 @@ export const DropdownRangeKeyContent: React.FC<
 	}
 
 	useEffect(() => {
-		const query = new URLSearchParams(location.search);
-
-		if (query.get('downloadReport')) {
+		if (downloadReport) {
 			if (onRangeSelectorChange) {
 				onRangeSelectorChange({
-					rangeEnd: query.get('rangeEnd') || '',
-					rangeKey: query.get(
-						'rangeKey'
-					) as any as RangeKeyTimeRanges,
-					rangeStart: query.get('rangeStart') || '',
+					rangeEnd: rangeEnd || '',
+					rangeKey: rangeKey as RangeKeyTimeRanges,
+					rangeStart: rangeStart || '',
 				});
 			}
 		}
-	}, [location.search]);
+	}, [downloadReport, rangeEnd, rangeKey, rangeStart]);
 
 	useEffect(() => {
 		if (customDateRange && customDateRange.end && customDateRange.start) {
@@ -99,6 +105,12 @@ export const DropdownRangeKeyContent: React.FC<
 			setActive(false);
 		}
 	}, [customDateRange]);
+
+	useEffect(() => {
+		if (seeMore) {
+			firstExtraItemRef.current?.focus();
+		}
+	}, [seeMore]);
 
 	return (
 		<ClayDropDown
@@ -122,7 +134,7 @@ export const DropdownRangeKeyContent: React.FC<
 					displayType="secondary"
 					size="sm"
 				>
-					<ClayIcon className="icon-root mr-2" symbol="filter" />
+					<ClayIcon className="icon-root mr-2" symbol="calendar" />
 
 					{selectedItem?.label ??
 						Liferay.Language.get('select-date-range')}
@@ -142,12 +154,17 @@ export const DropdownRangeKeyContent: React.FC<
 				/>
 			) : (
 				<ClayDropDown.ItemList>
-					{filteredItems.map(({description, label, value}, index) => (
+					{filteredItems.map(({description, label, value}) => (
 						<ClayDropDown.Item
 							className={getCN('c-pointer', {
 								active: selectedItem?.value === value,
 							})}
-							key={index}
+							innerRef={
+								value === firstExtraValue
+									? firstExtraItemRef
+									: undefined
+							}
+							key={value}
 							onClick={() => {
 								setActive(false);
 

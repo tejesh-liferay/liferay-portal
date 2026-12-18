@@ -48,12 +48,10 @@ else {
 	<liferay-ui:error exception="<%= SamlSpIdpConnectionSamlIdpEntityIdException.class %>" message="please-enter-a-valid-identity-provider-entity-id" />
 
 	<liferay-ui:error exception="<%= UserAttributeMappingException.class %>">
-		<liferay-ui:message arguments="<%= attributeMappingDisplayContext.getMessageArguments((UserAttributeMappingException)errorException) %>" key="<%= attributeMappingDisplayContext.getMessageKey((UserAttributeMappingException)errorException) %>" translateArguments="<%= false %>" />
+		<liferay-ui:message arguments="<%= attributeMappingDisplayContext.getMessageArguments((UserAttributeMappingException)errorException) %>" key="x-colon-y" translateArguments="<%= false %>" />
 	</liferay-ui:error>
 
-	<liferay-ui:error exception="<%= UserIdentifierExpressionException.class %>">
-		<liferay-ui:message key="<%= attributeMappingDisplayContext.getMessageKey((UserIdentifierExpressionException)errorException) %>" translateArguments="<%= false %>" />
-	</liferay-ui:error>
+	<liferay-ui:error exception="<%= UserIdentifierExpressionException.class %>" message="no-attribute-mapping-selected-for-user-matching" />
 
 	<aui:model-context bean="<%= samlSpIdpConnection %>" model="<%= SamlSpIdpConnection.class %>" />
 
@@ -96,15 +94,15 @@ else {
 
 	<aui:fieldset label="name-identifier">
 		<aui:select label="name-identifier-format" name="nameIdFormat">
-			<aui:option label="email-address" value="<%= nameIdTypeValues.getEmail() %>" />
-			<aui:option label="encrypted" value="<%= nameIdTypeValues.getEncrypted() %>" />
-			<aui:option label="entity" value="<%= nameIdTypeValues.getEntity() %>" />
-			<aui:option label="kerberos" value="<%= nameIdTypeValues.getKerberos() %>" />
-			<aui:option label="persistent" value="<%= nameIdTypeValues.getPersistent() %>" />
-			<aui:option label="transient" value="<%= nameIdTypeValues.getTransient() %>" />
-			<aui:option label="unspecified" value="<%= nameIdTypeValues.getUnspecified() %>" />
-			<aui:option label="windows-domain-qualified-name" value="<%= nameIdTypeValues.getWinDomainQualified() %>" />
-			<aui:option label="x509-subject-name" value="<%= nameIdTypeValues.getX509Subject() %>" />
+			<aui:option label="email-address" value="<%= NameIdTypeConstants.EMAIL %>" />
+			<aui:option label="encrypted" value="<%= NameIdTypeConstants.ENCRYPTED %>" />
+			<aui:option label="entity" value="<%= NameIdTypeConstants.ENTITY %>" />
+			<aui:option label="kerberos" value="<%= NameIdTypeConstants.KERBEROS %>" />
+			<aui:option label="persistent" value="<%= NameIdTypeConstants.PERSISTENT %>" />
+			<aui:option label="transient" value="<%= NameIdTypeConstants.TRANSIENT %>" />
+			<aui:option label="unspecified" value="<%= NameIdTypeConstants.UNSPECIFIED %>" />
+			<aui:option label="windows-domain-qualified-name" value="<%= NameIdTypeConstants.WIN_DOMAIN_QUALIFIED %>" />
+			<aui:option label="x509-subject-name" value="<%= NameIdTypeConstants.X509_SUBJECT %>" />
 		</aui:select>
 	</aui:fieldset>
 

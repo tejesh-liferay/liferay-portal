@@ -432,3 +432,18 @@ ee79e80bc7cdc3064e03cfaa908b2a1a7e111b33^..91889b753ea4cfdd6e80aafd4e0e40628de99
 # Bundle Version 15.0.3
 #
 7c6ae94b695c4580d29cb2041fae8b65a50f2ab4^..a53d3dababc6e8c80a4cab536186ee5f5b046bcf=LPD-104351 LPD-105896
+
+#
+# Bundle Version 16.0.0
+#
+a53d3dababc6e8c80a4cab536186ee5f5b046bcf^..70146ec33f4d9ab79fff07b29167c89e32941dfb=LPD-49616 LPD-95366
+
+#
+# Bundle Version 16.0.1
+#
+70146ec33f4d9ab79fff07b29167c89e32941dfb^..f41b78cb89e0e5db19de7692e70d50dcc14ca889=LPD-97916 LPD-112984 LPD-115096
+
+#
+# Bundle Version 16.0.2
+#
+f41b78cb89e0e5db19de7692e70d50dcc14ca889^..758c2da6d5af3fae41657b5cefae54674de422be=LPD-116909

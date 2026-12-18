@@ -229,9 +229,10 @@ public class EntryAttachmentContentUpdaterTest {
 		String fileEntryURL = PortletFileRepositoryUtil.getPortletFileEntryURL(
 			null, newFileEntry, StringPool.BLANK);
 
-		String expectedContent =
-			"<p>Sample Text</p><a href=\"www.liferay.com\"><img src=\"" +
-				fileEntryURL + "\" /></a>";
+		String expectedContent = StringBundler.concat(
+			"<p>Sample Text</p><a href=\"www.liferay.com\"><img ",
+			"data-fileentryid=\"", newFileEntry.getFileEntryId(), "\" src=\"",
+			fileEntryURL, "\" /></a>");
 
 		_assertEquals(_parseHtml(expectedContent), _parseHtml(content));
 	}
@@ -284,13 +285,13 @@ public class EntryAttachmentContentUpdaterTest {
 	private void _assertEquals(
 		List<Element> expectedElements, List<Element> actualElements) {
 
-		Assert.assertEquals(
-			"Wrong number of elements", expectedElements.size(),
-			actualElements.size());
-
 		for (int i = 0; i < expectedElements.size(); i++) {
 			_assertEquals(expectedElements.get(i), actualElements.get(i));
 		}
+
+		Assert.assertEquals(
+			"Wrong number of elements", expectedElements.size(),
+			actualElements.size());
 	}
 
 	private InputStream _getInputStream() {

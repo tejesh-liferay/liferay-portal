@@ -8,7 +8,6 @@ package com.liferay.account.service.test;
 import com.liferay.account.constants.AccountActionKeys;
 import com.liferay.account.model.AccountEntry;
 import com.liferay.account.service.AccountEntryLocalService;
-import com.liferay.account.service.AccountEntryOrganizationRelLocalService;
 import com.liferay.account.service.AccountEntryService;
 import com.liferay.account.service.AccountEntryUserRelLocalService;
 import com.liferay.account.service.test.util.AccountEntryArgs;
@@ -72,7 +71,12 @@ public class AccountEntryServiceWhenSearchingAccountEntriesTest {
 
 	@BeforeClass
 	public static void setUpClass() throws Exception {
-		for (AccountEntry accountEntry : _getAllAccountEntries()) {
+		for (AccountEntry accountEntry :
+				AccountEntryTestUtil.getAccountEntries(
+					TestPropsValues.getCompanyId(),
+					WorkflowConstants.STATUS_APPROVED, QueryUtil.ALL_POS,
+					QueryUtil.ALL_POS, null)) {
+
 			_accountEntryLocalService.deleteAccountEntry(accountEntry);
 		}
 	}
@@ -130,7 +134,11 @@ public class AccountEntryServiceWhenSearchingAccountEntriesTest {
 
 		_userLocalService.addRoleUser(role.getRoleId(), _user);
 
-		_assertSearch(_getAllAccountEntries());
+		_assertSearch(
+			AccountEntryTestUtil.getAccountEntries(
+				TestPropsValues.getCompanyId(),
+				WorkflowConstants.STATUS_APPROVED, QueryUtil.ALL_POS,
+				QueryUtil.ALL_POS, null));
 	}
 
 	@Test
@@ -147,7 +155,11 @@ public class AccountEntryServiceWhenSearchingAccountEntriesTest {
 
 		_userLocalService.addRoleUser(role.getRoleId(), _user.getUserId());
 
-		_assertSearch(_getAllAccountEntries());
+		_assertSearch(
+			AccountEntryTestUtil.getAccountEntries(
+				TestPropsValues.getCompanyId(),
+				WorkflowConstants.STATUS_APPROVED, QueryUtil.ALL_POS,
+				QueryUtil.ALL_POS, null));
 	}
 
 	@Test
@@ -298,12 +310,6 @@ public class AccountEntryServiceWhenSearchingAccountEntriesTest {
 	@Rule
 	public SearchTestRule searchTestRule = new SearchTestRule();
 
-	private static List<AccountEntry> _getAllAccountEntries() throws Exception {
-		return _accountEntryLocalService.getAccountEntries(
-			TestPropsValues.getCompanyId(), WorkflowConstants.STATUS_APPROVED,
-			QueryUtil.ALL_POS, QueryUtil.ALL_POS, null);
-	}
-
 	private Role _addOrganizationRole() throws Exception {
 		return _roleLocalService.addRole(
 			RandomTestUtil.randomString(), _user.getUserId(), null, 0,
@@ -354,10 +360,6 @@ public class AccountEntryServiceWhenSearchingAccountEntriesTest {
 
 	@Inject
 	private static AccountEntryLocalService _accountEntryLocalService;
-
-	@Inject
-	private AccountEntryOrganizationRelLocalService
-		_accountEntryOrganizationRelLocalService;
 
 	@Inject
 	private AccountEntryService _accountEntryService;

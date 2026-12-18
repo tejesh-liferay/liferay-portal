@@ -17,7 +17,6 @@ import com.liferay.object.definition.setting.builder.ObjectDefinitionSettingBuil
 import com.liferay.object.model.ObjectDefinition;
 import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.service.ObjectEntryLocalServiceUtil;
-import com.liferay.object.service.ObjectEntryService;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.editor.configuration.EditorConfiguration;
@@ -39,6 +38,7 @@ import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
+import com.liferay.portal.kernel.test.TestInfo;
 import com.liferay.portal.kernel.test.context.ContextUserReplace;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
@@ -86,6 +86,7 @@ public class ViewAssetDisplayContextTest extends BaseDisplayContextTestCase {
 			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@Test
+	@TestInfo("LPD-110617")
 	public void testGetAdditionalProps() throws Exception {
 		_testGetAdditionalPropsWithoutCommentPermission();
 		_testGetAdditionalPropsWithoutPermissions();
@@ -109,11 +110,13 @@ public class ViewAssetDisplayContextTest extends BaseDisplayContextTestCase {
 	}
 
 	private Map<String, Object> _getAdditionalProps(
-		String backURL, boolean commentPermission,
+		String backURL, String backURLTitle, boolean commentPermission,
 		ObjectDefinition objectDefinition, ObjectEntry objectEntry) {
 
 		return HashMapBuilder.<String, Object>put(
 			"backURL", backURL
+		).put(
+			"backURLTitle", backURLTitle
 		).put(
 			"className", objectDefinition.getClassName()
 		).put(
@@ -251,14 +254,28 @@ public class ViewAssetDisplayContextTest extends BaseDisplayContextTestCase {
 		mockHttpServletRequest.setParameter(
 			"objectEntryId", String.valueOf(objectEntry.getObjectEntryId()));
 
+		String backURLTitle = RandomTestUtil.randomString();
+
+		mockHttpServletRequest.setParameter("p_l_back_url_title", backURLTitle);
+
 		themeDisplay.setPermissionChecker(permissionChecker);
 
 		_assertEquals(
 			_getAdditionalProps(
-				backURL, commentPermission, objectDefinition, objectEntry),
+				backURL, backURLTitle, commentPermission, objectDefinition,
+				objectEntry),
 			ReflectionTestUtil.invoke(
 				_getViewAssetDisplayContext(mockHttpServletRequest),
 				"getAdditionalProps", new Class<?>[0]));
+
+		mockHttpServletRequest.setParameter(
+			"backURL", "javascript:alert(document.cookie)");
+
+		Map<String, Object> additionalProps = ReflectionTestUtil.invoke(
+			_getViewAssetDisplayContext(mockHttpServletRequest),
+			"getAdditionalProps", new Class<?>[0]);
+
+		Assert.assertNull(additionalProps.get("backURL"));
 	}
 
 	private void _testGetAdditionalPropsWithPermissions() throws Exception {
@@ -331,9 +348,6 @@ public class ViewAssetDisplayContextTest extends BaseDisplayContextTestCase {
 
 	@Inject
 	private JSONFactory _jsonFactory;
-
-	@Inject
-	private ObjectEntryService _objectEntryService;
 
 	@Inject
 	private ResourcePermissionLocalService _resourcePermissionLocalService;

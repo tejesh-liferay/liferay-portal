@@ -96,9 +96,8 @@ public abstract class BaseSharepointStorageImpl implements SharepointStorage {
 	}
 
 	protected void addDocumentElement(
-			Element element, String documentName, Date createDate,
-			Date modifiedDate, String userName)
-		throws Exception {
+		Element element, String documentName, Date createDate,
+		Date modifiedDate, String userName) {
 
 		element.addNamespace("z", "#RowsetSchema");
 
@@ -220,7 +219,7 @@ public abstract class BaseSharepointStorageImpl implements SharepointStorage {
 			getParentFolderIds(groupId, path, folderIds);
 		}
 
-		return folderIds.get(folderIds.size() - 1);
+		return folderIds.getLast();
 	}
 
 	protected String getParentFolderPath(String path) {

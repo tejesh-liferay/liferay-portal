@@ -5,7 +5,14 @@
 
 package com.liferay.multi.factor.authentication.email.otp.web.internal.checker;
 
+import com.liferay.portal.json.JSONFactoryImpl;
+import com.liferay.portal.kernel.audit.AuditMessage;
+import com.liferay.portal.kernel.json.JSONFactoryUtil;
+import com.liferay.portal.kernel.json.JSONObject;
+import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.module.util.SystemBundleUtil;
+import com.liferay.portal.kernel.test.ReflectionTestUtil;
+import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
 import org.junit.AfterClass;
@@ -40,11 +47,60 @@ public class EmailOTPBrowserMFACheckerTest {
 		).thenReturn(
 			bundleContext.getBundle()
 		);
+
+		JSONFactoryUtil jsonFactoryUtil = new JSONFactoryUtil();
+
+		jsonFactoryUtil.setJSONFactory(new JSONFactoryImpl());
 	}
 
 	@AfterClass
 	public static void tearDownClass() {
 		_frameworkUtilMockedStatic.close();
+	}
+
+	@Test
+	public void testBuildAuditMessages() throws Exception {
+		AuditMessage auditMessage = _buildAuditMessage(
+			"buildNonexistentUserVerificationFailureAuditMessage",
+			new Class<?>[] {long.class, long.class, String.class},
+			RandomTestUtil.randomLong(), RandomTestUtil.randomLong(),
+			RandomTestUtil.randomString());
+
+		Assert.assertEquals("mfa", auditMessage.getResourceType());
+
+		JSONObject additionalInfoJSONObject = auditMessage.getAdditionalInfo();
+
+		Assert.assertEquals(
+			"email_otp", additionalInfoJSONObject.getString("factor"));
+
+		_assertAuditMessage(
+			_buildAuditMessage(
+				"buildNotVerifiedAuditMessage",
+				new Class<?>[] {User.class, String.class, String.class},
+				Mockito.mock(User.class), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString()),
+			"verify_failure", "not_verified");
+		_assertAuditMessage(
+			_buildAuditMessage(
+				"buildVerificationFailureAuditMessage",
+				new Class<?>[] {User.class, String.class, String.class},
+				Mockito.mock(User.class), RandomTestUtil.randomString(),
+				RandomTestUtil.randomString()),
+			"verify_failure", "verification_failure");
+		_assertAuditMessage(
+			_buildAuditMessage(
+				"buildVerificationSuccessAuditMessage",
+				new Class<?>[] {User.class, String.class},
+				Mockito.mock(User.class), RandomTestUtil.randomString()),
+			"verify", "verification_success");
+		_assertAuditMessage(
+			_buildAuditMessage(
+				"buildVerifiedAuditMessage",
+				new Class<?>[] {User.class, String.class},
+				Mockito.mock(User.class), RandomTestUtil.randomString()),
+			"verify", "verified");
+		_assertAuditMessage(
+			auditMessage, "verify_failure", "verification_failure");
 	}
 
 	@Test
@@ -70,6 +126,31 @@ public class EmailOTPBrowserMFACheckerTest {
 			"te***1@liferay.com",
 			EmailOTPBrowserMFAChecker.obfuscateEmailAddress(
 				"test11@liferay.com"));
+	}
+
+	private void _assertAuditMessage(
+		AuditMessage auditMessage, String expectedAction,
+		String expectedOutcome) {
+
+		Assert.assertEquals(expectedAction, auditMessage.getAction());
+
+		JSONObject additionalInfoJSONObject = auditMessage.getAdditionalInfo();
+
+		Assert.assertEquals(
+			expectedOutcome, additionalInfoJSONObject.getString("outcome"));
+	}
+
+	private AuditMessage _buildAuditMessage(
+		String methodName, Class<?>[] parameterTypes, Object... arguments) {
+
+		Object mfaEmailOTPAuditMessageBuilder =
+			ReflectionTestUtil.getFieldValue(
+				new EmailOTPBrowserMFAChecker(),
+				"_mfaEmailOTPAuditMessageBuilder");
+
+		return ReflectionTestUtil.invoke(
+			mfaEmailOTPAuditMessageBuilder, methodName, parameterTypes,
+			arguments);
 	}
 
 	private static final MockedStatic<FrameworkUtil>

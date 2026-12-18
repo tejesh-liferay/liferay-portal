@@ -17,7 +17,7 @@ public class WorkflowTaskSearchURLUtil {
 		return StringBundler.concat(
 			"/o/search/v1.0/search?emptySearch=true&entryClassNames=",
 			KaleoTaskInstanceToken.class.getName(),
-			"&filter=cmpTaskObjectEntryIds/any(x:x gt 0)");
+			"&filter=(cmpProjectTask eq true or cmsTask eq true)");
 	}
 
 }

@@ -154,6 +154,9 @@ public class LayoutSetPrototypeStagedModelDataHandler
 			LayoutSetPrototype layoutSetPrototype)
 		throws Exception {
 
+		com.liferay.exportimport.util.ScopeUtil.validateCompanyScoped(
+			portletDataContext);
+
 		long userId = portletDataContext.getUserId(
 			layoutSetPrototype.getUserUuid());
 
@@ -287,10 +290,12 @@ public class LayoutSetPrototypeStagedModelDataHandler
 				PortletDataContext.REFERENCE_TYPE_DEPENDENCY,
 				!exportLayoutPrototypes);
 
-			if (exportLayoutPrototypes) {
-				StagedModelDataHandlerUtil.exportStagedModel(
-					portletDataContext, layoutPrototype);
+			if (!exportLayoutPrototypes) {
+				continue;
 			}
+
+			StagedModelDataHandlerUtil.exportStagedModel(
+				portletDataContext, layoutPrototype);
 		}
 	}
 

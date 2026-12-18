@@ -91,19 +91,6 @@ public class DDLRecordLocalServiceUtil {
 			serviceContext);
 	}
 
-	/**
-	 * @deprecated As of Athanasius (7.3.x)
-	 */
-	@Deprecated
-	public static DDLRecord addRecord(
-			long userId, long groupId, long ddmStorageId, long ddlRecordSetId,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws PortalException {
-
-		return getService().addRecord(
-			userId, groupId, ddmStorageId, ddlRecordSetId, serviceContext);
-	}
-
 	public static DDLRecord addRecord(
 			long userId, long groupId, long ddmStorageId, long ddlRecordSetId,
 			String className, long classPK,
@@ -312,10 +299,6 @@ public class DDLRecordLocalServiceUtil {
 		return getService().fetchDDLRecordByUuidAndGroupId(uuid, groupId);
 	}
 
-	public static DDLRecord fetchFirstRecord(String className, long classPK) {
-		return getService().fetchFirstRecord(className, classPK);
-	}
-
 	/**
 	 * Returns the record with the ID.
 	 *
@@ -331,59 +314,6 @@ public class DDLRecordLocalServiceUtil {
 		getActionableDynamicQuery() {
 
 		return getService().getActionableDynamicQuery();
-	}
-
-	/**
-	 * Returns an ordered range of all the records matching the company,
-	 * workflow status, and scope.
-	 *
-	 * <p>
-	 * Useful when paginating results. Returns a maximum of <code>end -
-	 * start</code> instances. <code>start</code> and <code>end</code> are not
-	 * primary keys, they are indexes in the result set. Thus, <code>0</code>
-	 * refers to the first result in the set. Setting both <code>start</code>
-	 * and <code>end</code> to <code>QueryUtil.ALL_POS</code> will return the
-	 * full result set.
-	 * </p>
-	 *
-	 * @param companyId the primary key of the record's company
-	 * @param status the record's workflow status. For more information search
-	 the portal kernel's WorkflowConstants class for constants
-	 starting with the "STATUS_" prefix.
-	 * @param scope the record's scope. For more information search the
-	 dynamic-data-lists-api module's DDLRecordSetConstants class for
-	 constants starting with the "SCOPE_" prefix.
-	 * @param start the lower bound of the range of records to return
-	 * @param end the upper bound of the range of records to return (not
-	 inclusive)
-	 * @param orderByComparator the comparator to order the records
-	 * @return the range of matching records ordered by the comparator
-	 */
-	public static List<DDLRecord> getCompanyRecords(
-		long companyId, int status, int scope, int start, int end,
-		OrderByComparator<DDLRecord> orderByComparator) {
-
-		return getService().getCompanyRecords(
-			companyId, status, scope, start, end, orderByComparator);
-	}
-
-	/**
-	 * Returns the number of records matching the company, workflow status, and
-	 * scope.
-	 *
-	 * @param companyId the primary key of the record's company
-	 * @param status the record's workflow status. For more information search
-	 the portal kernel's WorkflowConstants class for constants
-	 starting with the "STATUS_" prefix.
-	 * @param scope the record's scope. For more information search the
-	 dynamic-data-lists-api module's DDLRecordSetConstants class for
-	 constants starting with the "SCOPE_" prefix.
-	 * @return the number of matching records
-	 */
-	public static int getCompanyRecordsCount(
-		long companyId, int status, int scope) {
-
-		return getService().getCompanyRecordsCount(companyId, status, scope);
 	}
 
 	/**
@@ -497,21 +427,6 @@ public class DDLRecordLocalServiceUtil {
 		return getService().getIndexableActionableDynamicQuery();
 	}
 
-	public static Long[] getMinAndMaxCompanyRecordIds(
-		long companyId, int status, int scope) {
-
-		return getService().getMinAndMaxCompanyRecordIds(
-			companyId, status, scope);
-	}
-
-	public static List<DDLRecord> getMinAndMaxCompanyRecords(
-		long companyId, int status, int scope, long minRecordId,
-		long maxRecordId) {
-
-		return getService().getMinAndMaxCompanyRecords(
-			companyId, status, scope, minRecordId, maxRecordId);
-	}
-
 	/**
 	 * Returns the OSGi service identifier.
 	 *
@@ -590,27 +505,12 @@ public class DDLRecordLocalServiceUtil {
 			recordSetId, start, end, orderByComparator);
 	}
 
-	/**
-	 * Returns all the records matching the record set ID and user ID.
-	 *
-	 * @param recordSetId the record's record set ID
-	 * @param userId the user ID the records belong to
-	 * @return the list of matching records ordered by the comparator
-	 */
-	public static List<DDLRecord> getRecords(long recordSetId, long userId) {
-		return getService().getRecords(recordSetId, userId);
-	}
-
 	public static List<DDLRecord> getRecords(
 		long recordSetId, long userId, int start, int end,
 		OrderByComparator<DDLRecord> orderByComparator) {
 
 		return getService().getRecords(
 			recordSetId, userId, start, end, orderByComparator);
-	}
-
-	public static int getRecordsCount(long recordSetId) {
-		return getService().getRecordsCount(recordSetId);
 	}
 
 	/**
@@ -797,4 +697,4 @@ public class DDLRecordLocalServiceUtil {
 			DDLRecordLocalServiceUtil.class, DDLRecordLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1429263732
+// LIFERAY-SERVICE-BUILDER-HASH:-1622305149

@@ -6,7 +6,6 @@
 package com.liferay.asset.internal.info.collection.provider.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
-import com.liferay.asset.entry.rel.service.AssetEntryAssetCategoryRelLocalService;
 import com.liferay.asset.kernel.AssetRendererFactoryRegistryUtil;
 import com.liferay.asset.kernel.model.AssetCategory;
 import com.liferay.asset.kernel.model.AssetEntry;
@@ -14,7 +13,6 @@ import com.liferay.asset.kernel.model.AssetRendererFactory;
 import com.liferay.asset.kernel.model.AssetVocabulary;
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetVocabularyLocalServiceUtil;
-import com.liferay.blogs.service.BlogsEntryLocalService;
 import com.liferay.depot.constants.DepotConstants;
 import com.liferay.depot.model.DepotEntry;
 import com.liferay.depot.service.DepotEntryGroupRelLocalService;
@@ -170,11 +168,11 @@ public class
 			List<? extends AssetEntry> pageItems =
 				collectionInfoPage.getPageItems();
 
-			Assert.assertEquals(pageItems.toString(), 1, pageItems.size());
-
 			AssetEntry assetEntry = pageItems.get(0);
 
 			Assert.assertEquals(_getAssetEntry(journalArticle), assetEntry);
+
+			Assert.assertEquals(pageItems.toString(), 1, pageItems.size());
 
 			collectionQuery.setRelatedItemObject(
 				_getAssetEntry(
@@ -187,8 +185,6 @@ public class
 
 			pageItems = collectionInfoPage.getPageItems();
 
-			Assert.assertEquals(pageItems.toString(), 1, pageItems.size());
-
 			assetEntry = pageItems.get(0);
 
 			Assert.assertEquals(
@@ -196,6 +192,8 @@ public class
 					objectDefinition.getClassName(),
 					objectEntry.getObjectEntryId()),
 				assetEntry);
+
+			Assert.assertEquals(pageItems.toString(), 1, pageItems.size());
 		}
 		finally {
 			ServiceContextThreadLocal.popServiceContext();
@@ -239,11 +237,11 @@ public class
 			List<? extends AssetEntry> pageItems =
 				collectionInfoPage.getPageItems();
 
-			Assert.assertEquals(pageItems.toString(), 1, pageItems.size());
-
 			AssetEntry assetEntry = pageItems.get(0);
 
 			Assert.assertEquals(_getAssetEntry(journalArticle), assetEntry);
+
+			Assert.assertEquals(pageItems.toString(), 1, pageItems.size());
 		}
 		finally {
 			ServiceContextThreadLocal.popServiceContext();
@@ -301,11 +299,11 @@ public class
 			List<? extends AssetEntry> pageItems =
 				collectionInfoPage.getPageItems();
 
-			Assert.assertEquals(pageItems.toString(), 1, pageItems.size());
-
 			AssetEntry assetEntry = pageItems.get(0);
 
 			Assert.assertEquals(_getAssetEntry(journalArticle), assetEntry);
+
+			Assert.assertEquals(pageItems.toString(), 1, pageItems.size());
 		}
 		finally {
 			ServiceContextThreadLocal.popServiceContext();
@@ -334,8 +332,6 @@ public class
 			List<InfoField<?>> infoFields =
 				configurationInfoForm.getAllInfoFields();
 
-			Assert.assertEquals(infoFields.toString(), 1, infoFields.size());
-
 			InfoField<?> infoField = infoFields.get(0);
 
 			Assert.assertTrue(
@@ -345,6 +341,8 @@ public class
 				_language.get(LocaleUtil.US, "item-type"),
 				infoField.getLabel(LocaleUtil.US));
 			Assert.assertEquals("item_types", infoField.getName());
+
+			Assert.assertEquals(infoFields.toString(), 1, infoFields.size());
 		}
 		finally {
 			ServiceContextThreadLocal.popServiceContext();
@@ -534,13 +532,6 @@ public class
 
 	@Inject
 	private AssetCategoryLocalService _assetCategoryLocalService;
-
-	@Inject
-	private AssetEntryAssetCategoryRelLocalService
-		_assetEntryAssetCategoryRelLocalService;
-
-	@Inject
-	private BlogsEntryLocalService _blogsEntryLocalService;
 
 	@Inject
 	private CompanyLocalService _companyLocalService;

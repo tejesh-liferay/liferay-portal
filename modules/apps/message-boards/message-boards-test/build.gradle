@@ -4,7 +4,6 @@ dependencies {
 	testIntegrationImplementation group: "com.liferay.portal", name: "com.liferay.portal.impl", version: "default"
 	testIntegrationImplementation group: "commons-lang", name: "commons-lang", version: "2.6"
 	testIntegrationImplementation group: "jakarta.servlet", name: "jakarta.servlet-api", version: "6.0.0"
-	testIntegrationImplementation project(":apps:asset:asset-link-api")
 	testIntegrationImplementation project(":apps:blogs:blogs-api")
 	testIntegrationImplementation project(":apps:blogs:blogs-test-util")
 	testIntegrationImplementation project(":apps:change-tracking:change-tracking-api")
@@ -13,6 +12,7 @@ dependencies {
 	testIntegrationImplementation project(":apps:depot:depot-api")
 	testIntegrationImplementation project(":apps:export-import:export-import-api")
 	testIntegrationImplementation project(":apps:export-import:export-import-test-util")
+	testIntegrationImplementation project(":apps:fragment:fragment-api")
 	testIntegrationImplementation project(":apps:journal:journal-api")
 	testIntegrationImplementation project(":apps:journal:journal-test-util")
 	testIntegrationImplementation project(":apps:layout:layout-test-util")
@@ -34,6 +34,5 @@ dependencies {
 	testIntegrationImplementation project(":apps:trash:trash-api")
 	testIntegrationImplementation project(":apps:trash:trash-test-util")
 	testIntegrationImplementation project(":apps:users-admin:users-admin-test-util")
-	testIntegrationImplementation project(":dxp:apps:content-marketing-platform:content-marketing-platform-test-util")
 	testIntegrationImplementation project(":test:arquillian-extension-junit-bridge")
 }

@@ -227,14 +227,6 @@ public class ImageLocalServiceUtil {
 		return getService().getImageInputStream(companyId, imageId, type);
 	}
 
-	public static Image getImageOrDefault(long imageId) {
-		return getService().getImageOrDefault(imageId);
-	}
-
-	public static List<Image> getImages() {
-		return getService().getImages();
-	}
-
 	/**
 	 * Returns a range of all the images.
 	 *
@@ -248,10 +240,6 @@ public class ImageLocalServiceUtil {
 	 */
 	public static List<Image> getImages(int start, int end) {
 		return getService().getImages(start, end);
-	}
-
-	public static List<Image> getImagesBySize(int size) {
-		return getService().getImagesBySize(size);
 	}
 
 	/**
@@ -357,4 +345,4 @@ public class ImageLocalServiceUtil {
 	private static volatile ImageLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:297284853
+// LIFERAY-SERVICE-BUILDER-HASH:1917214311

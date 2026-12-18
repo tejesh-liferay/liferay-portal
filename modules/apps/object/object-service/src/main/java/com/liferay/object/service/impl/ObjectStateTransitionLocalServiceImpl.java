@@ -80,14 +80,6 @@ public class ObjectStateTransitionLocalServiceImpl
 	}
 
 	@Override
-	public List<ObjectStateTransition> getObjectStateObjectStateTransitions(
-		long objectStateId) {
-
-		return objectStateTransitionPersistence.findBySourceObjectStateId(
-			objectStateId);
-	}
-
-	@Override
 	public void updateObjectStateTransitions(ObjectStateFlow objectStateFlow)
 		throws PortalException {
 
@@ -146,12 +138,14 @@ public class ObjectStateTransitionLocalServiceImpl
 		for (ObjectStateTransition objectStateTransition :
 				persistedObjectStateTransitions) {
 
-			if (!targetObjectStateIds.contains(
+			if (targetObjectStateIds.contains(
 					objectStateTransition.getTargetObjectStateId())) {
 
-				objectStateTransitionPersistence.remove(
-					objectStateTransition.getObjectStateTransitionId());
+				continue;
 			}
+
+			objectStateTransitionPersistence.remove(
+				objectStateTransition.getObjectStateTransitionId());
 		}
 
 		List<Long> persistedTargetObjectStateIds = ListUtil.toList(
@@ -161,22 +155,23 @@ public class ObjectStateTransitionLocalServiceImpl
 		for (ObjectStateTransition objectStateTransition :
 				objectStateTransitions) {
 
-			if (!persistedTargetObjectStateIds.contains(
+			if (persistedTargetObjectStateIds.contains(
 					objectStateTransition.getTargetObjectStateId())) {
 
-				User user = _userLocalService.fetchUser(
-					PrincipalThreadLocal.getUserId());
-
-				if (user == null) {
-					return;
-				}
-
-				addObjectStateTransition(
-					user.getUserId(),
-					objectStateTransition.getObjectStateFlowId(),
-					objectStateTransition.getSourceObjectStateId(),
-					objectStateTransition.getTargetObjectStateId());
+				continue;
 			}
+
+			User user = _userLocalService.fetchUser(
+				PrincipalThreadLocal.getUserId());
+
+			if (user == null) {
+				return;
+			}
+
+			addObjectStateTransition(
+				user.getUserId(), objectStateTransition.getObjectStateFlowId(),
+				objectStateTransition.getSourceObjectStateId(),
+				objectStateTransition.getTargetObjectStateId());
 		}
 	}
 

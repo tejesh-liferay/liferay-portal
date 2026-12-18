@@ -13,7 +13,6 @@ import com.liferay.client.extension.service.ClientExtensionEntryLocalService;
 import com.liferay.client.extension.service.ClientExtensionEntryRelLocalService;
 import com.liferay.layout.page.template.constants.LayoutPageTemplateEntryTypeConstants;
 import com.liferay.layout.page.template.model.LayoutPageTemplateEntry;
-import com.liferay.layout.page.template.service.LayoutPageTemplateEntryLocalService;
 import com.liferay.layout.page.template.test.util.LayoutPageTemplateTestUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.model.Group;
@@ -148,16 +147,16 @@ public class AddContentLayoutMVCActionCommandCopyClientExtensionEntryTest {
 			_clientExtensionEntryRelLocalService.getClientExtensionEntryRels(
 				_portal.getClassNameId(Layout.class), layout.getPlid(), type);
 
-		Assert.assertEquals(
-			globalCSSClientExtensionEntryRels.toString(), 1,
-			globalCSSClientExtensionEntryRels.size());
-
 		ClientExtensionEntryRel clientExtensionEntryRel =
 			globalCSSClientExtensionEntryRels.get(0);
 
 		Assert.assertEquals(
 			expectedCETExternalReferenceCode,
 			clientExtensionEntryRel.getCETExternalReferenceCode());
+
+		Assert.assertEquals(
+			globalCSSClientExtensionEntryRels.toString(), 1,
+			globalCSSClientExtensionEntryRels.size());
 	}
 
 	private MockLiferayPortletActionRequest
@@ -224,10 +223,6 @@ public class AddContentLayoutMVCActionCommandCopyClientExtensionEntryTest {
 	private LayoutLocalService _layoutLocalService;
 
 	private LayoutPageTemplateEntry _layoutPageTemplateEntry;
-
-	@Inject
-	private LayoutPageTemplateEntryLocalService
-		_layoutPageTemplateEntryLocalService;
 
 	@Inject(filter = "mvc.command.name=/layout_admin/add_content_layout")
 	private MVCActionCommand _mvcActionCommand;

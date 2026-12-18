@@ -103,9 +103,8 @@ public class LayoutUtilityPageEntryServiceImpl
 		throws PortalException {
 
 		LayoutUtilityPageEntry layoutUtilityPageEntry =
-			layoutUtilityPageEntryLocalService.
-				getLayoutUtilityPageEntryByExternalReferenceCode(
-					externalReferenceCode, groupId);
+			layoutUtilityPageEntryPersistence.findByERC_G(
+				externalReferenceCode, groupId);
 
 		_layoutUtilityPageEntryModelResourcePermission.check(
 			getPermissionChecker(), layoutUtilityPageEntry, ActionKeys.DELETE);
@@ -116,10 +115,20 @@ public class LayoutUtilityPageEntryServiceImpl
 
 	@Override
 	public LayoutUtilityPageEntry fetchLayoutUtilityPageEntry(
-		long layoutUtilityPageEntryId) {
+			long layoutUtilityPageEntryId)
+		throws PortalException {
 
-		return layoutUtilityPageEntryPersistence.fetchByPrimaryKey(
-			layoutUtilityPageEntryId);
+		LayoutUtilityPageEntry layoutUtilityPageEntry =
+			layoutUtilityPageEntryPersistence.fetchByPrimaryKey(
+				layoutUtilityPageEntryId);
+
+		if (layoutUtilityPageEntry != null) {
+			_layoutUtilityPageEntryModelResourcePermission.check(
+				getPermissionChecker(), layoutUtilityPageEntry,
+				ActionKeys.VIEW);
+		}
+
+		return layoutUtilityPageEntry;
 	}
 
 	@Override
@@ -128,9 +137,8 @@ public class LayoutUtilityPageEntryServiceImpl
 				String externalReferenceCode, long groupId)
 		throws PortalException {
 
-		return layoutUtilityPageEntryLocalService.
-			fetchLayoutUtilityPageEntryByExternalReferenceCode(
-				externalReferenceCode, groupId);
+		return layoutUtilityPageEntryPersistence.fetchByERC_G(
+			externalReferenceCode, groupId);
 	}
 
 	@Override
@@ -138,8 +146,8 @@ public class LayoutUtilityPageEntryServiceImpl
 			long groupId, String type)
 		throws PortalException {
 
-		return layoutUtilityPageEntryLocalService.
-			getDefaultLayoutUtilityPageEntry(groupId, type);
+		return layoutUtilityPageEntryPersistence.findByG_D_T_First(
+			groupId, true, type, null);
 	}
 
 	@Override
@@ -214,9 +222,8 @@ public class LayoutUtilityPageEntryServiceImpl
 				String externalReferenceCode, long groupId)
 		throws PortalException {
 
-		return layoutUtilityPageEntryLocalService.
-			getLayoutUtilityPageEntryByExternalReferenceCode(
-				externalReferenceCode, groupId);
+		return layoutUtilityPageEntryPersistence.findByERC_G(
+			externalReferenceCode, groupId);
 	}
 
 	@Override

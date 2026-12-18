@@ -140,11 +140,13 @@ public class WorkflowMetricsSLADefinitionDemoDataCreatorImpl
 					fetchWorkflowMetricsSLADefinition(
 						workflowMetricsSLADefinitionId);
 
-			if (workflowMetricsSLADefinition != null) {
-				_workflowMetricsSLADefinitionLocalService.
-					deleteWorkflowMetricsSLADefinition(
-						workflowMetricsSLADefinition);
+			if (workflowMetricsSLADefinition == null) {
+				continue;
 			}
+
+			_workflowMetricsSLADefinitionLocalService.
+				deleteWorkflowMetricsSLADefinition(
+					workflowMetricsSLADefinition);
 		}
 	}
 
@@ -214,8 +216,7 @@ public class WorkflowMetricsSLADefinitionDemoDataCreatorImpl
 				getWorkflowMetricsSLADefinitions(companyId, name, processId);
 
 		if (ListUtil.isNotEmpty(workflowMetricsSLADefinitions)) {
-			return workflowMetricsSLADefinitions.get(
-				workflowMetricsSLADefinitions.size() - 1);
+			return workflowMetricsSLADefinitions.getLast();
 		}
 
 		return _workflowMetricsSLADefinitionLocalService.

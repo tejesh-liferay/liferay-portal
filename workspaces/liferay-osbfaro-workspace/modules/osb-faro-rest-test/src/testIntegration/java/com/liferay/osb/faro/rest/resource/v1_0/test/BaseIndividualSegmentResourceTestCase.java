@@ -243,7 +243,8 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 		page =
 			individualSegmentResource.
 				getWorkspaceGroupChannelIndividualSegmentsPage(
-					groupId, channelId, null, null, null, Pagination.of(1, 10));
+					groupId, channelId, null, null, null,
+					Pagination.of(1, (int)totalCount + 2));
 
 		Assert.assertEquals(totalCount + 2, page.getTotalCount());
 
@@ -475,7 +476,7 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 			individualSegmentResource.
 				getWorkspaceGroupIndividualIndividualSegmentsPage(
 					groupId, individualId, null, null, null,
-					Pagination.of(1, 10));
+					Pagination.of(1, (int)totalCount + 2));
 
 		Assert.assertEquals(totalCount + 2, page.getTotalCount());
 
@@ -680,140 +681,6 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 			"This method needs to be implemented");
 	}
 
-	@Test
-	public void testGraphQLGetWorkspaceGroupIndividualSegment()
-		throws Exception {
-
-		IndividualSegment individualSegment =
-			testGraphQLGetWorkspaceGroupIndividualSegment_addIndividualSegment();
-
-		// No namespace
-
-		Assert.assertTrue(
-			equals(
-				individualSegment,
-				IndividualSegmentSerDes.toDTO(
-					JSONUtil.getValueAsString(
-						invokeGraphQLQuery(
-							new GraphQLField(
-								"workspaceGroupIndividualSegment",
-								new HashMap<String, Object>() {
-									{
-										put(
-											"groupId",
-											testGraphQLGetWorkspaceGroupIndividualSegment_getGroupId());
-										put(
-											"individualSegmentId",
-											"\"" + individualSegment.getId() +
-												"\"");
-									}
-								},
-								getGraphQLFields())),
-						"JSONObject/data",
-						"Object/workspaceGroupIndividualSegment"))));
-
-		// Using the namespace faro_v1_0
-
-		Assert.assertTrue(
-			equals(
-				individualSegment,
-				IndividualSegmentSerDes.toDTO(
-					JSONUtil.getValueAsString(
-						invokeGraphQLQuery(
-							new GraphQLField(
-								"faro_v1_0",
-								new GraphQLField(
-									"workspaceGroupIndividualSegment",
-									new HashMap<String, Object>() {
-										{
-											put(
-												"groupId",
-												testGraphQLGetWorkspaceGroupIndividualSegment_getGroupId());
-											put(
-												"individualSegmentId",
-												"\"" +
-													individualSegment.getId() +
-														"\"");
-										}
-									},
-									getGraphQLFields()))),
-						"JSONObject/data", "JSONObject/faro_v1_0",
-						"Object/workspaceGroupIndividualSegment"))));
-	}
-
-	protected Long testGraphQLGetWorkspaceGroupIndividualSegment_getGroupId()
-		throws Exception {
-
-		throw new UnsupportedOperationException(
-			"This method needs to be implemented");
-	}
-
-	@Test
-	public void testGraphQLGetWorkspaceGroupIndividualSegmentNotFound()
-		throws Exception {
-
-		Long irrelevantGroupId = RandomTestUtil.randomLong();
-		String irrelevantIndividualSegmentId =
-			"\"" + RandomTestUtil.randomString() + "\"";
-
-		// No namespace
-
-		Assert.assertEquals(
-			"Not Found",
-			JSONUtil.getValueAsString(
-				invokeGraphQLQuery(
-					new GraphQLField(
-						"workspaceGroupIndividualSegment",
-						new HashMap<String, Object>() {
-							{
-								put("groupId", irrelevantGroupId);
-								put(
-									"individualSegmentId",
-									irrelevantIndividualSegmentId);
-							}
-						},
-						getGraphQLFields())),
-				"JSONArray/errors", "Object/0", "JSONObject/extensions",
-				"Object/code"));
-
-		// Using the namespace faro_v1_0
-
-		Assert.assertEquals(
-			"Not Found",
-			JSONUtil.getValueAsString(
-				invokeGraphQLQuery(
-					new GraphQLField(
-						"faro_v1_0",
-						new GraphQLField(
-							"workspaceGroupIndividualSegment",
-							new HashMap<String, Object>() {
-								{
-									put("groupId", irrelevantGroupId);
-									put(
-										"individualSegmentId",
-										irrelevantIndividualSegmentId);
-								}
-							},
-							getGraphQLFields()))),
-				"JSONArray/errors", "Object/0", "JSONObject/extensions",
-				"Object/code"));
-	}
-
-	protected IndividualSegment
-			testGraphQLGetWorkspaceGroupIndividualSegment_addIndividualSegment()
-		throws Exception {
-
-		return testGraphQLIndividualSegment_addIndividualSegment();
-	}
-
-	protected IndividualSegment
-			testGraphQLIndividualSegment_addIndividualSegment()
-		throws Exception {
-
-		throw new UnsupportedOperationException(
-			"This method needs to be implemented");
-	}
-
 	protected void assertContains(
 		IndividualSegment individualSegment,
 		List<IndividualSegment> individualSegments) {
@@ -909,6 +776,14 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 		for (String additionalAssertFieldName :
 				getAdditionalAssertFieldNames()) {
 
+			if (Objects.equals("accountsCount", additionalAssertFieldName)) {
+				if (individualSegment.getAccountsCount() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals(
 					"activeIndividualCount", additionalAssertFieldName)) {
 
@@ -975,6 +850,16 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 
 			if (Objects.equals("lastActivityDate", additionalAssertFieldName)) {
 				if (individualSegment.getLastActivityDate() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
+					"lastMembershipUpdateDate", additionalAssertFieldName)) {
+
+				if (individualSegment.getLastMembershipUpdateDate() == null) {
 					valid = false;
 				}
 
@@ -1136,6 +1021,17 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 		for (String additionalAssertFieldName :
 				getAdditionalAssertFieldNames()) {
 
+			if (Objects.equals("accountsCount", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						individualSegment1.getAccountsCount(),
+						individualSegment2.getAccountsCount())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals(
 					"activeIndividualCount", additionalAssertFieldName)) {
 
@@ -1258,6 +1154,19 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 				if (!Objects.deepEquals(
 						individualSegment1.getLastActivityDate(),
 						individualSegment2.getLastActivityDate())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals(
+					"lastMembershipUpdateDate", additionalAssertFieldName)) {
+
+				if (!Objects.deepEquals(
+						individualSegment1.getLastMembershipUpdateDate(),
+						individualSegment2.getLastMembershipUpdateDate())) {
 
 					return false;
 				}
@@ -1416,6 +1325,11 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 		sb.append(" ");
 		sb.append(operator);
 		sb.append(" ");
+
+		if (entityFieldName.equals("accountsCount")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
+		}
 
 		if (entityFieldName.equals("activeIndividualCount")) {
 			throw new IllegalArgumentException(
@@ -1668,6 +1582,37 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 			return sb.toString();
 		}
 
+		if (entityFieldName.equals("lastMembershipUpdateDate")) {
+			if (operator.equals("between")) {
+				Date date = individualSegment.getLastMembershipUpdateDate();
+
+				sb = new StringBundler();
+
+				sb.append("(");
+				sb.append(entityFieldName);
+				sb.append(" gt ");
+				sb.append(_format.format(date.getTime() - (2 * Time.SECOND)));
+				sb.append(" and ");
+				sb.append(entityFieldName);
+				sb.append(" lt ");
+				sb.append(_format.format(date.getTime() + (2 * Time.SECOND)));
+				sb.append(")");
+			}
+			else {
+				sb.append(entityFieldName);
+
+				sb.append(" ");
+				sb.append(operator);
+				sb.append(" ");
+
+				sb.append(
+					_format.format(
+						individualSegment.getLastMembershipUpdateDate()));
+			}
+
+			return sb.toString();
+		}
+
 		if (entityFieldName.equals("name")) {
 			Object object = individualSegment.getName();
 
@@ -1776,6 +1721,7 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 	protected IndividualSegment randomIndividualSegment() throws Exception {
 		return new IndividualSegment() {
 			{
+				accountsCount = RandomTestUtil.randomLong();
 				activeIndividualCount = RandomTestUtil.randomLong();
 				anonymousIndividualCount = RandomTestUtil.randomLong();
 				channelId = StringUtil.toLowerCase(
@@ -1788,6 +1734,7 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 				individualCount = RandomTestUtil.randomLong();
 				knownIndividualCount = RandomTestUtil.randomLong();
 				lastActivityDate = RandomTestUtil.nextDate();
+				lastMembershipUpdateDate = RandomTestUtil.nextDate();
 				name = StringUtil.toLowerCase(RandomTestUtil.randomString());
 			}
 		};
@@ -2018,4 +1965,4 @@ public abstract class BaseIndividualSegmentResourceTestCase {
 		_individualSegmentResource;
 
 }
-// LIFERAY-REST-BUILDER-HASH:1855285172
+// LIFERAY-REST-BUILDER-HASH:686698260

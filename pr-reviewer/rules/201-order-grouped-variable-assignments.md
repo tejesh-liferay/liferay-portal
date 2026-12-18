@@ -11,6 +11,20 @@ Two ordering principles apply:
 
 This rule applies only to assignments that are already grouped into a consecutive block. It does not require grouping assignments that are better declared at their first use, and it never overrides a necessary dependency order: when one assignment uses the value of another, the dependency wins over alphabetical order.
 
+Java local declarations follow the same rule: sort a grouped block of independent declarations alphabetically, in place. A grouped block is either:
+
+- consecutive declarations with no blank line between them, even when some span several lines or feed different statements; or
+- declarations that all feed one later statement, even when blank lines separate them. Keep those blank lines.
+
+A wrapper that rule 203 declares first stays first. A blank line between independent declarations is not a violation.
+
 A violation is a block of consecutive, independent assignments left in an order that is not alphabetical, or a derived assignment sorted ahead of or interleaved with the variables it depends on instead of being grouped after them.
 
-**Example:** https://github.com/brianchandotcom/liferay-portal/pull/175376 — in the phone-number-input fragment a block of `[#assign]` statements was in arbitrary order and was sorted alphabetically (`countryA2`, `countrySource`, `defaultLanguageId`, `disabled`, ...). The derived `fixed = countrySource == "fixed"` was then moved out of the sorted block and placed after it, next to the `[#if fixed ...]` that uses it, because it depends on `countrySource`.
+**Example:** https://github.com/brianchandotcom/liferay-portal/pull/175376 — in the `phone-number-input` fragment a block of `[#assign]` statements was in arbitrary order and was sorted alphabetically (`countryA2`, `countrySource`, `defaultLanguageId`, `disabled`, ...). The derived `fixed = countrySource == "fixed"` was then moved out of the sorted block and placed after it, next to the `[#if fixed ...]` that uses it, because it depends on `countrySource`. A grouped pair of Java locals that fed the same call was sorted the same way.
+
+```diff
+-Map<X, Y> beta = new HashMap<>();
+-
+ boolean alpha = check();
++Map<X, Y> beta = new HashMap<>();
+```

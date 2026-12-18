@@ -687,6 +687,8 @@ public class EmailNotificationType extends BaseNotificationType {
 			template.put(
 				"classNameId",
 				portal.getClassNameId(notificationContext.getClassName()));
+			template.put(
+				"pathFriendlyURLPublic", portal.getPathFriendlyURLPublic());
 
 			if (httpServletRequest != null) {
 				template.put("locale", portal.getLocale(httpServletRequest));
@@ -896,8 +898,7 @@ public class EmailNotificationType extends BaseNotificationType {
 	@Reference
 	private RoleLocalService _roleLocalService;
 
-	private volatile ServiceTrackerList<TemplateContextContributor>
-		_serviceTrackerList;
+	private ServiceTrackerList<TemplateContextContributor> _serviceTrackerList;
 
 	@Reference
 	private SubscriptionLocalService _subscriptionLocalService;

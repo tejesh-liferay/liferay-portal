@@ -1,6 +1,5 @@
 import withAction from './WithAction';
 import {fetchSegment} from '../actions/segments';
-import {Routes, SEGMENTS, toRoute} from 'shared/util/router';
 
 export const withSegment = (includeReferencedObjects = false) =>
 	withAction(
@@ -8,17 +7,13 @@ export const withSegment = (includeReferencedObjects = false) =>
 			fetchSegment({groupId, includeReferencedObjects, segmentId: id}),
 		(state, {id}) => state.getIn(['segments', id]),
 		{
-			errorPageProps: ({channelId, groupId}) => ({
-				href: toRoute(Routes.CONTACTS_LIST_ENTITY, {
-					channelId,
-					groupId,
-					type: SEGMENTS,
-				}),
+			errorPageProps: ({pageConfig}) => ({
+				href: pageConfig.segmentsURL,
 				linkLabel: Liferay.Language.get('go-to-segments'),
 				message: Liferay.Language.get(
 					'the-segment-you-are-looking-for-does-not-exist'
 				),
-				subtitle: Liferay.Language.get('segment-not-found'),
+				subtitle: Liferay.Language.get('segment-was-not-found'),
 			}),
 			propName: 'segment',
 		}

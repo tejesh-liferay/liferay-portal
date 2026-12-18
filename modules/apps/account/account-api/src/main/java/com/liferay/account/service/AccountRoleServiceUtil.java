@@ -56,12 +56,6 @@ public class AccountRoleServiceUtil {
 		getService().associateUser(accountEntryId, accountRoleIds, userId);
 	}
 
-	public static AccountRole deleteAccountRole(AccountRole accountRole)
-		throws PortalException {
-
-		return getService().deleteAccountRole(accountRole);
-	}
-
 	public static AccountRole deleteAccountRole(long accountRoleId)
 		throws PortalException {
 
@@ -110,6 +104,16 @@ public class AccountRoleServiceUtil {
 		getService().unassociateUser(accountEntryId, accountRoleId, userId);
 	}
 
+	public static AccountRole updateAccountRole(
+			long accountRoleId, String name,
+			Map<java.util.Locale, String> titleMap,
+			Map<java.util.Locale, String> descriptionMap)
+		throws PortalException {
+
+		return getService().updateAccountRole(
+			accountRoleId, name, titleMap, descriptionMap);
+	}
+
 	public static AccountRoleService getService() {
 		return _serviceSnapshot.get();
 	}
@@ -118,4 +122,4 @@ public class AccountRoleServiceUtil {
 		new Snapshot<>(AccountRoleServiceUtil.class, AccountRoleService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1965524121
+// LIFERAY-SERVICE-BUILDER-HASH:2033351476

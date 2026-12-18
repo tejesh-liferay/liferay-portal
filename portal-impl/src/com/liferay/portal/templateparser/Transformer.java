@@ -57,15 +57,18 @@ public class Transformer {
 			String errorTemplateId = getErrorTemplateId(
 				errorTemplatePropertyKey, langType);
 
-			if (Validator.isNotNull(errorTemplateId)) {
-				URL url = classLoader.getResource(errorTemplateId);
-
-				if (url != null) {
-					_errorTemplateResources.put(
-						langType,
-						new URLTemplateResource(errorTemplateId, url));
-				}
+			if (Validator.isNull(errorTemplateId)) {
+				continue;
 			}
+
+			URL url = classLoader.getResource(errorTemplateId);
+
+			if (url == null) {
+				continue;
+			}
+
+			_errorTemplateResources.put(
+				langType, new URLTemplateResource(errorTemplateId, url));
 		}
 	}
 
@@ -216,8 +219,8 @@ public class Transformer {
 			StringPool.SLASH, groupId, StringPool.SLASH, classNameId);
 	}
 
-	protected void prepareTemplate(ThemeDisplay themeDisplay, Template template)
-		throws Exception {
+	protected void prepareTemplate(
+		ThemeDisplay themeDisplay, Template template) {
 
 		if (themeDisplay == null) {
 			return;

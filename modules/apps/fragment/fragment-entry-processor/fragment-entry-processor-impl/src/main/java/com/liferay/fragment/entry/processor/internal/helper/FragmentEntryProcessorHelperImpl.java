@@ -5,6 +5,8 @@
 
 package com.liferay.fragment.entry.processor.internal.helper;
 
+import com.liferay.document.library.kernel.model.DLFileEntry;
+import com.liferay.document.library.kernel.service.DLFileEntryLocalService;
 import com.liferay.fragment.constants.FragmentEntryLinkConstants;
 import com.liferay.fragment.entry.processor.helper.FragmentEntryProcessorHelper;
 import com.liferay.fragment.entry.processor.helper.InfoItemFieldMapped;
@@ -56,6 +58,7 @@ import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.trash.TrashHandler;
 import com.liferay.portal.kernel.trash.TrashHandlerRegistryUtil;
 import com.liferay.portal.kernel.util.DateFormatFactoryUtil;
+import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HtmlUtil;
 import com.liferay.portal.kernel.util.HttpComponentsUtil;
 import com.liferay.portal.kernel.util.KeyValuePair;
@@ -141,17 +144,10 @@ public class FragmentEntryProcessorHelperImpl
 			ClassPKInfoItemIdentifier classPKInfoItemIdentifier =
 				(ClassPKInfoItemIdentifier)infoItemIdentifier;
 
-			try {
-				if (trashHandler.isInTrash(
-						classPKInfoItemIdentifier.getClassPK())) {
+			if (trashHandler.isInTrash(
+					classPKInfoItemIdentifier.getClassPK())) {
 
-					return null;
-				}
-			}
-			catch (PortalException portalException) {
-				if (_log.isDebugEnabled()) {
-					_log.debug(portalException);
-				}
+				return null;
 			}
 		}
 
@@ -336,6 +332,32 @@ public class FragmentEntryProcessorHelperImpl
 	@Override
 	public long getFileEntryId(WebImage webImage) {
 		return _getFileEntryId(0, webImage.getInfoItemReference());
+	}
+
+	@Override
+	public InfoItemReference getImageFieldsInfoItemReference(long fileEntryId) {
+		DLFileEntry dlFileEntry = _dlFileEntryLocalService.fetchDLFileEntry(
+			fileEntryId);
+
+		if ((dlFileEntry == null) ||
+			Validator.isNull(dlFileEntry.getClassName()) ||
+			(dlFileEntry.getClassPK() <= 0)) {
+
+			return new InfoItemReference(
+				FileEntry.class.getName(), fileEntryId);
+		}
+
+		InfoItemFieldValuesProvider<Object> infoItemFieldValuesProvider =
+			_infoItemServiceRegistry.getFirstInfoItemService(
+				InfoItemFieldValuesProvider.class, dlFileEntry.getClassName());
+
+		if (infoItemFieldValuesProvider == null) {
+			return new InfoItemReference(
+				FileEntry.class.getName(), fileEntryId);
+		}
+
+		return new InfoItemReference(
+			dlFileEntry.getClassName(), dlFileEntry.getClassPK());
 	}
 
 	@Override
@@ -596,6 +618,17 @@ public class FragmentEntryProcessorHelperImpl
 
 		if (value instanceof Date) {
 			Date date = (Date)value;
+
+			if (GetterUtil.getBoolean(
+					infoField.getAttribute(
+						DateInfoFieldType.TIME_ZONE_INDEPENDENT))) {
+
+				return _getDateValue(
+					editableValueJSONObject, date,
+					_getDefaultPattern(
+						fragmentEntryProcessorContext.getLocale()),
+					fragmentEntryProcessorContext.getLocale(), null);
+			}
 
 			HttpServletRequest httpServletRequest =
 				fragmentEntryProcessorContext.getHttpServletRequest();
@@ -1152,7 +1185,7 @@ public class FragmentEntryProcessorHelperImpl
 			return null;
 		}
 		else if (Objects.equals(iterationType, _ITERATION_TYPE_LAST)) {
-			return list.get(list.size() - 1);
+			return list.getLast();
 		}
 
 		return list.get(0);
@@ -1211,6 +1244,9 @@ public class FragmentEntryProcessorHelperImpl
 	private static final Map<Locale, String> _defaultPatterns = new HashMap<>();
 	private static final Map<Locale, String> _shortTimeStylePatterns =
 		new HashMap<>();
+
+	@Reference
+	private DLFileEntryLocalService _dlFileEntryLocalService;
 
 	@Reference
 	private InfoItemServiceRegistry _infoItemServiceRegistry;

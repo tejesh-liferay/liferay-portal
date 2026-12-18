@@ -72,7 +72,9 @@ components:
                         displayType:
                             description:
                                 How the field is displayed in the page editor.
-                            enum: [checkbox, toggle]
+                            enum:
+                                -   checkbox
+                                -   toggle
                             type: string
             description:
                 The type-specific options of a `checkbox` fragment configuration field.
@@ -189,7 +191,9 @@ components:
                 type:
                     description:
                         The comparison operator applied to the other field's value.
-                    enum: [equal, not-equal]
+                    enum:
+                        -   equal
+                        -   not-equal
                     type: string
                 value:
                     description:
@@ -233,7 +237,12 @@ components:
                 dataType:
                     description:
                         The data type the field's value is converted to when it is rendered.
-                    enum: [array, double, int, object, string]
+                    enum:
+                        -   array
+                        -   double
+                        -   int
+                        -   object
+                        -   string
                     type: string
                 description:
                     description:
@@ -256,7 +265,20 @@ components:
                 type:
                     description:
                         The field's type.
-                    enum: [categoryTreeNodeSelector, checkbox, collectionSelector, colorPalette, colorPicker, itemSelector, length, navigationMenuSelector, select, targetCollectionDisplay, text, url, videoSelector]
+                    enum:
+                        -   categoryTreeNodeSelector
+                        -   checkbox
+                        -   collectionSelector
+                        -   colorPalette
+                        -   colorPicker
+                        -   itemSelector
+                        -   length
+                        -   navigationMenuSelector
+                        -   select
+                        -   targetCollectionDisplay
+                        -   text
+                        -   url
+                        -   videoSelector
                     type: string
             required:
                 -   name
@@ -266,10 +288,16 @@ components:
             description:
                 A group of related fields in a fragment's configuration.
             properties:
+                collapsed:
+                    description:
+                        Whether the field set is collapsed by default in the page editor's configuration panel.
+                    type: boolean
                 configurationRole:
                     description:
                         The role of the field set in the page editor's configuration panel.
-                    enum: [advanced, style]
+                    enum:
+                        -   advanced
+                        -   style
                     type: string
                 customComponentModule:
                     description:
@@ -291,7 +319,25 @@ components:
         FieldType:
             description:
                 A form fragment's input field type.
-            enum: [Boolean, CAPTCHA, Date, DateTime, Email, File, FormButton, FriendlyURL, HTML, LocalizationSelect, LongText, Multiselect, Number, PhoneNumber, Relationship, Select, Stepper, Text]
+            enum:
+                -   Boolean
+                -   CAPTCHA
+                -   Date
+                -   DateTime
+                -   Email
+                -   File
+                -   FormButton
+                -   FriendlyURL
+                -   HTML
+                -   LocalizationSelect
+                -   LongText
+                -   Multiselect
+                -   Number
+                -   PhoneNumber
+                -   Relationship
+                -   Select
+                -   Stepper
+                -   Text
             type: string
         FileURLReference:
             description:
@@ -392,7 +438,9 @@ components:
                 type:
                     description:
                         The fragment's type.
-                    enum: [BasicFragment, FormFragment]
+                    enum:
+                        -   BasicFragment
+                        -   FormFragment
                     type: string
             type: object
         FragmentSet:
@@ -472,7 +520,9 @@ components:
                 status:
                     description:
                         The fragment version's status (Approved or Draft).
-                    enum: [Approved, Draft]
+                    enum:
+                        -   Approved
+                        -   Draft
                     type: string
             type: object
         ItemFragmentConfigurationFieldDefaultValue:
@@ -640,6 +690,10 @@ components:
                 fragmentSetExternalReferenceCode:
                     description:
                         The external reference code of the resource file's fragment set, used to reference an existing fragment set. Takes precedence over `fragmentSet` when both are set.
+                    type: string
+                friendlyUrlPath:
+                    description:
+                        The resource file's friendly URL path, unique within the site. When omitted, POST uses the file name, made unique, and PUT keeps the current friendly URL path.
                     type: string
                 name:
                     description:
@@ -902,7 +956,12 @@ components:
                 type:
                     description:
                         The validation's type.
-                    enum: [email, number, pattern, text, url]
+                    enum:
+                        -   email
+                        -   number
+                        -   pattern
+                        -   text
+                        -   url
                     type: string
             required:
                 -   type
@@ -933,7 +992,7 @@ components:
             type: object
 info:
     description:
-        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.admin.fragment.client', and version '1.0.7'."
+        "A Java client JAR is available for use with the group ID 'com.liferay', artifact ID 'com.liferay.headless.admin.fragment.client', and version '1.0.8'."
     license:
         name: Apache 2.0
         url: http://www.apache.org/licenses/LICENSE-2.0.html
@@ -985,7 +1044,9 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/FragmentSet"
                                 type: array
-            tags: ["FragmentSet"]
+            tags:
+                -   FragmentSet
+            x-feature-flag: LPD-57283
     "/design-libraries/{designLibraryExternalReferenceCode}/fragment-sets/{fragmentSetExternalReferenceCode}":
         delete:
             description:
@@ -1007,7 +1068,9 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["FragmentSet"]
+            tags:
+                -   FragmentSet
+            x-feature-flag: LPD-57283
         get:
             description:
                 Retrieves a specific fragment set of a design library.
@@ -1040,7 +1103,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/FragmentSet"
-            tags: ["FragmentSet"]
+            tags:
+                -   FragmentSet
+            x-feature-flag: LPD-57283
     "/sites/{siteExternalReferenceCode}/fragment-sets":
         get:
             description:
@@ -1085,7 +1150,9 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/FragmentSet"
                                 type: array
-            tags: ["FragmentSet"]
+            tags:
+                -   FragmentSet
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new fragment set.
@@ -1113,7 +1180,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/FragmentSet"
-            tags: ["FragmentSet"]
+            tags:
+                -   FragmentSet
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragment-sets/{fragmentSetExternalReferenceCode}":
         delete:
             description:
@@ -1135,7 +1204,9 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["FragmentSet"]
+            tags:
+                -   FragmentSet
+            x-feature-flag: LPD-39244
         get:
             description:
                 Retrieves a specific fragment set of a site.
@@ -1168,7 +1239,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/FragmentSet"
-            tags: ["FragmentSet"]
+            tags:
+                -   FragmentSet
+            x-feature-flag: LPD-39244
         put:
             description:
                 Updates the fragment set with the given external reference code, or creates it if it does not exist. On update, `dateModified`, `description`, and `name` are honored; any values sent for `dateCreated`, `externalReferenceCode`, `key`, and `marketplace` are ignored.
@@ -1209,7 +1282,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/FragmentSet"
-            tags: ["FragmentSet"]
+            tags:
+                -   FragmentSet
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragment-sets/{fragmentSetExternalReferenceCode}/fragments":
         get:
             description:
@@ -1255,7 +1330,9 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Fragment"
                                 type: array
-            tags: ["Fragment"]
+            tags:
+                -   Fragment
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new fragment to a fragment set.
@@ -1288,7 +1365,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Fragment"
-            tags: ["Fragment"]
+            tags:
+                -   Fragment
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragment-sets/{fragmentSetExternalReferenceCode}/resource-files":
         get:
             description:
@@ -1334,7 +1413,9 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ResourceFile"
                                 type: array
-            tags: ["ResourceFile"]
+            tags:
+                -   ResourceFile
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new resource file to a fragment set.
@@ -1367,7 +1448,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/ResourceFile"
-            tags: ["ResourceFile"]
+            tags:
+                -   ResourceFile
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragment-sets/{fragmentSetExternalReferenceCode}/resource-folders":
         get:
             description:
@@ -1413,7 +1496,9 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ResourceFolder"
                                 type: array
-            tags: ["ResourceFolder"]
+            tags:
+                -   ResourceFolder
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new resource folder to a fragment set.
@@ -1446,7 +1531,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/ResourceFolder"
-            tags: ["ResourceFolder"]
+            tags:
+                -   ResourceFolder
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragments":
         get:
             description:
@@ -1491,7 +1578,9 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/Fragment"
                                 type: array
-            tags: ["Fragment"]
+            tags:
+                -   Fragment
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new fragment to a site.
@@ -1519,7 +1608,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Fragment"
-            tags: ["Fragment"]
+            tags:
+                -   Fragment
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/fragments/{fragmentExternalReferenceCode}":
         delete:
             description:
@@ -1541,7 +1632,9 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["Fragment"]
+            tags:
+                -   Fragment
+            x-feature-flag: LPD-39244
         get:
             description:
                 Retrieves a specific fragment of a site.
@@ -1574,7 +1667,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Fragment"
-            tags: ["Fragment"]
+            tags:
+                -   Fragment
+            x-feature-flag: LPD-39244
         put:
             description:
                 Updates the fragment with the given external reference code, or creates it if it does not exist.
@@ -1615,7 +1710,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/Fragment"
-            tags: ["Fragment"]
+            tags:
+                -   Fragment
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-files":
         get:
             description:
@@ -1660,7 +1757,9 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ResourceFile"
                                 type: array
-            tags: ["ResourceFile"]
+            tags:
+                -   ResourceFile
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new resource file to the site.
@@ -1688,7 +1787,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/ResourceFile"
-            tags: ["ResourceFile"]
+            tags:
+                -   ResourceFile
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-files/{resourceFileExternalReferenceCode}":
         delete:
             description:
@@ -1710,7 +1811,9 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["ResourceFile"]
+            tags:
+                -   ResourceFile
+            x-feature-flag: LPD-39244
         get:
             description:
                 Retrieves a specific resource file of a site.
@@ -1743,7 +1846,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/ResourceFile"
-            tags: ["ResourceFile"]
+            tags:
+                -   ResourceFile
+            x-feature-flag: LPD-39244
         put:
             description:
                 Updates the resource file with the given external reference code, or creates it if it does not exist. On update, `fileURLReference` and `name` are required, `dateModified` is honored, and any values sent for `dateCreated`, `externalReferenceCode`, `fragmentSet`, `fragmentSetExternalReferenceCode`, `resourceFolder`, and `resourceFolderExternalReferenceCode` are ignored.
@@ -1784,7 +1889,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/ResourceFile"
-            tags: ["ResourceFile"]
+            tags:
+                -   ResourceFile
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-folders":
         get:
             description:
@@ -1829,7 +1936,9 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ResourceFolder"
                                 type: array
-            tags: ["ResourceFolder"]
+            tags:
+                -   ResourceFolder
+            x-feature-flag: LPD-39244
         post:
             description:
                 Adds a new resource folder to the site.
@@ -1857,7 +1966,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/ResourceFolder"
-            tags: ["ResourceFolder"]
+            tags:
+                -   ResourceFolder
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-folders/{resourceFolderExternalReferenceCode}":
         delete:
             description:
@@ -1879,7 +1990,9 @@ paths:
                     content:
                         application/json: {}
                         application/xml: {}
-            tags: ["ResourceFolder"]
+            tags:
+                -   ResourceFolder
+            x-feature-flag: LPD-39244
         get:
             description:
                 Retrieves a specific resource folder of a site.
@@ -1912,7 +2025,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/ResourceFolder"
-            tags: ["ResourceFolder"]
+            tags:
+                -   ResourceFolder
+            x-feature-flag: LPD-39244
         put:
             description:
                 Updates the resource folder with the given external reference code, or creates it if it does not exist. On update, `dateModified` and `name` are honored; any values sent for `dateCreated`, `externalReferenceCode`, `fragmentSet`, `fragmentSetExternalReferenceCode`, `parentResourceFolder`, and `parentResourceFolderExternalReferenceCode` are ignored.
@@ -1953,7 +2068,9 @@ paths:
                         application/xml:
                             schema:
                                 $ref: "#/components/schemas/ResourceFolder"
-            tags: ["ResourceFolder"]
+            tags:
+                -   ResourceFolder
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-folders/{resourceFolderExternalReferenceCode}/resource-files":
         get:
             description:
@@ -1999,7 +2116,9 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ResourceFile"
                                 type: array
-            tags: ["ResourceFile"]
+            tags:
+                -   ResourceFile
+            x-feature-flag: LPD-39244
     "/sites/{siteExternalReferenceCode}/resource-folders/{resourceFolderExternalReferenceCode}/resource-folders":
         get:
             description:
@@ -2045,4 +2164,6 @@ paths:
                                 items:
                                     $ref: "#/components/schemas/ResourceFolder"
                                 type: array
-            tags: ["ResourceFolder"]
+            tags:
+                -   ResourceFolder
+            x-feature-flag: LPD-39244

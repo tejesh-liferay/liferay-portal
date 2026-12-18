@@ -5,19 +5,21 @@
 
 package com.liferay.frontend.data.set.internal.serializer;
 
+import com.liferay.client.extension.type.CET;
 import com.liferay.client.extension.type.FDSCellRendererCET;
 import com.liferay.client.extension.type.FDSFilterCET;
+import com.liferay.client.extension.type.FDSVisualizationModeCET;
 import com.liferay.client.extension.type.manager.CETManager;
 import com.liferay.frontend.data.set.FDSEntryItemImportPolicy;
 import com.liferay.frontend.data.set.action.util.FDSActionUtil;
 import com.liferay.frontend.data.set.constants.FDSEntityFieldTypes;
 import com.liferay.frontend.data.set.filter.FDSFilter;
-import com.liferay.frontend.data.set.filter.FDSFilterRegistry;
 import com.liferay.frontend.data.set.internal.url.FDSAPIURLBuilder;
 import com.liferay.frontend.data.set.model.FDSActionDropdownItem;
 import com.liferay.frontend.data.set.model.FDSSortItem;
 import com.liferay.frontend.data.set.model.FDSSortItemBuilder;
 import com.liferay.frontend.data.set.serializer.FDSSerializer;
+import com.liferay.frontend.data.set.url.FDSAPIURLResolverRegistry;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.CreationMenu;
 import com.liferay.frontend.taglib.clay.servlet.taglib.util.DropdownItem;
 import com.liferay.list.type.model.ListTypeDefinition;
@@ -38,6 +40,7 @@ import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.json.JSONArray;
+import com.liferay.portal.kernel.json.JSONException;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
@@ -65,6 +68,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import java.time.Instant;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collection;
 import java.util.Collections;
@@ -76,20 +80,33 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.Predicate;
 
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Reference;
-
 /**
  * @author Daniel Sanz
  */
-@Component(
-	property = "frontend.data.set.serializer.type=" + FDSSerializer.TYPE_CUSTOM,
-	service = FDSSerializer.class
-)
-public class CustomFDSSerializer
-	extends BaseFDSSerializer implements FDSSerializer {
+public class CustomFDSSerializer implements FDSSerializer {
 
-	@Override
+	public CustomFDSSerializer(
+		CETManager cetManager,
+		FDSAPIURLResolverRegistry fdsAPIURLResolverRegistry,
+		JSONFactory jsonFactory,
+		ListTypeDefinitionLocalService listTypeDefinitionLocalService,
+		ListTypeEntryLocalService listTypeEntryLocalService,
+		ObjectDefinitionLocalService objectDefinitionLocalService,
+		ObjectEntryManagerRegistry objectEntryManagerRegistry,
+		ObjectRelationshipLocalService objectRelationshipLocalService,
+		FDSSerializer systemFDSSerializer) {
+
+		_cetManager = cetManager;
+		_fdsAPIURLResolverRegistry = fdsAPIURLResolverRegistry;
+		_jsonFactory = jsonFactory;
+		_listTypeDefinitionLocalService = listTypeDefinitionLocalService;
+		_listTypeEntryLocalService = listTypeEntryLocalService;
+		_objectDefinitionLocalService = objectDefinitionLocalService;
+		_objectEntryManagerRegistry = objectEntryManagerRegistry;
+		_objectRelationshipLocalService = objectRelationshipLocalService;
+		_systemFDSSerializer = systemFDSSerializer;
+	}
+
 	public boolean isAvailable(
 		String fdsName, HttpServletRequest httpServletRequest) {
 
@@ -117,8 +134,8 @@ public class CustomFDSSerializer
 		Map<String, Object> properties = getDataSetObjectEntryProperties(
 			fdsName, httpServletRequest);
 
-		FDSAPIURLBuilder fdsAPIURLBuilder = createFDSAPIURLBuilder(
-			httpServletRequest,
+		FDSAPIURLBuilder fdsAPIURLBuilder = new FDSAPIURLBuilder(
+			_fdsAPIURLResolverRegistry, httpServletRequest,
 			String.valueOf(properties.get("restApplication")),
 			String.valueOf(properties.get("restEndpoint")),
 			String.valueOf(properties.get("restSchema"))
@@ -148,15 +165,19 @@ public class CustomFDSSerializer
 					"[]", StringPool.PERIOD),
 				CharPool.PERIOD);
 
-			if (fieldNames.length > 1) {
-				for (int i = 0; i < (fieldNames.length - 1); i++) {
-					nestedFields = StringUtil.add(nestedFields, fieldNames[i]);
-				}
-
-				if (fieldNames.length > nestedFieldsDepth) {
-					nestedFieldsDepth = fieldNames.length - 1;
-				}
+			if (fieldNames.length <= 1) {
+				continue;
 			}
+
+			for (int i = 0; i < (fieldNames.length - 1); i++) {
+				nestedFields = StringUtil.add(nestedFields, fieldNames[i]);
+			}
+
+			if (fieldNames.length <= nestedFieldsDepth) {
+				continue;
+			}
+
+			nestedFieldsDepth = fieldNames.length - 1;
 		}
 
 		if (nestedFields.equals(StringPool.BLANK)) {
@@ -203,8 +224,8 @@ public class CustomFDSSerializer
 			}
 		}
 
-		return createFDSAPIURLBuilder(
-			httpServletRequest,
+		return new FDSAPIURLBuilder(
+			_fdsAPIURLResolverRegistry, httpServletRequest,
 			String.valueOf(properties.get("restApplication")),
 			String.valueOf(properties.get("restEndpoint")),
 			String.valueOf(properties.get("restSchema"))
@@ -506,6 +527,27 @@ public class CustomFDSSerializer
 	}
 
 	@Override
+	public boolean serializeShowColumnsVisibility(
+		String fdsName, HttpServletRequest httpServletRequest) {
+
+		Map<String, Object> properties = getDataSetObjectEntryProperties(
+			fdsName, httpServletRequest);
+
+		return GetterUtil.getBoolean(
+			properties.get("showColumnsVisibility"), true);
+	}
+
+	@Override
+	public boolean serializeShowPagination(
+		String fdsName, HttpServletRequest httpServletRequest) {
+
+		Map<String, Object> properties = getDataSetObjectEntryProperties(
+			fdsName, httpServletRequest);
+
+		return GetterUtil.getBoolean(properties.get("showPagination"), true);
+	}
+
+	@Override
 	public boolean serializeShowSearch(
 		String fdsName, HttpServletRequest httpServletRequest) {
 
@@ -519,9 +561,8 @@ public class CustomFDSSerializer
 	public JSONArray serializeSnapshots(
 		String fdsName, HttpServletRequest httpServletRequest) {
 
-		return serializeSnapshots(
-			fdsName, httpServletRequest, _objectDefinitionLocalService,
-			_objectEntryManagerRegistry);
+		return _systemFDSSerializer.serializeSnapshots(
+			fdsName, httpServletRequest);
 	}
 
 	@Override
@@ -608,15 +649,15 @@ public class CustomFDSSerializer
 	public JSONObject serializeUserConfiguration(
 		String fdsName, HttpServletRequest httpServletRequest) {
 
-		return serializeUserConfiguration(
-			fdsName, httpServletRequest, _objectDefinitionLocalService);
+		return _systemFDSSerializer.serializeUserConfiguration(
+			fdsName, httpServletRequest);
 	}
 
 	@Override
 	public JSONArray serializeViews(
 		String fdsName, HttpServletRequest httpServletRequest) {
 
-		JSONArray jsonArray = _jsonFactory.createJSONArray();
+		JSONArray defaultViewsJSONArray = _jsonFactory.createJSONArray();
 
 		Map<String, Object> dataSetObjectEntryProperties =
 			getDataSetObjectEntryProperties(fdsName, httpServletRequest);
@@ -636,18 +677,20 @@ public class CustomFDSSerializer
 			String contentRenderer = systemViewJSONObject.getString(
 				"contentRenderer");
 
-			if (Validator.isNotNull(contentRenderer) &&
-				contentRenderer.contains("table")) {
+			if (Validator.isNull(contentRenderer) ||
+				!contentRenderer.contains("table")) {
 
-				JSONObject tableViewSchemaJSONObject =
-					systemViewJSONObject.getJSONObject("schema");
+				continue;
+			}
 
-				if (tableViewSchemaJSONObject != null) {
-					tableViewSchemaFieldsJSONArray =
-						tableViewSchemaJSONObject.getJSONArray("fields");
+			JSONObject tableViewSchemaJSONObject =
+				systemViewJSONObject.getJSONObject("schema");
 
-					break;
-				}
+			if (tableViewSchemaJSONObject != null) {
+				tableViewSchemaFieldsJSONArray =
+					tableViewSchemaJSONObject.getJSONArray("fields");
+
+				break;
 			}
 		}
 
@@ -673,9 +716,11 @@ public class CustomFDSSerializer
 					for (int j = 0; j < fieldNameItems.length; j++) {
 						sb.append(fieldNameItems[j]);
 
-						if ((j + 1) < fieldNameItems.length) {
-							sb.append('.');
+						if ((j + 1) >= fieldNameItems.length) {
+							continue;
 						}
+
+						sb.append('.');
 					}
 
 					fieldName = sb.toString();
@@ -685,7 +730,7 @@ public class CustomFDSSerializer
 			}
 		}
 
-		jsonArray.put(
+		defaultViewsJSONArray.put(
 			() -> {
 				List<ObjectEntry> objectEntries = getRelatedObjectEntries(
 					fdsName, httpServletRequest, (Predicate)null,
@@ -783,7 +828,7 @@ public class CustomFDSSerializer
 							properties.get("renderer"));
 
 						FDSCellRendererCET fdsCellRendererCET =
-							(FDSCellRendererCET)cetManager.getCET(
+							(FDSCellRendererCET)_cetManager.getCET(
 								PortalUtil.getCompanyId(httpServletRequest),
 								externalReferenceCode);
 
@@ -834,7 +879,10 @@ public class CustomFDSSerializer
 			}
 		);
 
-		return jsonArray;
+		return _getEnabledViewsJSONArray(
+			defaultViewsJSONArray, defaultVisualizationMode, httpServletRequest,
+			MapUtil.getString(
+				dataSetObjectEntryProperties, "visualizationModes"));
 	}
 
 	protected Map<String, Object> getDataSetObjectEntryProperties(
@@ -893,12 +941,6 @@ public class CustomFDSSerializer
 		return objectEntries;
 	}
 
-	@Reference
-	protected CETManager cetManager;
-
-	@Reference
-	protected FDSFilterRegistry fdsFilterRegistry;
-
 	private JSONObject _getDateOrDateTimeJSONObject(
 		boolean dateTime, Object object) {
 
@@ -929,6 +971,110 @@ public class CustomFDSSerializer
 		}
 
 		return jsonObject;
+	}
+
+	private JSONArray _getEnabledViewsJSONArray(
+		JSONArray defaultViewsJSONArray, String defaultVisualizationMode,
+		HttpServletRequest httpServletRequest, String visualizationModesJSON) {
+
+		JSONArray jsonArray = _jsonFactory.createJSONArray();
+
+		Map<String, JSONObject> defaultViewJSONObjects = new HashMap<>();
+
+		for (int i = 0; i < defaultViewsJSONArray.length(); i++) {
+			JSONObject defaultViewJSONObject =
+				defaultViewsJSONArray.getJSONObject(i);
+
+			defaultViewJSONObjects.put(
+				defaultViewJSONObject.getString("name"), defaultViewJSONObject);
+		}
+
+		boolean defaultVisualizationModeEnabled = false;
+
+		for (JSONObject visualizationModeJSONObject :
+				_getEnabledVisualizationModeJSONObjects(
+					visualizationModesJSON)) {
+
+			String name = visualizationModeJSONObject.getString("name");
+
+			if (_defaultVisualizationModeNames.contains(name)) {
+				defaultVisualizationModeEnabled = true;
+
+				jsonArray.put(() -> defaultViewJSONObjects.get(name));
+			}
+			else {
+				jsonArray.put(
+					() -> _serializeClientExtensionView(
+						defaultVisualizationMode, httpServletRequest,
+						visualizationModeJSONObject));
+			}
+		}
+
+		// At least one visualization mode must stay available, even when the
+		// persisted ones leave none enabled or deployed. Do not bring back
+		// disabled default modes when an enabled one simply has no fields
+
+		if ((jsonArray.length() == 0) && !defaultVisualizationModeEnabled) {
+			for (String name : _defaultVisualizationModeNames) {
+				jsonArray.put(() -> defaultViewJSONObjects.get(name));
+			}
+		}
+
+		return jsonArray;
+	}
+
+	private List<JSONObject> _getEnabledVisualizationModeJSONObjects(
+		String visualizationModesJSON) {
+
+		List<JSONObject> enabledVisualizationModeJSONObjects =
+			new ArrayList<>();
+
+		List<String> visualizationModeNames = new ArrayList<>();
+
+		if (Validator.isNotNull(visualizationModesJSON)) {
+			try {
+				JSONArray jsonArray = _jsonFactory.createJSONArray(
+					visualizationModesJSON);
+
+				for (int i = 0; i < jsonArray.length(); i++) {
+					JSONObject jsonObject = jsonArray.getJSONObject(i);
+
+					String name = jsonObject.getString("name");
+
+					if (Validator.isNull(name)) {
+						continue;
+					}
+
+					visualizationModeNames.add(name);
+
+					if (!jsonObject.getBoolean("enabled")) {
+						continue;
+					}
+
+					enabledVisualizationModeJSONObjects.add(jsonObject);
+				}
+			}
+			catch (Exception exception) {
+				if (_log.isWarnEnabled()) {
+					_log.warn(
+						"Unable to parse visualization modes " +
+							visualizationModesJSON,
+						exception);
+				}
+			}
+		}
+
+		// Default visualization modes are enabled unless stated otherwise
+
+		for (String name : _defaultVisualizationModeNames) {
+			if (visualizationModeNames.contains(name)) {
+				continue;
+			}
+
+			enabledVisualizationModeJSONObjects.add(JSONUtil.put("name", name));
+		}
+
+		return enabledVisualizationModeJSONObjects;
 	}
 
 	private Object _getListTypeEntryKey(
@@ -1046,6 +1192,84 @@ public class CustomFDSSerializer
 		return objectEntries;
 	}
 
+	private JSONObject _getSchemaJSONObject(
+		String externalReferenceCode, String sectionsJSON,
+		JSONObject visualizationModeJSONObject) {
+
+		JSONObject schemaJSONObject = _jsonFactory.createJSONObject();
+
+		if (Validator.isBlank(sectionsJSON)) {
+			return schemaJSONObject;
+		}
+
+		JSONArray sectionsJSONArray = null;
+
+		try {
+			sectionsJSONArray = _jsonFactory.createJSONArray(sectionsJSON);
+		}
+		catch (JSONException jsonException) {
+			if (_log.isDebugEnabled()) {
+				_log.debug(jsonException);
+			}
+		}
+
+		if (JSONUtil.isEmpty(sectionsJSONArray)) {
+			if (_log.isWarnEnabled()) {
+				_log.warn(
+					StringBundler.concat(
+						"Ignoring the sections of ", externalReferenceCode,
+						" because they are not a valid JSON array or declare ",
+						"none"));
+			}
+
+			return schemaJSONObject;
+		}
+
+		JSONObject configurationJSONObject =
+			visualizationModeJSONObject.getJSONObject("configuration");
+
+		JSONObject sectionFieldsJSONObject = null;
+
+		if (configurationJSONObject != null) {
+			sectionFieldsJSONObject = configurationJSONObject.getJSONObject(
+				"sectionFields");
+		}
+
+		for (int index = 0; index < sectionsJSONArray.length(); index++) {
+			JSONObject sectionJSONObject = sectionsJSONArray.getJSONObject(
+				index);
+
+			if (sectionJSONObject == null) {
+				continue;
+			}
+
+			String name = sectionJSONObject.getString("name");
+
+			String fieldName = null;
+
+			if (sectionFieldsJSONObject != null) {
+				fieldName = sectionFieldsJSONObject.getString(name);
+			}
+
+			if (Validator.isBlank(fieldName)) {
+				if (sectionJSONObject.getBoolean("required")) {
+
+					// A required section without a field leaves the
+					// visualization mode out, as the default ones are left
+					// out until mapped.
+
+					return null;
+				}
+
+				continue;
+			}
+
+			schemaJSONObject.put(name, fieldName);
+		}
+
+		return schemaJSONObject;
+	}
+
 	private String _getType(ObjectEntry objectEntry) {
 		Map<String, Object> properties = objectEntry.getProperties();
 
@@ -1066,6 +1290,70 @@ public class CustomFDSSerializer
 		}
 
 		return false;
+	}
+
+	private JSONObject _serializeClientExtensionView(
+		String defaultVisualizationMode, HttpServletRequest httpServletRequest,
+		JSONObject visualizationModeJSONObject) {
+
+		String externalReferenceCode = visualizationModeJSONObject.getString(
+			"name");
+
+		CET cet = _cetManager.getCET(
+			PortalUtil.getCompanyId(httpServletRequest), externalReferenceCode);
+
+		if (!(cet instanceof FDSVisualizationModeCET)) {
+			if (_log.isWarnEnabled()) {
+				_log.warn(
+					"No frontend data set visualization mode client " +
+						"extension was found for " + externalReferenceCode);
+			}
+
+			return null;
+		}
+
+		FDSVisualizationModeCET fdsVisualizationModeCET =
+			(FDSVisualizationModeCET)cet;
+
+		JSONObject schemaJSONObject = _getSchemaJSONObject(
+			externalReferenceCode, fdsVisualizationModeCET.getSections(),
+			visualizationModeJSONObject);
+
+		if (schemaJSONObject == null) {
+			return null;
+		}
+
+		return JSONUtil.put(
+			"configuration",
+			visualizationModeJSONObject.getJSONObject("configuration")
+		).put(
+			"contentRenderer", "clientExtension"
+		).put(
+			"contentRendererClientExtension", true
+		).put(
+			"contentRendererModuleURL",
+			"default from " + fdsVisualizationModeCET.getURL()
+		).put(
+			"default", defaultVisualizationMode.equals(externalReferenceCode)
+		).put(
+			"label",
+			fdsVisualizationModeCET.getName(
+				PortalUtil.getLocale(httpServletRequest))
+		).put(
+			"name", externalReferenceCode
+		).put(
+			"schema",
+			() -> {
+				if (schemaJSONObject.length() == 0) {
+					return null;
+				}
+
+				return schemaJSONObject;
+			}
+		).put(
+			"thumbnail",
+			GetterUtil.getString(fdsVisualizationModeCET.getIcon(), "view")
+		);
 	}
 
 	private JSONObject _serializeFilter(
@@ -1114,7 +1402,7 @@ public class CustomFDSSerializer
 			(ThemeDisplay)httpServletRequest.getAttribute(
 				WebKeys.THEME_DISPLAY);
 
-		FDSFilterCET fdsFilterCET = (FDSFilterCET)cetManager.getCET(
+		FDSFilterCET fdsFilterCET = (FDSFilterCET)_cetManager.getCET(
 			themeDisplay.getCompanyId(), clientExtensionEntryERC);
 
 		if (fdsFilterCET == null) {
@@ -1404,28 +1692,20 @@ public class CustomFDSSerializer
 	private static final Log _log = LogFactoryUtil.getLog(
 		CustomFDSSerializer.class);
 
-	@Reference
-	private JSONFactory _jsonFactory;
+	private static final List<String> _defaultVisualizationModeNames =
+		Arrays.asList("cards", "list", "table");
 
-	@Reference
-	private ListTypeDefinitionLocalService _listTypeDefinitionLocalService;
-
-	@Reference
-	private ListTypeEntryLocalService _listTypeEntryLocalService;
-
-	@Reference
-	private ObjectDefinitionLocalService _objectDefinitionLocalService;
-
-	@Reference
-	private ObjectEntryManagerRegistry _objectEntryManagerRegistry;
-
-	@Reference
-	private ObjectRelationshipLocalService _objectRelationshipLocalService;
-
-	@Reference(
-		target = "(frontend.data.set.serializer.type=" + FDSSerializer.TYPE_SYSTEM + ")"
-	)
-	private FDSSerializer _systemFDSSerializer;
+	private final CETManager _cetManager;
+	private final FDSAPIURLResolverRegistry _fdsAPIURLResolverRegistry;
+	private final JSONFactory _jsonFactory;
+	private final ListTypeDefinitionLocalService
+		_listTypeDefinitionLocalService;
+	private final ListTypeEntryLocalService _listTypeEntryLocalService;
+	private final ObjectDefinitionLocalService _objectDefinitionLocalService;
+	private final ObjectEntryManagerRegistry _objectEntryManagerRegistry;
+	private final ObjectRelationshipLocalService
+		_objectRelationshipLocalService;
+	private final FDSSerializer _systemFDSSerializer;
 
 	private static class ObjectEntryComparator
 		implements Comparator<ObjectEntry> {

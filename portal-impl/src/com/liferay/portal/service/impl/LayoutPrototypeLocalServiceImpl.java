@@ -21,7 +21,6 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.ResourceLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.persistence.LayoutPersistence;
 import com.liferay.portal.kernel.service.persistence.UserPersistence;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
@@ -148,23 +147,6 @@ public class LayoutPrototypeLocalServiceImpl
 	}
 
 	@Override
-	public void deleteNondefaultLayoutPrototypes(long companyId)
-		throws PortalException {
-
-		long guestUserId = _userLocalService.getGuestUserId(companyId);
-
-		List<LayoutPrototype> layoutPrototypes =
-			layoutPrototypePersistence.findByCompanyId(companyId);
-
-		for (LayoutPrototype layoutPrototype : layoutPrototypes) {
-			if (layoutPrototype.getUserId() != guestUserId) {
-				layoutPrototypeLocalService.deleteLayoutPrototype(
-					layoutPrototype);
-			}
-		}
-	}
-
-	@Override
 	public LayoutPrototype fetchLayoutPrototype(
 		long companyId, String name, Locale locale) {
 
@@ -185,14 +167,6 @@ public class LayoutPrototypeLocalServiceImpl
 	@Override
 	public LayoutPrototype fetchLayoutProtoype(long companyId, String name) {
 		return layoutPrototypeLocalService.fetchLayoutPrototype(
-			companyId, name, LocaleUtil.getDefault());
-	}
-
-	@Override
-	public LayoutPrototype getLayoutPrototype(long companyId, String name)
-		throws PortalException {
-
-		return layoutPrototypeLocalService.getLayoutPrototype(
 			companyId, name, LocaleUtil.getDefault());
 	}
 
@@ -224,15 +198,6 @@ public class LayoutPrototypeLocalServiceImpl
 
 		return layoutPrototypePersistence.findByCompanyId(
 			companyId, start, end, orderByComparator);
-	}
-
-	@Override
-	public int searchCount(long companyId, Boolean active) {
-		if (active != null) {
-			return layoutPrototypePersistence.countByC_A(companyId, active);
-		}
-
-		return layoutPrototypePersistence.countByCompanyId(companyId);
 	}
 
 	@Override
@@ -278,9 +243,6 @@ public class LayoutPrototypeLocalServiceImpl
 
 	@BeanReference(type = ResourceLocalService.class)
 	private ResourceLocalService _resourceLocalService;
-
-	@BeanReference(type = UserLocalService.class)
-	private UserLocalService _userLocalService;
 
 	@BeanReference(type = UserPersistence.class)
 	private UserPersistence _userPersistence;

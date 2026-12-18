@@ -63,9 +63,11 @@ public class JSONUtil {
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				collection.add((String)value);
+			if (value == null) {
+				continue;
 			}
+
+			collection.add((String)value);
 		}
 	}
 
@@ -451,9 +453,11 @@ public class JSONUtil {
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add(jsonObject.getDouble(jsonObjectKey));
+			if (value == null) {
+				continue;
 			}
+
+			values.add(jsonObject.getDouble(jsonObjectKey));
 		}
 
 		return values;
@@ -464,7 +468,7 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<Double> values = new HashSet<>(jsonArray.length());
+		Set<Double> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			values.add(jsonArray.getDouble(i));
@@ -480,16 +484,18 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<Double> values = new HashSet<>(jsonArray.length());
+		Set<Double> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			JSONObject jsonObject = jsonArray.getJSONObject(i);
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add(jsonObject.getDouble(jsonObjectKey));
+			if (value == null) {
+				continue;
 			}
+
+			values.add(jsonObject.getDouble(jsonObjectKey));
 		}
 
 		return values;
@@ -549,9 +555,11 @@ public class JSONUtil {
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add(GetterUtil.getFloat(jsonObject.get(jsonObjectKey)));
+			if (value == null) {
+				continue;
 			}
+
+			values.add(GetterUtil.getFloat(jsonObject.get(jsonObjectKey)));
 		}
 
 		return values;
@@ -562,7 +570,7 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<Float> values = new HashSet<>(jsonArray.length());
+		Set<Float> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			values.add(GetterUtil.getFloat(jsonArray.get(i)));
@@ -578,16 +586,18 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<Float> values = new HashSet<>(jsonArray.length());
+		Set<Float> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			JSONObject jsonObject = jsonArray.getJSONObject(i);
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add(GetterUtil.getFloat(jsonObject.get(jsonObjectKey)));
+			if (value == null) {
+				continue;
 			}
+
+			values.add(GetterUtil.getFloat(jsonObject.get(jsonObjectKey)));
 		}
 
 		return values;
@@ -647,9 +657,11 @@ public class JSONUtil {
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add(jsonObject.getInt(jsonObjectKey));
+			if (value == null) {
+				continue;
 			}
+
+			values.add(jsonObject.getInt(jsonObjectKey));
 		}
 
 		return values;
@@ -660,7 +672,7 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<Integer> values = new HashSet<>(jsonArray.length());
+		Set<Integer> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			values.add(jsonArray.getInt(i));
@@ -676,16 +688,18 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<Integer> values = new HashSet<>(jsonArray.length());
+		Set<Integer> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			JSONObject jsonObject = jsonArray.getJSONObject(i);
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add(jsonObject.getInt(jsonObjectKey));
+			if (value == null) {
+				continue;
 			}
+
+			values.add(jsonObject.getInt(jsonObjectKey));
 		}
 
 		return values;
@@ -707,9 +721,11 @@ public class JSONUtil {
 		while (iterator.hasNext()) {
 			Object item = unsafeFunction.apply(iterator.next());
 
-			if (item != null) {
-				jsonArray.put(item);
+			if (item == null) {
+				continue;
 			}
+
+			jsonArray.put(item);
 		}
 
 		return jsonArray;
@@ -770,9 +786,11 @@ public class JSONUtil {
 		for (T t : array) {
 			Object item = unsafeFunction.apply(t);
 
-			if (item != null) {
-				jsonArray.put(item);
+			if (item == null) {
+				continue;
 			}
+
+			jsonArray.put(item);
 		}
 
 		return jsonArray;
@@ -845,9 +863,11 @@ public class JSONUtil {
 		for (int i = 0; i < jsonArray.length(); i++) {
 			T item = unsafeFunction.apply(jsonArray.getJSONObject(i));
 
-			if (item != null) {
-				values.add(item);
+			if (item == null) {
+				continue;
 			}
+
+			values.add(item);
 		}
 
 		return values;
@@ -947,9 +967,11 @@ public class JSONUtil {
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add(jsonObject.getLong(jsonObjectKey));
+			if (value == null) {
+				continue;
 			}
+
+			values.add(jsonObject.getLong(jsonObjectKey));
 		}
 
 		return values;
@@ -960,7 +982,7 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<Long> values = new HashSet<>(jsonArray.length());
+		Set<Long> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			values.add(jsonArray.getLong(i));
@@ -976,16 +998,18 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<Long> values = new HashSet<>(jsonArray.length());
+		Set<Long> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			JSONObject jsonObject = jsonArray.getJSONObject(i);
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add(jsonObject.getLong(jsonObjectKey));
+			if (value == null) {
+				continue;
 			}
+
+			values.add(jsonObject.getLong(jsonObjectKey));
 		}
 
 		return values;
@@ -1045,9 +1069,11 @@ public class JSONUtil {
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add(value);
+			if (value == null) {
+				continue;
 			}
+
+			values.add(value);
 		}
 
 		return values;
@@ -1058,7 +1084,7 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<Object> values = new HashSet<>(jsonArray.length());
+		Set<Object> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			values.add(jsonArray.get(i));
@@ -1074,16 +1100,18 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<Object> values = new HashSet<>(jsonArray.length());
+		Set<Object> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			JSONObject jsonObject = jsonArray.getJSONObject(i);
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add(value);
+			if (value == null) {
+				continue;
 			}
+
+			values.add(value);
 		}
 
 		return values;
@@ -1151,9 +1179,11 @@ public class JSONUtil {
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add((String)value);
+			if (value == null) {
+				continue;
 			}
+
+			values.add((String)value);
 		}
 
 		return values;
@@ -1174,7 +1204,7 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<String> values = new HashSet<>(jsonArray.length());
+		Set<String> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			values.add(jsonArray.getString(i));
@@ -1190,16 +1220,18 @@ public class JSONUtil {
 			return new HashSet<>();
 		}
 
-		Set<String> values = new HashSet<>(jsonArray.length());
+		Set<String> values = HashSet.newHashSet(jsonArray.length());
 
 		for (int i = 0; i < jsonArray.length(); i++) {
 			JSONObject jsonObject = jsonArray.getJSONObject(i);
 
 			Object value = jsonObject.opt(jsonObjectKey);
 
-			if (value != null) {
-				values.add((String)value);
+			if (value == null) {
+				continue;
 			}
+
+			values.add((String)value);
 		}
 
 		return values;

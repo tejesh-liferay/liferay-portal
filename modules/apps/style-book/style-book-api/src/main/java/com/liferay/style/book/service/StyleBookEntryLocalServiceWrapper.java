@@ -360,23 +360,17 @@ public class StyleBookEntryLocalServiceWrapper
 	}
 
 	@Override
-	public StyleBookEntry fetchStyleBookEntryByUuidAndGroupId(
-		String uuid, long groupId) {
-
-		return _styleBookEntryLocalService.fetchStyleBookEntryByUuidAndGroupId(
-			uuid, groupId);
-	}
-
-	@Override
 	public String generateStyleBookEntryKey(long groupId, String name) {
 		return _styleBookEntryLocalService.generateStyleBookEntryKey(
 			groupId, name);
 	}
 
 	@Override
-	public String generateStyleBookEntryName(long groupId, String name) {
+	public String generateStyleBookEntryName(
+		long groupId, String name, long styleBookEntryId) {
+
 		return _styleBookEntryLocalService.generateStyleBookEntryName(
-			groupId, name);
+			groupId, name, styleBookEntryId);
 	}
 
 	@Override
@@ -520,14 +514,6 @@ public class StyleBookEntryLocalServiceWrapper
 
 		return _styleBookEntryLocalService.getStyleBookEntries(
 			groupIds, name, themeId, start, end, orderByComparator);
-	}
-
-	@Override
-	public java.util.List<StyleBookEntry> getStyleBookEntriesByUuidAndCompanyId(
-		String uuid, long companyId) {
-
-		return _styleBookEntryLocalService.
-			getStyleBookEntriesByUuidAndCompanyId(uuid, companyId);
 	}
 
 	/**
@@ -716,25 +702,14 @@ public class StyleBookEntryLocalServiceWrapper
 			long userId, long styleBookEntryId, boolean defaultStyleBookEntry,
 			String frontendTokenDefinition, String frontendTokensValues,
 			String name, String styleBookEntryKey, long previewFileEntryId,
+			String themeId,
 			com.liferay.portal.kernel.service.ServiceContext serviceContext)
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		return _styleBookEntryLocalService.updateStyleBookEntry(
 			userId, styleBookEntryId, defaultStyleBookEntry,
 			frontendTokenDefinition, frontendTokensValues, name,
-			styleBookEntryKey, previewFileEntryId, serviceContext);
-	}
-
-	@Override
-	public StyleBookEntry updateStyleBookEntry(
-			long styleBookEntryId, String frontendTokenDefinition,
-			String frontendTokensValues, String name,
-			com.liferay.portal.kernel.service.ServiceContext serviceContext)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _styleBookEntryLocalService.updateStyleBookEntry(
-			styleBookEntryId, frontendTokenDefinition, frontendTokensValues,
-			name, serviceContext);
+			styleBookEntryKey, previewFileEntryId, themeId, serviceContext);
 	}
 
 	/**
@@ -796,4 +771,4 @@ public class StyleBookEntryLocalServiceWrapper
 	private StyleBookEntryLocalService _styleBookEntryLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1113817741
+// LIFERAY-SERVICE-BUILDER-HASH:-487237998

@@ -27,13 +27,13 @@ import org.osgi.service.component.annotations.Reference;
 public class SiteNavigationPanelApp extends BasePanelApp {
 
 	@Override
-	public Portlet getPortlet() {
-		return _portlet;
+	public String getIcon() {
+		return "users";
 	}
 
 	@Override
-	public String getPortletId() {
-		return SiteNavigationAdminPortletKeys.SITE_NAVIGATION_ADMIN;
+	public Portlet getPortlet() {
+		return _portlet;
 	}
 
 	@Reference(

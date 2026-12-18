@@ -344,6 +344,19 @@
 															"indexed": true
 														},
 														"type": "Fragment"
+													},
+													{
+														"definition": {
+															"fragment": {
+																"key": "com.liferay.content.marketing.platform.web.internal.fragment.renderer.DueDateAlertComponentSectionFragmentRenderer"
+															},
+															"fragmentConfig": {
+															},
+															"fragmentFields": [
+															],
+															"indexed": true
+														},
+														"type": "Fragment"
 													}
 												],
 												"type": "Column"
@@ -354,14 +367,10 @@
 									{
 										"definition": {
 											"fragment": {
-												"key": "INPUTS-textarea"
+												"key": "INPUTS-rich-text-input"
 											},
 											"fragmentConfig": {
-												"inputFieldId": "ObjectField_description",
-												"inputReadOnly": false,
-												"numberOfLines": 5,
-												"placeholder": "",
-												"showCharactersCount": false
+												"inputFieldId": "ObjectField_description"
 											},
 											"fragmentFields": [
 											],

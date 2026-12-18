@@ -11,8 +11,6 @@ import {MockedProvider} from '@apollo/client/testing';
 import {mockPreferenceReq} from 'test/graphql-data';
 import {Provider} from 'react-redux';
 
-jest.unmock('react-dom');
-
 // Records the props of every ClayDropDown render so a test can invoke the
 // callback of an earlier render, the way Clay does when the picker is closed
 // from its own trigger. The real component still renders.
@@ -36,17 +34,6 @@ jest.mock('@clayui/drop-down', () => {
 
 jest.mock('shared/hooks/useTimeZone', () => ({
 	useTimeZone: () => ({timeZoneId: 'UTC'})
-}));
-
-jest.mock('react-router-dom', () => ({
-	...jest.requireActual('react-router-dom'),
-	useParams: () => ({
-		channelId: '456',
-		groupId: '2000',
-		query: {
-			rangeKey: '30'
-		}
-	})
 }));
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

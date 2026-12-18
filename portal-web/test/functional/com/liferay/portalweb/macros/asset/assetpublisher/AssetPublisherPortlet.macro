@@ -1049,7 +1049,7 @@ definition {
 			if (isSet(collectionsDisable)) {
 				AssertTextEquals(
 					locator1 = "Message#INFO",
-					value1 = "Info:This application is not supported for Asset Libraries. Please, go back to scope selection.");
+					value1 = "Info:This application is disabled for this scope. Please, go back to scope selection.");
 			}
 			else {
 				Click(locator1 = "AssetLists#ASSET_LIST_ENTRY_TITLE_CARD");
@@ -1472,24 +1472,6 @@ definition {
 		AssertElementNotPresent(locator1 = "APConfiguration#ORDERING_AND_GROUPING_DROPDOWN_COLLAPSED");
 
 		SelectFrameTop();
-	}
-
-	@summary = "Default summary"
-	macro viewManualAssetTypesPG(assetEntryTypes = null) {
-		SelectFrame(locator1 = "IFrame#MODAL_BODY");
-
-		Panel.expandPanel(panel = "Asset Entries");
-
-		Click(locator1 = "APConfiguration#ASSET_SELECTION_MANUAL_ASSET_ENTRIES_SELECT_BUTTON");
-
-		for (var assetEntryType : list ${assetEntryTypes}) {
-			AssertTextEquals.assertPartialText(
-				key_menuItem = ${assetEntryType},
-				locator1 = "MenuItem#ANY_MENU_ITEM",
-				value1 = ${assetEntryType});
-		}
-
-		IFrame.selectTopFrame();
 	}
 
 	@summary = "Default summary"

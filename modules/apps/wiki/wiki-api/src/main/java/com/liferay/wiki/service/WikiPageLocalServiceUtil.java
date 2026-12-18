@@ -114,15 +114,6 @@ public class WikiPageLocalServiceUtil {
 	}
 
 	public static void addPageResources(
-			long nodeId, String title, boolean addGroupPermissions,
-			boolean addGuestPermissions)
-		throws PortalException {
-
-		getService().addPageResources(
-			nodeId, title, addGroupPermissions, addGuestPermissions);
-	}
-
-	public static void addPageResources(
 			WikiPage page, boolean addGroupPermissions,
 			boolean addGuestPermissions)
 		throws PortalException {
@@ -279,12 +270,6 @@ public class WikiPageLocalServiceUtil {
 	 */
 	public static WikiPage deleteWikiPage(WikiPage wikiPage) {
 		return getService().deleteWikiPage(wikiPage);
-	}
-
-	public static void discardDraft(long nodeId, String title, double version)
-		throws PortalException {
-
-		getService().discardDraft(nodeId, title, version);
 	}
 
 	public static <T> T dslQuery(DSLQuery dslQuery) {
@@ -564,23 +549,6 @@ public class WikiPageLocalServiceUtil {
 			nodeId, title, status, preferApproved);
 	}
 
-	/**
-	 * Returns the latest wiki page matching the group and the external
-	 * reference code
-	 *
-	 * @param groupId the primary key of the group
-	 * @param externalReferenceCode the wiki page's external reference code
-	 * @return the latest matching wiki page
-	 * @throws PortalException if a portal exception occurred
-	 */
-	public static WikiPage getLatestPageByExternalReferenceCode(
-			long groupId, String externalReferenceCode)
-		throws PortalException {
-
-		return getService().getLatestPageByExternalReferenceCode(
-			groupId, externalReferenceCode);
-	}
-
 	public static List<WikiPage> getOrphans(List<WikiPage> pages)
 		throws PortalException {
 
@@ -730,12 +698,6 @@ public class WikiPageLocalServiceUtil {
 	}
 
 	public static List<WikiPage> getPages(
-		long userId, long nodeId, int status, int start, int end) {
-
-		return getService().getPages(userId, nodeId, status, start, end);
-	}
-
-	public static List<WikiPage> getPages(
 		long groupId, long nodeId, int status, long statusByUserId) {
 
 		return getService().getPages(groupId, nodeId, status, statusByUserId);
@@ -761,10 +723,6 @@ public class WikiPageLocalServiceUtil {
 			nodeId, title, start, end, orderByComparator);
 	}
 
-	public static List<WikiPage> getPages(String format) {
-		return getService().getPages(format);
-	}
-
 	public static int getPagesCount(long nodeId) {
 		return getService().getPagesCount(nodeId);
 	}
@@ -777,24 +735,12 @@ public class WikiPageLocalServiceUtil {
 		return getService().getPagesCount(nodeId, head, status);
 	}
 
-	public static int getPagesCount(long nodeId, int status) {
-		return getService().getPagesCount(nodeId, status);
-	}
-
-	public static int getPagesCount(long userId, long nodeId, int status) {
-		return getService().getPagesCount(userId, nodeId, status);
-	}
-
 	public static int getPagesCount(long nodeId, String title) {
 		return getService().getPagesCount(nodeId, title);
 	}
 
 	public static int getPagesCount(long nodeId, String title, boolean head) {
 		return getService().getPagesCount(nodeId, title, head);
-	}
-
-	public static int getPagesCount(String format) {
-		return getService().getPagesCount(format);
 	}
 
 	public static List<? extends PersistedModel> getPersistedModel(
@@ -817,16 +763,6 @@ public class WikiPageLocalServiceUtil {
 		throws PortalException {
 
 		return getService().getPreviousVersionPage(page);
-	}
-
-	public static List<WikiPage> getRecentChanges(
-		long groupId, long nodeId, int start, int end) {
-
-		return getService().getRecentChanges(groupId, nodeId, start, end);
-	}
-
-	public static int getRecentChangesCount(long groupId, long nodeId) {
-		return getService().getRecentChangesCount(groupId, nodeId);
 	}
 
 	public static List<WikiPage> getRedirectorPages(
@@ -930,10 +866,6 @@ public class WikiPageLocalServiceUtil {
 		return getService().getWikiPagesCount();
 	}
 
-	public static boolean hasDraftPage(long nodeId, String title) {
-		return getService().hasDraftPage(nodeId, title);
-	}
-
 	public static void moveDependentToTrash(WikiPage page, long trashEntryId)
 		throws PortalException {
 
@@ -963,13 +895,6 @@ public class WikiPageLocalServiceUtil {
 		throws PortalException {
 
 		return getService().movePageToTrash(userId, nodeId, title);
-	}
-
-	public static WikiPage movePageToTrash(
-			long userId, long nodeId, String title, double version)
-		throws PortalException {
-
-		return getService().movePageToTrash(userId, nodeId, title, version);
 	}
 
 	public static WikiPage movePageToTrash(long userId, WikiPage page)
@@ -1018,18 +943,6 @@ public class WikiPageLocalServiceUtil {
 
 		return getService().revertPage(
 			userId, nodeId, title, version, serviceContext);
-	}
-
-	public static void subscribePage(long userId, long nodeId, String title)
-		throws PortalException {
-
-		getService().subscribePage(userId, nodeId, title);
-	}
-
-	public static void unsubscribePage(long userId, long nodeId, String title)
-		throws PortalException {
-
-		getService().unsubscribePage(userId, nodeId, title);
 	}
 
 	public static void updateAsset(
@@ -1109,4 +1022,4 @@ public class WikiPageLocalServiceUtil {
 			WikiPageLocalServiceUtil.class, WikiPageLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-1715222725
+// LIFERAY-SERVICE-BUILDER-HASH:397844932

@@ -5,25 +5,27 @@
 
 package com.liferay.portal.security.audit.router.internal;
 
-import com.liferay.petra.string.StringPool;
+import com.liferay.osgi.service.tracker.collections.ActivationScope;
+import com.liferay.osgi.util.configuration.ConfigurationTrackerMap;
+import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
+import com.liferay.portal.configuration.module.configuration.ScopedConfigurationTrackerMapFactory;
 import com.liferay.portal.kernel.audit.AuditMessage;
 import com.liferay.portal.kernel.change.tracking.CTTransactionException;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
-import com.liferay.portal.kernel.model.BaseModelListener;
-import com.liferay.portal.kernel.model.Company;
-import com.liferay.portal.kernel.model.ModelListener;
+import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.util.BatchProcessor;
+import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.security.audit.AuditEventManager;
 import com.liferay.portal.security.audit.AuditMessageProcessor;
-import com.liferay.portal.security.audit.configuration.AuditConfigurationUtil;
+import com.liferay.portal.security.audit.router.configuration.PersistentAuditMessageProcessorCompanyConfiguration;
 import com.liferay.portal.security.audit.router.configuration.PersistentAuditMessageProcessorConfiguration;
 
+import java.util.Dictionary;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 import org.osgi.framework.BundleContext;
-import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -33,13 +35,16 @@ import org.osgi.service.component.annotations.Reference;
  * @author Mika Koivisto
  * @author Brian Wing Shun Chan
  */
-@Component(property = "eventTypes=*", service = AuditMessageProcessor.class)
+@Component(
+	configurationPid = "com.liferay.portal.security.audit.router.configuration.PersistentAuditMessageProcessorConfiguration",
+	property = "eventTypes=*", service = AuditMessageProcessor.class
+)
 public class PersistentAuditMessageProcessor implements AuditMessageProcessor {
 
 	@Override
 	public void process(AuditMessage auditMessage) {
 		try {
-			_process(auditMessage);
+			doProcess(auditMessage);
 		}
 		catch (CTTransactionException ctTransactionException) {
 			throw ctTransactionException;
@@ -51,146 +56,86 @@ public class PersistentAuditMessageProcessor implements AuditMessageProcessor {
 	}
 
 	@Activate
-	protected void activate(BundleContext bundleContext) {
-		_serviceRegistration = bundleContext.registerService(
-			ModelListener.class, new CompanyModelListener(), null);
-	}
-
-	@Deactivate
-	protected void deactivate() {
-		_stopped = true;
-
-		_serviceRegistration.unregister();
-
-		for (BatchProcessorContext batchProcessorContext :
-				_batchProcessorContexts.values()) {
-
-			batchProcessorContext.close();
-		}
-
-		_batchProcessorContexts.clear();
-	}
-
-	private void _process(AuditMessage auditMessage) {
-		if (_stopped) {
-			return;
-		}
-
-		long companyId = AuditConfigurationUtil.getCompanyId(
-			auditMessage.getCompanyId());
+	protected void activate(
+		BundleContext bundleContext, Map<String, Object> properties) {
 
 		PersistentAuditMessageProcessorConfiguration
 			persistentAuditMessageProcessorConfiguration =
-				AuditConfigurationUtil.getScopedConfiguration(
+				ConfigurableUtil.createConfigurable(
 					PersistentAuditMessageProcessorConfiguration.class,
-					companyId);
+					properties);
 
 		if (!persistentAuditMessageProcessorConfiguration.enabled()) {
 			return;
 		}
 
-		BatchProcessorContext batchProcessorContext =
-			_batchProcessorContexts.compute(
-				companyId,
-				(key, existingBatchProcessorContext) -> {
-					if (existingBatchProcessorContext == null) {
-						if (_stopped) {
-							return null;
-						}
+		_batchProcessor = _activationScope.add(
+			new BatchProcessor<>(
+				persistentAuditMessageProcessorConfiguration.flushInterval(),
+				persistentAuditMessageProcessorConfiguration.bufferSize(),
+				_auditEventManager::addAuditEvents,
+				PersistentAuditMessageProcessor.class.getName()),
+			BatchProcessor::close);
 
-						return new BatchProcessorContext(
-							companyId,
-							persistentAuditMessageProcessorConfiguration);
+		_configurationTrackerMap = _activationScope.add(
+			ScopedConfigurationTrackerMapFactory.openScopedSingleValueMap(
+				bundleContext,
+				PersistentAuditMessageProcessorCompanyConfiguration.class,
+				(dictionary, emitter) -> {
+					long companyId = GetterUtil.getLong(
+						dictionary.get("companyId"));
+
+					if (companyId != CompanyConstants.SYSTEM) {
+						emitter.emit(companyId);
 					}
+				},
+				this::_isEnabled));
+	}
 
-					existingBatchProcessorContext.configure(
-						persistentAuditMessageProcessorConfiguration);
+	@Deactivate
+	protected void deactivate() {
+		_activationScope.close();
+	}
 
-					return existingBatchProcessorContext;
-				});
+	protected void doProcess(AuditMessage auditMessage) throws Exception {
+		if ((_batchProcessor == null) ||
+			!_isCompanyEnabled(auditMessage.getCompanyId())) {
 
-		if (batchProcessorContext != null) {
-			batchProcessorContext.addAuditMessage(auditMessage);
+			return;
 		}
+
+		_batchProcessor.add(auditMessage);
+	}
+
+	private boolean _isCompanyEnabled(long companyId) {
+		if ((companyId == CompanyConstants.SYSTEM) ||
+			_configurationTrackerMap.getService(companyId)) {
+
+			return true;
+		}
+
+		return !FeatureFlagManagerUtil.isEnabled(companyId, "LPD-114718");
+	}
+
+	private boolean _isEnabled(Dictionary<String, ?> dictionary) {
+		PersistentAuditMessageProcessorCompanyConfiguration
+			persistentAuditMessageProcessorCompanyConfiguration =
+				ConfigurableUtil.createConfigurable(
+					PersistentAuditMessageProcessorCompanyConfiguration.class,
+					dictionary);
+
+		return persistentAuditMessageProcessorCompanyConfiguration.enabled();
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(
 		PersistentAuditMessageProcessor.class);
 
+	private final ActivationScope _activationScope = new ActivationScope();
+
 	@Reference
 	private AuditEventManager _auditEventManager;
 
-	private final Map<Long, BatchProcessorContext> _batchProcessorContexts =
-		new ConcurrentHashMap<>();
-	private ServiceRegistration<?> _serviceRegistration;
-	private volatile boolean _stopped;
-
-	private class BatchProcessorContext {
-
-		public BatchProcessorContext(
-			long companyId,
-			PersistentAuditMessageProcessorConfiguration
-				persistentAuditMessageProcessorConfiguration) {
-
-			_bufferSize =
-				persistentAuditMessageProcessorConfiguration.bufferSize();
-			_flushInterval =
-				persistentAuditMessageProcessorConfiguration.flushInterval();
-
-			_batchProcessor = new BatchProcessor<>(
-				_flushInterval, _bufferSize, _auditEventManager::addAuditEvents,
-				PersistentAuditMessageProcessor.class.getName() +
-					StringPool.DASH + companyId);
-		}
-
-		public void addAuditMessage(AuditMessage auditMessage) {
-			_batchProcessor.add(auditMessage);
-		}
-
-		public void close() {
-			_batchProcessor.close();
-		}
-
-		public void configure(
-			PersistentAuditMessageProcessorConfiguration
-				persistentAuditMessageProcessorConfiguration) {
-
-			if ((_bufferSize ==
-					persistentAuditMessageProcessorConfiguration.
-						bufferSize()) &&
-				(_flushInterval ==
-					persistentAuditMessageProcessorConfiguration.
-						flushInterval())) {
-
-				return;
-			}
-
-			_bufferSize =
-				persistentAuditMessageProcessorConfiguration.bufferSize();
-			_flushInterval =
-				persistentAuditMessageProcessorConfiguration.flushInterval();
-
-			_batchProcessor.configure(_flushInterval, _bufferSize);
-		}
-
-		private final BatchProcessor<AuditMessage> _batchProcessor;
-		private int _bufferSize;
-		private long _flushInterval;
-
-	}
-
-	private class CompanyModelListener extends BaseModelListener<Company> {
-
-		@Override
-		public void onBeforeRemove(Company company) {
-			BatchProcessorContext batchProcessorContext =
-				_batchProcessorContexts.remove(company.getCompanyId());
-
-			if (batchProcessorContext != null) {
-				batchProcessorContext.close();
-			}
-		}
-
-	}
+	private BatchProcessor<AuditMessage> _batchProcessor;
+	private ConfigurationTrackerMap<Long, Boolean> _configurationTrackerMap;
 
 }

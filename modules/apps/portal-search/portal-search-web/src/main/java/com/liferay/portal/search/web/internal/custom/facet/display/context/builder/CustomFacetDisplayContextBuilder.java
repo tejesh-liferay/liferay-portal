@@ -31,8 +31,10 @@ import com.liferay.portal.search.web.internal.custom.facet.display.context.Custo
 import com.liferay.portal.search.web.internal.custom.facet.display.context.CustomFacetDisplayContext;
 import com.liferay.portal.search.web.internal.custom.facet.util.CustomFacetUtil;
 import com.liferay.portal.search.web.internal.facet.display.context.BucketDisplayContext;
+import com.liferay.portal.search.web.internal.util.BucketDisplayContextUtil;
 import com.liferay.portal.search.web.internal.util.DateRangeFactoryUtil;
-import com.liferay.portal.search.web.internal.util.DisplayContextHelperUtil;
+import com.liferay.portal.search.web.internal.util.DisplayContextUtil;
+import com.liferay.portal.search.web.internal.util.LimitResultCountAccuracyUtil;
 import com.liferay.portal.search.web.internal.util.comparator.BucketDisplayContextComparatorFactoryUtil;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -86,6 +88,10 @@ public class CustomFacetDisplayContextBuilder {
 		List<BucketDisplayContext> bucketDisplayContexts =
 			_buildTermsAggregationBucketDisplayContexts(
 				getTermsAggregationTermCollectors());
+
+		if (LimitResultCountAccuracyUtil.isLimitResultCountAccuracy(_facet)) {
+			BucketDisplayContextUtil.hideFrequencies(bucketDisplayContexts);
+		}
 
 		return new CustomFacetDisplayContext(
 			_aggregationType, bucketDisplayContexts, null,
@@ -293,10 +299,12 @@ public class CustomFacetDisplayContextBuilder {
 				new CustomFacetCalendarDisplayContextBuilder();
 
 		for (String parameterValue : _parameterValues) {
-			if (parameterValue.startsWith(StringPool.OPEN_CURLY_BRACE)) {
-				customFacetCalendarDisplayContextBuilder.rangeString(
-					parameterValue);
+			if (!parameterValue.startsWith(StringPool.OPEN_CURLY_BRACE)) {
+				continue;
 			}
+
+			customFacetCalendarDisplayContextBuilder.rangeString(
+				parameterValue);
 		}
 
 		return customFacetCalendarDisplayContextBuilder.from(
@@ -322,6 +330,10 @@ public class CustomFacetDisplayContextBuilder {
 		bucketDisplayContext.setFrequencyVisible(_frequenciesVisible);
 		bucketDisplayContext.setLocale(_locale);
 		bucketDisplayContext.setSelected(selected);
+
+		if (LimitResultCountAccuracyUtil.isLimitResultCountAccuracy(_facet)) {
+			BucketDisplayContextUtil.hideFrequency(bucketDisplayContext);
+		}
 
 		return bucketDisplayContext;
 	}
@@ -374,7 +386,10 @@ public class CustomFacetDisplayContextBuilder {
 				_buildRangeAggregationBucketDisplayContext(label, range));
 		}
 
-		if (!_order.equals("rangesConfiguration")) {
+		if (LimitResultCountAccuracyUtil.isLimitResultCountAccuracy(_facet)) {
+			BucketDisplayContextUtil.hideFrequencies(bucketDisplayContexts);
+		}
+		else if (!_order.equals("rangesConfiguration")) {
 			bucketDisplayContexts.sort(
 				BucketDisplayContextComparatorFactoryUtil.
 					getBucketDisplayContextComparator(_order));
@@ -442,10 +457,14 @@ public class CustomFacetDisplayContextBuilder {
 				_buildTermsAggregationBucketDisplayContext(termCollector));
 		}
 
-		if (_order != null) {
+		String order = BucketDisplayContextUtil.fetchOrder(
+			LimitResultCountAccuracyUtil.isLimitResultCountAccuracy(_facet),
+			_order);
+
+		if (order != null) {
 			bucketDisplayContexts.sort(
 				BucketDisplayContextComparatorFactoryUtil.
-					getBucketDisplayContextComparator(_order));
+					getBucketDisplayContextComparator(order));
 		}
 
 		return bucketDisplayContexts;
@@ -516,7 +535,7 @@ public class CustomFacetDisplayContextBuilder {
 	}
 
 	private long _getDisplayStyleGroupId() {
-		return DisplayContextHelperUtil.getDisplayStyleGroupId(
+		return DisplayContextUtil.getDisplayStyleGroupId(
 			_customFacetPortletInstanceConfiguration.
 				displayStyleGroupExternalReferenceCode(),
 			_themeDisplay);

@@ -9,12 +9,21 @@ import com.liferay.portal.instances.constants.PortalInstancesPortletKeys;
 import com.liferay.portal.instances.web.internal.constants.PortalInstancesWebKeys;
 import com.liferay.portal.kernel.model.Release;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCPortlet;
+import com.liferay.portal.kernel.security.auth.PrincipalException;
+import com.liferay.portal.kernel.security.permission.PermissionChecker;
+import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.site.initializer.SiteInitializerRegistry;
 
+import jakarta.portlet.ActionRequest;
+import jakarta.portlet.ActionResponse;
 import jakarta.portlet.Portlet;
 import jakarta.portlet.PortletException;
+import jakarta.portlet.PortletRequest;
 import jakarta.portlet.RenderRequest;
 import jakarta.portlet.RenderResponse;
+import jakarta.portlet.ResourceRequest;
+import jakarta.portlet.ResourceResponse;
 
 import java.io.IOException;
 
@@ -39,6 +48,7 @@ import org.osgi.service.component.annotations.Reference;
 		"jakarta.portlet.display-name=Virtual Instances",
 		"jakarta.portlet.expiration-cache=0",
 		"jakarta.portlet.init-param.template-path=/META-INF/resources/",
+		"jakarta.portlet.init-param.view-template=/view.jsp",
 		"jakarta.portlet.name=" + PortalInstancesPortletKeys.PORTAL_INSTANCES,
 		"jakarta.portlet.resource-bundle=content.Language",
 		"jakarta.portlet.security-role-ref=administrator",
@@ -47,6 +57,36 @@ import org.osgi.service.component.annotations.Reference;
 	service = Portlet.class
 )
 public class PortalInstancesPortlet extends MVCPortlet {
+
+	@Override
+	public void processAction(
+			ActionRequest actionRequest, ActionResponse actionResponse)
+		throws IOException, PortletException {
+
+		_checkOmniadmin(actionRequest);
+
+		super.processAction(actionRequest, actionResponse);
+	}
+
+	@Override
+	public void render(
+			RenderRequest renderRequest, RenderResponse renderResponse)
+		throws IOException, PortletException {
+
+		_checkOmniadmin(renderRequest);
+
+		super.render(renderRequest, renderResponse);
+	}
+
+	@Override
+	public void serveResource(
+			ResourceRequest resourceRequest, ResourceResponse resourceResponse)
+		throws IOException, PortletException {
+
+		_checkOmniadmin(resourceRequest);
+
+		super.serveResource(resourceRequest, resourceResponse);
+	}
 
 	@Override
 	protected void doDispatch(
@@ -58,6 +98,23 @@ public class PortalInstancesPortlet extends MVCPortlet {
 			_siteInitializerRegistry);
 
 		super.doDispatch(renderRequest, renderResponse);
+	}
+
+	private void _checkOmniadmin(PortletRequest portletRequest)
+		throws PortletException {
+
+		ThemeDisplay themeDisplay = (ThemeDisplay)portletRequest.getAttribute(
+			WebKeys.THEME_DISPLAY);
+
+		PermissionChecker permissionChecker =
+			themeDisplay.getPermissionChecker();
+
+		if (!permissionChecker.isOmniadmin()) {
+			PrincipalException principalException =
+				new PrincipalException.MustBeOmniadmin(permissionChecker);
+
+			throw new PortletException(principalException);
+		}
 	}
 
 	@Reference(

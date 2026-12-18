@@ -82,7 +82,6 @@ import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.kernel.zip.ZipWriter;
-import com.liferay.portal.kernel.zip.ZipWriterFactory;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
@@ -201,10 +200,6 @@ public class PageTemplatesImporterTest {
 					TestPropsValues.getUserId(), _group.getGroupId(), 0, file,
 					LayoutsImportStrategy.DO_NOT_OVERWRITE, true);
 
-			Assert.assertEquals(
-				layoutsImporterResultEntries.toString(), 1,
-				layoutsImporterResultEntries.size());
-
 			LayoutsImporterResultEntry layoutsImporterResultEntry =
 				layoutsImporterResultEntries.get(0);
 
@@ -214,6 +209,10 @@ public class PageTemplatesImporterTest {
 			Assert.assertEquals(
 				LayoutsImporterResultEntry.Status.IMPORTED,
 				layoutsImporterResultEntry.getStatus());
+
+			Assert.assertEquals(
+				layoutsImporterResultEntries.toString(), 1,
+				layoutsImporterResultEntries.size());
 
 			for (LayoutPageTemplateEntry layoutPageTemplateEntry :
 					_layoutPageTemplateEntryLocalService.
@@ -228,10 +227,6 @@ public class PageTemplatesImporterTest {
 				TestPropsValues.getUserId(), _group.getGroupId(), 0, file,
 				LayoutsImportStrategy.DO_NOT_OVERWRITE, true);
 
-			Assert.assertEquals(
-				layoutsImporterResultEntries.toString(), 1,
-				layoutsImporterResultEntries.size());
-
 			layoutsImporterResultEntry = layoutsImporterResultEntries.get(0);
 
 			Assert.assertEquals(
@@ -240,6 +235,10 @@ public class PageTemplatesImporterTest {
 			Assert.assertEquals(
 				LayoutsImporterResultEntry.Status.IMPORTED,
 				layoutsImporterResultEntry.getStatus());
+
+			Assert.assertEquals(
+				layoutsImporterResultEntries.toString(), 1,
+				layoutsImporterResultEntries.size());
 		}
 		finally {
 			ServiceContextThreadLocal.popServiceContext();
@@ -544,12 +543,12 @@ public class PageTemplatesImporterTest {
 				layoutPageTemplateEntry.getCompanyId(), _testPortletName,
 				ResourceConstants.SCOPE_INDIVIDUAL, resourcePrimKey);
 
-		Assert.assertEquals(
-			resourcePermissions.toString(), 1, resourcePermissions.size());
-
 		ResourcePermission resourcePermission = resourcePermissions.get(0);
 
 		Assert.assertEquals(role.getRoleId(), resourcePermission.getRoleId());
+
+		Assert.assertEquals(
+			resourcePermissions.toString(), 1, resourcePermissions.size());
 
 		ResourceAction resourceAction = null;
 
@@ -1272,10 +1271,6 @@ public class PageTemplatesImporterTest {
 		List<String> childrenItemIds =
 			fragmentStyledLayoutStructureItem.getChildrenItemIds();
 
-		Assert.assertEquals(
-			childrenItemIds.toString(), dropZoneIds.length,
-			childrenItemIds.size());
-
 		for (int i = 0; i < childrenItemIds.size(); i++) {
 			String itemId = childrenItemIds.get(i);
 
@@ -1288,18 +1283,22 @@ public class PageTemplatesImporterTest {
 
 			String dropZoneId = dropZoneIds[i];
 
-			if (!Validator.isBlank(dropZoneId)) {
-				FragmentDropZoneLayoutStructureItem
-					fragmentDropZoneLayoutStructureItem =
-						(FragmentDropZoneLayoutStructureItem)
-							layoutStructureItem;
-
-				Assert.assertEquals(
-					dropZoneId,
-					fragmentDropZoneLayoutStructureItem.
-						getFragmentDropZoneId());
+			if (Validator.isBlank(dropZoneId)) {
+				continue;
 			}
+
+			FragmentDropZoneLayoutStructureItem
+				fragmentDropZoneLayoutStructureItem =
+					(FragmentDropZoneLayoutStructureItem)layoutStructureItem;
+
+			Assert.assertEquals(
+				dropZoneId,
+				fragmentDropZoneLayoutStructureItem.getFragmentDropZoneId());
 		}
+
+		Assert.assertEquals(
+			childrenItemIds.toString(), dropZoneIds.length,
+			childrenItemIds.size());
 
 		for (String itemId : childrenItemIds) {
 			LayoutStructureItem layoutStructureItem =
@@ -1333,7 +1332,7 @@ public class PageTemplatesImporterTest {
 	private File _generateZipFile(String type, Map<String, String> valuesMap)
 		throws Exception {
 
-		ZipWriter zipWriter = _zipWriterFactory.getZipWriter();
+		ZipWriter zipWriter = new ZipWriter();
 
 		Enumeration<URL> enumeration = _bundle.findEntries(
 			StringBundler.concat(
@@ -1779,9 +1778,6 @@ public class PageTemplatesImporterTest {
 		new CopyOnWriteArrayList<>();
 	private String _testPortletName;
 	private User _user;
-
-	@Inject
-	private ZipWriterFactory _zipWriterFactory;
 
 	private class TestPortlet extends GenericPortlet {
 	}

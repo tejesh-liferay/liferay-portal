@@ -7,32 +7,41 @@ package com.liferay.dynamic.data.mapping.service.impl;
 
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.document.library.kernel.model.DLFileEntry;
+import com.liferay.document.library.kernel.model.DLFolderConstants;
+import com.liferay.document.library.kernel.service.DLAppLocalService;
 import com.liferay.document.library.kernel.service.DLFileEntryLocalService;
 import com.liferay.document.library.kernel.util.DLUtil;
+import com.liferay.document.library.util.DLURLHelperUtil;
+import com.liferay.dynamic.data.mapping.constants.DDMFormConstants;
 import com.liferay.dynamic.data.mapping.constants.DDMFormInstanceReportConstants;
 import com.liferay.dynamic.data.mapping.constants.DDMPortletKeys;
 import com.liferay.dynamic.data.mapping.exception.FormInstanceRecordGroupIdException;
 import com.liferay.dynamic.data.mapping.exception.FormInstanceSubmissionLimitException;
 import com.liferay.dynamic.data.mapping.exception.NoSuchFormInstanceRecordException;
 import com.liferay.dynamic.data.mapping.exception.StorageException;
+import com.liferay.dynamic.data.mapping.form.field.type.DDMFormFieldTypeServicesRegistry;
+import com.liferay.dynamic.data.mapping.form.field.type.DDMFormFieldValueAccessor;
+import com.liferay.dynamic.data.mapping.form.field.type.constants.DDMFormFieldTypeConstants;
 import com.liferay.dynamic.data.mapping.internal.notification.DDMFormEmailNotificationSender;
 import com.liferay.dynamic.data.mapping.model.DDMContent;
 import com.liferay.dynamic.data.mapping.model.DDMForm;
+import com.liferay.dynamic.data.mapping.model.DDMFormField;
 import com.liferay.dynamic.data.mapping.model.DDMFormInstance;
 import com.liferay.dynamic.data.mapping.model.DDMFormInstanceRecord;
 import com.liferay.dynamic.data.mapping.model.DDMFormInstanceRecordVersion;
 import com.liferay.dynamic.data.mapping.model.DDMFormInstanceReport;
 import com.liferay.dynamic.data.mapping.model.DDMFormInstanceSettings;
+import com.liferay.dynamic.data.mapping.model.DDMFormInstanceVersion;
 import com.liferay.dynamic.data.mapping.model.DDMStorageLink;
-import com.liferay.dynamic.data.mapping.model.DDMStructure;
-import com.liferay.dynamic.data.mapping.model.DDMStructureVersion;
 import com.liferay.dynamic.data.mapping.model.Value;
 import com.liferay.dynamic.data.mapping.service.DDMFormInstanceRecordVersionLocalService;
 import com.liferay.dynamic.data.mapping.service.DDMFormInstanceReportLocalService;
+import com.liferay.dynamic.data.mapping.service.DDMFormInstanceVersionLocalService;
 import com.liferay.dynamic.data.mapping.service.DDMStorageLinkLocalService;
 import com.liferay.dynamic.data.mapping.service.base.DDMFormInstanceRecordLocalServiceBaseImpl;
 import com.liferay.dynamic.data.mapping.service.persistence.DDMFormInstancePersistence;
 import com.liferay.dynamic.data.mapping.service.persistence.DDMFormInstanceRecordVersionPersistence;
+import com.liferay.dynamic.data.mapping.service.persistence.DDMFormInstanceReportPersistence;
 import com.liferay.dynamic.data.mapping.storage.DDMFormFieldValue;
 import com.liferay.dynamic.data.mapping.storage.DDMFormValues;
 import com.liferay.dynamic.data.mapping.storage.DDMStorageAdapter;
@@ -46,20 +55,27 @@ import com.liferay.dynamic.data.mapping.util.DDMFormUtil;
 import com.liferay.dynamic.data.mapping.validator.DDMFormValuesValidator;
 import com.liferay.expando.kernel.model.ExpandoBridge;
 import com.liferay.exportimport.kernel.lar.ExportImportThreadLocal;
+import com.liferay.mail.kernel.service.MailService;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.exception.SystemException;
-import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
-import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.Repository;
+import com.liferay.portal.kernel.model.ResourceConstants;
+import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.SystemEventConstants;
 import com.liferay.portal.kernel.model.User;
+import com.liferay.portal.kernel.model.role.RoleConstants;
+import com.liferay.portal.kernel.portletfilerepository.PortletFileRepositoryUtil;
+import com.liferay.portal.kernel.repository.capabilities.TemporaryFileEntriesCapability;
+import com.liferay.portal.kernel.repository.model.FileEntry;
+import com.liferay.portal.kernel.repository.model.Folder;
 import com.liferay.portal.kernel.search.BaseModelSearchResult;
 import com.liferay.portal.kernel.search.Field;
 import com.liferay.portal.kernel.search.Hits;
@@ -71,6 +87,9 @@ import com.liferay.portal.kernel.search.IndexerRegistryUtil;
 import com.liferay.portal.kernel.search.SearchContext;
 import com.liferay.portal.kernel.search.Sort;
 import com.liferay.portal.kernel.service.ClassNameLocalService;
+import com.liferay.portal.kernel.service.GroupLocalService;
+import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
+import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
@@ -79,9 +98,12 @@ import com.liferay.portal.kernel.util.Constants;
 import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
+import com.liferay.portal.kernel.util.HtmlParser;
 import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.PrefsProps;
 import com.liferay.portal.kernel.util.StringUtil;
+import com.liferay.portal.kernel.util.TempFileEntryUtil;
 import com.liferay.portal.kernel.util.Time;
 import com.liferay.portal.kernel.util.TimeZoneUtil;
 import com.liferay.portal.kernel.util.Validator;
@@ -94,6 +116,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import java.io.Serializable;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -102,6 +125,7 @@ import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.TimeZone;
 
+import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
 
@@ -176,16 +200,20 @@ public class DDMFormInstanceRecordLocalServiceImpl
 			DDMFormInstanceRecord ddmFormInstanceRecord)
 		throws PortalException {
 
-		DDMFormInstanceRecordVersion ddmFormInstanceRecordVersion =
-			ddmFormInstanceRecord.getLatestFormInstanceRecordVersion();
+		int approvedRecordVersionsCount =
+			_ddmFormInstanceRecordVersionPersistence.countByF_S(
+				ddmFormInstanceRecord.getFormInstanceRecordId(),
+				WorkflowConstants.STATUS_APPROVED);
 
-		if (ddmFormInstanceRecordVersion.getStatus() ==
-				WorkflowConstants.STATUS_APPROVED) {
-
+		if (approvedRecordVersionsCount > 0) {
+			DDMFormInstanceRecordVersion ddmFormInstanceRecordVersion =
+				_ddmFormInstanceRecordVersionLocalService.
+					getLatestFormInstanceRecordVersion(
+						ddmFormInstanceRecord.getFormInstanceRecordId(),
+						WorkflowConstants.STATUS_APPROVED);
 			DDMFormInstanceReport ddmFormInstanceReport =
-				_ddmFormInstanceReportLocalService.
-					getFormInstanceReportByFormInstanceId(
-						ddmFormInstanceRecord.getFormInstanceId());
+				_ddmFormInstanceReportPersistence.findByFormInstanceId(
+					ddmFormInstanceRecord.getFormInstanceId());
 
 			_ddmFormInstanceReportLocalService.processFormInstanceReportEvent(
 				ddmFormInstanceReport.getFormInstanceReportId(),
@@ -336,8 +364,8 @@ public class DDMFormInstanceRecordLocalServiceImpl
 		throws PortalException {
 
 		DDMFormInstanceRecordVersion ddmFormInstanceRecordVersion =
-			_ddmFormInstanceRecordVersionLocalService.
-				getFormInstanceRecordVersion(ddmFormInstanceRecordId, version);
+			_ddmFormInstanceRecordVersionPersistence.findByF_V(
+				ddmFormInstanceRecordId, version);
 
 		if (!ddmFormInstanceRecordVersion.isApproved()) {
 			return;
@@ -404,14 +432,26 @@ public class DDMFormInstanceRecordLocalServiceImpl
 			ddmFormInstanceRecordPersistence.findByPrimaryKey(
 				ddmFormInstanceRecordId);
 
+		List<FileEntry> fileEntries = new ArrayList<>();
+		List<FileEntry> tempFileEntries = new ArrayList<>();
+
+		_addFileEntries(
+			user.getCompanyId(), ddmFormValues, fileEntries,
+			ddmFormInstanceRecord.getGroupId(), tempFileEntries);
+
 		ddmFormInstanceRecord.setModifiedDate(
 			serviceContext.getModifiedDate(null));
 
 		DDMFormInstance ddmFormInstance =
 			ddmFormInstanceRecord.getFormInstance();
 
+		DDMFormInstanceVersion latestDDMFormInstanceVersion =
+			_ddmFormInstanceVersionLocalService.getLatestFormInstanceVersion(
+				ddmFormInstance.getFormInstanceId(),
+				WorkflowConstants.STATUS_APPROVED);
+
 		ddmFormInstanceRecord.setFormInstanceVersion(
-			ddmFormInstance.getVersion());
+			latestDDMFormInstanceVersion.getVersion());
 
 		ddmFormInstanceRecord = ddmFormInstanceRecordPersistence.update(
 			ddmFormInstanceRecord);
@@ -421,9 +461,9 @@ public class DDMFormInstanceRecordLocalServiceImpl
 
 		if (ddmFormInstanceRecordVersion.isApproved()) {
 			long ddmStorageId = _createDDMContent(
-				ddmFormInstanceRecord.getGroupId(),
 				ddmFormInstance.getFormInstanceId(), ddmFormValues,
-				serviceContext);
+				latestDDMFormInstanceVersion.getStructureVersionId(),
+				ddmFormInstanceRecord.getGroupId(), serviceContext);
 
 			String version = _getNextVersion(
 				ddmFormInstanceRecordVersion.getVersion(), majorVersion,
@@ -442,7 +482,7 @@ public class DDMFormInstanceRecordLocalServiceImpl
 
 			_updateFormInstanceRecordVersion(
 				user, ddmFormInstanceRecordVersion,
-				ddmFormInstance.getVersion(),
+				latestDDMFormInstanceVersion.getVersion(),
 				ddmFormInstanceRecordVersion.getStatus(), version,
 				serviceContext);
 
@@ -464,6 +504,11 @@ public class DDMFormInstanceRecordLocalServiceImpl
 				deleteDDMFormInstanceRecordVersion(
 					ddmFormInstanceRecordVersion);
 
+			_updateFileEntries(
+				user.getCompanyId(), ddmFormInstanceRecordId, fileEntries);
+
+			_deleteTempFileEntries(tempFileEntries);
+
 			return ddmFormInstanceRecord;
 		}
 
@@ -471,6 +516,11 @@ public class DDMFormInstanceRecordLocalServiceImpl
 			user.getCompanyId(), ddmFormInstance, ddmFormInstanceRecord,
 			ddmFormInstanceRecordVersion, ddmFormInstanceRecord.getGroupId(),
 			serviceContext, userId);
+
+		_updateFileEntries(
+			user.getCompanyId(), ddmFormInstanceRecordId, fileEntries);
+
+		_deleteTempFileEntries(tempFileEntries);
 
 		return ddmFormInstanceRecord;
 	}
@@ -568,12 +618,149 @@ public class DDMFormInstanceRecordLocalServiceImpl
 		return formInstanceRecord;
 	}
 
+	@Activate
+	protected void activate() {
+		_ddmFormEmailNotificationSender = new DDMFormEmailNotificationSender(
+			_ddmFormFieldTypeServicesRegistry, _groupLocalService, _htmlParser,
+			_language, _mailService, _portal, _prefsProps, _userLocalService);
+	}
+
+	private void _addFileEntries(
+			long companyId, DDMFormValues ddmFormValues,
+			List<FileEntry> fileEntries, long groupId,
+			List<FileEntry> tempFileEntries)
+		throws PortalException {
+
+		User ddmFormDefaultUser = DDMFormUtil.getDDMFormDefaultUser(companyId);
+
+		if (ddmFormDefaultUser == null) {
+			return;
+		}
+
+		Repository repository =
+			PortletFileRepositoryUtil.fetchPortletRepository(
+				groupId, DDMFormConstants.SERVICE_NAME);
+
+		if (repository == null) {
+			return;
+		}
+
+		ServiceContext serviceContext = new ServiceContext();
+
+		serviceContext.setAddGroupPermissions(true);
+		serviceContext.setAddGuestPermissions(true);
+
+		Folder ddmFormFolder = PortletFileRepositoryUtil.addPortletFolder(
+			ddmFormDefaultUser.getUserId(), repository.getRepositoryId(),
+			DLFolderConstants.DEFAULT_PARENT_FOLDER_ID,
+			DDMFormConstants.DDM_FORM_UPLOADED_FILES_FOLDER_NAME,
+			serviceContext);
+
+		DDMForm ddmForm = ddmFormValues.getDDMForm();
+
+		Map<String, DDMFormField> ddmFormFieldsMap =
+			ddmForm.getDDMFormFieldsMap(true);
+
+		DDMFormFieldValueAccessor<JSONObject> ddmFormFieldValueAccessor =
+			_ddmFormFieldTypeServicesRegistry.getDDMFormFieldValueAccessor(
+				DDMFormFieldTypeConstants.DOCUMENT_LIBRARY);
+		Map<String, List<DDMFormFieldValue>> ddmFormFieldValuesMap =
+			ddmFormValues.getDDMFormFieldValuesMap(true);
+
+		for (List<DDMFormFieldValue> ddmFormFieldValues :
+				ddmFormFieldValuesMap.values()) {
+
+			for (DDMFormFieldValue ddmFormFieldValue : ddmFormFieldValues) {
+				DDMFormField ddmFormField = ddmFormFieldsMap.get(
+					ddmFormFieldValue.getName());
+
+				if ((ddmFormField == null) ||
+					!Objects.equals(
+						ddmFormField.getType(),
+						DDMFormFieldTypeConstants.DOCUMENT_LIBRARY)) {
+
+					continue;
+				}
+
+				JSONObject valueJSONObject = ddmFormFieldValueAccessor.getValue(
+					ddmFormFieldValue, ddmFormValues.getDefaultLocale());
+
+				if (!valueJSONObject.has("uuid")) {
+					continue;
+				}
+
+				FileEntry tempFileEntry =
+					_dlAppLocalService.fetchFileEntryByUuidAndGroupId(
+						valueJSONObject.getString("uuid"),
+						GetterUtil.getLong(
+							valueJSONObject.get("groupId"), groupId));
+
+				if ((tempFileEntry == null) ||
+					(tempFileEntry.getUserId() !=
+						ddmFormDefaultUser.getUserId()) ||
+					!tempFileEntry.isRepositoryCapabilityProvided(
+						TemporaryFileEntriesCapability.class)) {
+
+					continue;
+				}
+
+				FileEntry fileEntry =
+					PortletFileRepositoryUtil.addPortletFileEntry(
+						null, groupId, ddmFormDefaultUser.getUserId(), null, 0,
+						DDMFormConstants.SERVICE_NAME,
+						ddmFormFolder.getFolderId(),
+						tempFileEntry.getContentStream(),
+						PortletFileRepositoryUtil.getUniqueFileName(
+							groupId, ddmFormFolder.getFolderId(),
+							TempFileEntryUtil.getOriginalTempFileName(
+								tempFileEntry.getFileName())),
+						tempFileEntry.getMimeType(), true);
+
+				if (fileEntry == null) {
+					continue;
+				}
+
+				Value value = ddmFormFieldValue.getValue();
+
+				value.addString(
+					ddmFormValues.getDefaultLocale(),
+					String.valueOf(
+						valueJSONObject.put(
+							"fileEntryId", fileEntry.getFileEntryId()
+						).put(
+							"groupId", fileEntry.getGroupId()
+						).put(
+							"mimeType", fileEntry.getMimeType()
+						).put(
+							"title", fileEntry.getTitle()
+						).put(
+							"url",
+							DLURLHelperUtil.getDownloadURL(
+								fileEntry, fileEntry.getFileVersion(), null,
+								StringPool.BLANK)
+						).put(
+							"uuid", fileEntry.getUuid()
+						)));
+
+				fileEntries.add(fileEntry);
+				tempFileEntries.add(tempFileEntry);
+			}
+		}
+	}
+
 	private DDMFormInstanceRecord _addFormInstanceRecord(
 			User user, long groupId, DDMFormInstance ddmFormInstance,
 			DDMFormValues ddmFormValues, ServiceContext serviceContext)
 		throws PortalException {
 
 		long recordId = counterLocalService.increment();
+
+		List<FileEntry> fileEntries = new ArrayList<>();
+		List<FileEntry> tempFileEntries = new ArrayList<>();
+
+		_addFileEntries(
+			user.getCompanyId(), ddmFormValues, fileEntries, groupId,
+			tempFileEntries);
 
 		DDMFormInstanceRecord ddmFormInstanceRecord =
 			ddmFormInstanceRecordPersistence.create(recordId);
@@ -586,8 +773,14 @@ public class DDMFormInstanceRecordLocalServiceImpl
 		ddmFormInstanceRecord.setVersionUserId(user.getUserId());
 		ddmFormInstanceRecord.setVersionUserName(user.getFullName());
 
+		DDMFormInstanceVersion latestDDMFormInstanceVersion =
+			_ddmFormInstanceVersionLocalService.getLatestFormInstanceVersion(
+				ddmFormInstance.getFormInstanceId(),
+				WorkflowConstants.STATUS_APPROVED);
+
 		long ddmStorageId = _createDDMContent(
-			groupId, ddmFormInstance.getFormInstanceId(), ddmFormValues,
+			ddmFormInstance.getFormInstanceId(), ddmFormValues,
+			latestDDMFormInstanceVersion.getStructureVersionId(), groupId,
 			serviceContext);
 
 		ddmFormInstanceRecord.setStorageId(ddmStorageId);
@@ -595,7 +788,7 @@ public class DDMFormInstanceRecordLocalServiceImpl
 		ddmFormInstanceRecord.setFormInstanceId(
 			ddmFormInstance.getFormInstanceId());
 		ddmFormInstanceRecord.setFormInstanceVersion(
-			ddmFormInstance.getVersion());
+			latestDDMFormInstanceVersion.getVersion());
 		ddmFormInstanceRecord.setVersion(_VERSION_DEFAULT);
 
 		_setIpAddress(ddmFormInstanceRecord, serviceContext);
@@ -612,51 +805,6 @@ public class DDMFormInstanceRecordLocalServiceImpl
 				user, ddmFormInstanceRecord, ddmStorageId, status,
 				_VERSION_DEFAULT);
 
-		for (DDMFormFieldValue ddmFormFieldValue :
-				ddmFormValues.getDDMFormFieldValues()) {
-
-			Value value = ddmFormFieldValue.getValue();
-
-			if (value == null) {
-				continue;
-			}
-
-			String valueString = value.getString(
-				ddmFormValues.getDefaultLocale());
-
-			if (!JSONUtil.isJSONObject(valueString)) {
-				continue;
-			}
-
-			JSONObject valueJSONObject = _jsonFactory.createJSONObject(
-				valueString);
-
-			if (!valueJSONObject.has("uuid")) {
-				continue;
-			}
-
-			DLFileEntry dlFileEntry = _dlFileEntryLocalService.fetchFileEntry(
-				valueJSONObject.getString("uuid"), groupId);
-
-			if (dlFileEntry == null) {
-				continue;
-			}
-
-			User ddmFormDefaultUser = DDMFormUtil.getDDMFormDefaultUser(
-				user.getCompanyId());
-
-			if ((ddmFormDefaultUser == null) ||
-				(ddmFormDefaultUser.getUserId() != dlFileEntry.getUserId())) {
-
-				continue;
-			}
-
-			dlFileEntry.setClassName(DDMFormInstanceRecord.class.getName());
-			dlFileEntry.setClassPK(recordId);
-
-			_dlFileEntryLocalService.updateDLFileEntry(dlFileEntry);
-		}
-
 		// Asset
 
 		_updateAsset(
@@ -669,6 +817,10 @@ public class DDMFormInstanceRecordLocalServiceImpl
 			user.getCompanyId(), ddmFormInstance, ddmFormInstanceRecord,
 			ddmFormInstanceRecordVersion, groupId, serviceContext,
 			user.getUserId());
+
+		_updateFileEntries(user.getCompanyId(), recordId, fileEntries);
+
+		_deleteTempFileEntries(tempFileEntries);
 
 		return ddmFormInstanceRecord;
 	}
@@ -745,7 +897,8 @@ public class DDMFormInstanceRecordLocalServiceImpl
 	}
 
 	private long _createDDMContent(
-			long groupId, long ddmFormInstanceId, DDMFormValues ddmFormValues,
+			long ddmFormInstanceId, DDMFormValues ddmFormValues,
+			long ddmStructureVersionId, long groupId,
 			ServiceContext serviceContext)
 		throws PortalException {
 
@@ -779,14 +932,9 @@ public class DDMFormInstanceRecordLocalServiceImpl
 			return primaryKey;
 		}
 
-		DDMStructure ddmStructure = ddmFormInstance.getStructure();
-
-		DDMStructureVersion ddmStructureVersion =
-			ddmStructure.getLatestStructureVersion();
-
 		_ddmStorageLinkLocalService.addStorageLink(
 			_portal.getClassNameId(DDMContent.class.getName()), primaryKey,
-			ddmStructureVersion.getStructureVersionId(), serviceContext);
+			ddmStructureVersionId, serviceContext);
 
 		return primaryKey;
 	}
@@ -813,6 +961,15 @@ public class DDMFormInstanceRecordLocalServiceImpl
 			ddmFormInstanceRecord.getFormInstanceRecordId());
 
 		return ddmFormInstanceRecord;
+	}
+
+	private void _deleteTempFileEntries(List<FileEntry> tempFileEntries)
+		throws PortalException {
+
+		for (FileEntry tempFileEntry : tempFileEntries) {
+			TempFileEntryUtil.deleteTempFileEntry(
+				tempFileEntry.getFileEntryId());
+		}
 	}
 
 	private String _getContextURL(
@@ -1112,6 +1269,35 @@ public class DDMFormInstanceRecordLocalServiceImpl
 			).build());
 	}
 
+	private void _updateFileEntries(
+			long companyId, long ddmFormInstanceRecordId,
+			List<FileEntry> fileEntries)
+		throws PortalException {
+
+		Role role = _roleLocalService.getRole(companyId, RoleConstants.GUEST);
+
+		for (FileEntry fileEntry : fileEntries) {
+			DLFileEntry dlFileEntry = _dlFileEntryLocalService.fetchDLFileEntry(
+				fileEntry.getFileEntryId());
+
+			if (dlFileEntry == null) {
+				continue;
+			}
+
+			dlFileEntry.setClassName(DDMFormInstanceRecord.class.getName());
+			dlFileEntry.setClassPK(ddmFormInstanceRecordId);
+
+			dlFileEntry = _dlFileEntryLocalService.updateDLFileEntry(
+				dlFileEntry);
+
+			_resourcePermissionLocalService.setResourcePermissions(
+				companyId, DLFileEntry.class.getName(),
+				ResourceConstants.SCOPE_INDIVIDUAL,
+				String.valueOf(dlFileEntry.getFileEntryId()), role.getRoleId(),
+				new String[0]);
+		}
+	}
+
 	private void _updateFormInstanceRecordVersion(
 		User user, DDMFormInstanceRecordVersion ddmFormInstanceRecordVersion,
 		String formInstanceVersion, int status, String version,
@@ -1177,8 +1363,10 @@ public class DDMFormInstanceRecordLocalServiceImpl
 	@Reference
 	private ClassNameLocalService _classNameLocalService;
 
-	@Reference
 	private DDMFormEmailNotificationSender _ddmFormEmailNotificationSender;
+
+	@Reference
+	private DDMFormFieldTypeServicesRegistry _ddmFormFieldTypeServicesRegistry;
 
 	@Reference
 	private DDMFormInstancePersistence _ddmFormInstancePersistence;
@@ -1196,6 +1384,13 @@ public class DDMFormInstanceRecordLocalServiceImpl
 		_ddmFormInstanceReportLocalService;
 
 	@Reference
+	private DDMFormInstanceReportPersistence _ddmFormInstanceReportPersistence;
+
+	@Reference
+	private DDMFormInstanceVersionLocalService
+		_ddmFormInstanceVersionLocalService;
+
+	@Reference
 	private DDMFormValuesValidator _ddmFormValuesValidator;
 
 	@Reference
@@ -1205,13 +1400,19 @@ public class DDMFormInstanceRecordLocalServiceImpl
 	private DDMStorageLinkLocalService _ddmStorageLinkLocalService;
 
 	@Reference
+	private DLAppLocalService _dlAppLocalService;
+
+	@Reference
 	private DLFileEntryLocalService _dlFileEntryLocalService;
 
 	@Reference
-	private IndexerRegistry _indexerRegistry;
+	private GroupLocalService _groupLocalService;
 
 	@Reference
-	private JSONFactory _jsonFactory;
+	private HtmlParser _htmlParser;
+
+	@Reference
+	private IndexerRegistry _indexerRegistry;
 
 	@Reference
 	private Language _language;
@@ -1220,7 +1421,19 @@ public class DDMFormInstanceRecordLocalServiceImpl
 	private LockLocalService _lockLocalService;
 
 	@Reference
+	private MailService _mailService;
+
+	@Reference
 	private Portal _portal;
+
+	@Reference
+	private PrefsProps _prefsProps;
+
+	@Reference
+	private ResourcePermissionLocalService _resourcePermissionLocalService;
+
+	@Reference
+	private RoleLocalService _roleLocalService;
 
 	@Reference
 	private UserLocalService _userLocalService;

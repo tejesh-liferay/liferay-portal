@@ -15,7 +15,7 @@ exports[`CustomEventList should render 1`] = `
         class="container-fluid"
       >
         <ul
-          class="nav-root front-nav navbar-nav"
+          class="nav-root front-nav mr-auto navbar-nav"
           role="tablist"
         >
           <li
@@ -112,12 +112,9 @@ exports[`CustomEventList should render 1`] = `
                   >
                     <svg
                       class="lexicon-icon lexicon-icon-order_arrow_ascending icon-root"
+                      data-file="order_arrow_ascending.svg"
                       role="presentation"
-                    >
-                      <use
-                        href="#order_arrow_ascending"
-                      />
-                    </svg>
+                    />
                   </button>
                 </div>
               </a>
@@ -203,8 +200,7 @@ exports[`CustomEventList should render 1`] = `
                   >
                     <a
                       class="text-truncate"
-                      data-discover="true"
-                      href="/workspace/23/settings/definitions/events/0"
+                      href="/event-definition?eventId=0"
                     >
                       name-0
                     </a>
@@ -219,7 +215,13 @@ exports[`CustomEventList should render 1`] = `
             </td>
             <td
               class="table-cell-expand text-truncate"
-            />
+            >
+              <span
+                class="text-secondary"
+              >
+                –
+              </span>
+            </td>
             <td
               class="text-right"
             />
@@ -239,12 +241,9 @@ exports[`CustomEventList should render 1`] = `
                   >
                     <svg
                       class="lexicon-icon lexicon-icon-ac_block icon-root"
+                      data-file="ac_block.svg"
                       role="presentation"
-                    >
-                      <use
-                        href="#ac_block"
-                      />
-                    </svg>
+                    />
                   </button>
                   <button
                     aria-label="Set to Hide"
@@ -255,12 +254,9 @@ exports[`CustomEventList should render 1`] = `
                   >
                     <svg
                       class="lexicon-icon lexicon-icon-ac_hidden icon-root"
+                      data-file="ac_hidden.svg"
                       role="presentation"
-                    >
-                      <use
-                        href="#ac_hidden"
-                      />
-                    </svg>
+                    />
                   </button>
                 </div>
               </span>
@@ -392,7 +388,7 @@ exports[`CustomEventList should render alert notification 1`] = `
         </span>
         <a
           class="button-root py-0"
-          href="/workspace/23/settings/definitions/events/block-list"
+          href="/event-definitions?tab=block-list"
         >
           View Block List
         </a>
@@ -421,7 +417,7 @@ exports[`CustomEventList should render alert notification 1`] = `
         class="container-fluid"
       >
         <ul
-          class="nav-root front-nav navbar-nav"
+          class="nav-root front-nav mr-auto navbar-nav"
           role="tablist"
         >
           <li
@@ -518,12 +514,9 @@ exports[`CustomEventList should render alert notification 1`] = `
                   >
                     <svg
                       class="lexicon-icon lexicon-icon-order_arrow_ascending icon-root"
+                      data-file="order_arrow_ascending.svg"
                       role="presentation"
-                    >
-                      <use
-                        href="#order_arrow_ascending"
-                      />
-                    </svg>
+                    />
                   </button>
                 </div>
               </a>
@@ -609,8 +602,7 @@ exports[`CustomEventList should render alert notification 1`] = `
                   >
                     <a
                       class="text-truncate"
-                      data-discover="true"
-                      href="/workspace/23/settings/definitions/events/0"
+                      href="/event-definition?eventId=0"
                     >
                       name-0
                     </a>
@@ -625,7 +617,13 @@ exports[`CustomEventList should render alert notification 1`] = `
             </td>
             <td
               class="table-cell-expand text-truncate"
-            />
+            >
+              <span
+                class="text-secondary"
+              >
+                –
+              </span>
+            </td>
             <td
               class="text-right"
             />
@@ -645,12 +643,9 @@ exports[`CustomEventList should render alert notification 1`] = `
                   >
                     <svg
                       class="lexicon-icon lexicon-icon-ac_block icon-root"
+                      data-file="ac_block.svg"
                       role="presentation"
-                    >
-                      <use
-                        href="#ac_block"
-                      />
-                    </svg>
+                    />
                   </button>
                   <button
                     aria-label="Set to Hide"
@@ -661,12 +656,9 @@ exports[`CustomEventList should render alert notification 1`] = `
                   >
                     <svg
                       class="lexicon-icon lexicon-icon-ac_hidden icon-root"
+                      data-file="ac_hidden.svg"
                       role="presentation"
-                    >
-                      <use
-                        href="#ac_hidden"
-                      />
-                    </svg>
+                    />
                   </button>
                 </div>
               </span>

@@ -6,11 +6,8 @@
 package com.liferay.address.service.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
-import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.CountryTitleException;
-import com.liferay.portal.kernel.exception.NoSuchCountryException;
-import com.liferay.portal.kernel.lazy.referencing.LazyReferencingThreadLocal;
 import com.liferay.portal.kernel.model.Address;
 import com.liferay.portal.kernel.model.Country;
 import com.liferay.portal.kernel.model.CountryLocalization;
@@ -26,6 +23,7 @@ import com.liferay.portal.kernel.service.OrganizationLocalService;
 import com.liferay.portal.kernel.service.RegionLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.test.rule.DataGuard;
+import com.liferay.portal.kernel.test.util.CountryTestUtil;
 import com.liferay.portal.kernel.test.util.OrganizationTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
@@ -153,57 +151,15 @@ public class CountryLocalServiceTest {
 	}
 
 	@Test
-	public void testGetOrAddEmptyCountry() throws Exception {
-
-		// Lazy referencing disabled
-
-		try {
-			_countryLocalService.getOrAddEmptyCountry(
-				RandomTestUtil.randomString(), "aa", "aaa",
-				TestPropsValues.getCompanyId(), RandomTestUtil.randomString(),
-				TestPropsValues.getUserId());
-
-			Assert.fail();
-		}
-		catch (NoSuchCountryException noSuchCountryException) {
-			Assert.assertNotNull(noSuchCountryException);
-		}
-
-		// Lazy referencing enabled
-
-		try (SafeCloseable safeCloseable =
-				LazyReferencingThreadLocal.setEnabledWithSafeCloseable(true)) {
-
-			String externalReferenceCode = RandomTestUtil.randomString();
-
-			Country country = _countryLocalService.getOrAddEmptyCountry(
-				externalReferenceCode, "aa", "aaa",
-				TestPropsValues.getCompanyId(), RandomTestUtil.randomString(),
-				TestPropsValues.getUserId());
-
-			Assert.assertEquals(
-				externalReferenceCode, country.getExternalReferenceCode());
-			Assert.assertEquals(
-				WorkflowConstants.STATUS_EMPTY, country.getStatus());
-			Assert.assertEquals(
-				country,
-				_countryLocalService.fetchCountryByExternalReferenceCode(
-					externalReferenceCode, TestPropsValues.getCompanyId()));
-
-			_countryLocalService.deleteCountry(country);
-		}
-	}
-
-	@Test
 	public void testSearchCountries() throws Exception {
 		Country country1 = _addCountry(
-			"a1", "a11", true, RandomTestUtil.randomString() + "_a11");
+			true, RandomTestUtil.randomString() + "_a11");
 
 		String keywords = RandomTestUtil.randomString();
 
-		Country country2 = _addCountry("a2", "a22", true, keywords + "_a22");
-		Country country3 = _addCountry("a3", "a33", true, keywords + "_a33");
-		Country country4 = _addCountry("a4", "a44", false, keywords + "_a44");
+		Country country2 = _addCountry(true, keywords + "_a22");
+		Country country3 = _addCountry(true, keywords + "_a33");
+		Country country4 = _addCountry(false, keywords + "_a44");
 
 		_testSearchCountries(keywords, true, country2, country3);
 		_testSearchCountries(keywords, false, country4);
@@ -219,8 +175,8 @@ public class CountryLocalServiceTest {
 
 	@Test
 	public void testSearchCountriesByISOCodes() throws Exception {
-		String a2 = "a1";
-		String a3 = "a11";
+		String a2 = CountryTestUtil.randomA2(TestPropsValues.getCompanyId());
+		String a3 = CountryTestUtil.randomA3(TestPropsValues.getCompanyId());
 		String number = "aaa";
 
 		Country country = _addCountry(
@@ -236,19 +192,13 @@ public class CountryLocalServiceTest {
 		String keywords = RandomTestUtil.randomString();
 
 		List<Country> expectedCountries = Arrays.asList(
-			_addCountry(
-				"a1", "a11", true, keywords + RandomTestUtil.randomString()),
-			_addCountry(
-				"a2", "a22", true, keywords + RandomTestUtil.randomString()),
-			_addCountry(
-				"a3", "a33", true, keywords + RandomTestUtil.randomString()),
-			_addCountry(
-				"a4", "a44", true, keywords + RandomTestUtil.randomString()),
-			_addCountry(
-				"a5", "a55", true, keywords + RandomTestUtil.randomString()));
+			_addCountry(true, keywords + RandomTestUtil.randomString()),
+			_addCountry(true, keywords + RandomTestUtil.randomString()),
+			_addCountry(true, keywords + RandomTestUtil.randomString()),
+			_addCountry(true, keywords + RandomTestUtil.randomString()),
+			_addCountry(true, keywords + RandomTestUtil.randomString()));
 
-		_addCountry(
-			"a6", "a66", false, keywords + RandomTestUtil.randomString());
+		_addCountry(false, keywords + RandomTestUtil.randomString());
 
 		_assertSearchCountriesPaginationSort(
 			expectedCountries, keywords,
@@ -303,30 +253,34 @@ public class CountryLocalServiceTest {
 	}
 
 	@Test
-	public void testUpdateCountryWithLazyReferencingEnabled() throws Exception {
-		try (SafeCloseable safeCloseable =
-				LazyReferencingThreadLocal.setEnabledWithSafeCloseable(true)) {
+	public void testUpdateCountryWhenStatusIsEmpty() throws Exception {
+		Country country = _addCountry(false, RandomTestUtil.randomString());
 
-			Country country = _countryLocalService.getOrAddEmptyCountry(
-				RandomTestUtil.randomString(), "aa", "aaa",
-				TestPropsValues.getCompanyId(), RandomTestUtil.randomString(),
-				TestPropsValues.getUserId());
+		country.setStatus(WorkflowConstants.STATUS_EMPTY);
 
-			String name = RandomTestUtil.randomString();
-			String number = String.valueOf(RandomTestUtil.nextInt());
+		country = _countryLocalService.updateCountry(country);
 
-			country = _countryLocalService.updateCountry(
-				country.getExternalReferenceCode(), country.getCountryId(),
-				country.getA2(), country.getA3(), true, false, null, name,
-				number, 0D, false, false);
+		String name = RandomTestUtil.randomString();
+		String number = String.valueOf(RandomTestUtil.nextInt());
 
-			Assert.assertEquals(name, country.getName());
-			Assert.assertEquals(number, country.getNumber());
-			Assert.assertEquals(
-				WorkflowConstants.STATUS_APPROVED, country.getStatus());
+		country = _countryLocalService.updateCountry(
+			country.getExternalReferenceCode(), country.getCountryId(),
+			country.getA2(), country.getA3(), true, false, null, name, number,
+			0D, false, false);
 
-			_countryLocalService.deleteCountry(country);
-		}
+		Assert.assertEquals(name, country.getName());
+		Assert.assertEquals(number, country.getNumber());
+		Assert.assertEquals(
+			WorkflowConstants.STATUS_APPROVED, country.getStatus());
+
+		_countryLocalService.deleteCountry(country);
+	}
+
+	private Country _addCountry(boolean active, String name) throws Exception {
+		return _addCountry(
+			CountryTestUtil.randomA2(TestPropsValues.getCompanyId()),
+			CountryTestUtil.randomA3(TestPropsValues.getCompanyId()), active,
+			name, RandomTestUtil.randomString());
 	}
 
 	private Country _addCountry(
@@ -335,17 +289,12 @@ public class CountryLocalServiceTest {
 		throws Exception {
 
 		return _countryLocalService.addCountry(
-			null, "aa", "aaa", true, billingAllowed,
-			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			number, position, shippingAllowed, subjectToVAT, zipRequired,
+			null, CountryTestUtil.randomA2(TestPropsValues.getCompanyId()),
+			CountryTestUtil.randomA3(TestPropsValues.getCompanyId()), true,
+			billingAllowed, RandomTestUtil.randomString(),
+			RandomTestUtil.randomString(), number, position, shippingAllowed,
+			subjectToVAT, zipRequired,
 			ServiceContextTestUtil.getServiceContext());
-	}
-
-	private Country _addCountry(
-			String a2, String a3, boolean active, String name)
-		throws Exception {
-
-		return _addCountry(a2, a3, active, name, RandomTestUtil.randomString());
 	}
 
 	private Country _addCountry(
@@ -384,13 +333,13 @@ public class CountryLocalServiceTest {
 
 		List<Country> actualCountries = baseModelSearchResult.getBaseModels();
 
-		Assert.assertEquals(
-			actualCountries.toString(), end - start, actualCountries.size());
-
 		for (int i = 0; i < (end - start); i++) {
 			Assert.assertEquals(
 				expectedCountries.get(start + i), actualCountries.get(i));
 		}
+
+		Assert.assertEquals(
+			actualCountries.toString(), end - start, actualCountries.size());
 	}
 
 	private void _testSearchCountries(

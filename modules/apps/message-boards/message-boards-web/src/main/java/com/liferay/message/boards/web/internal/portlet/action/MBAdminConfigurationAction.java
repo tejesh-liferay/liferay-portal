@@ -5,6 +5,7 @@
 
 package com.liferay.message.boards.web.internal.portlet.action;
 
+import com.liferay.message.boards.constants.MBConstants;
 import com.liferay.message.boards.constants.MBPortletKeys;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringBundler;
@@ -65,6 +66,11 @@ public class MBAdminConfigurationAction
 	}
 
 	@Override
+	protected String getServiceName() {
+		return MBConstants.SERVICE_NAME;
+	}
+
+	@Override
 	protected void updateMultiValuedKeys(ActionRequest actionRequest) {
 		super.updateMultiValuedKeys(actionRequest);
 
@@ -105,14 +111,15 @@ public class MBAdminConfigurationAction
 					actionRequest,
 					StringBundler.concat("priorityValue", j, "_", languageId));
 
-				if (Validator.isNotNull(name) || Validator.isNotNull(image) ||
-					(value != 0.0)) {
+				if (Validator.isNull(name) && Validator.isNull(image) &&
+					(value == 0.0)) {
 
-					priorities.add(
-						StringBundler.concat(
-							name, StringPool.PIPE, image, StringPool.PIPE,
-							value));
+					continue;
 				}
+
+				priorities.add(
+					StringBundler.concat(
+						name, StringPool.PIPE, image, StringPool.PIPE, value));
 			}
 
 			String preferenceName = _localization.getLocalizedName(

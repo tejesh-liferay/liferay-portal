@@ -36,7 +36,6 @@ import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.WorkflowInstanceLinkLocalService;
 import com.liferay.portal.kernel.systemevent.SystemEvent;
 import com.liferay.portal.kernel.util.Constants;
-import com.liferay.portal.kernel.util.OrderByComparator;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
@@ -259,21 +258,6 @@ public class CommercePriceModifierLocalServiceImpl
 	}
 
 	@Override
-	public void deleteCommercePriceModifiers(long companyId)
-		throws PortalException {
-
-		List<CommercePriceModifier> commercePriceModifiers =
-			commercePriceModifierPersistence.findByCompanyId(companyId);
-
-		for (CommercePriceModifier commercePriceModifier :
-				commercePriceModifiers) {
-
-			commercePriceModifierLocalService.deleteCommercePriceModifier(
-				commercePriceModifier);
-		}
-	}
-
-	@Override
 	public void deleteCommercePriceModifiersByCommercePriceListId(
 			long commercePriceListId)
 		throws PortalException {
@@ -288,36 +272,6 @@ public class CommercePriceModifierLocalServiceImpl
 			commercePriceModifierLocalService.deleteCommercePriceModifier(
 				commercePriceModifier);
 		}
-	}
-
-	@Override
-	public List<CommercePriceModifier> getCommercePriceModifiers(
-		long commercePriceListId) {
-
-		return commercePriceModifierPersistence.findByCommercePriceListId(
-			commercePriceListId);
-	}
-
-	@Override
-	public List<CommercePriceModifier> getCommercePriceModifiers(
-		long commercePriceListId, int start, int end,
-		OrderByComparator<CommercePriceModifier> orderByComparator) {
-
-		return commercePriceModifierPersistence.findByCommercePriceListId(
-			commercePriceListId, start, end, orderByComparator);
-	}
-
-	@Override
-	public List<CommercePriceModifier> getCommercePriceModifiers(
-		long companyId, String target) {
-
-		return commercePriceModifierPersistence.findByC_T(companyId, target);
-	}
-
-	@Override
-	public int getCommercePriceModifiersCount(long commercePriceListId) {
-		return commercePriceModifierPersistence.countByCommercePriceListId(
-			commercePriceListId);
 	}
 
 	@Override

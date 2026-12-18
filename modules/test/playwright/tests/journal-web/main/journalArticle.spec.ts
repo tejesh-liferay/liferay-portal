@@ -3,7 +3,12 @@
  * SPDX-License-Identifier: LGPL-2.1-or-later OR LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06
  */
 
-import {APIResponse, expect as baseExpect, mergeTests} from '@playwright/test';
+import {
+	APIResponse,
+	Frame,
+	expect as baseExpect,
+	mergeTests,
+} from '@playwright/test';
 
 import {apiHelpersTest} from '../../../fixtures/apiHelpersTest';
 import {featureFlagsTest} from '../../../fixtures/featureFlagsTest';
@@ -78,6 +83,13 @@ const expect = baseExpect.extend({
 		pass: response.ok(),
 	}),
 });
+
+const aiCreatorTest = mergeTests(
+	baseTest,
+	featureFlagsTest({
+		'LPD-93786': {enabled: true},
+	})
+);
 
 const assetPublisherDeprecationTest = mergeTests(
 	baseTest,
@@ -259,20 +271,30 @@ baseTest(
 
 		await waitForAlert(page);
 
-		await journalEditArticlePage.goto({siteUrl: site.friendlyUrlPath});
+		try {
+			await journalEditArticlePage.goto({siteUrl: site.friendlyUrlPath});
 
-		await journalEditArticlePage.changeDefaultLanguage('pt_BR');
+			await journalEditArticlePage.changeDefaultLanguage('pt_BR');
 
-		const title = getRandomString();
+			const title = getRandomString();
 
-		await page.waitForTimeout(5000);
+			await page.waitForTimeout(5000);
 
-		await journalEditArticlePage.saveAsDraftWithPermissions(title);
+			await journalEditArticlePage.saveAsDraftWithPermissions(title);
 
-		await waitForAlert(
-			page,
-			`Success:${title} was successfully saved as a draft.`
-		);
+			await waitForAlert(
+				page,
+				`Success:${title} was successfully saved as a draft.`
+			);
+		}
+		finally {
+			await systemSettingsPage.goToSystemSetting(
+				'Web Content',
+				'Administration'
+			);
+
+			await systemSettingsPage.resetToDefaultValues();
+		}
 	}
 );
 
@@ -778,7 +800,7 @@ baseTest(
 		await journalPage.changeView('Table');
 
 		await expect(
-			page.getByRole('cell', {name: 'Description'})
+			page.getByRole('columnheader', {name: 'Description'})
 		).toBeVisible();
 
 		await page
@@ -805,9 +827,9 @@ baseTest(
 
 		await journalPage.goto(site.friendlyUrlPath);
 
-		await expect(page.getByRole('cell', {name: 'Description'})).toHaveCount(
-			0
-		);
+		await expect(
+			page.getByRole('columnheader', {name: 'Description'})
+		).toHaveCount(0);
 	}
 );
 
@@ -2087,7 +2109,7 @@ baseTest(
 	}
 );
 
-baseTest(
+aiCreatorTest(
 	'LPD-6800 Create AI Image option visible from Item Selector',
 	async ({journalEditArticlePage, page, site}) => {
 		await journalEditArticlePage.goto({siteUrl: site.friendlyUrlPath});
@@ -2453,6 +2475,187 @@ ckeditor4Test(
 			.getAttribute('data-fileentryid');
 
 		await expect(moonImageFileEntryId).not.toBe(satelliteImageFileEntryId);
+	}
+);
+
+ckeditor4Test(
+	'Reset translation restores the default language value of a required rich text field',
+	{tag: '@LPD-109677'},
+	async ({apiHelpers, journalEditArticlePage, journalPage, page, site}) => {
+		const richTextFieldName = 'RichText';
+
+		const structure = await apiHelpers.dataEngine.createStructure(
+			site.id,
+			getDataStructureDefinition({
+				defaultLanguageId: 'en_US',
+				fields: [
+					{
+						fieldType: 'rich_text',
+						name: richTextFieldName,
+						required: true,
+					},
+				],
+				name: getRandomString(),
+			})
+		);
+
+		const defaultValue = getRandomString();
+		const title = getRandomString();
+		const translatedValue = getRandomString();
+
+		await apiHelpers.headlessDelivery.postStructuredContent({
+			contentFields: [
+				{
+					contentFieldValue: {data: `<p>${defaultValue}</p>`},
+					contentFieldValue_i18n: {
+						'ca-ES': {data: `<p>${translatedValue}</p>`},
+						'en-US': {data: `<p>${defaultValue}</p>`},
+					},
+					name: richTextFieldName,
+				},
+			],
+			contentStructureId: Number(structure.id),
+			datePublished: null,
+			siteId: site.id,
+			title,
+			title_i18n: {'ca-ES': title, 'en-US': title},
+		});
+
+		await journalPage.goto(site.friendlyUrlPath);
+
+		await journalEditArticlePage.editArticle(title);
+
+		const richTextEditable = page
+			.locator(`[data-field-name="${richTextFieldName}"]`)
+			.frameLocator('iframe')
+			.getByRole('textbox', {name: richTextFieldName});
+
+		await expect(richTextEditable).toHaveText(defaultValue);
+
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: page.getByRole('option', {
+				name: 'Catalan Language: Translated',
+			}),
+			trigger: page.getByRole('combobox', {name: 'Select a language'}),
+		});
+
+		await expect(richTextEditable).toHaveText(translatedValue);
+
+		await page.getByLabel('Translation Options').click();
+
+		await page.getByRole('button', {name: 'Reset Translation'}).click();
+
+		await page.getByRole('button', {name: 'Delete'}).click();
+
+		await expect(richTextEditable).toHaveText(defaultValue);
+	}
+);
+
+ckeditor4Test(
+	'Reset translation removes the translation of a Rich Text field',
+	{tag: '@LPD-111320'},
+	async ({apiHelpers, journalEditArticlePage, journalPage, page, site}) => {
+		const richTextFieldName = 'RichText';
+
+		const structure = await apiHelpers.dataEngine.createStructure(
+			site.id,
+			getDataStructureDefinition({
+				defaultLanguageId: 'en_US',
+				fields: [
+					{
+						fieldType: 'rich_text',
+						name: richTextFieldName,
+						required: true,
+					},
+				],
+				name: getRandomString(),
+			})
+		);
+
+		const defaultValue = getRandomString();
+		const title = getRandomString();
+
+		await apiHelpers.headlessDelivery.postStructuredContent({
+			contentFields: [
+				{
+					contentFieldValue: {data: `<p>${defaultValue}</p>`},
+					contentFieldValue_i18n: {
+						'ca-ES': {data: `<p>${getRandomString()}</p>`},
+						'en-US': {data: `<p>${defaultValue}</p>`},
+					},
+					name: richTextFieldName,
+				},
+			],
+			contentStructureId: Number(structure.id),
+			datePublished: null,
+			siteId: site.id,
+			title,
+			title_i18n: {'ca-ES': title, 'en-US': title},
+		});
+
+		await journalPage.goto(site.friendlyUrlPath);
+
+		await journalEditArticlePage.editArticle(title);
+
+		const translationButton = page.getByRole('combobox', {
+			name: 'Select a language',
+		});
+
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: page.getByRole('option', {
+				name: 'Catalan Language: Translated',
+			}),
+			trigger: translationButton,
+		});
+
+		await page.getByLabel('Translation Options').click();
+
+		await page.getByRole('button', {name: 'Reset Translation'}).click();
+
+		await page.getByRole('button', {name: 'Delete'}).click();
+
+		const richTextEditable = page
+			.locator(`[data-field-name="${richTextFieldName}"]`)
+			.frameLocator('iframe')
+			.getByRole('textbox', {name: richTextFieldName});
+
+		await expect(richTextEditable).toHaveText(defaultValue);
+
+		await page.waitForLoadState('networkidle');
+
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: page.getByRole('option', {
+				name: 'English Language: Default',
+			}),
+			trigger: translationButton,
+		});
+
+		await clickAndExpectToBeVisible({
+			autoClick: true,
+			target: page.getByRole('option', {
+				name: 'Catalan Language: Not Translated',
+			}),
+			trigger: translationButton,
+		});
+
+		await expect(richTextEditable).toHaveText(defaultValue);
+
+		await journalEditArticlePage.publishArticle(true);
+
+		await waitForAlert(page, `Success:${title} was updated successfully.`);
+
+		await journalEditArticlePage.editArticle(title);
+
+		await clickAndExpectToBeVisible({
+			autoClick: false,
+			target: page.getByRole('option', {
+				name: 'Catalan Language: Not Translated',
+			}),
+			trigger: translationButton,
+		});
 	}
 );
 
@@ -3235,5 +3438,191 @@ baseTest(
 		await journalEditArticlePage.previewButton.scrollIntoViewIfNeeded();
 
 		await expect(journalEditArticlePage.previewButton).toBeDisabled();
+	}
+);
+
+baseTest(
+	'Display Page Preview does not create a draft when nothing changed',
+	{
+		tag: '@LPD-113833',
+	},
+	async ({displayPageTemplatesPage, journalEditArticlePage, page, site}) => {
+		const articleTitle = getRandomString();
+		const displayPageTemplateName = getRandomString();
+
+		await displayPageTemplatesPage.goto(site.friendlyUrlPath);
+
+		await displayPageTemplatesPage.createTemplate({
+			contentSubtype: 'Basic Web Content',
+			contentType: 'Web Content Article',
+			name: displayPageTemplateName,
+		});
+
+		await journalEditArticlePage.goto({siteUrl: site.friendlyUrlPath});
+
+		await journalEditArticlePage.fillTitle(articleTitle);
+
+		await journalEditArticlePage.selectSpecificDisplayPage(
+			displayPageTemplateName
+		);
+
+		await journalEditArticlePage.publishArticle();
+
+		const articleRow = page
+			.getByTestId('row')
+			.filter({hasText: articleTitle});
+
+		await articleRow.getByRole('link', {name: articleTitle}).click();
+
+		const previewAndGoBack = async () => {
+			await journalEditArticlePage.openFieldSet(
+				'Display Page',
+				'displayPage'
+			);
+
+			await clickAndExpectToBeVisible({
+				target: page.getByRole('heading', {name: 'Preview'}),
+				trigger: journalEditArticlePage.previewButton,
+			});
+
+			await page
+				.getByRole('dialog')
+				.getByLabel('Close', {exact: true})
+				.click();
+
+			await page.goBack();
+		};
+
+		await previewAndGoBack();
+
+		await expect(articleRow).toContainText('Approved');
+		await expect(articleRow).not.toContainText('Draft');
+
+		const updatedArticleTitle = getRandomString();
+
+		await articleRow.getByRole('link', {name: articleTitle}).click();
+
+		await journalEditArticlePage.fillTitle(updatedArticleTitle);
+
+		await previewAndGoBack();
+
+		await expect(
+			page.getByTestId('row').filter({hasText: updatedArticleTitle})
+		).toContainText('Draft');
+	}
+);
+
+baseTest(
+	'Ensure selecting a web content notifies the opener with the given event name',
+	{
+		tag: '@LPD-119252',
+	},
+	async ({apiHelpers, journalEditArticlePage, page, site}) => {
+		const eventName = `it's ${getRandomString()}`;
+		const fieldName = 'WebContentSelector';
+		const structureName = getRandomString();
+		const webContentTitle = getRandomString();
+
+		await baseTest.step(
+			'Create a structure with a web content field and a web content',
+			async () => {
+				await apiHelpers.dataEngine.createStructure(
+					site.id,
+					getDataStructureDefinition({
+						defaultLanguageId: 'en_US',
+						fields: [
+							{fieldType: 'journal_article', name: fieldName},
+						],
+						name: structureName,
+					})
+				);
+
+				await apiHelpers.jsonWebServicesJournal.addWebContent({
+					ddmStructureId:
+						await getBasicWebContentStructureId(apiHelpers),
+					groupId: site.id,
+					titleMap: {en_US: webContentTitle},
+				});
+			}
+		);
+
+		const iframe = page.locator('iframe[title="Web Content"]');
+
+		let itemSelectorFrame: Frame;
+		let itemSelectorURL: URL;
+
+		await baseTest.step(
+			'Open the web content item selector with the event name',
+			async () => {
+				await journalEditArticlePage.goto({
+					siteUrl: site.friendlyUrlPath,
+					structureName,
+				});
+
+				await page
+					.getByTestId(fieldName)
+					.getByRole('button', {name: 'Select'})
+					.click();
+
+				await expect(iframe).toHaveAttribute('src', /\/select\//);
+
+				itemSelectorURL = new URL(
+					await iframe.getAttribute('src'),
+					page.url()
+				);
+
+				const pathSegments = itemSelectorURL.pathname.split('/');
+
+				pathSegments[pathSegments.length - 1] =
+					encodeURIComponent(eventName);
+
+				itemSelectorURL.pathname = pathSegments.join('/');
+
+				itemSelectorURL.searchParams.set(
+					'_com_liferay_item_selector_web_portlet_ItemSelectorPortlet_displayStyle',
+					'icon'
+				);
+
+				await page.evaluate((itemSelectedEventName) => {
+					Liferay.once(itemSelectedEventName, (event) => {
+						(window as any).selectedWebContent = event.data.value;
+					});
+				}, eventName);
+
+				itemSelectorFrame = await (
+					await iframe.elementHandle()
+				).contentFrame();
+
+				await itemSelectorFrame.goto(itemSelectorURL.toString());
+			}
+		);
+
+		await baseTest.step(
+			'Ensure the selected web content is sent with the event name',
+			async () => {
+				await page
+					.frameLocator('iframe[title="Web Content"]')
+					.getByText(webContentTitle)
+					.click();
+
+				await expect.soft
+					.poll(() =>
+						page.evaluate(() => (window as any).selectedWebContent)
+					)
+					.toContain(webContentTitle);
+			}
+		);
+
+		await baseTest.step(
+			'Show the web content as a list again',
+			async () => {
+				itemSelectorURL.searchParams.set(
+					'_com_liferay_item_selector_web_portlet_ItemSelectorPortlet_displayStyle',
+					'descriptive'
+				);
+
+				await page.request.get(itemSelectorURL.toString());
+			}
+		);
 	}
 );

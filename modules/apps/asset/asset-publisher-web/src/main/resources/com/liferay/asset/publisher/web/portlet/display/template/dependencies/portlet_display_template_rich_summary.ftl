@@ -48,7 +48,7 @@
 
 				${htmlUtil.escape(assetRenderer.getSummary(renderRequest, renderResponse))}
 
-				<a href="${viewURL}"><@liferay.language key="read-more" /><span class="hide-accessible sr-only"><@liferay.language key="about" />${entryTitle}</span> &raquo;</a>
+				<a href="${viewURL}"><@liferay.language key="read-more" /><span class="hide-accessible sr-only"><@liferay.language key="about[preposition]" />${entryTitle}</span> &raquo;</a>
 			</div>
 
 			<@getRatings />
@@ -113,7 +113,7 @@
 			<#assign dateFormat = "dd MMM yyyy - HH:mm:ss" />
 
 			<#if stringUtil.equals(fieldName, "author")>
-				<@liferay.language key="by" /> ${htmlUtil.escape(portalUtil.getUserName(assetRenderer.getUserId(), assetRenderer.getUserName()))}
+				<@liferay.language key="by" /> ${htmlUtil.escape(assetRenderer.getUserName())}
 			<#elseif stringUtil.equals(fieldName, "categories")>
 				<@liferay_asset["asset-categories-summary"]
 					className=entry.getClassName()

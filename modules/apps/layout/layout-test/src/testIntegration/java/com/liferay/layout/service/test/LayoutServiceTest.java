@@ -15,6 +15,7 @@ import com.liferay.layout.test.util.LayoutTestUtil;
 import com.liferay.petra.lang.SafeCloseable;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.change.tracking.CTCollectionThreadLocal;
+import com.liferay.portal.kernel.exception.NoSuchLayoutException;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.model.LayoutConstants;
@@ -93,6 +94,42 @@ public class LayoutServiceTest {
 	}
 
 	@Test
+	@TestInfo("LPD-110123")
+	public void testAddLayoutWithoutPermissions() throws Exception {
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		Group group = GroupTestUtil.addGroup();
+
+		Layout groupLayout = LayoutTestUtil.addTypeContentLayout(group);
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+		User user = UserTestUtil.addUser();
+
+		_roleLocalService.addUserRole(user.getUserId(), role.getRoleId());
+
+		RoleTestUtil.addResourcePermission(
+			role, Group.class.getName(), ResourceConstants.SCOPE_GROUP,
+			String.valueOf(group.getGroupId()), ActionKeys.ADD_LAYOUT);
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			Assert.assertThrows(
+				NoSuchLayoutException.class,
+				() -> _addLayout(group.getGroupId(), layout.getPlid()));
+			Assert.assertThrows(
+				PrincipalException.MustHavePermission.class,
+				() -> _addLayout(group.getGroupId(), groupLayout.getPlid()));
+		}
+
+		Assert.assertEquals(
+			draftLayout,
+			_layoutLocalService.fetchDraftLayout(layout.getPlid()));
+	}
+
+	@Test
 	public void testAddPortletsToPrivateLayout() throws Exception {
 		_testAddPortletsToLayout(true);
 	}
@@ -110,6 +147,81 @@ public class LayoutServiceTest {
 	@Test
 	public void testAddPublicLayout() throws Exception {
 		_assertAddLayout(false);
+	}
+
+	@Test
+	@TestInfo("LPD-110123")
+	public void testConvertEmptyLayoutWithoutPermissions() throws Exception {
+		Layout layout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		Layout draftLayout = layout.fetchDraftLayout();
+
+		Group group = GroupTestUtil.addGroup();
+
+		Layout emptyLayout = LayoutTestUtil.addTypeEmptyLayout(group);
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+		User user = UserTestUtil.addUser();
+
+		_roleLocalService.addUserRole(user.getUserId(), role.getRoleId());
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			emptyLayout.getCompanyId(), Layout.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(emptyLayout.getPlid()), role.getRoleId(),
+			new String[] {ActionKeys.UPDATE});
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			Assert.assertThrows(
+				NoSuchLayoutException.class,
+				() -> _layoutService.convertEmptyLayout(
+					emptyLayout.getPlid(), emptyLayout.getNameMap(),
+					LayoutConstants.TYPE_CONTENT,
+					_portal.getClassNameId(Layout.class), layout.getPlid(),
+					null,
+					ServiceContextTestUtil.getServiceContext(
+						group, user.getUserId())));
+		}
+
+		Assert.assertEquals(
+			draftLayout,
+			_layoutLocalService.fetchDraftLayout(layout.getPlid()));
+	}
+
+	@Test(expected = PrincipalException.class)
+	public void testCopyLayoutContentWithoutPermissions() throws Exception {
+		Layout sourceLayout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		_removeResourcePermission(sourceLayout);
+
+		Layout controlPanelLayout = _layoutLocalService.createLayout(
+			sourceLayout.getPlid());
+
+		controlPanelLayout.setGroupId(sourceLayout.getGroupId());
+		controlPanelLayout.setCompanyId(sourceLayout.getCompanyId());
+		controlPanelLayout.setType(LayoutConstants.TYPE_CONTROL_PANEL);
+
+		Layout targetLayout = LayoutTestUtil.addTypeContentLayout(_group);
+
+		User user = UserTestUtil.addUser();
+
+		Role role = RoleTestUtil.addRole(RoleConstants.TYPE_REGULAR);
+
+		_roleLocalService.addUserRole(user.getUserId(), role.getRoleId());
+
+		_resourcePermissionLocalService.setResourcePermissions(
+			targetLayout.getCompanyId(), Layout.class.getName(),
+			ResourceConstants.SCOPE_INDIVIDUAL,
+			String.valueOf(targetLayout.getPlid()), role.getRoleId(),
+			new String[] {ActionKeys.UPDATE});
+
+		try (ContextUserReplace contextUserReplace = new ContextUserReplace(
+				user)) {
+
+			_layoutService.copyLayoutContent(controlPanelLayout, targetLayout);
+		}
 	}
 
 	@Test(expected = PrincipalException.class)
@@ -369,9 +481,10 @@ public class LayoutServiceTest {
 			String[] tempFileNames = _layoutService.getTempFileNames(
 				_group.getGroupId(), folderName);
 
+			Assert.assertEquals(fileName, tempFileNames[0]);
+
 			Assert.assertEquals(
 				Arrays.toString(tempFileNames), 1, tempFileNames.length);
-			Assert.assertEquals(fileName, tempFileNames[0]);
 		}
 		finally {
 			_ctCollectionLocalService.deleteCTCollection(ctCollection);
@@ -513,6 +626,17 @@ public class LayoutServiceTest {
 
 		Assert.assertFalse(
 			typeSettings, typeSettings.contains(FragmentPortletKeys.FRAGMENT));
+	}
+
+	private Layout _addLayout(long groupId, long classPK) throws Exception {
+		return _layoutService.addLayout(
+			null, groupId, false, LayoutConstants.DEFAULT_PARENT_LAYOUT_ID,
+			_portal.getClassNameId(Layout.class), classPK,
+			RandomTestUtil.randomLocaleStringMap(), null, null, null, null,
+			LayoutConstants.TYPE_CONTENT, StringPool.BLANK, false, true, null,
+			null,
+			ServiceContextTestUtil.getServiceContext(
+				groupId, TestPropsValues.getUserId()));
 	}
 
 	private String _addPortletToLayout(

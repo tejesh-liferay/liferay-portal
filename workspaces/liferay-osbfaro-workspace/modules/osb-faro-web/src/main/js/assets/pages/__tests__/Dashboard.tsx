@@ -1,12 +1,9 @@
 import AssetDashboard from '../Dashboard';
 import mockStore from 'test/mock-store';
 import React from 'react';
-import {MemoryRouter} from 'react-router-dom';
 import {Provider} from 'react-redux';
 import {render, screen} from '@testing-library/react';
-import {useLDPEnabled} from 'shared/hooks/useLDPEnabled';
-
-jest.unmock('react-dom');
+import {WorkspacePage} from 'test/mock-page-context';
 
 jest.mock('shared/components/download-report/DownloadCSVReport', () => ({
 	__esModule: true,
@@ -37,7 +34,16 @@ jest.mock('route-middleware/BundleRouter', () => ({
 
 jest.mock('shared/components/AccountDropdown', () => ({
 	__esModule: true,
-	default: () => <div data-testid="account-dropdown" />,
+	default: ({
+		rangeQueryValues,
+	}: {
+		rangeQueryValues?: Record<string, string | null>;
+	}) => (
+		<div
+			data-range-key={rangeQueryValues?.rangeKey}
+			data-testid="account-dropdown"
+		/>
+	),
 }));
 
 jest.mock('shared/components/SegmentDropdown', () => ({
@@ -75,14 +81,10 @@ jest.mock('shared/hooks/useQueryRangeSelectors', () => ({
 	useQueryRangeSelectors: () => ({rangeKey: '30'}),
 }));
 
-jest.mock('shared/hooks/useLDPEnabled', () => ({
-	useLDPEnabled: jest.fn(),
-}));
-
 const renderDashboard = (tabId?: string, slug = 'blogs') =>
 	render(
-		<Provider store={mockStore()}>
-			<MemoryRouter>
+		<WorkspacePage ldpEnabled>
+			<Provider store={mockStore()}>
 				<AssetDashboard
 					className=""
 					router={
@@ -100,15 +102,13 @@ const renderDashboard = (tabId?: string, slug = 'blogs') =>
 							query: {},
 						} as any
 					}
+					tabId={tabId ?? 'page'}
 				/>
-			</MemoryRouter>
-		</Provider>
+			</Provider>
+		</WorkspacePage>
 	);
 
 describe('AssetDashboard', () => {
-	beforeEach(() => {
-		(useLDPEnabled as jest.Mock).mockReturnValue(true);
-	});
 
 	// The sub headers used to be chosen by comparing the matched route against
 	// a per asset type constant. They key off the tab instead, so that one
@@ -120,6 +120,15 @@ describe('AssetDashboard', () => {
 		expect(screen.getByTestId('account-dropdown')).toBeInTheDocument();
 		expect(screen.getByTestId('download-pdf')).toBeInTheDocument();
 		expect(screen.queryByTestId('download-csv')).toBeNull();
+	});
+
+	it('scopes the account filter to the selected range', () => {
+		renderDashboard();
+
+		expect(screen.getByTestId('account-dropdown')).toHaveAttribute(
+			'data-range-key',
+			'30'
+		);
 	});
 
 	it('shows an unscoped segment filter on the accounts tab', () => {

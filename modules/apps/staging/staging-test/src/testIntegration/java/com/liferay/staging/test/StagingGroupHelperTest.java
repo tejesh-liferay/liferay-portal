@@ -17,14 +17,11 @@ import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.model.Layout;
-import com.liferay.portal.kernel.service.CompanyLocalService;
-import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.GroupLocalServiceUtil;
 import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.service.persistence.GroupUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.Sync;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.CompanyTestUtil;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.PropsValuesTestUtil;
@@ -48,8 +45,6 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
-import org.osgi.service.component.runtime.ServiceComponentRuntime;
-
 /**
  * @author Akos Thurzo
  */
@@ -62,8 +57,7 @@ public class StagingGroupHelperTest {
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@Before
 	public void setUp() throws Exception {
@@ -1002,12 +996,6 @@ public class StagingGroupHelperTest {
 	private static final Log _log = LogFactoryUtil.getLog(
 		StagingGroupHelperTest.class);
 
-	@Inject
-	private CompanyLocalService _companyLocalService;
-
-	@Inject
-	private GroupLocalService _groupLocalService;
-
 	private Group _localLiveGroup;
 	private Group _localLiveScopeGroup;
 	private Group _localStagingGroup;
@@ -1017,9 +1005,6 @@ public class StagingGroupHelperTest {
 	private Group _remoteLiveScopeGroup;
 	private Group _remoteStagingGroup;
 	private Group _remoteStagingScopeGroup;
-
-	@Inject
-	private ServiceComponentRuntime _serviceComponentRuntime;
 
 	@Inject
 	private StagingGroupHelper _stagingGroupHelper;

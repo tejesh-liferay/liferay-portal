@@ -211,7 +211,7 @@ public abstract class BaseOrderRuleAccountGroupResourceImpl
 	 * curl -X 'GET' 'http://localhost:8080/o/headless-commerce-admin-order/v1.0/order-rules/{id}/order-rule-account-groups'  -u 'test@liferay.com:test'
 	 */
 	@io.swagger.v3.oas.annotations.Operation(
-		description = "Nested field (OrderRule.orderRuleAccountGroups): paginated list of account groups linked to order rule by ID."
+		description = "Nested field (OrderRule.orderRuleAccountGroup): paginated list of account groups linked to order rule by ID."
 	)
 	@io.swagger.v3.oas.annotations.Parameters(
 		value = {
@@ -410,11 +410,13 @@ public abstract class BaseOrderRuleAccountGroupResourceImpl
 			"createStrategy", "INSERT");
 
 		if (StringUtil.equalsIgnoreCase(createStrategy, "INSERT")) {
-			if (parameters.containsKey("externalReferenceCode")) {
+			Serializable externalReferenceCode = parameters.get(
+				"externalReferenceCode");
+
+			if (externalReferenceCode != null) {
 				orderRuleAccountGroupUnsafeFunction = orderRuleAccountGroup ->
 					postOrderRuleByExternalReferenceCodeOrderRuleAccountGroup(
-						(String)parameters.get("externalReferenceCode"),
-						orderRuleAccountGroup);
+						(String)externalReferenceCode, orderRuleAccountGroup);
 			}
 			else {
 				throw new NotSupportedException(
@@ -1122,4 +1124,4 @@ public abstract class BaseOrderRuleAccountGroupResourceImpl
 		LogFactoryUtil.getLog(BaseOrderRuleAccountGroupResourceImpl.class);
 
 }
-// LIFERAY-REST-BUILDER-HASH:64677832
+// LIFERAY-REST-BUILDER-HASH:-1976660912

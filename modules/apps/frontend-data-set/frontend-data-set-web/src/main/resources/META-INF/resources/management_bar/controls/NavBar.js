@@ -76,9 +76,7 @@ function NavBar({creationMenu, showFilters, showSearch}) {
 					</ManagementToolbar.Item>
 				)}
 
-				{Liferay.FeatureFlags['LPS-164563'] && snapshotsEnabled && (
-					<SnapshotsControls />
-				)}
+				{snapshotsEnabled && <SnapshotsControls />}
 
 				{views?.length > 1 && (
 					<ManagementToolbar.Item>
@@ -105,7 +103,6 @@ function NavBar({creationMenu, showFilters, showSearch}) {
 NavBar.propTypes = {
 	creationMenu: PropTypes.shape({
 		primaryItems: PropTypes.array,
-		secondaryItems: PropTypes.array,
 	}),
 	showFilters: PropTypes.bool,
 	showSearch: PropTypes.bool,

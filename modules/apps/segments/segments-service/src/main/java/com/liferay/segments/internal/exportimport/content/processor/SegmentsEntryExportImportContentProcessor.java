@@ -25,7 +25,7 @@ import com.liferay.segments.criteria.CriteriaSerializer;
 import com.liferay.segments.criteria.contributor.SegmentsCriteriaContributor;
 import com.liferay.segments.criteria.contributor.SegmentsCriteriaContributorRegistry;
 import com.liferay.segments.field.customizer.SegmentsFieldCustomizerRegistry;
-import com.liferay.segments.internal.odata.entity.EntityModelFieldMapper;
+import com.liferay.segments.internal.odata.entity.EntityModelFieldMapperUtil;
 import com.liferay.segments.internal.odata.filter.expression.ExportExpressionVisitorImpl;
 import com.liferay.segments.internal.odata.filter.expression.ImportExpressionVisitorImpl;
 import com.liferay.segments.model.SegmentsEntry;
@@ -130,7 +130,7 @@ public class SegmentsEntryExportImportContentProcessor
 				new ExportExpressionVisitorImpl(
 					portletDataContext, stagedModel,
 					segmentsCriteriaContributor.getEntityModel(),
-					_entityModelFieldMapper, _segmentsFieldCustomizerRegistry));
+					_segmentsFieldCustomizerRegistry));
 		}
 
 		return CriteriaSerializer.serialize(criteria);
@@ -139,41 +139,28 @@ public class SegmentsEntryExportImportContentProcessor
 	private String _replaceExportExpandoColumnReferences(String content) {
 		Matcher matcher = _exportCustomFieldPattern.matcher(content);
 
-		StringBuffer sb = null;
+		return matcher.replaceAll(
+			matchResult -> {
+				String expandoColumnId = matchResult.group(1);
 
-		while (matcher.find()) {
-			if (sb == null) {
-				sb = new StringBuffer(content.length());
-			}
+				ExpandoColumn expandoColumn =
+					_expandoColumnLocalService.fetchExpandoColumn(
+						GetterUtil.getLong(expandoColumnId));
 
-			String expandoColumnId = matcher.group(1);
+				if (expandoColumn == null) {
+					return Matcher.quoteReplacement(matchResult.group());
+				}
 
-			ExpandoColumn expandoColumn =
-				_expandoColumnLocalService.fetchExpandoColumn(
-					GetterUtil.getLong(expandoColumnId));
+				StagedExpandoColumn stagedExpandoColumn =
+					ModelAdapterUtil.adapt(
+						expandoColumn, ExpandoColumn.class,
+						StagedExpandoColumn.class);
 
-			if (expandoColumn == null) {
-				continue;
-			}
+				String uuid = stagedExpandoColumn.getUuid();
 
-			StagedExpandoColumn stagedExpandoColumn = ModelAdapterUtil.adapt(
-				expandoColumn, ExpandoColumn.class, StagedExpandoColumn.class);
-
-			String uuid = stagedExpandoColumn.getUuid();
-
-			matcher.appendReplacement(
-				sb,
-				Matcher.quoteReplacement(
-					"customField\\/_" + uuid.replaceAll(" ", "_")));
-		}
-
-		if (sb != null) {
-			matcher.appendTail(sb);
-
-			content = sb.toString();
-		}
-
-		return content;
+				return Matcher.quoteReplacement(
+					"customField\\/_" + uuid.replaceAll(" ", "_"));
+			});
 	}
 
 	private String _replaceImportExpandoColumnReferences(
@@ -181,44 +168,32 @@ public class SegmentsEntryExportImportContentProcessor
 
 		Matcher matcher = _importCustomFieldPattern.matcher(content);
 
-		StringBuffer sb = null;
+		return matcher.replaceAll(
+			matchResult -> {
+				String className = matchResult.group(1);
+				String name = matchResult.group(3);
+				String tableName = matchResult.group(2);
 
-		while (matcher.find()) {
-			if (sb == null) {
-				sb = new StringBuffer(content.length());
-			}
+				ExpandoColumn expandoColumn =
+					_expandoColumnLocalService.getColumn(
+						companyId, className, tableName, name);
 
-			String className = matcher.group(1);
-			String name = matcher.group(3);
-			String tableName = matcher.group(2);
+				if (expandoColumn == null) {
+					expandoColumn = _expandoColumnLocalService.getColumn(
+						companyId, className, tableName,
+						name.replaceAll("_", " "));
+				}
 
-			ExpandoColumn expandoColumn = _expandoColumnLocalService.getColumn(
-				companyId, className, tableName, name);
+				if (expandoColumn == null) {
+					return Matcher.quoteReplacement(matchResult.group());
+				}
 
-			if (expandoColumn == null) {
-				expandoColumn = _expandoColumnLocalService.getColumn(
-					companyId, className, tableName, name.replaceAll("_", " "));
-			}
+				String fieldName =
+					EntityModelFieldMapperUtil.getExpandoColumnEntityFieldName(
+						expandoColumn);
 
-			if (expandoColumn == null) {
-				continue;
-			}
-
-			String fieldName =
-				_entityModelFieldMapper.getExpandoColumnEntityFieldName(
-					expandoColumn);
-
-			matcher.appendReplacement(
-				sb, Matcher.quoteReplacement("customField\\/" + fieldName));
-		}
-
-		if (sb != null) {
-			matcher.appendTail(sb);
-
-			content = sb.toString();
-		}
-
-		return content;
+				return Matcher.quoteReplacement("customField\\/" + fieldName);
+			});
 	}
 
 	private String _replaceImportSegmentsEntryReferences(
@@ -253,7 +228,7 @@ public class SegmentsEntryExportImportContentProcessor
 				new ImportExpressionVisitorImpl(
 					portletDataContext,
 					segmentsCriteriaContributor.getEntityModel(),
-					_entityModelFieldMapper, criterion.getFilterString(),
+					criterion.getFilterString(),
 					_segmentsFieldCustomizerRegistry));
 
 			segmentsCriteriaContributor.contribute(
@@ -265,12 +240,9 @@ public class SegmentsEntryExportImportContentProcessor
 	}
 
 	private static final Pattern _exportCustomFieldPattern = Pattern.compile(
-		"customField\\\\/_(\\d+)_[^ ]+");
+		"customField\\\\/_(\\d+)_[^ ,)]+");
 	private static final Pattern _importCustomFieldPattern = Pattern.compile(
-		"customField\\\\/_([\\w\\.]+)#([\\w]+)#([^ ]+)");
-
-	@Reference
-	private EntityModelFieldMapper _entityModelFieldMapper;
+		"customField\\\\/_([\\w\\.]+)#([\\w]+)#([^ ,)]+)");
 
 	@Reference
 	private ExpandoColumnLocalService _expandoColumnLocalService;

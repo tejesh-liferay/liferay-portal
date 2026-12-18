@@ -1,19 +1,20 @@
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLink from '@clayui/link';
 import InterestDetails from 'shared/components/InterestDetails';
 import React from 'react';
-import {pickBy} from 'lodash';
+import {isString, pickBy} from 'lodash';
 import {Router} from 'shared/types';
-import {Routes, setUriQueryValues, toRoute} from 'shared/util/router';
-import {useParams} from 'react-router-dom';
 import {useQueryRangeSelectors} from 'shared/hooks/useQueryRangeSelectors';
+import {setUriQueryValues} from 'shared/util/url';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 interface IInterestDetailsProps extends React.HTMLAttributes<HTMLDivElement> {
 	router: Router;
 }
 
 const InterestDetailsPage: React.FC<IInterestDetailsProps> = ({router}) => {
-	const {channelId, groupId} = useParams();
+	const {siteInterestsURL} = usePageConfig();
+
 	const rangeSelectors = useQueryRangeSelectors();
 	const {accountId, accountName, segmentId, segmentName} = router.query;
 
@@ -27,18 +28,17 @@ const InterestDetailsPage: React.FC<IInterestDetailsProps> = ({router}) => {
 							button
 							displayType="secondary"
 							href={setUriQueryValues(
-								pickBy({
-									accountId,
-									accountName,
-									segmentId,
-									segmentName,
-									...rangeSelectors,
-								}),
-
-								toRoute(Routes.SITES_INTERESTS, {
-									channelId,
-									groupId,
-								})
+								pickBy(
+									{
+										accountId,
+										accountName,
+										segmentId,
+										segmentName,
+										...rangeSelectors,
+									},
+									isString
+								),
+								siteInterestsURL
 							)}
 						>
 							<ClayIcon

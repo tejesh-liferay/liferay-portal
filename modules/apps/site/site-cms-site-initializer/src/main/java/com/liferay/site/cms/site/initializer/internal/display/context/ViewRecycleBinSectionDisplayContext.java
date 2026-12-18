@@ -14,6 +14,7 @@ import com.liferay.headless.asset.library.resource.v1_0.AssetLibraryResource;
 import com.liferay.object.model.ObjectEntryFolder;
 import com.liferay.object.service.ObjectDefinitionService;
 import com.liferay.object.service.ObjectEntryFolderLocalService;
+import com.liferay.osgi.service.tracker.collections.list.ServiceTrackerList;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringUtil;
@@ -37,6 +38,7 @@ import com.liferay.portal.search.rest.dto.v1_0.SearchResult;
 import com.liferay.portal.search.rest.resource.v1_0.SearchResultResource;
 import com.liferay.portal.vulcan.pagination.Page;
 import com.liferay.portal.vulcan.pagination.Pagination;
+import com.liferay.site.cms.site.initializer.contributor.CMSSectionTypeContributor;
 import com.liferay.site.cms.site.initializer.internal.util.ActionUtil;
 import com.liferay.translation.exporter.TranslationInfoItemFieldValuesExporterRegistry;
 import com.liferay.trash.TrashHelper;
@@ -54,6 +56,8 @@ public class ViewRecycleBinSectionDisplayContext
 
 	public ViewRecycleBinSectionDisplayContext(
 		AssetLibraryResource.Factory assetLibraryResourceFactory,
+		ServiceTrackerList<CMSSectionTypeContributor>
+			cmsSectionTypeContributors,
 		DepotEntryLocalService depotEntryLocalService, long groupId,
 		GroupLocalService groupLocalService,
 		HttpServletRequest httpServletRequest, Language language,
@@ -70,6 +74,7 @@ public class ViewRecycleBinSectionDisplayContext
 			translationInfoItemFieldValuesExporterRegistry);
 
 		_assetLibraryResourceFactory = assetLibraryResourceFactory;
+		_cmsSectionTypeContributors = cmsSectionTypeContributors;
 		_groupId = groupId;
 		_objectEntryFolderLocalService = objectEntryFolderLocalService;
 		_searchResultResourceFactory = searchResultResourceFactory;
@@ -89,6 +94,8 @@ public class ViewRecycleBinSectionDisplayContext
 
 			return HashMapBuilder.<String, Object>put(
 				"breadcrumbItems", jsonArray
+			).put(
+				"emptyRecycleBinFilterString", getCMSSectionFilterString()
 			).put(
 				"hideSpace", true
 			).put(
@@ -199,9 +206,11 @@ public class ViewRecycleBinSectionDisplayContext
 
 	@Override
 	protected String getCMSSectionFilterString() {
-		String filterString =
-			"cmsRoot eq true and (cmsSection eq 'contents' or cmsSection eq " +
-				"'files') and rootDescendantNode eq false";
+		String filterString = StringBundler.concat(
+			"cmsRoot eq true and ",
+			SectionDisplayContextUtil.getCMSSectionFilterString(
+				_cmsSectionTypeContributors),
+			" and rootDescendantNode eq false");
 
 		List<Long> groupIds = _getTrashEnabledDepotEntryGroupIds();
 
@@ -270,6 +279,8 @@ public class ViewRecycleBinSectionDisplayContext
 		ViewRecycleBinSectionDisplayContext.class);
 
 	private final AssetLibraryResource.Factory _assetLibraryResourceFactory;
+	private final ServiceTrackerList<CMSSectionTypeContributor>
+		_cmsSectionTypeContributors;
 	private final long _groupId;
 	private final ObjectEntryFolderLocalService _objectEntryFolderLocalService;
 	private final SearchResultResource.Factory _searchResultResourceFactory;

@@ -22,19 +22,14 @@ import com.liferay.portal.kernel.security.permission.resource.ModelResourcePermi
 import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.search.configuration.DefaultSearchResultPermissionFilterConfiguration;
-import com.liferay.portal.search.internal.facet.FacetPostProcessorImpl;
 import com.liferay.portal.search.internal.permission.DefaultSearchResultPermissionFilter;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
-import com.liferay.portal.search.searcher.SearchRequest;
 import com.liferay.portal.search.searcher.SearchRequestBuilder;
-import com.liferay.portal.search.test.util.IdempotentRetryAssert;
 import com.liferay.portal.search.test.util.indexing.BaseIndexingTestCase;
 import com.liferay.portal.search.test.util.indexing.DocumentCreationHelpers;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 import org.junit.Assert;
 import org.junit.Before;
@@ -173,6 +168,22 @@ public abstract class BasePermissionFilteredPaginationTestCase
 	}
 
 	@Test
+	public void testPaginateThroughSearchRequest() throws Exception {
+		index(9, filtering(3, 6, 9));
+
+		List<List<Integer>> paginatedEntries = new ArrayList<>();
+
+		for (int page = 0; page < 2; page++) {
+			paginatedEntries.add(
+				getEntries(_searchThroughSearchRequest(page * 3, 3)));
+		}
+
+		String actual = paginatedEntries.toString();
+
+		Assert.assertEquals(actual, "[[1, 2, 4], [5, 7, 8]]", actual);
+	}
+
+	@Test
 	public void testPastLast() throws Exception {
 		index(9, filtering());
 
@@ -219,32 +230,61 @@ public abstract class BasePermissionFilteredPaginationTestCase
 	public ExpectedException expectedException = ExpectedException.none();
 
 	protected void assertPagination(
-			int from, int to, int pageSize, String expectedPaginationResult)
+			int from, int to, int pageSize, String expected)
 		throws Exception {
 
-		IdempotentRetryAssert.retryAssert(
-			5, TimeUnit.SECONDS,
-			() -> {
-				doAssertPagination(
-					from, to, pageSize, expectedPaginationResult);
+		int pagesCount = StringUtil.count(expected, CharPool.OPEN_BRACKET) - 1;
 
-				return null;
-			});
+		Assert.assertTrue(pagesCount > 0);
+
+		List<List<Integer>> paginatedEntries = new ArrayList<>();
+
+		for (int page = 1; page <= pagesCount; page++) {
+			int start = (from - 1) + ((page - 1) * pageSize);
+
+			int end = start + pageSize;
+
+			if (end > to) {
+				end = to;
+			}
+
+			Hits hits = searchFilteredPagination(start, end);
+
+			paginatedEntries.add(getEntries(hits));
+		}
+
+		String actual = paginatedEntries.toString();
+
+		Assert.assertEquals(actual, expected, actual);
 	}
 
 	protected void assertPaginationCounts(
-			int from, int to, int pageSize,
-			String expectedPaginationCountsResult)
+			int from, int to, int pageSize, String expected)
 		throws Exception {
 
-		IdempotentRetryAssert.retryAssert(
-			5, TimeUnit.SECONDS,
-			() -> {
-				doAssertPaginationCounts(
-					from, to, pageSize, expectedPaginationCountsResult);
+		int pagesCount = StringUtil.count(expected, CharPool.COMMA) + 1;
 
-				return null;
-			});
+		Assert.assertTrue(pagesCount > 0);
+
+		List<Integer> paginatedCounts = new ArrayList<>();
+
+		for (int page = 1; page <= pagesCount; page++) {
+			int start = (from - 1) + ((page - 1) * pageSize);
+
+			int end = start + pageSize;
+
+			if (end > to) {
+				end = to;
+			}
+
+			Hits hits = searchFilteredPagination(start, end);
+
+			paginatedCounts.add(hits.getLength());
+		}
+
+		String actual = paginatedCounts.toString();
+
+		Assert.assertEquals(actual, expected, actual);
 	}
 
 	protected List<Integer> createEntries(int totalEntries) {
@@ -285,74 +325,13 @@ public abstract class BasePermissionFilteredPaginationTestCase
 			indexerRegistry, permissionChecker,
 			defaultSearchResultPermissionFilterConfiguration);
 
-		SearchRequestBuilderFactory searchRequestBuilderFactory =
-			_getSearchRequestBuilderFactory();
 		ServiceTrackerMap<String, ModelResourcePermission<?>>
 			serviceTrackerMap = Mockito.mock(ServiceTrackerMap.class);
 
 		return new DefaultSearchResultPermissionFilter(
-			defaultSearchResultPermissionFilterConfiguration,
-			new FacetPostProcessorImpl(), indexerRegistry, permissionChecker,
-			relatedEntryIndexerRegistry, this::doSearch,
-			searchRequestBuilderFactory, serviceTrackerMap);
-	}
-
-	protected void doAssertPagination(
-			int from, int to, int pageSize, String expected)
-		throws Exception {
-
-		int pageCount = StringUtil.count(expected, CharPool.OPEN_BRACKET) - 1;
-
-		Assert.assertTrue(pageCount > 0);
-
-		List<List<Integer>> paginatedEntries = new ArrayList<>();
-
-		for (int page = 1; page <= pageCount; page++) {
-			int start = (from - 1) + ((page - 1) * pageSize);
-
-			int end = start + pageSize;
-
-			if (end > to) {
-				end = to;
-			}
-
-			Hits hits = searchFilteredPagination(start, end);
-
-			paginatedEntries.add(getEntries(hits));
-		}
-
-		String actual = paginatedEntries.toString();
-
-		Assert.assertEquals(actual, expected, actual);
-	}
-
-	protected void doAssertPaginationCounts(
-			int from, int to, int pageSize, String expected)
-		throws Exception {
-
-		int pageCount = StringUtil.count(expected, CharPool.COMMA) + 1;
-
-		Assert.assertTrue(pageCount > 0);
-
-		List<Integer> paginatedCounts = new ArrayList<>();
-
-		for (int page = 1; page <= pageCount; page++) {
-			int start = (from - 1) + ((page - 1) * pageSize);
-
-			int end = start + pageSize;
-
-			if (end > to) {
-				end = to;
-			}
-
-			Hits hits = searchFilteredPagination(start, end);
-
-			paginatedCounts.add(hits.getLength());
-		}
-
-		String actual = paginatedCounts.toString();
-
-		Assert.assertEquals(actual, expected, actual);
+			defaultSearchResultPermissionFilterConfiguration, indexerRegistry,
+			permissionChecker, relatedEntryIndexerRegistry, this::doSearch,
+			serviceTrackerMap);
 	}
 
 	protected Hits doSearch(SearchContext searchContext) {
@@ -489,40 +468,24 @@ public abstract class BasePermissionFilteredPaginationTestCase
 	protected int permissionFilteredSearchResultAccurateCountThreshold;
 	protected int searchQueryResultWindowLimit;
 
-	private SearchRequestBuilderFactory _getSearchRequestBuilderFactory() {
-		SearchRequestBuilderFactory searchRequestBuilderFactory = Mockito.mock(
-			SearchRequestBuilderFactory.class);
+	private Hits _searchThroughSearchRequest(int from, int size)
+		throws Exception {
 
-		SearchRequestBuilder searchRequestBuilder = Mockito.mock(
-			SearchRequestBuilder.class);
+		SearchContext searchContext = createSearchContext();
 
-		Mockito.when(
-			searchRequestBuilderFactory.builder(Mockito.any())
-		).thenReturn(
-			searchRequestBuilder
-		);
+		searchContext.setSorts(
+			new Sort(Field.PRIORITY, Sort.DOUBLE_TYPE, false));
 
-		SearchRequest searchRequest = Mockito.mock(SearchRequest.class);
+		SearchRequestBuilder searchRequestBuilder = new SearchRequestBuilder(
+			searchContext);
 
-		Mockito.when(
-			searchRequestBuilder.build()
-		).thenReturn(
-			searchRequest
-		);
+		searchRequestBuilder.from(from);
+		searchRequestBuilder.size(size);
 
-		Mockito.when(
-			searchRequest.getFrom()
-		).thenReturn(
-			0
-		);
+		SearchResultPermissionFilter searchResultPermissionFilter =
+			createSearchResultPermissionFilter();
 
-		Mockito.when(
-			searchRequest.getSize()
-		).thenReturn(
-			10
-		);
-
-		return searchRequestBuilderFactory;
+		return searchResultPermissionFilter.search(searchContext);
 	}
 
 	private static final long _FILTERED_ENTRY_IDENTIFIER = 1000000;

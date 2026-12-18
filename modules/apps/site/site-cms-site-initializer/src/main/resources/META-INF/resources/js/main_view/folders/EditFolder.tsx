@@ -7,30 +7,96 @@ import ClayButton, {ClayButtonWithIcon} from '@clayui/button';
 import ClayForm from '@clayui/form';
 import ClayToolbar from '@clayui/toolbar';
 import {useFormik} from 'formik';
-import {FieldBase, openToast} from 'frontend-js-components-web';
+import {FieldBase, InputLocalized, openToast} from 'frontend-js-components-web';
 import {navigate, sub, uuidv4} from 'frontend-js-web';
 import React, {useEffect, useState} from 'react';
 
 import {SpaceInput} from '../../common/components/SpaceSelector';
 import {FieldText} from '../../common/components/forms';
-import {required, validate} from '../../common/components/forms/validations';
 import FolderService, {TFolder} from '../../common/services/FolderService';
 import SpaceService from '../../common/services/SpaceService';
 import {Space} from '../../common/types/Space';
 import {getFormattedLabel} from '../../common/utils/getFormattedText';
+
+export type FolderData = Pick<
+	TFolder,
+	'description' | 'label_i18n' | 'title'
+> & {
+	space: Pick<Space, 'name' | 'settings'>;
+};
+
+export type FolderName = Liferay.Language.LocalizedValue<string>;
+
+interface EditFolderGeneralFormProps {
+	description: string;
+	name: FolderName;
+	nameErrorMessage?: string;
+	onDescriptionChange: (description: string) => void;
+	onNameChange: (name: FolderName) => void;
+	space: FolderData['space'];
+}
 
 interface EditFolderProps {
 	backURL: string;
 	folderId: string;
 }
 
-const EditFolder: React.FC<EditFolderProps> = ({backURL, folderId}) => {
-	const [folderData, setFolderData] = useState<
-		Pick<TFolder, 'description' | 'title'> & {
-			space: Pick<Space, 'name' | 'settings'>;
-		}
-	>({
+export function EditFolderGeneralForm({
+	description,
+	name,
+	nameErrorMessage,
+	onDescriptionChange,
+	onNameChange,
+	space,
+}: EditFolderGeneralFormProps) {
+	const folderSpaceInputId = `${uuidv4()}folderSpace`;
+
+	return (
+		<>
+			<h3 className="font-weight-semi-bold mb-4 text-6">
+				{Liferay.Language.get('basic-info')}
+			</h3>
+
+			<InputLocalized
+				error={nameErrorMessage}
+				id="folderName"
+				label={Liferay.Language.get('name')}
+				name="folderName"
+				onChange={onNameChange}
+				required
+				translations={name}
+			/>
+
+			<FieldBase
+				id={folderSpaceInputId}
+				label={Liferay.Language.get('space')}
+				required
+			>
+				<SpaceInput
+					aria-readonly
+					id={folderSpaceInputId}
+					readOnly
+					spaceLogoColor={space.settings?.logoColor}
+					spaceName={space.name}
+					value={space.name}
+				/>
+			</FieldBase>
+
+			<FieldText
+				component="textarea"
+				label={Liferay.Language.get('description')}
+				name="folderDescription"
+				onChange={(event) => onDescriptionChange(event.target.value)}
+				value={description}
+			/>
+		</>
+	);
+}
+
+export function useFolderData(folderId: string) {
+	const [folderData, setFolderData] = useState<FolderData>({
 		description: '',
+		label_i18n: {},
 		space: {
 			name: 'Default',
 			settings: {
@@ -40,8 +106,6 @@ const EditFolder: React.FC<EditFolderProps> = ({backURL, folderId}) => {
 		title: '',
 	});
 	const [isLoading, setIsLoading] = useState<boolean>(true);
-
-	const folderSpaceInputId = `${uuidv4()}folderSpace`;
 
 	useEffect(() => {
 		const fetchFolderData = async () => {
@@ -67,27 +131,32 @@ const EditFolder: React.FC<EditFolderProps> = ({backURL, folderId}) => {
 		fetchFolderData();
 	}, [folderId]);
 
+	return {folderData, isLoading};
+}
+
+const EditFolder: React.FC<EditFolderProps> = ({backURL, folderId}) => {
+	const {folderData, isLoading} = useFolderData(folderId);
+
 	const {
 		errors,
-		handleChange,
 		handleSubmit,
 		isSubmitting,
+		setFieldValue,
 		setValues,
 		values,
 	} = useFormik({
-		initialValues: {
-			folderDescription: folderData.description,
-			folderName: folderData.title,
-			folderSpace: folderData.space,
-		},
+		initialValues: getFormValues(folderData),
 		onSubmit: async (formValues) => {
-			const newFolderValues: TFolder = {
+			const folderNameValues = getFolderNameValues(
+				formValues.folderName,
+				formValues.folderSpace
+			);
+
+			const {error} = await FolderService.updateFolder({
 				description: formValues.folderDescription,
 				id: parseInt(folderId, 10),
-				title: formValues.folderName,
-			};
-
-			const {error} = await FolderService.updateFolder(newFolderValues);
+				...folderNameValues,
+			});
 
 			if (!error) {
 				navigate(backURL);
@@ -95,7 +164,7 @@ const EditFolder: React.FC<EditFolderProps> = ({backURL, folderId}) => {
 				openToast({
 					message: sub(
 						Liferay.Language.get('x-was-updated-successfully'),
-						getFormattedLabel(formValues.folderName)
+						getFormattedLabel(folderNameValues.title)
 					),
 					type: 'success',
 				});
@@ -107,22 +176,16 @@ const EditFolder: React.FC<EditFolderProps> = ({backURL, folderId}) => {
 				});
 			}
 		},
-		validate: (values) =>
-			validate(
-				{
-					folderName: [required],
-				},
-				values
-			),
+		validate: (values) => {
+			const folderNameError = validateFolderName(values.folderName);
+
+			return folderNameError ? {folderName: folderNameError} : {};
+		},
 	});
 
 	useEffect(() => {
 		if (folderData) {
-			setValues({
-				folderDescription: folderData.description,
-				folderName: folderData.title,
-				folderSpace: folderData.space,
-			});
+			setValues(getFormValues(folderData));
 		}
 	}, [folderData, setValues]);
 
@@ -189,47 +252,76 @@ const EditFolder: React.FC<EditFolderProps> = ({backURL, folderId}) => {
 
 			<div className="container-fluid container-fluid-max-md mt-4">
 				<ClayForm id="formEditFolder" onSubmit={handleSubmit}>
-					<h3 className="font-weight-semi-bold mb-4 text-6">
-						{Liferay.Language.get('basic-info')}
-					</h3>
-
-					<FieldText
-						errorMessage={errors.folderName}
-						label={Liferay.Language.get('name')}
-						name="folderName"
-						onChange={handleChange}
-						required
-						value={values.folderName}
-					/>
-
-					<FieldBase
-						id={folderSpaceInputId}
-						label={Liferay.Language.get('space')}
-						required
-					>
-						<SpaceInput
-							aria-readonly
-							id={folderSpaceInputId}
-							readOnly
-							spaceLogoColor={
-								values.folderSpace.settings?.logoColor
-							}
-							spaceName={values.folderSpace.name}
-							value={values.folderSpace.name}
-						/>
-					</FieldBase>
-
-					<FieldText
-						component="textarea"
-						label={Liferay.Language.get('description')}
-						name="folderDescription"
-						onChange={handleChange}
-						value={values.folderDescription}
+					<EditFolderGeneralForm
+						description={values.folderDescription}
+						name={values.folderName}
+						nameErrorMessage={
+							typeof errors.folderName === 'string'
+								? errors.folderName
+								: undefined
+						}
+						onDescriptionChange={(description) =>
+							setFieldValue('folderDescription', description)
+						}
+						onNameChange={(name) =>
+							setFieldValue('folderName', name)
+						}
+						space={values.folderSpace}
 					/>
 				</ClayForm>
 			</div>
 		</div>
 	);
 };
+
+export function getFolderName({label_i18n, title}: FolderData): FolderName {
+	return {
+		[Liferay.ThemeDisplay.getDefaultLanguageId()]: title,
+		...label_i18n,
+	} as FolderName;
+}
+
+export function getFolderNameValues(
+	name: FolderName,
+	space: FolderData['space']
+): Pick<TFolder, 'label' | 'label_i18n' | 'title'> {
+	return {
+		label: name[Liferay.ThemeDisplay.getLanguageId()] ?? '',
+		label_i18n: name,
+		title: getFolderTitle(name, space),
+	};
+}
+
+export function getFolderTitle(name: FolderName, space: FolderData['space']) {
+	return (
+		name[getDefaultLanguageId(space)] ||
+		name[Liferay.ThemeDisplay.getDefaultLanguageId()]!
+	);
+}
+
+export function validateFolderName(name: FolderName) {
+	if (!name[Liferay.ThemeDisplay.getDefaultLanguageId()]?.trim()) {
+		return Liferay.Language.get('this-field-is-required');
+	}
+}
+
+function getDefaultLanguageId(space: FolderData['space']) {
+	if (
+		space.settings?.useCustomLanguages &&
+		space.settings.defaultLanguageId
+	) {
+		return space.settings.defaultLanguageId as Liferay.Language.Locale;
+	}
+
+	return Liferay.ThemeDisplay.getDefaultLanguageId();
+}
+
+function getFormValues(folderData: FolderData) {
+	return {
+		folderDescription: folderData.description,
+		folderName: getFolderName(folderData),
+		folderSpace: folderData.space,
+	};
+}
 
 export default EditFolder;

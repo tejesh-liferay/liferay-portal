@@ -219,7 +219,8 @@ public class LayoutLocalServiceStagingAdvice {
 		}
 		else {
 			_portal.updateImageId(
-				layout, hasIconImage, iconBytes, "iconImageId", 0, 0, 0);
+				layout.getCompanyId(), layout.getIconImageId(),
+				layout::setIconImageId, hasIconImage, iconBytes, 0, 0, 0);
 		}
 
 		layout.setPortletLayoutPageTemplateEntryLinkEnabled(
@@ -601,11 +602,13 @@ public class LayoutLocalServiceStagingAdvice {
 		for (Layout layout : layouts) {
 			Layout wrappedLayout = wrapLayout(layout);
 
-			if (showIncomplete ||
-				!_staging.isIncomplete(wrappedLayout, layoutSetBranchId)) {
+			if (!showIncomplete &&
+				_staging.isIncomplete(wrappedLayout, layoutSetBranchId)) {
 
-				wrappedLayouts.add(wrappedLayout);
+				continue;
 			}
+
+			wrappedLayouts.add(wrappedLayout);
 		}
 
 		return wrappedLayouts;

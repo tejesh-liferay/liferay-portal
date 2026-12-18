@@ -14,42 +14,51 @@ import {
 	within,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import fetch from 'jest-fetch-mock';
 import React from 'react';
 
 import {NewImport} from '../../../../../src/main/resources/META-INF/resources/revamp/js/pages/import/NewImport';
-import {postImportPreview} from '../../../../../src/main/resources/META-INF/resources/revamp/js/services/postImportPreview';
+import {uploadImportFile} from '../../../../../src/main/resources/META-INF/resources/revamp/js/services/uploadImportFile';
+import {ImportPreview} from '../../../../../src/main/resources/META-INF/resources/revamp/js/types/exportImportPreview';
 import {SCOPES} from '../../../../../src/main/resources/META-INF/resources/revamp/js/types/scope';
 import formatDate from '../../../../../src/main/resources/META-INF/resources/revamp/js/utils/formatDate';
 import {mockImportPreview} from '../../mocks/mockImportPreview';
-import {mockPreviewPortletDataHandlerSectionsForFilterTest} from '../../mocks/mockSectionsForFilterTest';
+import {toMockPortletDataHandlers} from '../../mocks/mockPortletDataHandlerSections';
+import {mockPortletDataHandlerSectionsForFilterTest} from '../../mocks/mockSectionsForFilterTest';
 
 jest.mock(
-	'../../../../../src/main/resources/META-INF/resources/revamp/js/services/postImportPreview',
+	'../../../../../src/main/resources/META-INF/resources/revamp/js/services/uploadImportFile',
 	() => ({
-		postImportPreview: jest.fn(() =>
-			Promise.resolve({data: mockImportPreview, error: null})
+		uploadImportFile: jest.fn(() =>
+			Promise.resolve({
+				data: {
+					importPreview: mockImportPreview,
+					importUploadId: 'upload',
+				},
+				error: null,
+			})
 		),
 	})
 );
 
 const renderComponent = ({
 	commentsAndRatingsEnabled,
-	lookAndFeelEnabled,
 	siteSelectionEnabled,
+	spaceSelectionEnabled,
 }: {
 	commentsAndRatingsEnabled?: boolean;
-	lookAndFeelEnabled?: boolean;
 	siteSelectionEnabled?: boolean;
+	spaceSelectionEnabled?: boolean;
 } = {}) =>
 	render(
 		<NewImport
 			backURL="/some/back/url"
 			commentsAndRatingsEnabled={commentsAndRatingsEnabled}
-			importPreviewAPIURL="/o/export-import/v1.0/import-preview"
 			importProcessAPIURL="/o/export-import/v1.0/import-processes"
-			lookAndFeelEnabled={lookAndFeelEnabled}
+			importUploadAPIURL="/o/export-import/v1.0/import-uploads"
 			scope={SCOPES.SITE}
 			siteSelectionEnabled={siteSelectionEnabled}
+			spaceSelectionEnabled={spaceSelectionEnabled}
 		/>
 	);
 
@@ -79,8 +88,8 @@ const uploadFile = async (fileName = 'site.lar') => {
 const goToDataSelectionStep = async (
 	options: {
 		commentsAndRatingsEnabled?: boolean;
-		lookAndFeelEnabled?: boolean;
 		siteSelectionEnabled?: boolean;
+		spaceSelectionEnabled?: boolean;
 	} = {}
 ) => {
 	const result = renderComponent(options);
@@ -98,6 +107,50 @@ const goToDataSelectionStep = async (
 	return result;
 };
 
+const mockInterruptedUpload = () =>
+	(uploadImportFile as jest.Mock).mockImplementationOnce(
+		({onImportUploadId}: {onImportUploadId: (id: string) => void}) => {
+			onImportUploadId('interrupted');
+
+			return new Promise((resolve) =>
+				setTimeout(() =>
+					resolve({
+						data: null,
+						error: 'the-upload-was-interrupted-select-the-same-file-again-to-resume-it',
+					})
+				)
+			);
+		}
+	);
+
+const mockPreviewWith = (overrides: Partial<ImportPreview>) =>
+	(uploadImportFile as jest.Mock).mockImplementationOnce(() =>
+		Promise.resolve({
+			data: {
+				importPreview: {...mockImportPreview, ...overrides},
+				importUploadId: 'upload',
+			},
+			error: null,
+		})
+	);
+
+const clearSections = async () => {
+	for (const name of ['Design', 'Site Builder', 'Content & Data']) {
+		await user.click(screen.getByRole('checkbox', {name}));
+	}
+};
+
+const pickGroup = async (label: string, title: string) => {
+	await user.click(screen.getByRole('button', {name: label}));
+
+	const row = await screen.findByText(title);
+
+	await user.click(
+		within(row.closest('tr') as HTMLElement).getByRole('checkbox')
+	);
+	await user.click(screen.getByRole('button', {name: 'select'}));
+};
+
 describe('NewImport', () => {
 	beforeAll(() => {
 		(Liferay.Language.get as jest.Mock).mockImplementation(
@@ -113,7 +166,15 @@ describe('NewImport', () => {
 		);
 	});
 
+	afterAll(() => {
+		(Liferay.Language.get as jest.Mock).mockImplementation(
+			(key: string) => key
+		);
+	});
+
 	beforeEach(() => {
+		jest.clearAllMocks();
+
 		user = userEvent.setup();
 	});
 
@@ -175,7 +236,7 @@ describe('NewImport', () => {
 	});
 
 	it('shows the import preview error and keeps Continue disabled when the lar is invalid', async () => {
-		(postImportPreview as jest.Mock).mockImplementationOnce(() =>
+		(uploadImportFile as jest.Mock).mockImplementationOnce(() =>
 			Promise.resolve({
 				data: null,
 				error: 'Uploaded LAR file type Portlet does not match layout-prototype, layout-set, layout-set-prototype.',
@@ -191,6 +252,100 @@ describe('NewImport', () => {
 		);
 
 		expect(screen.getByRole('button', {name: /continue/i})).toBeDisabled();
+	});
+
+	it('deletes the validated upload when the file is removed', async () => {
+		fetch.mockResponseOnce('');
+
+		renderComponent();
+
+		await uploadFile('site.lar');
+
+		await user.click(
+			await screen.findByRole('button', {name: 'remove-file'})
+		);
+
+		await waitFor(() =>
+			expect(fetch).toHaveBeenCalledWith(
+				'/o/export-import/v1.0/import-uploads/upload',
+				expect.objectContaining({method: 'DELETE'})
+			)
+		);
+	});
+
+	it('deletes the validated upload when the wizard is cancelled', async () => {
+		fetch.mockResponseOnce('');
+
+		renderComponent();
+
+		await uploadFile('site.lar');
+
+		await user.click(await screen.findByRole('link', {name: 'cancel'}));
+
+		await waitFor(() =>
+			expect(fetch).toHaveBeenCalledWith(
+				'/o/export-import/v1.0/import-uploads/upload',
+				expect.objectContaining({keepalive: true, method: 'DELETE'})
+			)
+		);
+	});
+
+	it('resumes the interrupted upload when the same file is selected again', async () => {
+		mockInterruptedUpload();
+
+		renderComponent();
+
+		const file = new File(['test'], 'site.lar', {type: '.lar'});
+
+		await user.upload(
+			document.querySelector('input[type="file"]') as HTMLInputElement,
+			file
+		);
+
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'the-upload-was-interrupted-select-the-same-file-again-to-resume-it'
+		);
+
+		await user.upload(
+			document.querySelector('input[type="file"]') as HTMLInputElement,
+			file
+		);
+
+		await waitFor(() =>
+			expect(uploadImportFile).toHaveBeenLastCalledWith(
+				expect.objectContaining({importUploadId: 'interrupted'})
+			)
+		);
+	});
+
+	it('starts a new upload when another file with the same name and size is selected', async () => {
+		mockInterruptedUpload();
+
+		renderComponent();
+
+		const input = document.querySelector(
+			'input[type="file"]'
+		) as HTMLInputElement;
+
+		await user.upload(
+			input,
+			new File(['test'], 'site.lar', {lastModified: 1, type: '.lar'})
+		);
+
+		expect(await screen.findByRole('alert')).toHaveTextContent(
+			'the-upload-was-interrupted-select-the-same-file-again-to-resume-it'
+		);
+
+		await user.upload(
+			input,
+			new File(['test'], 'site.lar', {lastModified: 2, type: '.lar'})
+		);
+
+		await waitFor(() =>
+			expect(uploadImportFile).toHaveBeenLastCalledWith(
+				expect.objectContaining({importUploadId: undefined})
+			)
+		);
 	});
 
 	it('auto-fills the Name field with the uploaded file name when Name is empty', async () => {
@@ -292,12 +447,7 @@ describe('NewImport', () => {
 	});
 
 	it('shows the file summary and the lar contents on the Data Selection step after uploading a file and clicking Continue', async () => {
-		(postImportPreview as jest.Mock).mockImplementationOnce(() =>
-			Promise.resolve({
-				data: {...mockImportPreview, deletionCount: 0},
-				error: null,
-			})
-		);
+		mockPreviewWith({deletionCount: 0});
 
 		const {container} = await goToDataSelectionStep();
 
@@ -327,6 +477,81 @@ describe('NewImport', () => {
 		).not.toBeInTheDocument();
 
 		await checkAccessibility({context: container});
+	});
+
+	it('disables Import and goes to the processes list once the import has started', async () => {
+		fetch.mockResponseOnce(JSON.stringify({id: 1}));
+
+		await goToDataSelectionStep();
+
+		await user.click(screen.getByRole('button', {name: /continue/i}));
+
+		const importButton = screen.getByRole('button', {name: /^import$/i});
+
+		await waitFor(() => expect(importButton).toBeEnabled());
+
+		await user.click(importButton);
+
+		await waitFor(() =>
+			expect(Liferay.Util.navigate).toHaveBeenCalledWith('/some/back/url')
+		);
+
+		expect(Liferay.Util.openToast).toHaveBeenCalledWith({
+			message: 'the-process-has-started',
+			type: 'success',
+		});
+		expect(screen.getByRole('button', {name: /^import$/i})).toBeDisabled();
+	});
+
+	it('sends the import upload ID with the import request', async () => {
+		fetch.mockResponseOnce(JSON.stringify({id: 1}));
+
+		await goToDataSelectionStep();
+
+		await user.click(screen.getByRole('button', {name: /continue/i}));
+
+		const importButton = screen.getByRole('button', {name: /^import$/i});
+
+		await waitFor(() => expect(importButton).toBeEnabled());
+
+		await user.click(importButton);
+
+		await waitFor(() =>
+			expect(Liferay.Util.navigate).toHaveBeenCalledWith('/some/back/url')
+		);
+
+		expect(String(fetch.mock.calls[0][0])).toBe(
+			'/o/export-import/v1.0/import-processes'
+		);
+		expect(
+			JSON.parse(String(fetch.mock.calls[0][1]?.body)).importUploadId
+		).toBe('upload');
+	});
+
+	it('shows the error and stays in the wizard when the import request fails', async () => {
+		fetch.mockResponseOnce(
+			JSON.stringify({title: 'The import could not start.'}),
+			{status: 400}
+		);
+
+		await goToDataSelectionStep();
+
+		await user.click(screen.getByRole('button', {name: /continue/i}));
+
+		const importButton = screen.getByRole('button', {name: /^import$/i});
+
+		await waitFor(() => expect(importButton).toBeEnabled());
+
+		await user.click(importButton);
+
+		await waitFor(() =>
+			expect(Liferay.Util.openToast).toHaveBeenCalledWith({
+				message: 'The import could not start.',
+				type: 'danger',
+			})
+		);
+
+		expect(Liferay.Util.navigate).not.toHaveBeenCalled();
 	});
 
 	it('shows the section as indeterminate and summarizes the selected handlers when the selection is partial', async () => {
@@ -384,30 +609,13 @@ describe('NewImport', () => {
 	});
 
 	it('filters deletions-only sections based on the deletions toggle', async () => {
-		(postImportPreview as jest.Mock).mockImplementationOnce(() =>
-			Promise.resolve({
-				data: {
-					...mockImportPreview,
-					previewPortletDataHandlerSections:
-						mockPreviewPortletDataHandlerSectionsForFilterTest,
-				},
-				error: null,
-			})
-		);
-
-		renderComponent();
-
-		await user.type(screen.getByLabelText(/^name/i), 'My import');
-
-		await uploadFile('site.lar');
-
-		await waitFor(() => {
-			expect(
-				screen.getByRole('button', {name: /continue/i})
-			).toBeEnabled();
+		mockPreviewWith({
+			portletDataHandlers: toMockPortletDataHandlers(
+				mockPortletDataHandlerSectionsForFilterTest
+			),
 		});
 
-		await user.click(screen.getByRole('button', {name: /continue/i}));
+		await goToDataSelectionStep();
 
 		expect(screen.getByText('Additions Only')).toBeInTheDocument();
 		expect(screen.queryByText('Deletions Only')).not.toBeInTheDocument();
@@ -422,37 +630,22 @@ describe('NewImport', () => {
 	});
 
 	it('keeps the entity types deselected when going back after selecting only sites', async () => {
-		(postImportPreview as jest.Mock).mockImplementationOnce(() =>
-			Promise.resolve({
-				data: {
-					...mockImportPreview,
-					previewSites: [
-						{
-							descriptiveName: 'Support',
-							existsInInstance: true,
-							externalReferenceCode: 'erc-support',
-							path: 'Global / Support',
-						},
-					],
+		mockPreviewWith({
+			sites: [
+				{
+					descriptiveName: 'Support',
+					existsInInstance: true,
+					externalReferenceCode: 'erc-support',
+					path: 'Global / Support',
 				},
-				error: null,
-			})
-		);
+			],
+		});
 
 		await goToDataSelectionStep({siteSelectionEnabled: true});
 
-		for (const name of ['Design', 'Site Builder', 'Content & Data']) {
-			await user.click(screen.getByRole('checkbox', {name}));
-		}
+		await clearSections();
 
-		await user.click(screen.getByRole('button', {name: 'select-sites'}));
-
-		const row = await screen.findByText('Support');
-
-		await user.click(
-			within(row.closest('tr') as HTMLElement).getByRole('checkbox')
-		);
-		await user.click(screen.getByRole('button', {name: 'select'}));
+		await pickGroup('select-sites', 'Support');
 
 		await waitFor(() => {
 			expect(
@@ -475,18 +668,99 @@ describe('NewImport', () => {
 		).not.toBeChecked();
 	});
 
-	it('renders the Look and Feel block inside the Site Builder section when lookAndFeelEnabled is true', async () => {
-		await goToDataSelectionStep({lookAndFeelEnabled: true});
+	it('hides the spaces section when the file has no spaces', async () => {
+		await goToDataSelectionStep({spaceSelectionEnabled: true});
 
-		expect(screen.getByText('look-and-feel')).toBeInTheDocument();
-		expect(screen.getByLabelText('theme-settings')).toBeInTheDocument();
-		expect(screen.getByLabelText('logo')).toBeInTheDocument();
+		await screen.findByRole('checkbox', {name: 'Design'});
+
 		expect(
-			screen.getByLabelText('site-pages-settings')
-		).toBeInTheDocument();
+			screen.queryByRole('button', {name: 'select-spaces'})
+		).not.toBeInTheDocument();
+	});
+
+	it('offers only the spaces among the asset libraries of the file', async () => {
+		mockPreviewWith({
+			assetLibraries: [
+				{
+					descriptiveName: 'Book',
+					existsInInstance: false,
+					externalReferenceCode: 'erc-book',
+					type: 'Space',
+				},
+				{
+					descriptiveName: 'Pictures',
+					existsInInstance: true,
+					externalReferenceCode: 'erc-pictures',
+					type: 'AssetLibrary',
+				},
+			],
+		});
+
+		await goToDataSelectionStep({spaceSelectionEnabled: true});
+
 		expect(
-			screen.getByLabelText('site-template-settings')
+			await screen.findByText(
+				'import-complete-spaces-from-your-file,-including-all-their-content-and-permissions'
+			)
 		).toBeInTheDocument();
+
+		await user.click(screen.getByRole('button', {name: 'select-spaces'}));
+
+		expect(await screen.findByText('Book')).toBeInTheDocument();
+		expect(screen.queryByText('Pictures')).not.toBeInTheDocument();
+	});
+
+	it('imports only the spaces selected in the spaces section', async () => {
+		mockPreviewWith({
+			assetLibraries: [
+				{
+					descriptiveName: 'Book',
+					existsInInstance: false,
+					externalReferenceCode: 'erc-book',
+					type: 'Space',
+				},
+			],
+		});
+
+		fetch.mockResponse(JSON.stringify({id: 1}));
+
+		await goToDataSelectionStep({
+			siteSelectionEnabled: true,
+			spaceSelectionEnabled: true,
+		});
+
+		await clearSections();
+
+		await pickGroup('select-spaces', 'Book');
+
+		await waitFor(() => {
+			expect(
+				screen.getByRole('button', {name: /continue/i})
+			).toBeEnabled();
+		});
+
+		await user.click(screen.getByRole('button', {name: /continue/i}));
+
+		await user.click(await screen.findByRole('button', {name: /^import$/}));
+
+		await waitFor(() =>
+			expect(
+				fetch.mock.calls.find(([url]) =>
+					String(url).includes('import-processes')
+				)
+			).toBeDefined()
+		);
+
+		const [, init] = fetch.mock.calls.find(([url]) =>
+			String(url).includes('import-processes')
+		)!;
+
+		expect(JSON.parse(String(init?.body))).toMatchObject({
+			assetLibraries: [{externalReferenceCode: 'erc-book'}],
+			importUploadId: 'upload',
+			portletDataHandlers: [],
+			sites: [],
+		});
 	});
 
 	it('renders the Comments and Ratings block inside the Site Content section when commentsAndRatingsEnabled is true', async () => {

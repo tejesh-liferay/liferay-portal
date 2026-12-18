@@ -366,14 +366,6 @@ public class KBArticleLocalServiceWrapper
 	}
 
 	@Override
-	public KBArticle fetchFirstChildKBArticle(
-		long groupId, long parentResourcePrimKey) {
-
-		return _kbArticleLocalService.fetchFirstChildKBArticle(
-			groupId, parentResourcePrimKey);
-	}
-
-	@Override
 	public KBArticle fetchKBArticle(long kbArticleId) {
 		return _kbArticleLocalService.fetchKBArticle(kbArticleId);
 	}
@@ -486,22 +478,6 @@ public class KBArticleLocalServiceWrapper
 	}
 
 	@Override
-	public java.util.List<KBArticle> getCompanyKBArticles(
-		long companyId, int status, int start, int end,
-		com.liferay.portal.kernel.util.OrderByComparator<KBArticle>
-			orderByComparator) {
-
-		return _kbArticleLocalService.getCompanyKBArticles(
-			companyId, status, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getCompanyKBArticlesCount(long companyId, int status) {
-		return _kbArticleLocalService.getCompanyKBArticlesCount(
-			companyId, status);
-	}
-
-	@Override
 	public com.liferay.portal.kernel.dao.orm.ExportActionableDynamicQuery
 		getExportActionableDynamicQuery(
 			com.liferay.exportimport.kernel.lar.PortletDataContext
@@ -509,16 +485,6 @@ public class KBArticleLocalServiceWrapper
 
 		return _kbArticleLocalService.getExportActionableDynamicQuery(
 			portletDataContext);
-	}
-
-	@Override
-	public java.util.List<KBArticle> getGroupKBArticles(
-		long groupId, int status, int start, int end,
-		com.liferay.portal.kernel.util.OrderByComparator<KBArticle>
-			orderByComparator) {
-
-		return _kbArticleLocalService.getGroupKBArticles(
-			groupId, status, start, end, orderByComparator);
 	}
 
 	@Override
@@ -706,22 +672,6 @@ public class KBArticleLocalServiceWrapper
 	}
 
 	@Override
-	public java.util.List<KBArticle> getKBFolderKBArticles(
-		long groupId, long kbFolderId) {
-
-		return _kbArticleLocalService.getKBFolderKBArticles(
-			groupId, kbFolderId);
-	}
-
-	@Override
-	public int getKBFolderKBArticlesCount(
-		long groupId, long kbFolderId, int status) {
-
-		return _kbArticleLocalService.getKBFolderKBArticlesCount(
-			groupId, kbFolderId, status);
-	}
-
-	@Override
 	public KBArticle getLatestKBArticle(long resourcePrimKey)
 		throws com.liferay.portal.kernel.exception.PortalException {
 
@@ -753,15 +703,6 @@ public class KBArticleLocalServiceWrapper
 			groupId, externalReferenceCode);
 	}
 
-	@Override
-	public KBArticle getLatestKBArticleByUrlTitle(
-			long groupId, long kbFolderId, String urlTitle, int status)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _kbArticleLocalService.getLatestKBArticleByUrlTitle(
-			groupId, kbFolderId, urlTitle, status);
-	}
-
 	/**
 	 * Returns the OSGi service identifier.
 	 *
@@ -790,31 +731,6 @@ public class KBArticleLocalServiceWrapper
 		throws com.liferay.portal.kernel.exception.PortalException {
 
 		return _kbArticleLocalService.getPersistedModel(primaryKeyObj);
-	}
-
-	@Override
-	public KBArticle[] getPreviousAndNextKBArticles(long kbArticleId)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		return _kbArticleLocalService.getPreviousAndNextKBArticles(kbArticleId);
-	}
-
-	@Override
-	public java.util.List<KBArticle> getSectionsKBArticles(
-		long groupId, String[] sections, int status, int start, int end,
-		com.liferay.portal.kernel.util.OrderByComparator<KBArticle>
-			orderByComparator) {
-
-		return _kbArticleLocalService.getSectionsKBArticles(
-			groupId, sections, status, start, end, orderByComparator);
-	}
-
-	@Override
-	public int getSectionsKBArticlesCount(
-		long groupId, String[] sections, int status) {
-
-		return _kbArticleLocalService.getSectionsKBArticlesCount(
-			groupId, sections, status);
 	}
 
 	@Override
@@ -1043,16 +959,6 @@ public class KBArticleLocalServiceWrapper
 	}
 
 	@Override
-	public void updateKBArticleResources(
-			KBArticle kbArticle, String[] groupPermissions,
-			String[] guestPermissions)
-		throws com.liferay.portal.kernel.exception.PortalException {
-
-		_kbArticleLocalService.updateKBArticleResources(
-			kbArticle, groupPermissions, guestPermissions);
-	}
-
-	@Override
 	public void updateKBArticlesPriorities(
 			java.util.Map<Long, Double> resourcePrimKeyToPriorityMap)
 		throws com.liferay.portal.kernel.exception.PortalException {
@@ -1113,4 +1019,4 @@ public class KBArticleLocalServiceWrapper
 	private KBArticleLocalService _kbArticleLocalService;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-2135641997
+// LIFERAY-SERVICE-BUILDER-HASH:-1552892333

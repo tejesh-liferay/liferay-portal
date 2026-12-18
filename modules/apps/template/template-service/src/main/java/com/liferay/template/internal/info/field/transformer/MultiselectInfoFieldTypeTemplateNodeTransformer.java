@@ -11,25 +11,25 @@ import com.liferay.info.field.type.OptionInfoFieldType;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.json.JSONArray;
+import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
-import com.liferay.portal.kernel.util.ListUtil;
-import com.liferay.template.info.field.transformer.TemplateNodeTransformer;
+import com.liferay.portal.kernel.util.StringUtil;
 
 import java.util.List;
 import java.util.Map;
 
-import org.osgi.service.component.annotations.Component;
-
 /**
  * @author Eudaldo Alonso
  */
-@Component(
-	property = "info.field.type.class.name=com.liferay.info.field.type.MultiselectInfoFieldType",
-	service = TemplateNodeTransformer.class
-)
 public class MultiselectInfoFieldTypeTemplateNodeTransformer
 	extends BaseSelectInfoFieldTypeTemplateNodeTransformer {
+
+	public MultiselectInfoFieldTypeTemplateNodeTransformer(
+		JSONFactory jsonFactory) {
+
+		super(jsonFactory);
+	}
 
 	@Override
 	protected Map<String, String> getAttributes() {
@@ -52,7 +52,7 @@ public class MultiselectInfoFieldTypeTemplateNodeTransformer
 			return StringPool.BLANK;
 		}
 
-		return ListUtil.toString(
+		return StringUtil.merge(
 			TransformUtil.transform(
 				JSONUtil.toStringList(selectedOptionValuesJSONArray),
 				key -> {
@@ -61,8 +61,7 @@ public class MultiselectInfoFieldTypeTemplateNodeTransformer
 					}
 
 					return optionsMap.get(key);
-				}),
-			StringPool.BLANK);
+				}));
 	}
 
 	@Override

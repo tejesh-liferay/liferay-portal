@@ -61,8 +61,8 @@ import com.liferay.portal.kernel.service.CountryLocalService;
 import com.liferay.portal.kernel.service.RegionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.DataGuard;
+import com.liferay.portal.kernel.test.util.CountryTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
@@ -135,9 +135,11 @@ public class OrderItemResourceTest extends BaseOrderItemResourceTestCase {
 			_commerceCurrency.getCommerceCurrencyId());
 
 		_country = _countryLocalService.addCountry(
-			null, "XY", "XYZ", true, true, RandomTestUtil.randomString(),
+			null, CountryTestUtil.randomA2(testCompany.getCompanyId()),
+			CountryTestUtil.randomA3(testCompany.getCompanyId()), true, true,
 			RandomTestUtil.randomString(), RandomTestUtil.randomString(),
-			RandomTestUtil.nextDouble(), true, true, false, _serviceContext);
+			RandomTestUtil.randomString(), RandomTestUtil.nextDouble(), true,
+			true, false, _serviceContext);
 
 		_region = _regionLocalService.addRegion(
 			null, _country.getCountryId(), true, RandomTestUtil.randomString(),
@@ -624,7 +626,7 @@ public class OrderItemResourceTest extends BaseOrderItemResourceTestCase {
 		OrderItem randomOrderItem = randomOrderItem();
 
 		_assertProblemException(
-			"FORBIDDEN",
+			"NOT_FOUND",
 			new OrderItem() {
 				{
 					quantity = randomOrderItem.getQuantity();
@@ -635,7 +637,7 @@ public class OrderItemResourceTest extends BaseOrderItemResourceTestCase {
 			postOrderItem -> orderItemResource.postOrderIdOrderItem(
 				_commerceOrder.getCommerceOrderId(), postOrderItem));
 		_assertProblemException(
-			"FORBIDDEN",
+			"NOT_FOUND",
 			new OrderItem() {
 				{
 					quantity = randomOrderItem.getQuantity();
@@ -735,8 +737,5 @@ public class OrderItemResourceTest extends BaseOrderItemResourceTestCase {
 
 	private ServiceContext _serviceContext;
 	private User _user;
-
-	@Inject
-	private UserLocalService _userLocalService;
 
 }

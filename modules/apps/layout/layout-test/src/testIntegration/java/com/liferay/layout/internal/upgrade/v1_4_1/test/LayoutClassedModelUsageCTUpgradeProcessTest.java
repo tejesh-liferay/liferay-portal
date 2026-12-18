@@ -14,7 +14,6 @@ import com.liferay.fragment.model.FragmentEntryLink;
 import com.liferay.fragment.service.FragmentEntryLinkLocalService;
 import com.liferay.journal.constants.JournalFolderConstants;
 import com.liferay.journal.model.JournalArticle;
-import com.liferay.journal.service.JournalContentSearchLocalService;
 import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.layout.model.LayoutClassedModelUsage;
 import com.liferay.layout.service.LayoutClassedModelUsageLocalService;
@@ -311,12 +310,12 @@ public class LayoutClassedModelUsageCTUpgradeProcessTest
 					getLayoutClassedModelUsages(
 						_journalArticleClassNameId, classPK);
 
+			_layoutClassedModelUsageLocalService.deleteLayoutClassedModelUsage(
+				layoutClassedModelUsages.get(0));
+
 			Assert.assertEquals(
 				layoutClassedModelUsages.toString(), 1,
 				layoutClassedModelUsages.size());
-
-			_layoutClassedModelUsageLocalService.deleteLayoutClassedModelUsage(
-				layoutClassedModelUsages.get(0));
 
 			layoutClassedModelUsages =
 				_layoutClassedModelUsageLocalService.
@@ -337,7 +336,7 @@ public class LayoutClassedModelUsageCTUpgradeProcessTest
 
 			db.alterColumnName(
 				connection, "LayoutClassedModelUsage", columnName,
-				newColumnName + " VARCHAR(75) null");
+				newColumnName);
 		}
 	}
 
@@ -382,9 +381,6 @@ public class LayoutClassedModelUsageCTUpgradeProcessTest
 
 	private JournalArticle _journalArticle;
 	private long _journalArticleClassNameId;
-
-	@Inject
-	private JournalContentSearchLocalService _journalContentSearchLocalService;
 
 	@Inject
 	private JSONFactory _jsonFactory;

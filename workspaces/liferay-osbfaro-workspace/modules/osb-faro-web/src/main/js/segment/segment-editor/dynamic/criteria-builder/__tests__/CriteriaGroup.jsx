@@ -1,25 +1,27 @@
 import CriteriaGroup from '../CriteriaGroup';
 import React from 'react';
-import {cleanup, render, screen} from '@testing-library/react';
+import {cleanup, render, screen, within} from '@testing-library/react';
 import {Conjunctions} from '../../utils/constants';
 import {DndProvider} from 'react-dnd';
 import {HTML5Backend} from 'react-dnd-html5-backend';
+import {selectPickerOption} from 'test/helpers';
 
-jest.mock('../Conjunction', () => () => <div />);
-jest.mock(
-	'../CriteriaRow',
-	() => props =>
-		props.stepNumber !== undefined ? (
+jest.mock('../Conjunction', () => ({
+	__esModule: true,
+	default: () => <div />,
+	getConjunctionLabel: jest.requireActual('../Conjunction')
+		.getConjunctionLabel
+}));
+jest.mock('../CriteriaRow', () => props => (
+	<div data-preceding={props.precedingConjunction} data-testid='criteria-row'>
+		{props.stepNumber !== undefined && (
 			<span className='criteria-step-number'>{props.stepNumber}</span>
-		) : (
-			<div />
-		)
-);
+		)}
+	</div>
+));
 jest.mock('../DropZone', () => props => (
 	<div data-disabled={String(!!props.disabled)} data-testid='drop-zone' />
 ));
-
-jest.unmock('react-dom');
 
 const LIMIT_MESSAGE =
 	'The maximum number of sequential criteria has been reached.';
@@ -114,6 +116,128 @@ describe('CriteriaGroup', () => {
 			).toBeTrue();
 		}
 	);
+
+	it.each`
+		scenario                   | count | sequential
+		${'has a single item'}     | ${1}  | ${false}
+		${'is a sequential group'} | ${3}  | ${true}
+	`(
+		'should not render the group operator picker when the group $scenario',
+		({count, sequential}) => {
+			renderGroup({
+				conjunction: Conjunctions.And,
+				count,
+				root: true,
+				sequential
+			});
+
+			expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+		}
+	);
+
+	it('should hand the conjunction that precedes every item but the first', () => {
+		renderGroup({
+			conjunction: Conjunctions.Or,
+			count: 3,
+			root: true
+		});
+
+		expect(
+			screen
+				.getAllByTestId('criteria-row')
+				.map(row => row.getAttribute('data-preceding'))
+		).toEqual([null, 'Or', 'Or']);
+	});
+
+	it('should name the list of a single criterion after the segment criteria', () => {
+		renderGroup({
+			conjunction: Conjunctions.And,
+			count: 1,
+			root: true
+		});
+
+		const list = screen.getByRole('list', {name: /^segment criteria$/i});
+
+		expect(within(list).getAllByRole('listitem')).toHaveLength(1);
+	});
+
+	it('should keep a sequential group out of the list semantics', () => {
+		renderGroup({
+			conjunction: Conjunctions.And,
+			count: 3,
+			root: true,
+			sequential: true
+		});
+
+		expect(screen.queryByRole('list')).not.toBeInTheDocument();
+		expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+	});
+
+	it('should expose the criteria of each group as the only items of a list named after its operator', () => {
+		render(
+			<DndProvider backend={HTML5Backend}>
+				<CriteriaGroup
+					criteria={{
+						conjunctionName: Conjunctions.And,
+						criteriaGroupId: 'root',
+						items: [
+							{rowId: 'r0', valid: true},
+							{
+								conjunctionName: Conjunctions.Or,
+								criteriaGroupId: 'nested',
+								items: [
+									{rowId: 'n0', valid: true},
+									{rowId: 'n1', valid: true}
+								]
+							}
+						]
+					}}
+					criteriaGroupId='root'
+					onChange={() => {}}
+					onMove={() => {}}
+					root
+				/>
+			</DndProvider>
+		);
+
+		const getChildRoles = list =>
+			Array.from(list.children).map(child => child.getAttribute('role'));
+
+		const rootList = screen.getByRole('list', {
+			name: /^all of these criteria are met\.$/i
+		});
+		const nestedList = screen.getByRole('list', {
+			name: /^any of these criteria are met\.$/i
+		});
+
+		expect(getChildRoles(rootList)).toEqual(['listitem', 'listitem']);
+		expect(getChildRoles(nestedList)).toEqual(['listitem', 'listitem']);
+		expect(nestedList.closest('[role="listitem"]')).toBe(
+			rootList.children[1]
+		);
+	});
+
+	it('should change the conjunction of the group when another match is chosen', () => {
+		const onChange = jest.fn();
+
+		render(
+			<DndProvider backend={HTML5Backend}>
+				<CriteriaGroup
+					criteria={makeCriteria(Conjunctions.And, 2)}
+					criteriaGroupId='group'
+					onChange={onChange}
+					onMove={() => {}}
+					root
+				/>
+			</DndProvider>
+		);
+
+		selectPickerOption(/^(all|any) of these criteria are met\.$/i, /^any$/i);
+
+		expect(onChange).toHaveBeenCalledWith(
+			expect.objectContaining({conjunctionName: Conjunctions.Or})
+		);
+	});
 
 	it('should render numbered step stickers on each top-level criterion when root and sequential', () => {
 		const {container} = render(

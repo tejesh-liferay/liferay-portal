@@ -21,7 +21,6 @@ import com.liferay.headless.admin.site.client.permission.Permission;
 import com.liferay.headless.admin.site.client.resource.v1_0.SiteResource;
 import com.liferay.headless.admin.site.client.serdes.v1_0.SiteSerDes;
 import com.liferay.headless.batch.engine.client.dto.v1_0.ImportTask;
-import com.liferay.headless.batch.engine.client.http.HttpInvoker.HttpResponse;
 import com.liferay.headless.batch.engine.client.resource.v1_0.ImportTaskResource;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.reflect.ReflectionUtil;
@@ -689,24 +688,29 @@ public abstract class BaseSiteResourceTestCase {
 			String... parameters)
 		throws Exception {
 
-		ImportTaskResource importTaskResource = ImportTaskResource.builder(
-		).authentication(
-			_testCompanyAdminUser.getEmailAddress(),
-			PropsValues.DEFAULT_ADMIN_PASSWORD
-		).endpoint(
-			testCompany.getVirtualHostname(),
-			PortalUtil.getPortalServerPort(false), "http"
-		).parameters(
-			parameters
-		).build();
+		HttpInvoker httpInvoker = HttpInvoker.newHttpInvoker();
 
-		HttpResponse httpResponse =
-			importTaskResource.deleteImportTaskHttpResponse(
-				"com.liferay.headless.admin.site.dto.v1_0.Site", null, null,
-				null, null,
-				JSONUtil.putAll(
-					JSONUtil.put(
-						"externalReferenceCode", () -> externalReferenceCode)));
+		httpInvoker.body(
+			JSONUtil.putAll(
+				JSONUtil.put(
+					"externalReferenceCode", () -> externalReferenceCode)
+			).toString(),
+			"application/json");
+		httpInvoker.httpMethod(HttpInvoker.HttpMethod.DELETE);
+
+		for (int i = 0; i < parameters.length; i += 2) {
+			httpInvoker.parameter(parameters[i], parameters[i + 1]);
+		}
+
+		httpInvoker.path(
+			"http://" + testCompany.getVirtualHostname() + ":" +
+				PortalUtil.getPortalServerPort(false) +
+					"/o/headless-batch-engine/v1.0/import-task/com.liferay.headless.admin.site.dto.v1_0.Site");
+		httpInvoker.userNameAndPassword(
+			_testCompanyAdminUser.getEmailAddress() + ":" +
+				PropsValues.DEFAULT_ADMIN_PASSWORD);
+
+		HttpInvoker.HttpResponse httpResponse = httpInvoker.invoke();
 
 		Assert.assertEquals(expectedStatusCode, httpResponse.getStatusCode());
 
@@ -824,6 +828,14 @@ public abstract class BaseSiteResourceTestCase {
 				continue;
 			}
 
+			if (Objects.equals("creator", additionalAssertFieldName)) {
+				if (site.getCreator() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals(
 					"defaultLanguageId", additionalAssertFieldName)) {
 
@@ -896,6 +908,14 @@ public abstract class BaseSiteResourceTestCase {
 				continue;
 			}
 
+			if (Objects.equals("inheritContent", additionalAssertFieldName)) {
+				if (site.getInheritContent() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals("inheritLocales", additionalAssertFieldName)) {
 				if (site.getInheritLocales() == null) {
 					valid = false;
@@ -922,6 +942,14 @@ public abstract class BaseSiteResourceTestCase {
 
 			if (Objects.equals("logo", additionalAssertFieldName)) {
 				if (site.getLogo() == null) {
+					valid = false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("maintenanceMode", additionalAssertFieldName)) {
+				if (site.getMaintenanceMode() == null) {
 					valid = false;
 				}
 
@@ -1229,6 +1257,16 @@ public abstract class BaseSiteResourceTestCase {
 				continue;
 			}
 
+			if (Objects.equals("creator", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						site1.getCreator(), site2.getCreator())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals(
 					"defaultLanguageId", additionalAssertFieldName)) {
 
@@ -1332,6 +1370,16 @@ public abstract class BaseSiteResourceTestCase {
 				continue;
 			}
 
+			if (Objects.equals("inheritContent", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						site1.getInheritContent(), site2.getInheritContent())) {
+
+					return false;
+				}
+
+				continue;
+			}
+
 			if (Objects.equals("inheritLocales", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(
 						site1.getInheritLocales(), site2.getInheritLocales())) {
@@ -1362,6 +1410,17 @@ public abstract class BaseSiteResourceTestCase {
 
 			if (Objects.equals("logo", additionalAssertFieldName)) {
 				if (!Objects.deepEquals(site1.getLogo(), site2.getLogo())) {
+					return false;
+				}
+
+				continue;
+			}
+
+			if (Objects.equals("maintenanceMode", additionalAssertFieldName)) {
+				if (!Objects.deepEquals(
+						site1.getMaintenanceMode(),
+						site2.getMaintenanceMode())) {
+
 					return false;
 				}
 
@@ -1655,6 +1714,11 @@ public abstract class BaseSiteResourceTestCase {
 				"Invalid entity field " + entityFieldName);
 		}
 
+		if (entityFieldName.equals("creator")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
+		}
+
 		if (entityFieldName.equals("defaultLanguageId")) {
 			Object object = site.getDefaultLanguageId();
 
@@ -1905,6 +1969,11 @@ public abstract class BaseSiteResourceTestCase {
 				"Invalid entity field " + entityFieldName);
 		}
 
+		if (entityFieldName.equals("inheritContent")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
+		}
+
 		if (entityFieldName.equals("inheritLocales")) {
 			throw new IllegalArgumentException(
 				"Invalid entity field " + entityFieldName);
@@ -2005,6 +2074,11 @@ public abstract class BaseSiteResourceTestCase {
 			}
 
 			return sb.toString();
+		}
+
+		if (entityFieldName.equals("maintenanceMode")) {
+			throw new IllegalArgumentException(
+				"Invalid entity field " + entityFieldName);
 		}
 
 		if (entityFieldName.equals("manualMembership")) {
@@ -2275,9 +2349,11 @@ public abstract class BaseSiteResourceTestCase {
 				friendlyUrlPath = StringUtil.toLowerCase(
 					RandomTestUtil.randomString());
 				id = RandomTestUtil.randomLong();
+				inheritContent = RandomTestUtil.randomBoolean();
 				inheritLocales = RandomTestUtil.randomBoolean();
 				key = StringUtil.toLowerCase(RandomTestUtil.randomString());
 				logo = StringUtil.toLowerCase(RandomTestUtil.randomString());
+				maintenanceMode = RandomTestUtil.randomBoolean();
 				manualMembership = RandomTestUtil.randomBoolean();
 				membershipRestriction = RandomTestUtil.randomInt();
 				mentionsEnabled = RandomTestUtil.randomBoolean();
@@ -2556,4 +2632,4 @@ public abstract class BaseSiteResourceTestCase {
 		_siteResource;
 
 }
-// LIFERAY-REST-BUILDER-HASH:-1554261833
+// LIFERAY-REST-BUILDER-HASH:-125459667

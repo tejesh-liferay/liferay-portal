@@ -19,8 +19,8 @@ import com.liferay.content.dashboard.web.internal.display.context.ContentDashboa
 import com.liferay.content.dashboard.web.internal.item.ContentDashboardItemFactoryRegistry;
 import com.liferay.content.dashboard.web.internal.item.filter.ContentDashboardItemFilterProviderRegistry;
 import com.liferay.content.dashboard.web.internal.search.request.ContentDashboardSearchContextBuilder;
-import com.liferay.content.dashboard.web.internal.searcher.ContentDashboardSearchRequestBuilderFactory;
 import com.liferay.content.dashboard.web.internal.servlet.taglib.util.ContentDashboardDropdownItemsProvider;
+import com.liferay.content.dashboard.web.internal.util.ContentDashboardSearchRequestBuilderUtil;
 import com.liferay.content.dashboard.web.internal.util.ContentDashboardUtil;
 import com.liferay.info.search.InfoSearchClassMapperRegistry;
 import com.liferay.item.selector.ItemSelector;
@@ -89,16 +89,21 @@ public class ContentDashboardAdminPortlet extends MVCPortlet {
 
 		ResourceBundle resourceBundle = ResourceBundleUtil.getBundle(
 			_portal.getLocale(renderRequest), getClass());
-
-		ContentDashboardDataProvider contentDashboardDataProvider =
-			new ContentDashboardDataProvider(
-				_aggregations,
+		ContentDashboardSearchContextBuilder
+			contentDashboardSearchContextBuilder =
 				new ContentDashboardSearchContextBuilder(
 					_portal.getHttpServletRequest(renderRequest),
 					_assetCategoryLocalService, _assetVocabularyLocalService,
-					_contentDashboardItemFilterProviderRegistry),
-				_contentDashboardSearchRequestBuilderFactory,
-				_portal.getLocale(renderRequest), resourceBundle, _searcher);
+					_contentDashboardItemFilterProviderRegistry);
+
+		ContentDashboardDataProvider contentDashboardDataProvider =
+			new ContentDashboardDataProvider(
+				_aggregations, _portal.getLocale(renderRequest), resourceBundle,
+				ContentDashboardSearchRequestBuilderUtil.builder(
+					_contentDashboardItemFactoryRegistry,
+					_infoSearchClassMapperRegistry,
+					contentDashboardSearchContextBuilder.build()),
+				_searcher);
 
 		LiferayPortletRequest liferayPortletRequest =
 			_portal.getLiferayPortletRequest(renderRequest);
@@ -111,7 +116,6 @@ public class ContentDashboardAdminPortlet extends MVCPortlet {
 					_assetCategoryLocalService, _assetVocabularyLocalService,
 					_contentDashboardItemFactoryRegistry,
 					_contentDashboardItemFilterProviderRegistry,
-					_contentDashboardSearchRequestBuilderFactory,
 					_infoSearchClassMapperRegistry, _portal, renderRequest,
 					renderResponse, _searcher);
 
@@ -202,10 +206,6 @@ public class ContentDashboardAdminPortlet extends MVCPortlet {
 	@Reference
 	private ContentDashboardItemSubtypeFactoryRegistry
 		_contentDashboardItemSubtypeFactoryRegistry;
-
-	@Reference
-	private ContentDashboardSearchRequestBuilderFactory
-		_contentDashboardSearchRequestBuilderFactory;
 
 	@Reference
 	private GroupLocalService _groupLocalService;

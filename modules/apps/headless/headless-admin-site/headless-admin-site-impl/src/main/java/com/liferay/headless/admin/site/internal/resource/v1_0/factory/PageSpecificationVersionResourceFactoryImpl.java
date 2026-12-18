@@ -5,6 +5,7 @@
 
 package com.liferay.headless.admin.site.internal.resource.v1_0.factory;
 
+import com.liferay.headless.admin.site.internal.resource.v1_0.BasePageSpecificationVersionResourceImpl;
 import com.liferay.headless.admin.site.internal.security.permission.LiberalPermissionChecker;
 import com.liferay.headless.admin.site.resource.v1_0.PageSpecificationVersionResource;
 import com.liferay.portal.kernel.model.Company;
@@ -19,7 +20,6 @@ import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ResourceActionLocalService;
 import com.liferay.portal.kernel.service.ResourcePermissionLocalService;
 import com.liferay.portal.kernel.service.RoleLocalService;
-import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.WebKeys;
@@ -27,12 +27,14 @@ import com.liferay.portal.odata.filter.ExpressionConvert;
 import com.liferay.portal.odata.filter.FilterParserProvider;
 import com.liferay.portal.odata.sort.SortParserProvider;
 import com.liferay.portal.vulcan.accept.language.AcceptLanguage;
+import com.liferay.portal.vulcan.feature.flag.FeatureFlagChecker;
 
 import jakarta.annotation.Generated;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.core.UriInfo;
 
 import java.lang.reflect.Constructor;
@@ -182,6 +184,14 @@ public class PageSpecificationVersionResourceFactoryImpl
 			UriInfo uriInfo, User user)
 		throws Throwable {
 
+		if (!_featureFlagChecker.isEnabled(
+				user.getCompanyId(),
+				BasePageSpecificationVersionResourceImpl.class.getMethod(
+					method.getName(), method.getParameterTypes()))) {
+
+			throw new NotFoundException();
+		}
+
 		String name = PrincipalThreadLocal.getName();
 
 		PrincipalThreadLocal.setName(user.getUserId());
@@ -260,6 +270,9 @@ public class PageSpecificationVersionResourceFactoryImpl
 	private ExpressionConvert<Filter> _expressionConvert;
 
 	@Reference
+	private FeatureFlagChecker _featureFlagChecker;
+
+	@Reference
 	private FilterParserProvider _filterParserProvider;
 
 	@Reference
@@ -276,9 +289,6 @@ public class PageSpecificationVersionResourceFactoryImpl
 
 	@Reference
 	private SortParserProvider _sortParserProvider;
-
-	@Reference
-	private UserLocalService _userLocalService;
 
 	private static class ResourceProxyProviderFunctionHolder {
 
@@ -340,4 +350,4 @@ public class PageSpecificationVersionResourceFactoryImpl
 	}
 
 }
-// LIFERAY-REST-BUILDER-HASH:-784715450
+// LIFERAY-REST-BUILDER-HASH:-483327765

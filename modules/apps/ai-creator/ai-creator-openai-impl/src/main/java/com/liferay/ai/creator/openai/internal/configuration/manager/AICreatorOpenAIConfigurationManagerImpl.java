@@ -9,11 +9,15 @@ import com.liferay.ai.creator.openai.configuration.AICreatorOpenAICompanyConfigu
 import com.liferay.ai.creator.openai.configuration.AICreatorOpenAIGroupConfiguration;
 import com.liferay.ai.creator.openai.configuration.manager.AICreatorOpenAIConfigurationManager;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
+import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.module.configuration.ConfigurationException;
 import com.liferay.portal.kernel.service.GroupLocalService;
+import com.liferay.portal.kernel.settings.CompanyServiceSettingsLocator;
+import com.liferay.portal.kernel.settings.GroupServiceSettingsLocator;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.security.key.secret.SecretContextFactory;
 import com.liferay.portal.security.key.secret.SecretResolver;
 
 import org.osgi.service.component.annotations.Component;
@@ -36,7 +40,49 @@ public class AICreatorOpenAIConfigurationManagerImpl
 					AICreatorOpenAICompanyConfiguration.class, companyId);
 
 		return _secretResolver.resolve(
-			companyId, aiCreatorOpenAICompanyConfiguration.apiKey());
+			companyId,
+			SecretContextFactory.fromSettings(
+				"apiKey",
+				new CompanyServiceSettingsLocator(
+					companyId,
+					AICreatorOpenAICompanyConfiguration.class.getName())),
+			aiCreatorOpenAICompanyConfiguration.apiKey());
+	}
+
+	@Override
+	public String getAICreatorOpenAICompanyImageModel(long companyId)
+		throws ConfigurationException {
+
+		AICreatorOpenAICompanyConfiguration
+			aiCreatorOpenAICompanyConfiguration =
+				_configurationProvider.getCompanyConfiguration(
+					AICreatorOpenAICompanyConfiguration.class, companyId);
+
+		String imageModel = aiCreatorOpenAICompanyConfiguration.imageModel();
+
+		if (Validator.isNull(imageModel)) {
+			return "gpt-image-2";
+		}
+
+		return imageModel;
+	}
+
+	@Override
+	public String getAICreatorOpenAICompanyImageSizes(long companyId)
+		throws ConfigurationException {
+
+		AICreatorOpenAICompanyConfiguration
+			aiCreatorOpenAICompanyConfiguration =
+				_configurationProvider.getCompanyConfiguration(
+					AICreatorOpenAICompanyConfiguration.class, companyId);
+
+		String imageSizes = aiCreatorOpenAICompanyConfiguration.imageSizes();
+
+		if (Validator.isNull(imageSizes)) {
+			return "1024x1024,1536x1024,1024x1536";
+		}
+
+		return imageSizes;
 	}
 
 	@Override
@@ -51,7 +97,14 @@ public class AICreatorOpenAIConfigurationManagerImpl
 				groupId);
 
 		return _secretResolver.resolve(
-			group.getCompanyId(), aiCreatorOpenAIGroupConfiguration.apiKey());
+			group.getCompanyId(),
+			SecretContextFactory.fromSettings(
+				"apiKey",
+				new GroupServiceSettingsLocator(
+					group.getCompanyId(), groupId,
+					AICreatorOpenAIGroupConfiguration.class.getName(),
+					AICreatorOpenAIGroupConfiguration.class.getName())),
+			aiCreatorOpenAIGroupConfiguration.apiKey());
 	}
 
 	@Override
@@ -65,7 +118,15 @@ public class AICreatorOpenAIConfigurationManagerImpl
 		String apiKey = aiCreatorOpenAIGroupConfiguration.apiKey();
 
 		if (Validator.isNotNull(apiKey)) {
-			return _secretResolver.resolve(companyId, apiKey);
+			return _secretResolver.resolve(
+				companyId,
+				SecretContextFactory.fromSettings(
+					"apiKey",
+					new GroupServiceSettingsLocator(
+						companyId, groupId,
+						AICreatorOpenAIGroupConfiguration.class.getName(),
+						AICreatorOpenAIGroupConfiguration.class.getName())),
+				apiKey);
 		}
 
 		AICreatorOpenAICompanyConfiguration
@@ -74,12 +135,86 @@ public class AICreatorOpenAIConfigurationManagerImpl
 					AICreatorOpenAICompanyConfiguration.class, companyId);
 
 		return _secretResolver.resolve(
-			companyId, aiCreatorOpenAICompanyConfiguration.apiKey());
+			companyId,
+			SecretContextFactory.fromSettings(
+				"apiKey",
+				new CompanyServiceSettingsLocator(
+					companyId,
+					AICreatorOpenAICompanyConfiguration.class.getName())),
+			aiCreatorOpenAICompanyConfiguration.apiKey());
+	}
+
+	@Override
+	public String getAICreatorOpenAIGroupImageModel(long groupId)
+		throws ConfigurationException {
+
+		Group group = _groupLocalService.fetchGroup(groupId);
+
+		AICreatorOpenAIGroupConfiguration aiCreatorOpenAIGroupConfiguration =
+			_configurationProvider.getGroupConfiguration(
+				AICreatorOpenAIGroupConfiguration.class, group.getCompanyId(),
+				groupId);
+
+		return aiCreatorOpenAIGroupConfiguration.imageModel();
+	}
+
+	@Override
+	public String getAICreatorOpenAIGroupImageModel(
+			long companyId, long groupId)
+		throws ConfigurationException {
+
+		AICreatorOpenAIGroupConfiguration aiCreatorOpenAIGroupConfiguration =
+			_configurationProvider.getGroupConfiguration(
+				AICreatorOpenAIGroupConfiguration.class, companyId, groupId);
+
+		String imageModel = aiCreatorOpenAIGroupConfiguration.imageModel();
+
+		if (Validator.isNotNull(imageModel)) {
+			return imageModel;
+		}
+
+		return getAICreatorOpenAICompanyImageModel(companyId);
+	}
+
+	@Override
+	public String getAICreatorOpenAIGroupImageSizes(long groupId)
+		throws ConfigurationException {
+
+		Group group = _groupLocalService.fetchGroup(groupId);
+
+		AICreatorOpenAIGroupConfiguration aiCreatorOpenAIGroupConfiguration =
+			_configurationProvider.getGroupConfiguration(
+				AICreatorOpenAIGroupConfiguration.class, group.getCompanyId(),
+				groupId);
+
+		return aiCreatorOpenAIGroupConfiguration.imageSizes();
+	}
+
+	@Override
+	public String getAICreatorOpenAIGroupImageSizes(
+			long companyId, long groupId)
+		throws ConfigurationException {
+
+		AICreatorOpenAIGroupConfiguration aiCreatorOpenAIGroupConfiguration =
+			_configurationProvider.getGroupConfiguration(
+				AICreatorOpenAIGroupConfiguration.class, companyId, groupId);
+
+		String imageSizes = aiCreatorOpenAIGroupConfiguration.imageSizes();
+
+		if (Validator.isNotNull(imageSizes)) {
+			return imageSizes;
+		}
+
+		return getAICreatorOpenAICompanyImageSizes(companyId);
 	}
 
 	@Override
 	public boolean isAICreatorChatGPTCompanyEnabled(long companyId)
 		throws ConfigurationException {
+
+		if (!FeatureFlagManagerUtil.isEnabled(companyId, "LPD-93786")) {
+			return false;
+		}
 
 		AICreatorOpenAICompanyConfiguration
 			aiCreatorOpenAICompanyConfiguration =
@@ -106,22 +241,29 @@ public class AICreatorOpenAIConfigurationManagerImpl
 	}
 
 	@Override
-	public boolean isAICreatorDALLECompanyEnabled(long companyId)
+	public boolean isAICreatorOpenAIImageGenerationCompanyEnabled(
+			long companyId)
 		throws ConfigurationException {
+
+		if (!FeatureFlagManagerUtil.isEnabled(companyId, "LPD-93786")) {
+			return false;
+		}
 
 		AICreatorOpenAICompanyConfiguration
 			aiCreatorOpenAICompanyConfiguration =
 				_configurationProvider.getCompanyConfiguration(
 					AICreatorOpenAICompanyConfiguration.class, companyId);
 
-		return aiCreatorOpenAICompanyConfiguration.enableDALLEToCreateImages();
+		return aiCreatorOpenAICompanyConfiguration.
+			enableOpenAIImageGeneration();
 	}
 
 	@Override
-	public boolean isAICreatorDALLEGroupEnabled(long companyId, long groupId)
+	public boolean isAICreatorOpenAIImageGenerationGroupEnabled(
+			long companyId, long groupId)
 		throws ConfigurationException {
 
-		if (!isAICreatorDALLECompanyEnabled(companyId)) {
+		if (!isAICreatorOpenAIImageGenerationCompanyEnabled(companyId)) {
 			return false;
 		}
 
@@ -129,13 +271,14 @@ public class AICreatorOpenAIConfigurationManagerImpl
 			_configurationProvider.getGroupConfiguration(
 				AICreatorOpenAIGroupConfiguration.class, companyId, groupId);
 
-		return aiCreatorOpenAIGroupConfiguration.enableDALLEToCreateImages();
+		return aiCreatorOpenAIGroupConfiguration.enableOpenAIImageGeneration();
 	}
 
 	@Override
 	public void saveAICreatorOpenAICompanyConfiguration(
-			long companyId, String apiKey, boolean enableChatGPT,
-			boolean enableDALLE)
+			String apiKey, long companyId, boolean enableChatGPT,
+			boolean enableOpenAIImageGeneration, String imageModel,
+			String imageSizes)
 		throws ConfigurationException {
 
 		_configurationProvider.saveCompanyConfiguration(
@@ -145,14 +288,19 @@ public class AICreatorOpenAIConfigurationManagerImpl
 			).put(
 				"enableChatGPTToCreateContent", enableChatGPT
 			).put(
-				"enableDALLEToCreateImages", enableDALLE
+				"enableOpenAIImageGeneration", enableOpenAIImageGeneration
+			).put(
+				"imageModel", imageModel
+			).put(
+				"imageSizes", imageSizes
 			).build());
 	}
 
 	@Override
 	public void saveAICreatorOpenAIGroupConfiguration(
-			long groupId, String apiKey, boolean enableChatGPT,
-			boolean enableDALLE)
+			String apiKey, long groupId, boolean enableChatGPT,
+			boolean enableOpenAIImageGeneration, String imageModel,
+			String imageSizes)
 		throws ConfigurationException {
 
 		Group group = _groupLocalService.fetchGroup(groupId);
@@ -165,7 +313,11 @@ public class AICreatorOpenAIConfigurationManagerImpl
 			).put(
 				"enableChatGPTToCreateContent", enableChatGPT
 			).put(
-				"enableDALLEToCreateImages", enableDALLE
+				"enableOpenAIImageGeneration", enableOpenAIImageGeneration
+			).put(
+				"imageModel", imageModel
+			).put(
+				"imageSizes", imageSizes
 			).build());
 	}
 

@@ -6,6 +6,8 @@
 package com.liferay.account.service.impl;
 
 import com.liferay.account.constants.AccountConstants;
+import com.liferay.account.constants.AccountRoleConstants;
+import com.liferay.account.exception.AccountEntryTypeException;
 import com.liferay.account.model.AccountEntry;
 import com.liferay.account.model.AccountRole;
 import com.liferay.account.service.base.AccountRoleLocalServiceBaseImpl;
@@ -40,12 +42,12 @@ import com.liferay.portal.search.searcher.SearchRequestBuilder;
 import com.liferay.portal.search.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.searcher.SearchResponse;
 import com.liferay.portal.search.searcher.Searcher;
-import com.liferay.portal.util.PortalInstances;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Reference;
@@ -108,6 +110,16 @@ public class AccountRoleLocalServiceImpl
 
 		AccountRole accountRole = getAccountRole(accountRoleId);
 
+		if (Objects.equals(
+				AccountRoleConstants.ROLE_NAME_ACCOUNT_SUPPLIER,
+				accountRole.getRoleName()) &&
+			!Objects.equals(
+				AccountConstants.ACCOUNT_ENTRY_TYPE_SUPPLIER,
+				accountEntry.getType())) {
+
+			throw new AccountEntryTypeException();
+		}
+
 		_userGroupRoleLocalService.addUserGroupRoles(
 			userId, accountEntry.getAccountEntryGroupId(),
 			new long[] {accountRole.getRoleId()});
@@ -150,23 +162,6 @@ public class AccountRoleLocalServiceImpl
 		throws PortalException {
 
 		return deleteAccountRole(getAccountRole(accountRoleId));
-	}
-
-	@Override
-	public void deleteAccountRolesByCompanyId(long companyId)
-		throws PortalException {
-
-		if (!PortalInstances.isCurrentCompanyInDeletionProcess()) {
-			throw new UnsupportedOperationException(
-				"Deleting account roles by company must be called when " +
-					"deleting a company");
-		}
-
-		for (AccountRole accountRole :
-				accountRolePersistence.findByCompanyId(companyId)) {
-
-			accountRoleLocalService.deleteAccountRole(accountRole);
-		}
 	}
 
 	@Override
@@ -338,6 +333,21 @@ public class AccountRoleLocalServiceImpl
 		_userGroupRoleLocalService.deleteUserGroupRoles(
 			userId, accountEntry.getAccountEntryGroupId(),
 			new long[] {accountRole.getRoleId()});
+	}
+
+	@Override
+	public AccountRole updateAccountRole(
+			long accountRoleId, String name, Map<Locale, String> titleMap,
+			Map<Locale, String> descriptionMap)
+		throws PortalException {
+
+		AccountRole accountRole = getAccountRole(accountRoleId);
+
+		_roleLocalService.updateRole(
+			accountRole.getExternalReferenceCode(), accountRole.getRoleId(),
+			name, titleMap, descriptionMap, null, null);
+
+		return accountRole;
 	}
 
 	private SearchRequest _getSearchRequest(

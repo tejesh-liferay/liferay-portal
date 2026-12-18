@@ -8,9 +8,10 @@ package com.liferay.dispatch.internal.messaging;
 import com.liferay.dispatch.constants.DispatchConstants;
 import com.liferay.dispatch.exception.DispatchTriggerSchedulerException;
 import com.liferay.dispatch.executor.DispatchTaskClusterMode;
-import com.liferay.dispatch.internal.helper.DispatchTriggerHelper;
+import com.liferay.dispatch.internal.util.DispatchTriggerSchedulerUtil;
 import com.liferay.dispatch.model.DispatchTrigger;
 import com.liferay.dispatch.service.DispatchTriggerLocalService;
+import com.liferay.osgi.service.tracker.collections.ActivationScope;
 import com.liferay.portal.kernel.cluster.BaseClusterMasterTokenTransitionListener;
 import com.liferay.portal.kernel.cluster.ClusterMasterExecutor;
 import com.liferay.portal.kernel.cluster.ClusterMasterTokenTransitionListener;
@@ -19,8 +20,10 @@ import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.messaging.Destination;
 import com.liferay.portal.kernel.messaging.DestinationConfiguration;
 import com.liferay.portal.kernel.messaging.DestinationFactory;
+import com.liferay.portal.kernel.scheduler.SchedulerEngineHelper;
 import com.liferay.portal.kernel.scheduler.SchedulerException;
 import com.liferay.portal.kernel.scheduler.StorageType;
+import com.liferay.portal.kernel.scheduler.TriggerFactory;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 
 import java.util.Arrays;
@@ -29,7 +32,6 @@ import java.util.List;
 import java.util.concurrent.ThreadPoolExecutor;
 
 import org.osgi.framework.BundleContext;
-import org.osgi.framework.ServiceRegistration;
 import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
 import org.osgi.service.component.annotations.Deactivate;
@@ -44,11 +46,17 @@ public class DispatchConfigurator {
 	@Activate
 	protected void activate(BundleContext bundleContext) {
 		if (_clusterMasterExecutor.isEnabled()) {
-			_dispatchClusterMasterTokenTransitionListener =
-				new DispatchClusterMasterTokenTransitionListener();
+			ClusterMasterTokenTransitionListener
+				clusterMasterTokenTransitionListener =
+					new DispatchClusterMasterTokenTransitionListener();
 
 			_clusterMasterExecutor.addClusterMasterTokenTransitionListener(
-				_dispatchClusterMasterTokenTransitionListener);
+				clusterMasterTokenTransitionListener);
+
+			_activationScope.add(
+				clusterMasterTokenTransitionListener,
+				_clusterMasterExecutor::
+					removeClusterMasterTokenTransitionListener);
 		}
 
 		DestinationConfiguration destinationConfiguration =
@@ -79,11 +87,12 @@ public class DispatchConfigurator {
 		Destination destination = _destinationFactory.createDestination(
 			destinationConfiguration);
 
-		_serviceRegistration = bundleContext.registerService(
-			Destination.class, destination,
-			HashMapDictionaryBuilder.<String, Object>put(
-				"destination.name", destination.getName()
-			).build());
+		_activationScope.add(
+			bundleContext.registerService(
+				Destination.class, destination,
+				HashMapDictionaryBuilder.<String, Object>put(
+					"destination.name", destination.getName()
+				).build()));
 
 		_addScheduledJobs(_getDispatchTaskClusterModes());
 	}
@@ -92,12 +101,7 @@ public class DispatchConfigurator {
 	protected void deactivate() {
 		_deleteScheduledJobs(_getDispatchTaskClusterModes());
 
-		_serviceRegistration.unregister();
-
-		if (_clusterMasterExecutor.isEnabled()) {
-			_clusterMasterExecutor.removeClusterMasterTokenTransitionListener(
-				_dispatchClusterMasterTokenTransitionListener);
-		}
+		_activationScope.close();
 	}
 
 	private void _addScheduledJobs(
@@ -115,13 +119,18 @@ public class DispatchConfigurator {
 				StorageType storageType =
 					dispatchTaskClusterMode.getStorageType();
 
-				if ((storageType == StorageType.MEMORY) ||
-					!_dispatchTriggerHelper.hasSchedulerJob(
-						dispatchTrigger, storageType)) {
+				if (storageType == StorageType.MEMORY) {
+					DispatchTriggerSchedulerUtil.addLocalSchedulerJob(
+						dispatchTrigger, _schedulerEngineHelper,
+						dispatchTrigger.getTimeZoneId(), _triggerFactory);
+				}
+				else if (!DispatchTriggerSchedulerUtil.hasSchedulerJob(
+							dispatchTrigger, _schedulerEngineHelper,
+							storageType)) {
 
-					_dispatchTriggerHelper.addSchedulerJob(
-						dispatchTrigger, storageType,
-						dispatchTrigger.getTimeZoneId());
+					DispatchTriggerSchedulerUtil.addSchedulerJob(
+						dispatchTrigger, _schedulerEngineHelper, storageType,
+						dispatchTrigger.getTimeZoneId(), _triggerFactory);
 				}
 			}
 			catch (DispatchTriggerSchedulerException | SchedulerException
@@ -143,8 +152,16 @@ public class DispatchConfigurator {
 				DispatchTaskClusterMode.valueOf(
 					dispatchTrigger.getDispatchTaskClusterMode());
 
-			_dispatchTriggerHelper.deleteSchedulerJob(
-				dispatchTrigger, dispatchTaskClusterMode.getStorageType());
+			StorageType storageType = dispatchTaskClusterMode.getStorageType();
+
+			if (storageType == StorageType.MEMORY) {
+				DispatchTriggerSchedulerUtil.deleteLocalSchedulerJob(
+					dispatchTrigger, _schedulerEngineHelper);
+			}
+			else {
+				DispatchTriggerSchedulerUtil.deleteSchedulerJob(
+					dispatchTrigger, _schedulerEngineHelper, storageType);
+			}
 		}
 	}
 
@@ -164,22 +181,22 @@ public class DispatchConfigurator {
 	private static final Log _log = LogFactoryUtil.getLog(
 		DispatchConfigurator.class);
 
+	private final ActivationScope _activationScope = new ActivationScope();
+
 	@Reference
 	private ClusterMasterExecutor _clusterMasterExecutor;
 
 	@Reference
 	private DestinationFactory _destinationFactory;
 
-	private ClusterMasterTokenTransitionListener
-		_dispatchClusterMasterTokenTransitionListener;
-
-	@Reference
-	private DispatchTriggerHelper _dispatchTriggerHelper;
-
 	@Reference
 	private DispatchTriggerLocalService _dispatchTriggerLocalService;
 
-	private ServiceRegistration<Destination> _serviceRegistration;
+	@Reference
+	private SchedulerEngineHelper _schedulerEngineHelper;
+
+	@Reference
+	private TriggerFactory _triggerFactory;
 
 	private class DispatchClusterMasterTokenTransitionListener
 		extends BaseClusterMasterTokenTransitionListener {

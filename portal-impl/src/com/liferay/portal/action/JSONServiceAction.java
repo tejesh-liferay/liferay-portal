@@ -453,9 +453,8 @@ public class JSONServiceAction extends JSONAction {
 	}
 
 	protected Object[] getMethodAndParameterTypes(
-			Class<?> clazz, String methodName, String[] parameters,
-			String[] parameterTypes)
-		throws Exception {
+		Class<?> clazz, String methodName, String[] parameters,
+		String[] parameterTypes) {
 
 		StringBundler sb = new StringBundler(5);
 
@@ -489,7 +488,9 @@ public class JSONServiceAction extends JSONAction {
 		for (Method curMethod : methods) {
 			String curMethodName = curMethod.getName();
 
-			if (!curMethodName.equals(methodName)) {
+			if (!curMethodName.equals(methodName) ||
+				!_isServiceMethod(clazz, curMethod)) {
+
 				continue;
 			}
 
@@ -509,9 +510,11 @@ public class JSONServiceAction extends JSONAction {
 					String t2 = getTypeNameOrClassDescriptor(
 						curParameterTypes[j]);
 
-					if (!t1.equals(t2)) {
-						match = false;
+					if (t1.equals(t2)) {
+						continue;
 					}
+
+					match = false;
 				}
 
 				if (match) {
@@ -562,7 +565,7 @@ public class JSONServiceAction extends JSONAction {
 		return _REROUTE_PATH;
 	}
 
-	protected String getReturnValue(Object returnObject) throws Exception {
+	protected String getReturnValue(Object returnObject) {
 		if (returnObject instanceof JSONSerializable) {
 			JSONSerializable jsonSerializable = (JSONSerializable)returnObject;
 
@@ -658,6 +661,32 @@ public class JSONServiceAction extends JSONAction {
 		}
 
 		return false;
+	}
+
+	private boolean _isServiceMethod(Class<?> clazz, Method method) {
+		String className = clazz.getName();
+
+		if (!className.endsWith("ServiceUtil")) {
+			return false;
+		}
+
+		try {
+			Class<?> serviceClass = Class.forName(
+				StringUtil.removeLast(className, "Util"), false,
+				clazz.getClassLoader());
+
+			serviceClass.getMethod(
+				method.getName(), method.getParameterTypes());
+
+			return true;
+		}
+		catch (ReflectiveOperationException reflectiveOperationException) {
+			if (_log.isDebugEnabled()) {
+				_log.debug(reflectiveOperationException);
+			}
+
+			return false;
+		}
 	}
 
 	private static final String _REROUTE_PATH = "/api/json";

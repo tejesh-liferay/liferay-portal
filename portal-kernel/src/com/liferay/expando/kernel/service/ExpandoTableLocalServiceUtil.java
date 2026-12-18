@@ -154,23 +154,10 @@ public class ExpandoTableLocalServiceUtil {
 		getService().deleteTable(companyId, classNameId, name);
 	}
 
-	public static void deleteTable(
-			long companyId, String className, String name)
-		throws PortalException {
-
-		getService().deleteTable(companyId, className, name);
-	}
-
 	public static void deleteTables(long companyId, long classNameId)
 		throws PortalException {
 
 		getService().deleteTables(companyId, classNameId);
-	}
-
-	public static void deleteTables(long companyId, String className)
-		throws PortalException {
-
-		getService().deleteTables(companyId, className);
 	}
 
 	public static <T> T dslQuery(DSLQuery dslQuery) {
@@ -404,12 +391,6 @@ public class ExpandoTableLocalServiceUtil {
 		return getService().updateExpandoTable(expandoTable);
 	}
 
-	public static ExpandoTable updateTable(long tableId, String name)
-		throws PortalException {
-
-		return getService().updateTable(tableId, name);
-	}
-
 	public static ExpandoTableLocalService getService() {
 		return _service;
 	}
@@ -421,4 +402,4 @@ public class ExpandoTableLocalServiceUtil {
 	private static volatile ExpandoTableLocalService _service;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1832626414
+// LIFERAY-SERVICE-BUILDER-HASH:1396265667

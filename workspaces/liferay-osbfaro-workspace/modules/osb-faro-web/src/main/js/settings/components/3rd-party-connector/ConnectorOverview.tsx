@@ -2,22 +2,19 @@ import * as breadcrumbs from 'shared/util/breadcrumbs';
 import BasePage from 'settings/components/base-page/BasePage';
 import ClayAlert from '@clayui/alert';
 import ClayButton from '@clayui/button';
-import ClayIcon from '@clayui/icon';
+import ClayIcon from 'shared/components/Icon';
 import ClayLayout from '@clayui/layout';
 import ClayLink from '@clayui/link';
 import ClayList from '@clayui/list';
 import ClaySticker from '@clayui/sticker';
 import ConnectorEntities from './ConnectorEntities';
 import Loading from 'shared/components/Loading';
-import React, {ComponentType, useEffect, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import URLConstants from 'shared/util/url-constants';
-import {addAlert} from 'shared/actions/alerts';
+import {addAlert} from 'shared/util/alerts';
 import {Alert} from 'shared/types';
 import {AssignedPropertiesTable} from '../AssignedPropertiesTable';
 import {Card} from 'shared/components/revamping/Card';
-import {close, open} from 'shared/actions/modals';
-import {compose} from 'redux';
-import {connect, ConnectedProps} from 'react-redux';
 import {
 	ConnectorAvailableDataAlertKind,
 	getConnectorAvailableDataAlert,
@@ -38,41 +35,31 @@ import {getConnectorStatus} from './getConnectorStatus';
 import {getConnectorStatusDisplay} from './getConnectorStatusDisplay';
 import {revoke} from 'shared/api/api-tokens';
 import {Text} from '@clayui/core';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
 import {useDisconnectDataSource} from '../data-source/utils';
-import {useParams} from 'react-router-dom';
 import {useRequest} from 'shared/hooks/useRequest';
 import {withSelectionProvider} from 'shared/context/selection';
+import {usePageConfig} from 'shared/context/pageConfig';
 
-const connector = connect(null, {
-	addAlert,
-	close,
-	open,
-});
-
-type PropsFromRedux = ConnectedProps<typeof connector>;
-
-interface IConnectorOverviewProps extends PropsFromRedux {
+interface IConnectorOverviewProps {
 	config: ConnectorConfig;
 	dataSource: DataSource;
 }
 
 const ConnectorOverview: React.FC<IConnectorOverviewProps> = ({
-	addAlert,
-	close,
 	config,
 	dataSource: initialDataSource,
-	open,
 }) => {
+	const pageConfig = usePageConfig();
+
 	const [loading, setLoading] = useState(false);
 	const [dataSource, setDataSource] = useState(initialDataSource);
 	const [token, setToken] = useState('');
 
-	const {groupId = '', id = ''} = useParams<{
-		groupId: string;
-		id: string;
-	}>();
-	const currentUser = useCurrentUser();
+	const {
+		currentUser,
+		groupId = '',
+		params: {id = ''},
+	} = pageConfig;
 
 	const endpointURL = `${window.location.origin}${config.endpointPath}`;
 
@@ -158,20 +145,17 @@ const ConnectorOverview: React.FC<IConnectorOverviewProps> = ({
 		}
 	};
 
-	const {handleDisconnect} = useDisconnectDataSource({
-		addAlert,
+	const {disconnectModal, handleDisconnect} = useDisconnectDataSource({
 		beforeSubmit: async () => {
 			if (token) {
 				await revoke({groupId, token});
 			}
 		},
-		close,
 		groupId,
 		id,
 		onSubmit: async () => {
 			await handleUpdateDataSource();
 		},
-		open,
 	});
 
 	const {display, label} = getConnectorStatusDisplay(dataSource);
@@ -185,11 +169,14 @@ const ConnectorOverview: React.FC<IConnectorOverviewProps> = ({
 	return (
 		<BasePage
 			breadcrumbItems={[
-				breadcrumbs.getDataSources({groupId}),
-				breadcrumbs.getDataSourceName({
-					active: true,
-					label: dataSource.name ?? '',
-				}),
+				breadcrumbs.getDataSources(pageConfig),
+				breadcrumbs.getDataSourceName(
+					{
+						active: true,
+						label: dataSource.name ?? '',
+					},
+					pageConfig
+				),
 			]}
 			documentTitle={Liferay.Language.get('configure-data-source')}
 		>
@@ -241,7 +228,6 @@ const ConnectorOverview: React.FC<IConnectorOverviewProps> = ({
 						<ClayLayout.Row>
 							<ClayLayout.Col size={6}>
 								<CopyInputValue
-									addAlert={addAlert}
 									disabled={false}
 									title={Liferay.Language.get('endpoint-url')}
 									value={endpointURL}
@@ -250,7 +236,6 @@ const ConnectorOverview: React.FC<IConnectorOverviewProps> = ({
 
 							<ClayLayout.Col size={6}>
 								<CopyInputValue
-									addAlert={addAlert}
 									disabled={false}
 									title={Liferay.Language.get('token')}
 									value={token}
@@ -328,16 +313,15 @@ const ConnectorOverview: React.FC<IConnectorOverviewProps> = ({
 				title={Liferay.Language.get('assigned-properties')}
 			>
 				<AssignedPropertiesTable
-					addAlert={addAlert}
-					close={close}
 					customColumns={config.columns ?? []}
 					dataSource={dataSource}
 					handleUpdateDataSource={handleUpdateDataSource}
 					loading={loading}
-					open={open}
 					updateDataSourceFn={updateDataSourceFn}
 				/>
 			</Card>
+
+			{disconnectModal}
 		</BasePage>
 	);
 };
@@ -551,10 +535,4 @@ const ConnectorEntityList: React.FC<IConnectorEntityListProps> = ({
 	);
 };
 
-export default compose(
-	connector,
-	withSelectionProvider
-)(ConnectorOverview) as ComponentType<{
-	config: ConnectorConfig;
-	dataSource: DataSource;
-}>;
+export default withSelectionProvider(ConnectorOverview);

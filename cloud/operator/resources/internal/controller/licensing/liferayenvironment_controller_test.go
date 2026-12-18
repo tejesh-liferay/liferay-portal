@@ -5,15 +5,10 @@ import (
 	"context"
 	"crypto/rsa"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
-	"maps"
-	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +27,7 @@ import (
 	runtime "k8s.io/apimachinery/pkg/runtime"
 	schema "k8s.io/apimachinery/pkg/runtime/schema"
 	types "k8s.io/apimachinery/pkg/types"
-	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
+	rest "k8s.io/client-go/rest"
 	record "k8s.io/client-go/tools/record"
 	controllerruntime "sigs.k8s.io/controller-runtime"
 	client "sigs.k8s.io/controller-runtime/pkg/client"
@@ -49,6 +44,7 @@ func (stubProvisioning *stubProvisioning) Activate(
 	privateKey *rsa.PrivateKey,
 ) error {
 	stubProvisioning.activateCalled = true
+	stubProvisioning.activationRequest = activationRequest
 
 	return stubProvisioning.activateError
 }
@@ -79,1360 +75,6 @@ func (stubProvisioning *stubProvisioning) Manifest(
 
 func (inlineRunner inlineRunner) Run(task func()) {
 	task()
-}
-
-func TestCapReplicaBounds(t *testing.T) {
-	testCases := map[string]struct {
-		autoscaling           *licensingv1alpha1.Autoscaling
-		expectedReplicaBounds replicaBounds
-		replicaCeiling        int32
-	}{
-		"caps the maximum at the replica ceiling": {
-			autoscaling:           &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 1},
-			expectedReplicaBounds: replicaBounds{Maximum: 3, Minimum: 1},
-			replicaCeiling:        3,
-		},
-		"caps the minimum at the capped maximum": {
-			autoscaling:           &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 5},
-			expectedReplicaBounds: replicaBounds{Maximum: 3, Minimum: 3},
-			replicaCeiling:        3,
-		},
-		"keeps bounds within the replica ceiling": {
-			autoscaling:           &licensingv1alpha1.Autoscaling{MaxReplicas: 4, MinReplicas: 2},
-			expectedReplicaBounds: replicaBounds{Maximum: 4, Minimum: 2},
-			replicaCeiling:        5,
-		},
-		"pauses at a ceiling of zero": {
-			autoscaling:           &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 2},
-			expectedReplicaBounds: replicaBounds{Maximum: 1, Minimum: 1, Paused: true},
-			replicaCeiling:        0,
-		},
-		"raises a zero minimum at a ceiling of zero": {
-			autoscaling:           &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 0},
-			expectedReplicaBounds: replicaBounds{Maximum: 1, Minimum: 1, Paused: true},
-			replicaCeiling:        0,
-		},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			actualReplicaBounds := capReplicaBounds(
-				testCase.autoscaling, testCase.replicaCeiling,
-			)
-
-			if actualReplicaBounds != testCase.expectedReplicaBounds {
-				t.Errorf(
-					"capReplicaBounds = %+v, want %+v",
-					actualReplicaBounds, testCase.expectedReplicaBounds,
-				)
-			}
-		})
-	}
-}
-
-func TestEnforceAutoscalerCeiling(t *testing.T) {
-	testCases := map[string]struct {
-		autoscaling         *licensingv1alpha1.Autoscaling
-		expectedMaxReplicas int32
-		expectedMinReplicas int32
-		liveMaxReplicas     int32
-		liveMinReplicas     int32
-		replicaCeiling      int32
-	}{
-		"caps the maximum at the licensed ceiling": {
-			autoscaling:         &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 1},
-			expectedMaxReplicas: 3,
-			expectedMinReplicas: 1,
-			liveMaxReplicas:     10,
-			liveMinReplicas:     1,
-			replicaCeiling:      3,
-		},
-		"caps the minimum at the licensed ceiling": {
-			autoscaling:         &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 5},
-			expectedMaxReplicas: 3,
-			expectedMinReplicas: 3,
-			liveMaxReplicas:     10,
-			liveMinReplicas:     5,
-			replicaCeiling:      3,
-		},
-		"floors the maximum at one replica when the ceiling is zero": {
-			autoscaling:         &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 2},
-			expectedMaxReplicas: 1,
-			expectedMinReplicas: 1,
-			liveMaxReplicas:     10,
-			liveMinReplicas:     2,
-			replicaCeiling:      0,
-		},
-		"leaves bounds within the licensed ceiling": {
-			autoscaling:         &licensingv1alpha1.Autoscaling{MaxReplicas: 4, MinReplicas: 2},
-			expectedMaxReplicas: 4,
-			expectedMinReplicas: 2,
-			liveMaxReplicas:     4,
-			liveMinReplicas:     2,
-			replicaCeiling:      5,
-		},
-		"leaves the autoscaler alone without requested bounds": {
-			autoscaling:         nil,
-			expectedMaxReplicas: 10,
-			expectedMinReplicas: 1,
-			liveMaxReplicas:     10,
-			liveMinReplicas:     1,
-			replicaCeiling:      3,
-		},
-		"raises a capped maximum after a license upgrade": {
-			autoscaling:         &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 1},
-			expectedMaxReplicas: 5,
-			expectedMinReplicas: 1,
-			liveMaxReplicas:     3,
-			liveMinReplicas:     1,
-			replicaCeiling:      5,
-		},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "dev",
-					Namespace: "liferay-dev",
-				},
-				Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-					Autoscaling: testCase.autoscaling,
-					WorkloadRef: licensingv1alpha1.WorkloadRef{
-						Name: "dev-liferay",
-					},
-				},
-			}
-
-			liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-				Client: newFakeClient(
-					t,
-					liferayEnvironment,
-					newHorizontalPodAutoscaler(
-						testCase.liveMaxReplicas, testCase.liveMinReplicas, "dev-liferay",
-					),
-					newScaledObject(
-						testCase.liveMaxReplicas, testCase.liveMinReplicas, "dev-liferay",
-					),
-				),
-			}
-
-			if error := liferayEnvironmentReconciler.enforceAutoscalerCeiling(
-				context.Background(), liferayEnvironment, testCase.replicaCeiling,
-			); error != nil {
-				t.Fatalf("Unexpected error from enforceAutoscalerCeiling: %v", error)
-			}
-
-			horizontalPodAutoscaler := getHorizontalPodAutoscaler(
-				liferayEnvironmentReconciler, t,
-			)
-
-			assertReplicasEqual(
-				&horizontalPodAutoscaler.Spec.MaxReplicas,
-				&testCase.expectedMaxReplicas,
-				"horizontalPodAutoscaler.spec.maxReplicas",
-				t,
-			)
-
-			assertReplicasEqual(
-				horizontalPodAutoscaler.Spec.MinReplicas,
-				&testCase.expectedMinReplicas,
-				"horizontalPodAutoscaler.spec.minReplicas",
-				t,
-			)
-
-			scaledObject := getScaledObject(liferayEnvironmentReconciler, t)
-
-			assertScaledObjectReplicaCount(
-				int64(testCase.expectedMaxReplicas),
-				"maxReplicaCount",
-				scaledObject,
-				t,
-			)
-
-			assertScaledObjectReplicaCount(
-				int64(testCase.expectedMinReplicas),
-				"minReplicaCount",
-				scaledObject,
-				t,
-			)
-		})
-	}
-}
-
-func TestEnforceAutoscalerCeilingIgnoresOtherAutoscalers(t *testing.T) {
-	liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev",
-			Namespace: "liferay-dev",
-		},
-		Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-			Autoscaling: &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 1},
-			WorkloadRef: licensingv1alpha1.WorkloadRef{
-				Name: "dev-liferay",
-			},
-		},
-	}
-
-	kedaHorizontalPodAutoscaler := newHorizontalPodAutoscaler(10, 1, "dev-liferay")
-
-	kedaHorizontalPodAutoscaler.Name = "keda-hpa-dev-liferay"
-	kedaHorizontalPodAutoscaler.OwnerReferences = []metav1.OwnerReference{
-		{
-			APIVersion: "keda.sh/v1alpha1",
-			Kind:       "ScaledObject",
-			Name:       "dev-liferay",
-			UID:        "scaled-object-uid",
-		},
-	}
-
-	otherHorizontalPodAutoscaler := newHorizontalPodAutoscaler(10, 1, "other-workload")
-
-	otherHorizontalPodAutoscaler.Name = "other-workload"
-
-	otherScaledObject := newScaledObject(10, 1, "other-workload")
-
-	otherScaledObject.SetName("other-workload")
-
-	liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-		Client: newFakeClient(
-			t,
-			kedaHorizontalPodAutoscaler,
-			liferayEnvironment,
-			otherHorizontalPodAutoscaler,
-			otherScaledObject,
-		),
-	}
-
-	if error := liferayEnvironmentReconciler.enforceAutoscalerCeiling(
-		context.Background(), liferayEnvironment, 3,
-	); error != nil {
-		t.Fatalf("Unexpected error from enforceAutoscalerCeiling: %v", error)
-	}
-
-	for _, name := range []string{"keda-hpa-dev-liferay", "other-workload"} {
-		horizontalPodAutoscaler := &autoscalingv2.HorizontalPodAutoscaler{}
-
-		if error := liferayEnvironmentReconciler.Get(
-			context.Background(),
-			types.NamespacedName{Name: name, Namespace: "liferay-dev"},
-			horizontalPodAutoscaler,
-		); error != nil {
-			t.Fatalf("Unable to read the autoscaler %q: %v", name, error)
-		}
-
-		if horizontalPodAutoscaler.Spec.MaxReplicas != 10 {
-			t.Errorf(
-				"Autoscaler %q spec.maxReplicas = %d, want 10",
-				name, horizontalPodAutoscaler.Spec.MaxReplicas,
-			)
-		}
-	}
-
-	scaledObject := newScaledObject(0, 0, "")
-
-	if error := liferayEnvironmentReconciler.Get(
-		context.Background(),
-		types.NamespacedName{Name: "other-workload", Namespace: "liferay-dev"},
-		scaledObject,
-	); error != nil {
-		t.Fatalf("Unable to read the scaled object: %v", error)
-	}
-
-	assertScaledObjectReplicaCount(10, "maxReplicaCount", scaledObject, t)
-}
-
-func TestEnforceAutoscalerCeilingPausesKEDAAtZero(t *testing.T) {
-	testCases := map[string]struct {
-		annotations         map[string]string
-		expectedAnnotations map[string]string
-		expectedMaxReplicas int32
-		liveMaxReplicas     int32
-		replicaCeiling      int32
-	}{
-		"leaves a pause it did not set": {
-			annotations:         map[string]string{annotationPausedReplicas: "5"},
-			expectedAnnotations: map[string]string{annotationPausedReplicas: "5"},
-			expectedMaxReplicas: 3,
-			liveMaxReplicas:     10,
-			replicaCeiling:      3,
-		},
-		"lifts its own pause when the ceiling rises": {
-			annotations: map[string]string{
-				annotationPausedReplicas:      "0",
-				annotationPausedReplicasOwner: "true",
-			},
-			expectedAnnotations: nil,
-			expectedMaxReplicas: 3,
-			liveMaxReplicas:     1,
-			replicaCeiling:      3,
-		},
-		"pauses at a ceiling of zero": {
-			annotations: nil,
-			expectedAnnotations: map[string]string{
-				annotationPausedReplicas:      "0",
-				annotationPausedReplicasOwner: "true",
-			},
-			expectedMaxReplicas: 1,
-			liveMaxReplicas:     10,
-			replicaCeiling:      0,
-		},
-		"pauses when the ceiling drops from one to zero": {
-			annotations: nil,
-			expectedAnnotations: map[string]string{
-				annotationPausedReplicas:      "0",
-				annotationPausedReplicasOwner: "true",
-			},
-			expectedMaxReplicas: 1,
-			liveMaxReplicas:     1,
-			replicaCeiling:      0,
-		},
-		"stays unpaused at a ceiling of one": {
-			annotations:         nil,
-			expectedAnnotations: nil,
-			expectedMaxReplicas: 1,
-			liveMaxReplicas:     10,
-			replicaCeiling:      1,
-		},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "dev",
-					Namespace: "liferay-dev",
-				},
-				Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-					Autoscaling: &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 1},
-					WorkloadRef: licensingv1alpha1.WorkloadRef{
-						Name: "dev-liferay",
-					},
-				},
-			}
-
-			scaledObject := newScaledObject(testCase.liveMaxReplicas, 1, "dev-liferay")
-
-			scaledObject.SetAnnotations(testCase.annotations)
-
-			liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-				Client: newFakeClient(t, liferayEnvironment, scaledObject),
-			}
-
-			if error := liferayEnvironmentReconciler.enforceAutoscalerCeiling(
-				context.Background(), liferayEnvironment, testCase.replicaCeiling,
-			); error != nil {
-				t.Fatalf("Unexpected error from enforceAutoscalerCeiling: %v", error)
-			}
-
-			scaledObject = getScaledObject(liferayEnvironmentReconciler, t)
-
-			if !maps.Equal(scaledObject.GetAnnotations(), testCase.expectedAnnotations) {
-				t.Errorf(
-					"scaledObject.metadata.annotations = %v, want %v",
-					scaledObject.GetAnnotations(), testCase.expectedAnnotations,
-				)
-			}
-
-			assertScaledObjectReplicaCount(
-				int64(testCase.expectedMaxReplicas), "maxReplicaCount", scaledObject, t,
-			)
-		})
-	}
-}
-
-func TestEnforceAutoscalerCeilingSetsMissingScaledObjectBounds(t *testing.T) {
-	liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev",
-			Namespace: "liferay-dev",
-		},
-		Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-			Autoscaling: &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 1},
-			WorkloadRef: licensingv1alpha1.WorkloadRef{
-				Name: "dev-liferay",
-			},
-		},
-	}
-
-	scaledObject := newScaledObject(0, 0, "dev-liferay")
-
-	unstructured.RemoveNestedField(scaledObject.Object, "spec", "maxReplicaCount")
-	unstructured.RemoveNestedField(scaledObject.Object, "spec", "minReplicaCount")
-
-	if error := unstructured.SetNestedField(
-		scaledObject.Object, int64(30), "spec", "pollingInterval",
-	); error != nil {
-		t.Fatalf("Unable to set scaledObject.spec.pollingInterval: %v", error)
-	}
-
-	liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-		Client: newFakeClient(t, liferayEnvironment, scaledObject),
-	}
-
-	if error := liferayEnvironmentReconciler.enforceAutoscalerCeiling(
-		context.Background(), liferayEnvironment, 3,
-	); error != nil {
-		t.Fatalf("Unexpected error from enforceAutoscalerCeiling: %v", error)
-	}
-
-	scaledObject = getScaledObject(liferayEnvironmentReconciler, t)
-
-	assertScaledObjectReplicaCount(3, "maxReplicaCount", scaledObject, t)
-
-	assertScaledObjectReplicaCount(1, "minReplicaCount", scaledObject, t)
-
-	pollingInterval, found, error := unstructured.NestedInt64(
-		scaledObject.Object, "spec", "pollingInterval",
-	)
-
-	if error != nil || !found || pollingInterval != 30 {
-		t.Errorf(
-			"scaledObject.spec.pollingInterval = %d (found %t, error %v), want 30",
-			pollingInterval, found, error,
-		)
-	}
-}
-
-func TestEnforceAutoscalerCeilingSkipsMissingKEDA(t *testing.T) {
-	liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev",
-			Namespace: "liferay-dev",
-		},
-		Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-			Autoscaling: &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 1},
-			WorkloadRef: licensingv1alpha1.WorkloadRef{
-				Name: "dev-liferay",
-			},
-		},
-	}
-
-	fakeClient := fake.NewClientBuilder().WithInterceptorFuncs(
-		interceptor.Funcs{
-			List: func(
-				context context.Context,
-				writer client.WithWatch,
-				list client.ObjectList,
-				options ...client.ListOption,
-			) error {
-				if _, ok := list.(*unstructured.UnstructuredList); ok {
-					return &meta.NoKindMatchError{
-						GroupKind: scaledObjectGroupVersionKind.GroupKind(),
-					}
-				}
-
-				return writer.List(context, list, options...)
-			},
-		},
-	).WithObjects(
-		liferayEnvironment, newHorizontalPodAutoscaler(10, 1, "dev-liferay"),
-	).WithScheme(
-		newScheme(t),
-	).Build()
-
-	liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-		Client: fakeClient,
-	}
-
-	if error := liferayEnvironmentReconciler.enforceAutoscalerCeiling(
-		context.Background(), liferayEnvironment, 3,
-	); error != nil {
-		t.Fatalf("Unexpected error from enforceAutoscalerCeiling: %v", error)
-	}
-
-	horizontalPodAutoscaler := getHorizontalPodAutoscaler(liferayEnvironmentReconciler, t)
-
-	if horizontalPodAutoscaler.Spec.MaxReplicas != 3 {
-		t.Errorf(
-			"spec.maxReplicas = %d, want 3",
-			horizontalPodAutoscaler.Spec.MaxReplicas,
-		)
-	}
-}
-
-func TestEnforceReplicaCeiling(t *testing.T) {
-	testCases := map[string]struct {
-		autoscaling       *licensingv1alpha1.Autoscaling
-		desiredReplicas   *int32
-		expectedCondition metav1.ConditionStatus
-		expectedEffective *int32
-		expectedReason    string
-		expectedReplicas  *int32
-		replicaCeiling    int32
-		workloadExists    bool
-		workloadReplicas  *int32
-	}{
-		"caps an autoscaling maximum above the licensed maximum": {
-			autoscaling:       &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 1},
-			desiredReplicas:   nil,
-			expectedCondition: metav1.ConditionFalse,
-			expectedEffective: pointerInt32(2),
-			expectedReason:    "ExceedsLicensedMaximum",
-			expectedReplicas:  pointerInt32(2),
-			replicaCeiling:    3,
-			workloadExists:    true,
-			workloadReplicas:  pointerInt32(2),
-		},
-		"caps replicas above the licensed maximum": {
-			desiredReplicas:   pointerInt32(5),
-			expectedCondition: metav1.ConditionFalse,
-			expectedEffective: pointerInt32(3),
-			expectedReason:    "ExceedsLicensedMaximum",
-			expectedReplicas:  pointerInt32(3),
-			replicaCeiling:    3,
-			workloadExists:    true,
-			workloadReplicas:  pointerInt32(5),
-		},
-		"caps the current replicas when desired is unset": {
-			desiredReplicas:   nil,
-			expectedCondition: metav1.ConditionFalse,
-			expectedEffective: pointerInt32(2),
-			expectedReason:    "ExceedsLicensedMaximum",
-			expectedReplicas:  pointerInt32(2),
-			replicaCeiling:    2,
-			workloadExists:    true,
-			workloadReplicas:  pointerInt32(4),
-		},
-		"defaults to a single replica when neither desired nor current is set": {
-			desiredReplicas:   nil,
-			expectedCondition: metav1.ConditionTrue,
-			expectedEffective: pointerInt32(1),
-			expectedReason:    "WithinLicensedLimit",
-			expectedReplicas:  pointerInt32(1),
-			replicaCeiling:    5,
-			workloadExists:    true,
-			workloadReplicas:  nil,
-		},
-		"downgrades to zero when the ceiling is zero": {
-			desiredReplicas:   pointerInt32(3),
-			expectedCondition: metav1.ConditionFalse,
-			expectedEffective: pointerInt32(0),
-			expectedReason:    "ExceedsLicensedMaximum",
-			expectedReplicas:  pointerInt32(0),
-			replicaCeiling:    0,
-			workloadExists:    true,
-			workloadReplicas:  pointerInt32(3),
-		},
-		"reports when the workload does not exist": {
-			desiredReplicas:   pointerInt32(3),
-			expectedCondition: metav1.ConditionUnknown,
-			expectedEffective: nil,
-			expectedReason:    "WorkloadNotFound",
-			expectedReplicas:  nil,
-			replicaCeiling:    3,
-			workloadExists:    false,
-			workloadReplicas:  nil,
-		},
-		"scales a running workload down to the ceiling": {
-			desiredReplicas:   pointerInt32(5),
-			expectedCondition: metav1.ConditionFalse,
-			expectedEffective: pointerInt32(3),
-			expectedReason:    "ExceedsLicensedMaximum",
-			expectedReplicas:  pointerInt32(3),
-			replicaCeiling:    3,
-			workloadExists:    true,
-			workloadReplicas:  pointerInt32(5),
-		},
-		"within the licensed autoscaling limit": {
-			autoscaling:       &licensingv1alpha1.Autoscaling{MaxReplicas: 3, MinReplicas: 1},
-			desiredReplicas:   nil,
-			expectedCondition: metav1.ConditionTrue,
-			expectedEffective: pointerInt32(2),
-			expectedReason:    "WithinLicensedLimit",
-			expectedReplicas:  pointerInt32(2),
-			replicaCeiling:    3,
-			workloadExists:    true,
-			workloadReplicas:  pointerInt32(2),
-		},
-		"within the licensed limit": {
-			desiredReplicas:   pointerInt32(2),
-			expectedCondition: metav1.ConditionTrue,
-			expectedEffective: pointerInt32(2),
-			expectedReason:    "WithinLicensedLimit",
-			expectedReplicas:  pointerInt32(2),
-			replicaCeiling:    3,
-			workloadExists:    true,
-			workloadReplicas:  pointerInt32(2),
-		},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "dev",
-					Namespace: "liferay-dev",
-				},
-				Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-					Autoscaling:     testCase.autoscaling,
-					DesiredReplicas: testCase.desiredReplicas,
-					WorkloadRef: licensingv1alpha1.WorkloadRef{
-						Name: "dev-liferay",
-					},
-				},
-			}
-
-			objects := []client.Object{liferayEnvironment}
-
-			if testCase.workloadExists {
-				objects = append(objects, &appsv1.StatefulSet{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "dev-liferay",
-						Namespace: "liferay-dev",
-					},
-					Spec: appsv1.StatefulSetSpec{
-						Replicas: testCase.workloadReplicas,
-					},
-				})
-			}
-
-			liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-				Client: newFakeClient(t, objects...),
-			}
-
-			if _, error := liferayEnvironmentReconciler.enforceReplicaCeiling(
-				context.Background(), liferayEnvironment, testCase.replicaCeiling,
-			); error != nil {
-				t.Fatalf("Unexpected error from enforceReplicaCeiling: %v", error)
-			}
-
-			assertReplicasEqual(
-				liferayEnvironment.Status.EffectiveReplicas,
-				testCase.expectedEffective,
-				"status.effectiveReplicas",
-				t,
-			)
-
-			assertReplicasEqual(
-				liferayEnvironment.Status.ReplicaCeiling,
-				&testCase.replicaCeiling,
-				"status.replicaCeiling",
-				t,
-			)
-
-			condition := meta.FindStatusCondition(
-				liferayEnvironment.Status.Conditions, conditionReplicasCountValid,
-			)
-
-			if condition == nil {
-				t.Fatalf("Expected a %s condition, got none", conditionReplicasCountValid)
-			}
-
-			if condition.Status != testCase.expectedCondition {
-				t.Errorf(
-					"Condition status = %q, want %q",
-					condition.Status, testCase.expectedCondition,
-				)
-			}
-
-			if condition.Reason != testCase.expectedReason {
-				t.Errorf(
-					"Condition reason = %q, want %q",
-					condition.Reason, testCase.expectedReason,
-				)
-			}
-
-			if condition.Reason == "ExceedsLicensedMaximum" &&
-				!strings.Contains(condition.Message, "replica ceiling") {
-
-				t.Errorf(
-					"Condition message = %q, want it to name the replica ceiling",
-					condition.Message,
-				)
-			}
-
-			if !testCase.workloadExists {
-				return
-			}
-
-			statefulSet := getStatefulSet(liferayEnvironmentReconciler, t)
-
-			assertReplicasEqual(
-				statefulSet.Spec.Replicas, testCase.expectedReplicas,
-				"statefulSet.spec.replicas", t,
-			)
-		})
-	}
-}
-
-func TestEnforceReplicaCeilingMarksItsOwnScaleToZero(t *testing.T) {
-	testCases := map[string]struct {
-		expectedMarked   bool
-		expectedReplicas int32
-		liveReplicas     int32
-		marked           bool
-		replicaCeiling   int32
-	}{
-		"keeps the marker while the ceiling stays at zero": {
-			expectedMarked:   true,
-			expectedReplicas: 0,
-			liveReplicas:     0,
-			marked:           true,
-			replicaCeiling:   0,
-		},
-		"leaves a workload a user scaled to zero at zero": {
-			expectedMarked:   false,
-			expectedReplicas: 0,
-			liveReplicas:     0,
-			marked:           false,
-			replicaCeiling:   3,
-		},
-		"leaves a workload already at zero unmarked": {
-			expectedMarked:   false,
-			expectedReplicas: 0,
-			liveReplicas:     0,
-			marked:           false,
-			replicaCeiling:   0,
-		},
-		"marks an autoscaled workload it scales to zero": {
-			expectedMarked:   true,
-			expectedReplicas: 0,
-			liveReplicas:     3,
-			marked:           false,
-			replicaCeiling:   0,
-		},
-		"raises its own scale to zero back to the minimum": {
-			expectedMarked:   false,
-			expectedReplicas: 2,
-			liveReplicas:     0,
-			marked:           true,
-			replicaCeiling:   3,
-		},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "dev",
-					Namespace: "liferay-dev",
-				},
-				Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-					Autoscaling: &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 2},
-					WorkloadRef: licensingv1alpha1.WorkloadRef{
-						Name: "dev-liferay",
-					},
-				},
-			}
-
-			statefulSet := &appsv1.StatefulSet{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "dev-liferay",
-					Namespace: "liferay-dev",
-				},
-				Spec: appsv1.StatefulSetSpec{
-					Replicas: &testCase.liveReplicas,
-				},
-			}
-
-			if testCase.marked {
-				statefulSet.Annotations = map[string]string{annotationScaledToZero: "true"}
-			}
-
-			liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-				Client: newFakeClient(t, liferayEnvironment, statefulSet),
-			}
-
-			if _, error := liferayEnvironmentReconciler.enforceReplicaCeiling(
-				context.Background(), liferayEnvironment, testCase.replicaCeiling,
-			); error != nil {
-				t.Fatalf("Unexpected error from enforceReplicaCeiling: %v", error)
-			}
-
-			statefulSet = getStatefulSet(liferayEnvironmentReconciler, t)
-
-			assertReplicasEqual(
-				statefulSet.Spec.Replicas, &testCase.expectedReplicas,
-				"statefulSet.spec.replicas", t,
-			)
-
-			if marked := statefulSet.Annotations[annotationScaledToZero] == "true"; marked != testCase.expectedMarked {
-				t.Errorf(
-					"statefulSet.metadata.annotations[%q] present = %t, want %t",
-					annotationScaledToZero, marked, testCase.expectedMarked,
-				)
-			}
-		})
-	}
-}
-
-func TestEnforceReplicaCeilingPersistsCeilingBeforeWritingWorkload(t *testing.T) {
-	liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev",
-			Namespace: "liferay-dev",
-		},
-		Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-			DesiredReplicas: pointerInt32(3),
-			WorkloadRef: licensingv1alpha1.WorkloadRef{
-				Name: "dev-liferay",
-			},
-		},
-	}
-
-	statefulSet := &appsv1.StatefulSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev-liferay",
-			Namespace: "liferay-dev",
-		},
-		Spec: appsv1.StatefulSetSpec{
-			Replicas: pointerInt32(1),
-		},
-	}
-
-	var observedCeiling *int32
-
-	observedWorkloadWrite := false
-
-	fakeClient := fake.NewClientBuilder().WithInterceptorFuncs(
-		interceptor.Funcs{
-			Update: func(
-				context context.Context,
-				writer client.WithWatch,
-				object client.Object,
-				options ...client.UpdateOption,
-			) error {
-				if _, ok := object.(*appsv1.StatefulSet); ok {
-					stored := &licensingv1alpha1.LiferayEnvironment{}
-
-					if error := writer.Get(
-						context, types.NamespacedName{
-							Name:      "dev",
-							Namespace: "liferay-dev",
-						}, stored,
-					); error != nil {
-						return error
-					}
-
-					observedCeiling = stored.Status.ReplicaCeiling
-					observedWorkloadWrite = true
-				}
-
-				return writer.Update(context, object, options...)
-			},
-		},
-	).WithObjects(
-		liferayEnvironment, statefulSet,
-	).WithScheme(
-		newScheme(t),
-	).WithStatusSubresource(
-		&licensingv1alpha1.LiferayEnvironment{},
-	).Build()
-
-	liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{Client: fakeClient}
-
-	if _, error := liferayEnvironmentReconciler.enforceReplicaCeiling(
-		context.Background(), liferayEnvironment, 3,
-	); error != nil {
-		t.Fatalf("Unexpected error from enforceReplicaCeiling: %v", error)
-	}
-
-	if !observedWorkloadWrite {
-		t.Fatal("Expected the workload to be written")
-	}
-
-	if observedCeiling == nil {
-		t.Fatal("Expected the ceiling to be persisted before the workload was written, got nil")
-	}
-
-	if *observedCeiling != 3 {
-		t.Errorf("Persisted ceiling = %d, want 3", *observedCeiling)
-	}
-}
-
-func TestEnforceReplicaCeilingPersistsRaisedCeilingBeforeRaisingAutoscaler(t *testing.T) {
-	liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev",
-			Namespace: "liferay-dev",
-		},
-		Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-			Autoscaling: &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 1},
-			WorkloadRef: licensingv1alpha1.WorkloadRef{
-				Name: "dev-liferay",
-			},
-		},
-		Status: licensingv1alpha1.LiferayEnvironmentStatus{
-			ReplicaCeiling: pointerInt32(1),
-		},
-	}
-
-	statefulSet := &appsv1.StatefulSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev-liferay",
-			Namespace: "liferay-dev",
-		},
-		Spec: appsv1.StatefulSetSpec{
-			Replicas: pointerInt32(1),
-		},
-	}
-
-	var observedCeiling *int32
-
-	observedAutoscalerPatch := false
-
-	fakeClient := fake.NewClientBuilder().WithInterceptorFuncs(
-		interceptor.Funcs{
-			Patch: func(
-				context context.Context,
-				writer client.WithWatch,
-				object client.Object,
-				patch client.Patch,
-				options ...client.PatchOption,
-			) error {
-				if _, ok := object.(*autoscalingv2.HorizontalPodAutoscaler); ok {
-					stored := &licensingv1alpha1.LiferayEnvironment{}
-
-					if error := writer.Get(
-						context, types.NamespacedName{
-							Name:      "dev",
-							Namespace: "liferay-dev",
-						}, stored,
-					); error != nil {
-						return error
-					}
-
-					observedCeiling = stored.Status.ReplicaCeiling
-					observedAutoscalerPatch = true
-				}
-
-				return writer.Patch(context, object, patch, options...)
-			},
-		},
-	).WithObjects(
-		liferayEnvironment, newHorizontalPodAutoscaler(1, 1, "dev-liferay"), statefulSet,
-	).WithScheme(
-		newScheme(t),
-	).WithStatusSubresource(
-		&licensingv1alpha1.LiferayEnvironment{},
-	).Build()
-
-	liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{Client: fakeClient}
-
-	if _, error := liferayEnvironmentReconciler.enforceReplicaCeiling(
-		context.Background(), liferayEnvironment, 3,
-	); error != nil {
-		t.Fatalf("Unexpected error from enforceReplicaCeiling: %v", error)
-	}
-
-	if !observedAutoscalerPatch {
-		t.Fatal("Expected the autoscaler to be patched")
-	}
-
-	assertReplicasEqual(observedCeiling, pointerInt32(3), "persisted status.replicaCeiling", t)
-}
-
-func TestEnforceReplicaCeilingPersistsRefusalWhenAutoscalerUpdateRejected(t *testing.T) {
-	liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev",
-			Namespace: "liferay-dev",
-		},
-		Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-			Autoscaling: &licensingv1alpha1.Autoscaling{MaxReplicas: 10, MinReplicas: 1},
-			WorkloadRef: licensingv1alpha1.WorkloadRef{
-				Name: "dev-liferay",
-			},
-		},
-	}
-
-	statefulSet := &appsv1.StatefulSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev-liferay",
-			Namespace: "liferay-dev",
-		},
-		Spec: appsv1.StatefulSetSpec{
-			Replicas: pointerInt32(5),
-		},
-	}
-
-	fakeClient := fake.NewClientBuilder().WithInterceptorFuncs(
-		interceptor.Funcs{
-			Patch: func(
-				context context.Context,
-				writer client.WithWatch,
-				object client.Object,
-				patch client.Patch,
-				options ...client.PatchOption,
-			) error {
-				if _, ok := object.(*autoscalingv2.HorizontalPodAutoscaler); ok {
-					return errors.NewForbidden(
-						schema.GroupResource{
-							Group:    "autoscaling",
-							Resource: "horizontalpodautoscalers",
-						},
-						"dev-liferay",
-						fmt.Errorf("denied by RBAC"),
-					)
-				}
-
-				return writer.Patch(context, object, patch, options...)
-			},
-		},
-	).WithObjects(
-		liferayEnvironment,
-		newHorizontalPodAutoscaler(10, 1, "dev-liferay"),
-		statefulSet,
-	).WithScheme(
-		newScheme(t),
-	).WithStatusSubresource(
-		&licensingv1alpha1.LiferayEnvironment{},
-	).Build()
-
-	liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-		Client:            fakeClient,
-		RetryInitialDelay: 30 * time.Second,
-	}
-
-	requeueAfter, error := liferayEnvironmentReconciler.enforceReplicaCeiling(
-		context.Background(), liferayEnvironment, 3,
-	)
-
-	if error != nil {
-		t.Fatalf("Unexpected error from enforceReplicaCeiling: %v", error)
-	}
-
-	if requeueAfter != 30*time.Second {
-		t.Errorf("requeueAfter = %v, want %v", requeueAfter, 30*time.Second)
-	}
-
-	assertReplicasEqual(
-		getStatefulSet(liferayEnvironmentReconciler, t).Spec.Replicas,
-		pointerInt32(3),
-		"statefulSet.spec.replicas",
-		t,
-	)
-
-	condition := meta.FindStatusCondition(
-		getEnvironment(liferayEnvironmentReconciler, t).Status.Conditions,
-		conditionReplicasCountValid,
-	)
-
-	if condition == nil {
-		t.Fatal("Expected a persisted ReplicasCountValid condition, got none")
-	}
-
-	if condition.Reason != "AutoscalerUpdateRejected" {
-		t.Errorf(
-			"Persisted reason = %q, want %q",
-			condition.Reason, "AutoscalerUpdateRejected",
-		)
-	}
-}
-
-func TestEnforceReplicaCeilingPersistsRefusalWhenWorkloadUpdateRejected(t *testing.T) {
-	liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev",
-			Namespace: "liferay-dev",
-		},
-		Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-			DesiredReplicas: pointerInt32(3),
-			WorkloadRef: licensingv1alpha1.WorkloadRef{
-				Name: "dev-liferay",
-			},
-		},
-	}
-
-	statefulSet := &appsv1.StatefulSet{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "dev-liferay",
-			Namespace: "liferay-dev",
-		},
-		Spec: appsv1.StatefulSetSpec{
-			Replicas: pointerInt32(1),
-		},
-	}
-
-	fakeClient := fake.NewClientBuilder().WithInterceptorFuncs(
-		interceptor.Funcs{
-			Update: func(
-				context context.Context,
-				writer client.WithWatch,
-				object client.Object,
-				options ...client.UpdateOption,
-			) error {
-				if _, ok := object.(*appsv1.StatefulSet); ok {
-					return errors.NewForbidden(
-						schema.GroupResource{Group: "apps", Resource: "statefulsets"},
-						"dev-liferay",
-						fmt.Errorf("denied by the admission policy"),
-					)
-				}
-
-				return writer.Update(context, object, options...)
-			},
-		},
-	).WithObjects(
-		liferayEnvironment, statefulSet,
-	).WithScheme(
-		newScheme(t),
-	).WithStatusSubresource(
-		&licensingv1alpha1.LiferayEnvironment{},
-	).Build()
-
-	liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-		Client:            fakeClient,
-		RetryInitialDelay: 30 * time.Second,
-	}
-
-	requeueAfter, error := liferayEnvironmentReconciler.enforceReplicaCeiling(
-		context.Background(), liferayEnvironment, 3,
-	)
-
-	if error != nil {
-		t.Fatalf("Unexpected error from enforceReplicaCeiling: %v", error)
-	}
-
-	if requeueAfter != 30*time.Second {
-		t.Errorf("requeueAfter = %v, want %v", requeueAfter, 30*time.Second)
-	}
-
-	stored := &licensingv1alpha1.LiferayEnvironment{}
-
-	if error := fakeClient.Get(
-		context.Background(), types.NamespacedName{
-			Name:      "dev",
-			Namespace: "liferay-dev",
-		}, stored,
-	); error != nil {
-		t.Fatalf("Unable to read back the environment: %v", error)
-	}
-
-	condition := meta.FindStatusCondition(
-		stored.Status.Conditions, conditionReplicasCountValid,
-	)
-
-	if condition == nil {
-		t.Fatal("Expected a persisted ReplicasCountValid condition, got none")
-	}
-
-	if condition.Reason != "WorkloadUpdateRejected" {
-		t.Errorf(
-			"Persisted reason = %q, want %q",
-			condition.Reason, "WorkloadUpdateRejected",
-		)
-	}
-}
-
-func TestEnqueueScaleTargetEnvironments(t *testing.T) {
-	deploymentScaledObject := newScaledObject(10, 1, "dev-liferay")
-
-	unstructured.RemoveNestedField(
-		deploymentScaledObject.Object, "spec", "scaleTargetRef", "kind",
-	)
-
-	testCases := map[string]struct {
-		autoscaler     client.Object
-		expectEnqueued bool
-	}{
-		"horizontal pod autoscaler scaling another workload": {
-			autoscaler:     newHorizontalPodAutoscaler(10, 1, "other-workload"),
-			expectEnqueued: false,
-		},
-		"horizontal pod autoscaler scaling the workload": {
-			autoscaler:     newHorizontalPodAutoscaler(10, 1, "dev-liferay"),
-			expectEnqueued: true,
-		},
-		"scaled object scaling a deployment of the same name": {
-			autoscaler:     deploymentScaledObject,
-			expectEnqueued: false,
-		},
-		"scaled object scaling another workload": {
-			autoscaler:     newScaledObject(10, 1, "other-workload"),
-			expectEnqueued: false,
-		},
-		"scaled object scaling the workload": {
-			autoscaler:     newScaledObject(10, 1, "dev-liferay"),
-			expectEnqueued: true,
-		},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-				Client: newFakeClient(
-					t,
-					&licensingv1alpha1.LiferayEnvironment{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:      "dev",
-							Namespace: "liferay-dev",
-						},
-						Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-							WorkloadRef: licensingv1alpha1.WorkloadRef{
-								Name: "dev-liferay",
-							},
-						},
-					},
-				),
-			}
-
-			requests := liferayEnvironmentReconciler.enqueueScaleTargetEnvironments(
-				context.Background(), testCase.autoscaler,
-			)
-
-			var expectedRequests []controllerruntime.Request
-
-			if testCase.expectEnqueued {
-				expectedRequests = []controllerruntime.Request{
-					{
-						NamespacedName: types.NamespacedName{
-							Name:      "dev",
-							Namespace: "liferay-dev",
-						},
-					},
-				}
-			}
-
-			if !slices.Equal(requests, expectedRequests) {
-				t.Errorf(
-					"enqueueScaleTargetEnvironments = %v, want %v",
-					requests, expectedRequests,
-				)
-			}
-		})
-	}
-}
-
-func TestExpirationReplicaCeiling(t *testing.T) {
-	expirationDate := time.Date(2026, time.January, 1, 0, 0, 0, 0, time.UTC)
-
-	testCases := map[string]struct {
-		elapsed                time.Duration
-		expectedReplicaCeiling int32
-		maxClusterNodes        int32
-	}{
-		"caps at the grace ceiling during the grace period": {
-			elapsed:                24 * time.Hour,
-			expectedReplicaCeiling: 1,
-			maxClusterNodes:        3,
-		},
-		"drops to zero once the grace period ends": {
-			elapsed:                90 * 24 * time.Hour,
-			expectedReplicaCeiling: 0,
-			maxClusterNodes:        3,
-		},
-		"keeps a licensed maximum below the grace ceiling": {
-			elapsed:                24 * time.Hour,
-			expectedReplicaCeiling: 0,
-			maxClusterNodes:        0,
-		},
-		"keeps the licensed maximum at the expiration date": {
-			elapsed:                0,
-			expectedReplicaCeiling: 3,
-			maxClusterNodes:        3,
-		},
-		"keeps the licensed maximum before the expiration date": {
-			elapsed:                -time.Hour,
-			expectedReplicaCeiling: 3,
-			maxClusterNodes:        3,
-		},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			actualReplicaCeiling := expirationReplicaCeiling(
-				expirationDate, 90*24*time.Hour, testCase.maxClusterNodes,
-				expirationDate.Add(testCase.elapsed),
-			)
-
-			if actualReplicaCeiling != testCase.expectedReplicaCeiling {
-				t.Errorf(
-					"expirationReplicaCeiling = %d, want %d",
-					actualReplicaCeiling, testCase.expectedReplicaCeiling,
-				)
-			}
-		})
-	}
-}
-
-func TestExtractLiferayImageTag(t *testing.T) {
-	testCases := map[string]struct {
-		image string
-		want  string
-	}{
-		"a digest":               {image: "liferay/dxp@sha256:abc123", want: ""},
-		"a plain tag":            {image: "liferay/dxp:2026.q3.0", want: "2026.q3.0"},
-		"a plain tag with lts":   {image: "liferay/dxp:2026.q1.11-lts", want: "2026.q1.11-lts"},
-		"a port and no tag":      {image: "registry:5000/liferay/dxp", want: ""},
-		"a registry with a port": {image: "registry:5000/liferay/dxp:2026.q3.0", want: "2026.q3.0"},
-		"a tag and a digest":     {image: "liferay/dxp:2026.q3.0@sha256:abc123", want: "2026.q3.0"},
-		"no tag at all":          {image: "liferay/dxp", want: ""},
-		"wrong image repo":       {image: "liferaycloud/dxp:2026.q3.0", want: ""},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			if got := extractLiferayImageTag(testCase.image); got != testCase.want {
-				t.Errorf("extractLiferayImageTag(%q) = %q, want %q", testCase.image, got, testCase.want)
-			}
-		})
-	}
-}
-
-func TestReconcileAppliesExpirationWhileProvisioningUnreachable(t *testing.T) {
-	unreachableSince := metav1.NewTime(time.Now().Add(-time.Hour))
-	validUntil := metav1.NewTime(time.Now().Add(-100 * 24 * time.Hour))
-
-	environment := activatedEnvironment()
-	environment.Spec.DesiredReplicas = pointerInt32(3)
-	environment.Status.License.MaxClusterNodes = pointerInt32(3)
-	environment.Status.License.ValidUntil = &validUntil
-	environment.Status.ReplicaCeiling = pointerInt32(3)
-	environment.Status.UnreachableSince = &unreachableSince
-
-	provisioningClient := &stubProvisioning{
-		manifestError: fmt.Errorf("provisioning: connection refused"),
-	}
-
-	liferayEnvironmentReconciler, _ := reconcileEnvironment(
-		provisioningClient,
-		t,
-		&appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-liferay",
-				Namespace: "liferay-dev",
-			},
-			Spec: appsv1.StatefulSetSpec{
-				Replicas: pointerInt32(3),
-			},
-		},
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		environment,
-	)
-
-	assertReplicasEqual(
-		getStatefulSet(liferayEnvironmentReconciler, t).Spec.Replicas,
-		pointerInt32(0),
-		"statefulSet.spec.replicas",
-		t,
-	)
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	assertReplicasEqual(
-		liferayEnvironment.Status.ReplicaCeiling, pointerInt32(0), "status.replicaCeiling", t,
-	)
-
-	condition := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionLicenseValid,
-	)
-
-	if condition == nil || condition.Reason != "Expired" {
-		t.Errorf("LicenseValid condition = %v, want reason Expired", condition)
-	}
-
-	if meta.IsStatusConditionTrue(
-		liferayEnvironment.Status.Conditions, conditionProvisioningGracePeriodExpired,
-	) {
-		t.Error("ProvisioningGracePeriodExpired condition = True, want it unset while provisioning is within its grace period")
-	}
 }
 
 func TestReconcileBacksOffFailedAddOn(t *testing.T) {
@@ -1480,160 +122,6 @@ func TestReconcileBacksOffFailedAddOn(t *testing.T) {
 
 	if (result.RequeueAfter <= 0) || (result.RequeueAfter > 5*time.Minute) {
 		t.Errorf("RequeueAfter = %s, want within the 5m backoff", result.RequeueAfter)
-	}
-}
-
-func TestReconcileBacksOffWhenActivationRejected(t *testing.T) {
-	objects := []client.Object{
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		&corev1.Secret{
-			Data: map[string][]byte{
-				"activationCode": []byte("one-time-code"),
-			},
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-activation",
-				Namespace: "liferay-dev",
-			},
-		},
-		pendingEnvironment(),
-	}
-
-	provisioningClient := &stubProvisioning{
-		activateError: fmt.Errorf("provisioning: activation code rejected"),
-	}
-
-	liferayEnvironmentReconciler, result := reconcileEnvironment(provisioningClient, t, objects...)
-
-	if result.RequeueAfter != 30*time.Second {
-		t.Errorf("RequeueAfter = %s, want the initial backoff 30s", result.RequeueAfter)
-	}
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	if liferayEnvironment.Status.ConsecutiveFailures != 1 {
-		t.Errorf("ConsecutiveFailures = %d, want 1", liferayEnvironment.Status.ConsecutiveFailures)
-	}
-
-	condition := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionActivated,
-	)
-
-	if condition == nil || condition.Status != metav1.ConditionFalse || condition.Reason != "ActivationRejected" {
-		t.Errorf("Activated condition = %v, want False/ActivationRejected", condition)
-	}
-
-	if liferayEnvironment.Status.Phase != "Degraded" {
-		t.Errorf("Phase = %q, want Degraded", liferayEnvironment.Status.Phase)
-	}
-}
-
-func TestReconcileDowngradesAfterProvisioningGracePeriod(t *testing.T) {
-	unreachableSince := metav1.NewTime(time.Now().Add(-8 * 24 * time.Hour))
-
-	environment := activatedEnvironment()
-	environment.Spec.Autoscaling = &licensingv1alpha1.Autoscaling{
-		MaxReplicas: 10,
-		MinReplicas: 2,
-	}
-	environment.Status.ConsecutiveFailures = 50
-	environment.Status.UnreachableSince = &unreachableSince
-
-	meta.SetStatusCondition(
-		&environment.Status.Conditions,
-		metav1.Condition{
-			Reason: "EntitlementsFetchFailed",
-			Status: metav1.ConditionFalse,
-			Type:   conditionProvisioningReachable,
-		},
-	)
-
-	objects := []client.Object{
-		&appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-liferay",
-				Namespace: "liferay-dev",
-			},
-			Spec: appsv1.StatefulSetSpec{
-				Replicas: pointerInt32(3),
-			},
-		},
-		&corev1.Secret{
-			Data: map[string][]byte{
-				"license.xml": []byte("<license>known-good</license>"),
-			},
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-entitlements",
-				Namespace: "liferay-dev",
-			},
-		},
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		environment,
-		newHorizontalPodAutoscaler(10, 2, "dev-liferay"),
-	}
-
-	provisioningClient := &stubProvisioning{
-		manifestError: fmt.Errorf("provisioning: connection refused"),
-	}
-
-	liferayEnvironmentReconciler, _ := reconcileEnvironment(provisioningClient, t, objects...)
-
-	statefulSet := getStatefulSet(liferayEnvironmentReconciler, t)
-
-	assertReplicasEqual(
-		statefulSet.Spec.Replicas, pointerInt32(1), "statefulSet.spec.replicas", t,
-	)
-
-	horizontalPodAutoscaler := getHorizontalPodAutoscaler(liferayEnvironmentReconciler, t)
-
-	assertReplicasEqual(
-		&horizontalPodAutoscaler.Spec.MaxReplicas,
-		pointerInt32(1),
-		"horizontalPodAutoscaler.spec.maxReplicas",
-		t,
-	)
-
-	assertReplicasEqual(
-		horizontalPodAutoscaler.Spec.MinReplicas,
-		pointerInt32(1),
-		"horizontalPodAutoscaler.spec.minReplicas",
-		t,
-	)
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	assertReplicasEqual(
-		liferayEnvironment.Status.ReplicaCeiling, pointerInt32(1), "status.replicaCeiling", t,
-	)
-
-	if !meta.IsStatusConditionTrue(
-		liferayEnvironment.Status.Conditions, conditionProvisioningGracePeriodExpired,
-	) {
-		t.Error("ProvisioningGracePeriodExpired condition = not True, want True after the grace window")
-	}
-
-	if licenseXML := getLicenseXML(liferayEnvironmentReconciler, t); licenseXML != "<license>known-good</license>" {
-		t.Errorf("license.xml = %q, should retain last-known-good", licenseXML)
-	}
-
-	recorder := liferayEnvironmentReconciler.Recorder.(*record.FakeRecorder)
-
-	select {
-	case event := <-recorder.Events:
-		if !strings.Contains(event, "ProvisioningGracePeriodExpired") {
-			t.Errorf("event = %q, should mention ProvisioningGracePeriodExpired", event)
-		}
-	default:
-		t.Error("Expected a ProvisioningGracePeriodExpired warning event")
 	}
 }
 
@@ -1697,121 +185,6 @@ func TestReconcileDownloadsAddOns(t *testing.T) {
 	}
 }
 
-func TestReconcileEnforcesLicenseCeiling(t *testing.T) {
-	licenseDate := func(offset time.Duration) string {
-		return time.Now().Add(offset).UTC().Format("Monday, January 2, 2006 3:04:05 PM MST")
-	}
-
-	testCases := map[string]struct {
-		expectedPhase          string
-		expectedReason         string
-		expectedReplicaCeiling int32
-		licenseXML             string
-	}{
-		"a license expired beyond the grace period scales to zero": {
-			expectedPhase:          "Degraded",
-			expectedReason:         "Expired",
-			expectedReplicaCeiling: 0,
-			licenseXML: virtualClusterLicenseXML(
-				licenseDate(-100*24*time.Hour), 3, "dev-namespace-uid",
-			),
-		},
-		"a license expired within the grace period scales to the grace ceiling": {
-			expectedPhase:          "Degraded",
-			expectedReason:         "Expired",
-			expectedReplicaCeiling: 1,
-			licenseXML: virtualClusterLicenseXML(
-				licenseDate(-24*time.Hour), 3, "dev-namespace-uid",
-			),
-		},
-		"a license for another environment scales to zero": {
-			expectedPhase:          "Degraded",
-			expectedReason:         "EnvironmentMismatch",
-			expectedReplicaCeiling: 0,
-			licenseXML: virtualClusterLicenseXML(
-				licenseDate(365*24*time.Hour), 3, "some-other-environment-uid",
-			),
-		},
-		"a license without a valid expiration date scales to zero": {
-			expectedPhase:          "Degraded",
-			expectedReason:         "Invalid",
-			expectedReplicaCeiling: 0,
-			licenseXML: virtualClusterLicenseXML(
-				"not a date", 3, "dev-namespace-uid",
-			),
-		},
-		"a valid license scales to the licensed maximum": {
-			expectedPhase:          "Ready",
-			expectedReason:         "Valid",
-			expectedReplicaCeiling: 3,
-			licenseXML: virtualClusterLicenseXML(
-				licenseDate(365*24*time.Hour), 3, "dev-namespace-uid",
-			),
-		},
-		"an unparseable license scales to zero": {
-			expectedPhase:          "Degraded",
-			expectedReason:         "Invalid",
-			expectedReplicaCeiling: 0,
-			licenseXML:             "<licenses><license>",
-		},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			objects := developmentObjects()
-
-			environment := objects[len(objects)-1].(*licensingv1alpha1.LiferayEnvironment)
-
-			environment.Spec.DesiredReplicas = pointerInt32(3)
-
-			liferayEnvironmentReconciler, _ := reconcileEnvironment(
-				&stubProvisioning{
-					entitlements: &provisioning.Entitlements{
-						LicenseXML:      []byte(testCase.licenseXML),
-						MaxClusterNodes: 3,
-					},
-				},
-				t,
-				objects...,
-			)
-
-			liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-			assertReplicasEqual(
-				liferayEnvironment.Status.ReplicaCeiling,
-				&testCase.expectedReplicaCeiling,
-				"status.replicaCeiling",
-				t,
-			)
-
-			assertReplicasEqual(
-				getStatefulSet(liferayEnvironmentReconciler, t).Spec.Replicas,
-				&testCase.expectedReplicaCeiling,
-				"statefulSet.spec.replicas",
-				t,
-			)
-
-			if liferayEnvironment.Status.Phase != testCase.expectedPhase {
-				t.Errorf(
-					"Phase = %q, want %q",
-					liferayEnvironment.Status.Phase, testCase.expectedPhase,
-				)
-			}
-
-			condition := meta.FindStatusCondition(
-				liferayEnvironment.Status.Conditions, conditionLicenseValid,
-			)
-
-			if condition == nil || condition.Reason != testCase.expectedReason {
-				t.Errorf(
-					"LicenseValid condition = %v, want reason %q",
-					condition, testCase.expectedReason,
-				)
-			}
-		})
-	}
-}
-
 func TestReconcileIsNotBlockedByAddOns(t *testing.T) {
 	entitlements := &provisioning.Entitlements{
 		AddOns: []provisioning.AddOn{
@@ -1846,799 +219,41 @@ func TestReconcileIsNotBlockedByAddOns(t *testing.T) {
 	}
 }
 
-func TestReconcileKeepsLowerCeilingAfterProvisioningGracePeriod(t *testing.T) {
-	unreachableSince := metav1.NewTime(time.Now().Add(-8 * 24 * time.Hour))
+func TestReconcileObservesSpecGeneration(t *testing.T) {
+	liferayEnvironment := pendingEnvironment()
 
-	environment := activatedEnvironment()
-	environment.Status.ReplicaCeiling = pointerInt32(0)
-	environment.Status.UnreachableSince = &unreachableSince
+	liferayEnvironment.Spec.Offline = true
 
-	provisioningClient := &stubProvisioning{
-		manifestError: fmt.Errorf("provisioning: connection refused"),
-	}
+	setUpClient, _ := createEnvironment(startTestEnvironment(t), liferayEnvironment, t)
 
-	liferayEnvironmentReconciler, _ := reconcileEnvironment(
-		provisioningClient,
-		t,
-		&appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-liferay",
-				Namespace: "liferay-dev",
-			},
-			Spec: appsv1.StatefulSetSpec{
-				Replicas: pointerInt32(0),
-			},
-		},
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		environment,
-	)
+	liferayEnvironmentReconciler := newReconciler(setUpClient, &stubProvisioning{}, t)
 
-	statefulSet := getStatefulSet(liferayEnvironmentReconciler, t)
+	reconcile(liferayEnvironmentReconciler, t)
 
-	assertReplicasEqual(
-		statefulSet.Spec.Replicas, pointerInt32(0), "statefulSet.spec.replicas", t,
-	)
+	liferayEnvironment = getEnvironment(liferayEnvironmentReconciler, t)
 
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	assertReplicasEqual(
-		liferayEnvironment.Status.ReplicaCeiling, pointerInt32(0), "status.replicaCeiling", t,
-	)
-}
-
-func TestReconcileOfflineAppliesLastKnownLicense(t *testing.T) {
-	testCases := map[string]struct {
-		bundle                 string
-		expectedPhase          string
-		expectedReplicaCeiling *int32
-		expectedReplicas       int32
-		licensed               bool
-		validUntil             time.Duration
-	}{
-		"a missing bundle file drops an expired license to zero": {
-			bundle:                 "missing",
-			expectedPhase:          "Degraded",
-			expectedReplicaCeiling: pointerInt32(0),
-			expectedReplicas:       0,
-			licensed:               true,
-			validUntil:             -100 * 24 * time.Hour,
-		},
-		"a missing bundle file keeps a valid license": {
-			bundle:                 "missing",
-			expectedPhase:          "Pending",
-			expectedReplicaCeiling: pointerInt32(3),
-			expectedReplicas:       3,
-			licensed:               true,
-			validUntil:             365 * 24 * time.Hour,
-		},
-		"an invalid bundle caps a license expired within the grace period": {
-			bundle:                 "invalid",
-			expectedPhase:          "Degraded",
-			expectedReplicaCeiling: pointerInt32(1),
-			expectedReplicas:       1,
-			licensed:               true,
-			validUntil:             -24 * time.Hour,
-		},
-		"an invalid bundle drops an expired license to zero": {
-			bundle:                 "invalid",
-			expectedPhase:          "Degraded",
-			expectedReplicaCeiling: pointerInt32(0),
-			expectedReplicas:       0,
-			licensed:               true,
-			validUntil:             -100 * 24 * time.Hour,
-		},
-		"an invalid bundle keeps a valid license": {
-			bundle:                 "invalid",
-			expectedPhase:          "Degraded",
-			expectedReplicaCeiling: pointerInt32(3),
-			expectedReplicas:       3,
-			licensed:               true,
-			validUntil:             365 * 24 * time.Hour,
-		},
-		"an unset bundle drops an expired license to zero": {
-			bundle:                 "unset",
-			expectedPhase:          "Degraded",
-			expectedReplicaCeiling: pointerInt32(0),
-			expectedReplicas:       0,
-			licensed:               true,
-			validUntil:             -100 * 24 * time.Hour,
-		},
-		"an unset bundle enforces nothing before a license is known": {
-			bundle:                 "unset",
-			expectedPhase:          "Pending",
-			expectedReplicaCeiling: nil,
-			expectedReplicas:       3,
-			licensed:               false,
-		},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			marketplaceMountPath := t.TempDir()
-
-			environment := activatedEnvironment()
-			environment.Spec.DesiredReplicas = pointerInt32(3)
-			environment.Spec.Offline = true
-
-			if testCase.bundle != "unset" {
-				environment.Spec.OfflineActivationBundle = "bundle.zip"
-			}
-
-			if testCase.bundle == "invalid" {
-				writeOfflineActivationBundle(
-					map[string]string{
-						"add-ons/app.lpkg": "PK-fake-lpkg",
-					},
-					filepath.Join(marketplaceMountPath, "liferay-dev", "bundle.zip"),
-					t,
-				)
-			}
-
-			if testCase.licensed {
-				validUntil := metav1.NewTime(time.Now().Add(testCase.validUntil))
-
-				environment.Status.License.MaxClusterNodes = pointerInt32(3)
-				environment.Status.License.ValidUntil = &validUntil
-				environment.Status.ReplicaCeiling = pointerInt32(3)
-			}
-
-			liferayEnvironmentReconciler, _ := reconcileOfflineActivationBundle(
-				marketplaceMountPath, t,
-				&appsv1.StatefulSet{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "dev-liferay",
-						Namespace: "liferay-dev",
-					},
-					Spec: appsv1.StatefulSetSpec{
-						Replicas: pointerInt32(3),
-					},
-				},
-				&corev1.Namespace{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "liferay-dev",
-						UID:  "dev-namespace-uid",
-					},
-				},
-				environment,
-			)
-
-			assertReplicasEqual(
-				getStatefulSet(liferayEnvironmentReconciler, t).Spec.Replicas,
-				&testCase.expectedReplicas,
-				"statefulSet.spec.replicas",
-				t,
-			)
-
-			liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-			assertReplicasEqual(
-				liferayEnvironment.Status.ReplicaCeiling,
-				testCase.expectedReplicaCeiling,
-				"status.replicaCeiling",
-				t,
-			)
-
-			if liferayEnvironment.Status.Phase != testCase.expectedPhase {
-				t.Errorf(
-					"Phase = %q, want %q",
-					liferayEnvironment.Status.Phase, testCase.expectedPhase,
-				)
-			}
-
-			if !testCase.licensed || testCase.validUntil > 0 {
-				return
-			}
-
-			condition := meta.FindStatusCondition(
-				liferayEnvironment.Status.Conditions, conditionLicenseValid,
-			)
-
-			if condition == nil || condition.Reason != "Expired" {
-				t.Errorf("LicenseValid condition = %v, want reason Expired", condition)
-			}
-		})
-	}
-}
-
-func TestReconcileOfflineAwaitsMissingBundleFile(t *testing.T) {
-	environment := pendingEnvironment()
-	environment.Spec.Offline = true
-	environment.Spec.OfflineActivationBundle = "bundle.zip"
-
-	liferayEnvironmentReconciler, result := reconcileOfflineActivationBundle(
-		t.TempDir(), t,
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		environment,
-	)
-
-	if result.RequeueAfter != 15*time.Second {
-		t.Errorf("RequeueAfter = %s, want 15s", result.RequeueAfter)
-	}
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	if liferayEnvironment.Status.Phase != "Pending" {
-		t.Errorf("Phase = %q, want Pending", liferayEnvironment.Status.Phase)
-	}
-
-	condition := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionActivated,
-	)
-
-	if condition == nil || condition.Reason != "AwaitingOfflineActivationBundle" {
+	if liferayEnvironment.Status.ObservedGeneration != 1 {
 		t.Errorf(
-			"Activated condition = %v, want AwaitingOfflineActivationBundle", condition,
-		)
-	}
-}
-
-func TestReconcileOfflineAwaitsOfflineActivationBundle(t *testing.T) {
-	environment := pendingEnvironment()
-	environment.Spec.Offline = true
-
-	provisioningClient := &stubProvisioning{}
-
-	liferayEnvironmentReconciler, result := reconcileEnvironment(
-		provisioningClient, t,
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		environment,
-	)
-
-	if provisioningClient.activateCalled || provisioningClient.downloadCalled ||
-		provisioningClient.manifestCalled {
-		t.Errorf(
-			"Offline reconcile made provisioning calls: activate=%v download=%v manifest=%v",
-			provisioningClient.activateCalled,
-			provisioningClient.downloadCalled,
-			provisioningClient.manifestCalled,
+			"Status.ObservedGeneration = %d, want 1 before the spec change",
+			liferayEnvironment.Status.ObservedGeneration,
 		)
 	}
 
-	if result.RequeueAfter != 15*time.Second {
-		t.Errorf("RequeueAfter = %s, want 15s", result.RequeueAfter)
+	liferayEnvironment.Spec.OfflineActivationBundle = "activation-bundle.zip"
+
+	if error := setUpClient.Update(context.Background(), liferayEnvironment); error != nil {
+		t.Fatalf("Unable to submit the offline activation bundle: %v", error)
 	}
 
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
+	reconcile(liferayEnvironmentReconciler, t)
 
-	if liferayEnvironment.Status.Phase != "Pending" {
-		t.Errorf("Phase = %q, want Pending", liferayEnvironment.Status.Phase)
-	}
+	liferayEnvironment = getEnvironment(liferayEnvironmentReconciler, t)
 
-	if liferayEnvironment.Status.ActivatedAt != nil {
+	if liferayEnvironment.Status.ObservedGeneration != 2 {
 		t.Errorf(
-			"ActivatedAt = %v, want nil in offline mode before a bundle",
-			liferayEnvironment.Status.ActivatedAt,
+			"Status.ObservedGeneration = %d, want 2 after the spec change",
+			liferayEnvironment.Status.ObservedGeneration,
 		)
-	}
-
-	condition := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionActivated,
-	)
-
-	if condition == nil {
-		t.Fatal("Activated condition is nil, wanted value")
-	}
-
-	if condition.Reason != "AwaitingOfflineActivationBundle" {
-		t.Errorf("Activated condition reason = %v, want AwaitingOfflineActivationBundle", condition.Reason)
-	}
-
-	if condition.Status != metav1.ConditionFalse {
-		t.Errorf("Activated condition status = %v, want False", condition.Status)
-	}
-}
-
-func TestReconcileOfflineExtractsAddOnsFromBundle(t *testing.T) {
-	marketplaceMountPath := t.TempDir()
-
-	lpkgContent := "PK-fake-lpkg-content"
-
-	checksum := sha256.Sum256([]byte(lpkgContent))
-
-	licenseXML := virtualClusterLicenseXML(
-		"Friday, March 2, 2029 12:00:00 AM GMT", 3, "dev-namespace-uid",
-	)
-
-	writeOfflineActivationBundle(
-		map[string]string{
-			"add-ons/app-1.lpkg": lpkgContent,
-			"manifest.json": fmt.Sprintf(
-				`{
-					"add-ons": [
-						{
-							"productId": "app-1",
-							"productName": "App One",
-							"virtualEntryId": 42,
-							"sha256Checksum": %q
-						}
-					],
-					"licenseXML": %q,
-					"maxClusterNodes": 3
-				}`,
-				hex.EncodeToString(checksum[:]),
-				base64.StdEncoding.EncodeToString([]byte(licenseXML)),
-			),
-		},
-		filepath.Join(marketplaceMountPath, "liferay-dev", "bundle.zip"),
-		t,
-	)
-
-	environment := pendingEnvironment()
-	environment.Spec.Offline = true
-	environment.Spec.OfflineActivationBundle = "bundle.zip"
-
-	liferayEnvironmentReconciler, result := reconcileOfflineActivationBundle(
-		marketplaceMountPath, t,
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		&appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-liferay",
-				Namespace: "liferay-dev",
-			},
-			Spec: appsv1.StatefulSetSpec{
-				Replicas: pointerInt32(3),
-			},
-		},
-		environment,
-	)
-
-	if result.RequeueAfter != 10*time.Minute {
-		t.Errorf(
-			"RequeueAfter = %s, want the heartbeat 10m (offline extraction is synchronous)",
-			result.RequeueAfter,
-		)
-	}
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	if liferayEnvironment.Status.Phase != "Ready" {
-		t.Errorf("Phase = %q, want Ready", liferayEnvironment.Status.Phase)
-	}
-
-	if length := len(liferayEnvironment.Status.Apps); length != 1 {
-		t.Fatalf("Apps length = %d, want 1", length)
-	}
-
-	if state := liferayEnvironment.Status.Apps[0].State; state != "Downloaded" {
-		t.Errorf("App state = %q, want Downloaded", state)
-	}
-
-	extracted := filepath.Join(marketplaceMountPath, "liferay-dev", "42.lpkg")
-
-	if _, error := os.Stat(extracted); error != nil {
-		t.Errorf("Expected the extracted lpkg at %s: %v", extracted, error)
-	}
-}
-
-func TestReconcileOfflineLicensesFromBundle(t *testing.T) {
-	marketplaceMountPath := t.TempDir()
-
-	licenseXML := virtualClusterLicenseXML(
-		"Friday, March 2, 2029 12:00:00 AM GMT", 3, "dev-namespace-uid",
-	)
-
-	writeOfflineActivationBundle(
-		map[string]string{
-			"manifest.json": fmt.Sprintf(
-				`{
-					"add-ons": [],
-					"licenseXML": %q,
-					"maxClusterNodes": 3
-				}`,
-				base64.StdEncoding.EncodeToString([]byte(licenseXML)),
-			),
-		},
-		filepath.Join(
-			marketplaceMountPath, "liferay-dev", "bundle.zip",
-		),
-		t,
-	)
-
-	environment := pendingEnvironment()
-	environment.Spec.Offline = true
-	environment.Spec.OfflineActivationBundle = "bundle.zip"
-
-	liferayEnvironmentReconciler, result := reconcileOfflineActivationBundle(
-		marketplaceMountPath, t,
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		&appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-liferay",
-				Namespace: "liferay-dev",
-			},
-			Spec: appsv1.StatefulSetSpec{
-				Replicas: pointerInt32(3),
-			},
-		},
-		environment,
-	)
-
-	if result.RequeueAfter != 10*time.Minute {
-		t.Errorf("RequeueAfter = %s, want the heartbeat 10m", result.RequeueAfter)
-	}
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	if liferayEnvironment.Status.Phase != "Ready" {
-		t.Errorf("Phase = %q, want Ready", liferayEnvironment.Status.Phase)
-	}
-
-	if liferayEnvironment.Status.ActivatedAt == nil {
-		t.Error("ActivatedAt = nil, want it set after licensing from the bundle")
-	}
-
-	if liferayEnvironment.Status.License.MaxClusterNodes == nil ||
-		*liferayEnvironment.Status.License.MaxClusterNodes != 3 {
-		t.Errorf(
-			"License.MaxClusterNodes = %v, want 3",
-			liferayEnvironment.Status.License.MaxClusterNodes,
-		)
-	}
-
-	if activated := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionActivated,
-	); activated == nil || activated.Status != metav1.ConditionTrue {
-		t.Errorf("Activated condition = %v, want True", activated)
-	}
-
-	if licenseValid := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionLicenseValid,
-	); licenseValid == nil || licenseValid.Status != metav1.ConditionTrue {
-		t.Errorf("LicenseValid condition = %v, want True", licenseValid)
-	}
-
-	if written := getLicenseXML(liferayEnvironmentReconciler, t); written != licenseXML {
-		t.Errorf("entitlements license.xml = %q, want the bundle license", written)
-	}
-}
-
-func TestReconcileOfflineRejectsInvalidBundle(t *testing.T) {
-	marketplaceMountPath := t.TempDir()
-
-	writeOfflineActivationBundle(
-		map[string]string{
-			"add-ons/app.lpkg": "PK-fake-lpkg",
-		},
-		filepath.Join(
-			marketplaceMountPath, "liferay-dev", "bundle.zip",
-		),
-		t,
-	)
-
-	environment := pendingEnvironment()
-	environment.Spec.Offline = true
-	environment.Spec.OfflineActivationBundle = "bundle.zip"
-
-	liferayEnvironmentReconciler, result := reconcileOfflineActivationBundle(
-		marketplaceMountPath, t,
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		environment,
-	)
-
-	if result.RequeueAfter != 15*time.Second {
-		t.Errorf("RequeueAfter = %s, want 15s", result.RequeueAfter)
-	}
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	if liferayEnvironment.Status.Phase != "Degraded" {
-		t.Errorf("Phase = %q, want Degraded", liferayEnvironment.Status.Phase)
-	}
-
-	condition := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionActivated,
-	)
-
-	if condition == nil || condition.Status != metav1.ConditionFalse ||
-		condition.Reason != "OfflineActivationBundleInvalid" {
-
-		t.Errorf("Activated condition = %v, want False/OfflineActivationBundleInvalid", condition)
-	}
-}
-
-func TestReconcileOfflineReportsAddOnsNotReadyWhenBundleLacksAddOn(t *testing.T) {
-	marketplaceMountPath := t.TempDir()
-
-	licenseXML := virtualClusterLicenseXML(
-		"Friday, March 2, 2029 12:00:00 AM GMT", 3, "dev-namespace-uid",
-	)
-
-	writeOfflineActivationBundle(
-		map[string]string{
-			"manifest.json": fmt.Sprintf(
-				`{
-					"add-ons": [
-						{
-							"productId": "app-1",
-							"productName": "App One",
-							"virtualEntryId": 42,
-							"sha256Checksum": "0000"
-						}
-					],
-					"licenseXML": %q,
-					"maxClusterNodes": 3
-				}`,
-				base64.StdEncoding.EncodeToString([]byte(licenseXML)),
-			),
-		},
-		filepath.Join(marketplaceMountPath, "liferay-dev", "bundle.zip"),
-		t,
-	)
-
-	environment := pendingEnvironment()
-	environment.Spec.Offline = true
-	environment.Spec.OfflineActivationBundle = "bundle.zip"
-
-	liferayEnvironmentReconciler, _ := reconcileOfflineActivationBundle(
-		marketplaceMountPath, t,
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		&appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-liferay",
-				Namespace: "liferay-dev",
-			},
-			Spec: appsv1.StatefulSetSpec{
-				Replicas: pointerInt32(3),
-			},
-		},
-		environment,
-	)
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	if liferayEnvironment.Status.Phase != "Ready" {
-		t.Errorf("Phase = %q, want Ready despite the missing add-on", liferayEnvironment.Status.Phase)
-	}
-
-	if activated := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionActivated,
-	); activated == nil || activated.Status != metav1.ConditionTrue {
-		t.Errorf("Activated condition = %v, want True", activated)
-	}
-
-	if addOnsReady := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionAddOnsReady,
-	); addOnsReady == nil || addOnsReady.Status != metav1.ConditionFalse ||
-		addOnsReady.Reason != "DownloadsFailing" {
-
-		t.Errorf("AddOnsReady condition = %v, want False/DownloadsFailing", addOnsReady)
-	}
-
-	if length := len(liferayEnvironment.Status.Apps); length != 1 {
-		t.Fatalf("Apps length = %d, want 1", length)
-	}
-
-	if state := liferayEnvironment.Status.Apps[0].State; state != "Failed" {
-		t.Errorf("App state = %q, want Failed", state)
-	}
-}
-
-func TestReconcileOfflineRequestIsWriteOnce(t *testing.T) {
-	environment := pendingEnvironment()
-	environment.Spec.Offline = true
-
-	liferayEnvironmentReconciler, _ := reconcileEnvironment(
-		&stubProvisioning{}, t,
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		environment,
-	)
-
-	first := string(getSecret(
-		"dev-identity", liferayEnvironmentReconciler, t,
-	).Data["offline-request"])
-
-	if _, error := liferayEnvironmentReconciler.Reconcile(
-		context.Background(), controllerruntime.Request{
-			NamespacedName: types.NamespacedName{
-				Name:      "dev",
-				Namespace: "liferay-dev",
-			},
-		},
-	); error != nil {
-		t.Fatalf("Unexpected error on second reconcile: %v", error)
-	}
-
-	second := string(getSecret(
-		"dev-identity", liferayEnvironmentReconciler, t,
-	).Data["offline-request"])
-
-	if first != second {
-		t.Error("offline-request payload changed on re-reconcile; want write-once")
-	}
-}
-
-func TestReconcileOfflineRestoresCeilingAfterOwnerMatches(t *testing.T) {
-	marketplaceMountPath := t.TempDir()
-
-	licenseXML := virtualClusterLicenseXML(
-		"Friday, March 2, 2029 12:00:00 AM GMT", 3, "dev-namespace-uid",
-	)
-
-	writeOfflineActivationBundle(
-		map[string]string{
-			"manifest.json": fmt.Sprintf(
-				`{
-					"add-ons": [],
-					"licenseXML": %q,
-					"maxClusterNodes": 3
-				}`,
-				base64.StdEncoding.EncodeToString([]byte(licenseXML)),
-			),
-		},
-		filepath.Join(
-			marketplaceMountPath, "liferay-dev", "bundle.zip",
-		),
-		t,
-	)
-
-	activatedAt := metav1.Now()
-
-	environment := pendingEnvironment()
-	environment.Spec.DesiredReplicas = pointerInt32(3)
-	environment.Spec.Offline = true
-	environment.Spec.OfflineActivationBundle = "bundle.zip"
-	environment.Status.ActivatedAt = &activatedAt
-	environment.Status.License.MaxClusterNodes = pointerInt32(0)
-	environment.Status.Phase = "Degraded"
-
-	meta.SetStatusCondition(
-		&environment.Status.Conditions,
-		metav1.Condition{
-			Message: "License was issued for a different environment.",
-			Reason:  "EnvironmentMismatch",
-			Status:  metav1.ConditionFalse,
-			Type:    conditionLicenseValid,
-		},
-	)
-
-	meta.SetStatusCondition(
-		&environment.Status.Conditions,
-		metav1.Condition{
-			Message: "Requested 3 replicas exceeds the replica ceiling of 0; capping to 0.",
-			Reason:  "ExceedsLicensedMaximum",
-			Status:  metav1.ConditionFalse,
-			Type:    conditionReplicasCountValid,
-		},
-	)
-
-	liferayEnvironmentReconciler, _ := reconcileOfflineActivationBundle(
-		marketplaceMountPath, t,
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		&appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-liferay",
-				Namespace: "liferay-dev",
-			},
-			Spec: appsv1.StatefulSetSpec{
-				Replicas: pointerInt32(0),
-			},
-		},
-		environment,
-	)
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	if liferayEnvironment.Status.Phase != "Ready" {
-		t.Errorf("Phase = %q, want Ready after the owner matches again", liferayEnvironment.Status.Phase)
-	}
-
-	if liferayEnvironment.Status.License.MaxClusterNodes == nil ||
-		*liferayEnvironment.Status.License.MaxClusterNodes != 3 {
-		t.Errorf(
-			"License.MaxClusterNodes = %v, want the restored 3",
-			liferayEnvironment.Status.License.MaxClusterNodes,
-		)
-	}
-
-	if licenseValid := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionLicenseValid,
-	); licenseValid == nil || licenseValid.Status != metav1.ConditionTrue ||
-		licenseValid.Reason != "Valid" {
-
-		t.Errorf("LicenseValid condition = %v, want True/Valid", licenseValid)
-	}
-
-	if replicasValid := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionReplicasCountValid,
-	); replicasValid == nil || replicasValid.Status != metav1.ConditionTrue ||
-		replicasValid.Reason != "WithinLicensedLimit" {
-
-		t.Errorf(
-			"ReplicasCountValid condition = %v, want True/WithinLicensedLimit", replicasValid,
-		)
-	}
-
-	statefulSet := getStatefulSet(liferayEnvironmentReconciler, t)
-
-	assertReplicasEqual(
-		statefulSet.Spec.Replicas, pointerInt32(3), "statefulSet.spec.replicas", t,
-	)
-}
-
-func TestReconcileOfflineStoresRequestInIdentitySecret(t *testing.T) {
-	environment := pendingEnvironment()
-	environment.Spec.Offline = true
-
-	liferayEnvironmentReconciler, _ := reconcileEnvironment(
-		&stubProvisioning{}, t,
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		environment,
-	)
-
-	payload := getSecret(
-		"dev-identity", liferayEnvironmentReconciler, t,
-	).Data["offline-request"]
-
-	if len(payload) == 0 {
-		t.Fatal("identity secret has no offline-request payload")
-	}
-
-	segments := strings.Split(string(payload), ".")
-
-	if len(segments) != 3 {
-		t.Fatalf("offline-request is not a JWT: got %d segments, want 3", len(segments))
-	}
-
-	claims, error := base64.RawURLEncoding.DecodeString(segments[1])
-
-	if error != nil {
-		t.Fatalf("Unable to decode the JWT payload segment: %v", error)
-	}
-
-	var claimsMap map[string]any
-
-	if error := json.Unmarshal(claims, &claimsMap); error != nil {
-		t.Errorf("JWT payload segment is not valid JSON: %v", error)
 	}
 }
 
@@ -2681,232 +296,111 @@ func TestReconcileOrphansRemovedEntitlement(t *testing.T) {
 	}
 }
 
-func TestReconcilePersistsCeilingWhenWorkloadUpdateRejected(t *testing.T) {
-	environment := activatedEnvironment()
-	environment.Spec.DesiredReplicas = pointerInt32(3)
-	environment.Status.License.MaxClusterNodes = pointerInt32(0)
-	environment.Status.ReplicaCeiling = pointerInt32(0)
-
-	provisioningClient := &stubProvisioning{
-		entitlements: &provisioning.Entitlements{
-			LicenseXML: []byte(virtualClusterLicenseXML(
-				"Friday, March 2, 2029 12:00:00 AM GMT", 3, "dev-namespace-uid",
-			)),
-			MaxClusterNodes: 3,
+func TestReconcilePublishesHandshake(t *testing.T) {
+	testCases := map[string]struct {
+		activated       bool
+		activatedReason string
+		offline         bool
+	}{
+		"an activated environment": {
+			activated:       true,
+			activatedReason: "Activated",
+			offline:         false,
+		},
+		"an offline environment awaiting its bundle": {
+			activated:       false,
+			activatedReason: "AwaitingOfflineActivationBundle",
+			offline:         true,
+		},
+		"an online environment awaiting its activation code": {
+			activated:       false,
+			activatedReason: "AwaitingActivationCode",
+			offline:         false,
 		},
 	}
 
-	liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-		Client: newFakeClientEnforcingCeiling(
-			t,
-			&corev1.Namespace{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "liferay-dev",
-					UID:  "dev-namespace-uid",
+	for name, testCase := range testCases {
+		t.Run(name, func(t *testing.T) {
+			liferayEnvironment := pendingEnvironment()
+
+			liferayEnvironment.Spec.Offline = testCase.offline
+
+			var objects []client.Object
+
+			if testCase.activated {
+				objects = append(
+					objects,
+					&corev1.Secret{
+						Data: map[string][]byte{
+							"activationCode": []byte("one-time-code"),
+						},
+						ObjectMeta: metav1.ObjectMeta{
+							Name:      "dev-activation",
+							Namespace: "liferay-dev",
+						},
+					},
+					newWorkload("liferay-dev", licensingv1alpha1.WorkloadKindStatefulSet),
+				)
+			}
+
+			setUpClient, environmentID := createEnvironment(
+				startTestEnvironment(t), liferayEnvironment, t, objects...,
+			)
+
+			liferayEnvironmentReconciler := newReconciler(
+				setUpClient,
+				&stubProvisioning{
+					entitlements: &provisioning.Entitlements{
+						LicenseXML: []byte(virtualClusterLicenseXML(
+							"Friday, March 2, 2029 12:00:00 AM GMT", 3, environmentID,
+						)),
+						MaxClusterNodes: 3,
+					},
 				},
-			},
-			&appsv1.StatefulSet{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      "dev-liferay",
-					Namespace: "liferay-dev",
-				},
-				Spec: appsv1.StatefulSetSpec{
-					Replicas: pointerInt32(0),
-				},
-			},
-			environment,
-		),
-		HeartbeatInterval:    10 * time.Minute,
-		MarketplaceMountPath: t.TempDir(),
-		Provisioning:         provisioningClient,
-		Recorder:             record.NewFakeRecorder(10),
-		Syncer: addon.NewSyncer(
-			provisioningClient, 15*time.Second, 30*time.Second, 30*time.Minute,
-			inlineRunner{},
-		),
+				t,
+			)
+
+			reconcile(liferayEnvironmentReconciler, t)
+
+			liferayEnvironment = getEnvironment(liferayEnvironmentReconciler, t)
+
+			condition := meta.FindStatusCondition(
+				liferayEnvironment.Status.Conditions, conditionActivated,
+			)
+
+			if condition == nil || condition.Reason != testCase.activatedReason {
+				t.Fatalf(
+					"Activated condition = %v, want reason %s",
+					condition, testCase.activatedReason,
+				)
+			}
+
+			if liferayEnvironment.Status.ContractVersion != contractVersion {
+				t.Errorf(
+					"Status.ContractVersion = %d, want %d",
+					liferayEnvironment.Status.ContractVersion, contractVersion,
+				)
+			}
+
+			if liferayEnvironment.Status.EnvironmentID != environmentID {
+				t.Errorf(
+					"Status.EnvironmentID = %q, want the namespace UID %q",
+					liferayEnvironment.Status.EnvironmentID, environmentID,
+				)
+			}
+
+			if liferayEnvironment.Status.LastHeartbeatTime == nil {
+				t.Errorf("Status.LastHeartbeatTime = nil, want the time of the reconcile")
+			}
+
+			if liferayEnvironment.Status.ObservedGeneration != liferayEnvironment.Generation {
+				t.Errorf(
+					"Status.ObservedGeneration = %d, want metadata.generation %d",
+					liferayEnvironment.Status.ObservedGeneration, liferayEnvironment.Generation,
+				)
+			}
+		})
 	}
-
-	_, error := liferayEnvironmentReconciler.Reconcile(
-		context.Background(), controllerruntime.Request{
-			NamespacedName: types.NamespacedName{
-				Name:      "dev",
-				Namespace: "liferay-dev",
-			},
-		},
-	)
-
-	if error != nil {
-		t.Logf("The workload update was rejected: %v", error)
-	}
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	maxClusterNodes := liferayEnvironment.Status.License.MaxClusterNodes
-
-	if maxClusterNodes == nil {
-		t.Fatal(
-			"License.MaxClusterNodes = <nil>, want the licensed 3 persisted so that the next attempt is admitted",
-		)
-	}
-
-	if *maxClusterNodes != 3 {
-		t.Errorf(
-			"License.MaxClusterNodes = %d, want the licensed 3 persisted so that the next attempt is admitted",
-			*maxClusterNodes,
-		)
-	}
-
-	assertReplicasEqual(
-		liferayEnvironment.Status.ReplicaCeiling, pointerInt32(3), "status.replicaCeiling", t,
-	)
-
-	assertReplicasEqual(
-		getStatefulSet(liferayEnvironmentReconciler, t).Spec.Replicas,
-		pointerInt32(3), "Replicas", t,
-	)
-}
-
-func TestReconcilePersistsProvisioningGracePeriodWhenWorkloadUpdateRejected(t *testing.T) {
-	unreachableSince := metav1.NewTime(time.Now().Add(-2 * time.Hour))
-
-	environment := activatedEnvironment()
-	environment.Spec.DesiredReplicas = pointerInt32(3)
-	environment.Status.License.MaxClusterNodes = pointerInt32(3)
-	environment.Status.ReplicaCeiling = pointerInt32(3)
-	environment.Status.UnreachableSince = &unreachableSince
-
-	fakeClient := fake.NewClientBuilder().WithInterceptorFuncs(
-		interceptor.Funcs{
-			Update: func(
-				context context.Context,
-				writer client.WithWatch,
-				object client.Object,
-				options ...client.UpdateOption,
-			) error {
-				if statefulSet, ok := object.(*appsv1.StatefulSet); ok {
-					return errors.NewForbidden(
-						schema.GroupResource{Group: "apps", Resource: "statefulsets"},
-						statefulSet.Name,
-						fmt.Errorf("the workload is locked"),
-					)
-				}
-
-				return writer.Update(context, object, options...)
-			},
-		},
-	).WithObjects(
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		&appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-liferay",
-				Namespace: "liferay-dev",
-			},
-			Spec: appsv1.StatefulSetSpec{
-				Replicas: pointerInt32(3),
-			},
-		},
-		environment,
-	).WithScheme(
-		newScheme(t),
-	).WithStatusSubresource(
-		&licensingv1alpha1.LiferayEnvironment{},
-	).Build()
-
-	liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-		Client:               fakeClient,
-		HeartbeatInterval:    10 * time.Minute,
-		MarketplaceMountPath: t.TempDir(),
-		Provisioning: &stubProvisioning{
-			manifestError: fmt.Errorf("provisioning is unreachable"),
-		},
-		ProvisioningGracePeriod: time.Hour,
-		Recorder:                record.NewFakeRecorder(10),
-		RetryInitialDelay:       30 * time.Second,
-		RetryMaxDelay:           30 * time.Minute,
-	}
-
-	_, error := liferayEnvironmentReconciler.Reconcile(
-		context.Background(), controllerruntime.Request{
-			NamespacedName: types.NamespacedName{
-				Name:      "dev",
-				Namespace: "liferay-dev",
-			},
-		},
-	)
-
-	if error != nil {
-		t.Logf("The workload update was rejected: %v", error)
-	}
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	if liferayEnvironment.Status.Phase != "Degraded" {
-		t.Errorf(
-			"Phase = %q, want Degraded persisted so that the grace period and the backoff survive the rejected write",
-			liferayEnvironment.Status.Phase,
-		)
-	}
-
-	assertReplicasEqual(
-		liferayEnvironment.Status.ReplicaCeiling, pointerInt32(1), "status.replicaCeiling", t,
-	)
-
-	condition := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionReplicasCountValid,
-	)
-
-	if condition == nil || condition.Reason != "WorkloadUpdateRejected" {
-		t.Errorf(
-			"ReplicasCountValid condition = %v, want reason WorkloadUpdateRejected",
-			condition,
-		)
-	}
-}
-
-func TestReconcileRejectsLicenseIssuedForAnotherEnvironment(t *testing.T) {
-	entitlements := &provisioning.Entitlements{
-		LicenseXML: []byte(virtualClusterLicenseXML(
-			"Friday, March 2, 2029 12:00:00 AM GMT", 3, "some-other-environment-uid",
-		)),
-		MaxClusterNodes: 3,
-	}
-
-	liferayEnvironmentReconciler, _ := reconcileEnvironment(
-		&stubProvisioning{entitlements: entitlements}, t, developmentObjects()...,
-	)
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	if liferayEnvironment.Status.Phase != "Degraded" {
-		t.Errorf("Phase = %q, want Degraded", liferayEnvironment.Status.Phase)
-	}
-
-	condition := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionLicenseValid,
-	)
-
-	if condition == nil || condition.Status != metav1.ConditionFalse ||
-		condition.Reason != "EnvironmentMismatch" {
-
-		t.Errorf("LicenseValid condition = %v, want False/EnvironmentMismatch", condition)
-	}
-
-	if maxClusterNodes := liferayEnvironment.Status.License.MaxClusterNodes; maxClusterNodes == nil ||
-		*maxClusterNodes != 0 {
-
-		t.Errorf("License.MaxClusterNodes = %v, want a clamped 0", maxClusterNodes)
-	}
-
-	statefulSet := getStatefulSet(liferayEnvironmentReconciler, t)
-
-	assertReplicasEqual(
-		statefulSet.Spec.Replicas, pointerInt32(0), "statefulSet.spec.replicas", t,
-	)
 }
 
 func TestReconcileRemovesLegacyGracePeriodCondition(t *testing.T) {
@@ -3071,210 +565,6 @@ func TestReconcileResetsAddOnBackoffOnSuccess(t *testing.T) {
 	}
 }
 
-func TestReconcileRestoresAutoscaledWorkloadWhenLicenseRenewed(t *testing.T) {
-	environment := activatedEnvironment()
-	environment.Spec.Autoscaling = &licensingv1alpha1.Autoscaling{
-		MaxReplicas: 10,
-		MinReplicas: 2,
-	}
-	environment.Status.License.MaxClusterNodes = pointerInt32(0)
-	environment.Status.ReplicaCeiling = pointerInt32(0)
-
-	scaledObject := newScaledObject(1, 1, "dev-liferay")
-
-	scaledObject.SetAnnotations(
-		map[string]string{
-			annotationPausedReplicas:      "0",
-			annotationPausedReplicasOwner: "true",
-		},
-	)
-
-	liferayEnvironmentReconciler, _ := reconcileEnvironment(
-		&stubProvisioning{
-			entitlements: &provisioning.Entitlements{
-				LicenseXML: []byte(virtualClusterLicenseXML(
-					"Friday, March 2, 2029 12:00:00 AM GMT", 3, "dev-namespace-uid",
-				)),
-				MaxClusterNodes: 3,
-			},
-		},
-		t,
-		&appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Annotations: map[string]string{annotationScaledToZero: "true"},
-				Name:        "dev-liferay",
-				Namespace:   "liferay-dev",
-			},
-			Spec: appsv1.StatefulSetSpec{
-				Replicas: pointerInt32(0),
-			},
-		},
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		environment,
-		newHorizontalPodAutoscaler(1, 1, "dev-liferay"),
-		scaledObject,
-	)
-
-	statefulSet := getStatefulSet(liferayEnvironmentReconciler, t)
-
-	assertReplicasEqual(
-		statefulSet.Spec.Replicas, pointerInt32(2), "statefulSet.spec.replicas", t,
-	)
-
-	if _, ok := statefulSet.Annotations[annotationScaledToZero]; ok {
-		t.Errorf(
-			"statefulSet.metadata.annotations = %v, want the scale to zero marker removed",
-			statefulSet.Annotations,
-		)
-	}
-
-	assertReplicasEqual(
-		getEnvironment(liferayEnvironmentReconciler, t).Status.ReplicaCeiling,
-		pointerInt32(3),
-		"status.replicaCeiling",
-		t,
-	)
-
-	horizontalPodAutoscaler := getHorizontalPodAutoscaler(liferayEnvironmentReconciler, t)
-
-	assertReplicasEqual(
-		&horizontalPodAutoscaler.Spec.MaxReplicas,
-		pointerInt32(3),
-		"horizontalPodAutoscaler.spec.maxReplicas",
-		t,
-	)
-
-	scaledObject = getScaledObject(liferayEnvironmentReconciler, t)
-
-	if annotations := scaledObject.GetAnnotations(); len(annotations) != 0 {
-		t.Errorf("scaledObject.metadata.annotations = %v, want the pause lifted", annotations)
-	}
-
-	assertScaledObjectReplicaCount(3, "maxReplicaCount", scaledObject, t)
-}
-
-func TestReconcileRestoresReplicasWhenProvisioningRecovers(t *testing.T) {
-	unreachableSince := metav1.NewTime(time.Now().Add(-8 * 24 * time.Hour))
-
-	environment := activatedEnvironment()
-	environment.Spec.DesiredReplicas = pointerInt32(3)
-	environment.Status.ConsecutiveFailures = 50
-	environment.Status.UnreachableSince = &unreachableSince
-
-	meta.SetStatusCondition(
-		&environment.Status.Conditions,
-		metav1.Condition{
-			Message: "The grace period elapsed while provisioning was unreachable.",
-			Reason:  "ProvisioningUnreachable",
-			Status:  metav1.ConditionTrue,
-			Type:    conditionProvisioningGracePeriodExpired,
-		},
-	)
-
-	objects := []client.Object{
-		&corev1.Namespace{
-			ObjectMeta: metav1.ObjectMeta{
-				Name: "liferay-dev",
-				UID:  "dev-namespace-uid",
-			},
-		},
-		&appsv1.StatefulSet{
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-liferay",
-				Namespace: "liferay-dev",
-			},
-			Spec: appsv1.StatefulSetSpec{
-				Replicas: pointerInt32(1),
-			},
-		},
-		environment,
-	}
-
-	provisioningClient := &stubProvisioning{
-		entitlements: &provisioning.Entitlements{
-			LicenseXML: []byte(virtualClusterLicenseXML(
-				"Friday, March 2, 2029 12:00:00 AM GMT", 3, "dev-namespace-uid",
-			)),
-			MaxClusterNodes: 3,
-		},
-	}
-
-	liferayEnvironmentReconciler, _ := reconcileEnvironment(provisioningClient, t, objects...)
-
-	statefulSet := getStatefulSet(liferayEnvironmentReconciler, t)
-
-	assertReplicasEqual(
-		statefulSet.Spec.Replicas, pointerInt32(3), "statefulSet.spec.replicas", t,
-	)
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	if meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionProvisioningGracePeriodExpired,
-	) != nil {
-		t.Error("ProvisioningGracePeriodExpired condition still present, want it cleared after recovery")
-	}
-
-	if liferayEnvironment.Status.UnreachableSince != nil {
-		t.Errorf(
-			"UnreachableSince = %v, want nil after recovery",
-			liferayEnvironment.Status.UnreachableSince,
-		)
-	}
-
-	if liferayEnvironment.Status.Phase != "Ready" {
-		t.Errorf("Phase = %q, want Ready after recovery", liferayEnvironment.Status.Phase)
-	}
-}
-
-func TestReconcileRetainsLastKnownGoodWhenProvisioningUnreachable(t *testing.T) {
-	objects := append(
-		developmentObjects(),
-		&corev1.Secret{
-			Data: map[string][]byte{
-				"license.xml": []byte("<license>known-good</license>"),
-			},
-			ObjectMeta: metav1.ObjectMeta{
-				Name:      "dev-entitlements",
-				Namespace: "liferay-dev",
-			},
-		},
-	)
-
-	provisioningClient := &stubProvisioning{
-		manifestError: fmt.Errorf("provisioning: connection refused"),
-	}
-
-	liferayEnvironmentReconciler, result := reconcileEnvironment(provisioningClient, t, objects...)
-
-	if result.RequeueAfter != 30*time.Second {
-		t.Errorf("RequeueAfter = %s, want the base backoff 30s", result.RequeueAfter)
-	}
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	condition := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionProvisioningReachable,
-	)
-
-	if condition == nil || condition.Status != metav1.ConditionFalse {
-		t.Errorf("ProvisioningReachable condition = %v, want False", condition)
-	}
-
-	if liferayEnvironment.Status.ConsecutiveFailures != 1 {
-		t.Errorf("ConsecutiveFailures = %d, want 1", liferayEnvironment.Status.ConsecutiveFailures)
-	}
-
-	if licenseXML := getLicenseXML(liferayEnvironmentReconciler, t); licenseXML != "<license>known-good</license>" {
-		t.Errorf("license.xml = %q, want the retained last-known-good", licenseXML)
-	}
-}
-
 func TestReconcileRetriesFailedAddOnAfterBackoff(t *testing.T) {
 	body := []byte("PK\x03\x04 sample lpkg")
 
@@ -3333,199 +623,37 @@ func TestReconcileSurfacesAddOnError(t *testing.T) {
 	}
 }
 
-func TestReconcileWritesExpiredLicenseThrough(t *testing.T) {
-	expiredLicenseXML := virtualClusterLicenseXML(
-		"Wednesday, January 1, 2020 12:00:00 AM GMT", 1, "dev-namespace-uid",
-	)
-
-	provisioningClient := &stubProvisioning{
-		entitlements: &provisioning.Entitlements{
-			LicenseXML:      []byte(expiredLicenseXML),
-			MaxClusterNodes: 1,
-		},
-	}
-
-	liferayEnvironmentReconciler, _ := reconcileEnvironment(
-		provisioningClient, t, developmentObjects()...,
-	)
-
-	if licenseXML := getLicenseXML(liferayEnvironmentReconciler, t); licenseXML != expiredLicenseXML {
-		t.Errorf("license.xml = %q, want the expired license written through", licenseXML)
-	}
-
-	liferayEnvironment := getEnvironment(liferayEnvironmentReconciler, t)
-
-	condition := meta.FindStatusCondition(
-		liferayEnvironment.Status.Conditions, conditionLicenseValid,
-	)
-
-	if condition == nil || condition.Status != metav1.ConditionFalse || condition.Reason != "Expired" {
-		t.Errorf("LicenseValid condition = %v, want False/Expired", condition)
-	}
-
-	if condition != nil && !strings.Contains(condition.Message, "grace period ended") {
-		t.Errorf(
-			"LicenseValid message = %q, want it to say the grace period ended",
-			condition.Message,
-		)
-	}
-
-	if liferayEnvironment.Status.Phase != "Degraded" {
-		t.Errorf("Phase = %q, want Degraded", liferayEnvironment.Status.Phase)
-	}
-
-	assertReplicasEqual(
-		liferayEnvironment.Status.ReplicaCeiling, pointerInt32(0), "status.replicaCeiling", t,
-	)
-
-	assertReplicasEqual(
-		getStatefulSet(liferayEnvironmentReconciler, t).Spec.Replicas,
-		pointerInt32(0),
-		"statefulSet.spec.replicas",
-		t,
-	)
-}
-
-func TestResolveDesiredReplicas(t *testing.T) {
+func TestSetupWithManagerKeepsHeartbeatFreshWhileActivationFails(t *testing.T) {
 	testCases := map[string]struct {
-		desiredReplicas  *int32
-		expected         int32
-		workloadReplicas *int32
+		activatedReason   string
+		activationCodeKey string
 	}{
-		"defaults to one replica": {
-			desiredReplicas:  nil,
-			expected:         1,
-			workloadReplicas: nil,
+		"activation is rejected": {
+			activatedReason:   "ActivationRejected",
+			activationCodeKey: "activationCode",
 		},
-		"falls back to the running replica count": {
-			desiredReplicas:  nil,
-			expected:         2,
-			workloadReplicas: pointerInt32(2),
-		},
-		"prefers the operator intent": {
-			desiredReplicas:  pointerInt32(4),
-			expected:         4,
-			workloadReplicas: pointerInt32(2),
+		"reconcile returns an error": {
+			activatedReason:   "",
+			activationCodeKey: "unexpectedKey",
 		},
 	}
 
 	for name, testCase := range testCases {
 		t.Run(name, func(t *testing.T) {
-			liferayEnvironment := &licensingv1alpha1.LiferayEnvironment{
-				Spec: licensingv1alpha1.LiferayEnvironmentSpec{
-					DesiredReplicas: testCase.desiredReplicas,
+			config := startTestEnvironment(t)
+
+			setUpClient, _ := createEnvironment(
+				config, pendingEnvironment(), t,
+				&corev1.Secret{
+					Data: map[string][]byte{
+						testCase.activationCodeKey: []byte("one-time-code"),
+					},
+					ObjectMeta: metav1.ObjectMeta{
+						Name:      "dev-activation",
+						Namespace: "liferay-dev",
+					},
 				},
-			}
-
-			statefulSet := &appsv1.StatefulSet{
-				Spec: appsv1.StatefulSetSpec{
-					Replicas: testCase.workloadReplicas,
-				},
-			}
-
-			if actual := resolveDesiredReplicas(
-				liferayEnvironment, statefulSet,
-			); actual != testCase.expected {
-				t.Errorf("Unexpected resolveDesiredReplicas result: got %d, want %d", actual, testCase.expected)
-			}
-		})
-	}
-}
-
-func TestSetupWithManagerWatchesScaledObjects(t *testing.T) {
-	testCases := map[string]struct {
-		installBeforeStart bool
-	}{
-		"watches scaled objects when keda is installed after the manager starts": {
-			installBeforeStart: false,
-		},
-		"watches scaled objects when keda is installed before the manager starts": {
-			installBeforeStart: true,
-		},
-	}
-
-	for name, testCase := range testCases {
-		t.Run(name, func(t *testing.T) {
-			assetsDir := envtestAssetsDir(t)
-
-			if assetsDir == "" {
-				t.Skip(
-					"Set KUBEBUILDER_ASSETS, or install the envtest binaries with setup-envtest, to run this test",
-				)
-			}
-
-			testEnvironment := &envtest.Environment{
-				BinaryAssetsDirectory: assetsDir,
-				CRDDirectoryPaths:     []string{filepath.Join(chartDir, "crds")},
-				ErrorIfCRDPathMissing: true,
-			}
-
-			config, error := testEnvironment.Start()
-
-			if error != nil {
-				t.Fatalf("Unable to start the test environment: %v", error)
-			}
-
-			t.Cleanup(func() {
-				if error := testEnvironment.Stop(); error != nil {
-					t.Errorf("Unable to stop the test environment: %v", error)
-				}
-			})
-
-			scheme := runtime.NewScheme()
-
-			if error := clientgoscheme.AddToScheme(scheme); error != nil {
-				t.Fatalf("Unable to register the client-go scheme: %v", error)
-			}
-
-			if error := licensingv1alpha1.AddToScheme(scheme); error != nil {
-				t.Fatalf("Unable to register the licensing scheme: %v", error)
-			}
-
-			setUpClient, error := client.New(config, client.Options{Scheme: scheme})
-
-			if error != nil {
-				t.Fatalf("Unable to build a client: %v", error)
-			}
-
-			namespace := &corev1.Namespace{
-				ObjectMeta: metav1.ObjectMeta{Name: "liferay-dev"},
-			}
-
-			if error := setUpClient.Create(context.Background(), namespace); error != nil {
-				t.Fatalf("Unable to create the namespace: %v", error)
-			}
-
-			statefulSet := newWorkload("liferay-dev")
-			statefulSet.Spec.Replicas = pointerInt32(1)
-
-			if error := setUpClient.Create(context.Background(), statefulSet); error != nil {
-				t.Fatalf("Unable to create the workload: %v", error)
-			}
-
-			liferayEnvironment := activatedEnvironment()
-			liferayEnvironment.Spec.Autoscaling = &licensingv1alpha1.Autoscaling{
-				MaxReplicas: 10,
-				MinReplicas: 1,
-			}
-
-			activatedAt := liferayEnvironment.Status.ActivatedAt
-
-			if error := setUpClient.Create(context.Background(), liferayEnvironment); error != nil {
-				t.Fatalf("Unable to create the environment: %v", error)
-			}
-
-			liferayEnvironment.Status.ActivatedAt = activatedAt
-
-			if error := setUpClient.Status().Update(
-				context.Background(), liferayEnvironment,
-			); error != nil {
-				t.Fatalf("Unable to activate the environment: %v", error)
-			}
-
-			if testCase.installBeforeStart {
-				installScaledObjectCustomResourceDefinition(setUpClient, t)
-			}
+			)
 
 			skipNameValidation := true
 
@@ -3537,7 +665,7 @@ func TestSetupWithManagerWatchesScaledObjects(t *testing.T) {
 					},
 					HealthProbeBindAddress: "0",
 					Metrics:                metricsserver.Options{BindAddress: "0"},
-					Scheme:                 scheme,
+					Scheme:                 newScheme(t),
 				},
 			)
 
@@ -3545,29 +673,17 @@ func TestSetupWithManagerWatchesScaledObjects(t *testing.T) {
 				t.Fatalf("Unable to build the manager: %v", error)
 			}
 
-			provisioningClient := &stubProvisioning{
-				entitlements: &provisioning.Entitlements{
-					LicenseXML: []byte(virtualClusterLicenseXML(
-						"Friday, March 2, 2029 12:00:00 AM GMT", 3, string(namespace.UID),
-					)),
-					MaxClusterNodes: 3,
+			liferayEnvironmentReconciler := newReconciler(
+				manager.GetClient(),
+				&stubProvisioning{
+					activateError: fmt.Errorf("provisioning: activation code rejected"),
 				},
-			}
+				t,
+			)
 
-			liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-				Client:                  manager.GetClient(),
-				HeartbeatInterval:       time.Hour,
-				MarketplaceMountPath:    t.TempDir(),
-				Provisioning:            provisioningClient,
-				ProvisioningGracePeriod: 7 * 24 * time.Hour,
-				Recorder:                record.NewFakeRecorder(100),
-				RetryInitialDelay:       30 * time.Second,
-				RetryMaxDelay:           30 * time.Minute,
-				Syncer: addon.NewSyncer(
-					provisioningClient, 15*time.Second, 30*time.Second, 30*time.Minute,
-					inlineRunner{},
-				),
-			}
+			liferayEnvironmentReconciler.HeartbeatInterval = 2 * time.Second
+			liferayEnvironmentReconciler.RetryInitialDelay = time.Hour
+			liferayEnvironmentReconciler.RetryMaxDelay = time.Hour
 
 			if error := liferayEnvironmentReconciler.SetupWithManager(manager); error != nil {
 				t.Fatalf("Unable to set up the controller: %v", error)
@@ -3575,55 +691,58 @@ func TestSetupWithManagerWatchesScaledObjects(t *testing.T) {
 
 			startManager(manager, t)
 
+			var heartbeatTimes []time.Time
+			var liferayEnvironment licensingv1alpha1.LiferayEnvironment
+
 			awaitCondition(
 				func() bool {
-					var stored licensingv1alpha1.LiferayEnvironment
-
 					if error := setUpClient.Get(
 						context.Background(),
 						types.NamespacedName{Name: "dev", Namespace: "liferay-dev"},
-						&stored,
+						&liferayEnvironment,
 					); error != nil {
 						return false
 					}
 
-					return stored.Status.Phase == "Ready"
+					lastHeartbeatTime := liferayEnvironment.Status.LastHeartbeatTime
+
+					if lastHeartbeatTime != nil &&
+						(len(heartbeatTimes) == 0 ||
+							lastHeartbeatTime.After(heartbeatTimes[len(heartbeatTimes)-1])) {
+
+						heartbeatTimes = append(heartbeatTimes, lastHeartbeatTime.Time)
+					}
+
+					return len(heartbeatTimes) == 3
 				},
-				"the environment to finish its first reconcile",
+				"the heartbeat to advance twice",
 				t,
 			)
 
-			if !testCase.installBeforeStart {
-				installScaledObjectCustomResourceDefinition(setUpClient, t)
+			if liferayEnvironment.Status.ContractVersion != contractVersion {
+				t.Errorf(
+					"Status.ContractVersion = %d, want %d from the heartbeat",
+					liferayEnvironment.Status.ContractVersion, contractVersion,
+				)
 			}
 
-			if error := setUpClient.Create(
-				context.Background(), newScaledObject(10, 1, "dev-liferay"),
-			); error != nil {
-				t.Fatalf("Unable to create the scaled object: %v", error)
-			}
+			condition := meta.FindStatusCondition(
+				liferayEnvironment.Status.Conditions, conditionActivated,
+			)
 
-			awaitCondition(
-				func() bool {
-					scaledObject := newScaledObject(0, 0, "")
-
-					if error := setUpClient.Get(
-						context.Background(),
-						types.NamespacedName{Name: "dev-liferay", Namespace: "liferay-dev"},
-						scaledObject,
-					); error != nil {
-						return false
-					}
-
-					maxReplicaCount, _, _ := unstructured.NestedInt64(
-						scaledObject.Object, "spec", "maxReplicaCount",
+			if testCase.activatedReason == "" {
+				if condition != nil || liferayEnvironment.Status.EnvironmentID != "" {
+					t.Errorf(
+						"Activated condition = %v and Status.EnvironmentID = %q, want neither, since no reconcile writes the status",
+						condition, liferayEnvironment.Status.EnvironmentID,
 					)
-
-					return maxReplicaCount == 3
-				},
-				"the scaled object to be capped at the licensed ceiling",
-				t,
-			)
+				}
+			} else if condition == nil || condition.Reason != testCase.activatedReason {
+				t.Errorf(
+					"Activated condition = %v, want reason %s while the heartbeat advances",
+					condition, testCase.activatedReason,
+				)
+			}
 		})
 	}
 }
@@ -3665,6 +784,26 @@ func addOnEntitlements(checksum string) *provisioning.Entitlements {
 			"Friday, March 2, 2029 12:00:00 AM GMT", 3, "dev-namespace-uid",
 		)),
 		MaxClusterNodes: 3,
+	}
+}
+
+func assertOwnedSecret(
+	liferayEnvironmentReconciler *LiferayEnvironmentReconciler,
+	name string,
+	t *testing.T,
+) {
+	t.Helper()
+
+	secret := getSecret(name, liferayEnvironmentReconciler, t)
+
+	owner := metav1.GetControllerOf(secret)
+
+	if owner == nil || owner.Kind != "LiferayEnvironment" || owner.Name != "dev" {
+		t.Errorf("GetControllerOf(%q) = %v, want LiferayEnvironment dev", name, owner)
+	}
+
+	if label := secret.Labels["controller-watched"]; label != "yes" {
+		t.Errorf("Labels[%q] = %q, want %q", "controller-watched", label, "yes")
 	}
 }
 
@@ -3723,6 +862,52 @@ func awaitCondition(condition func() bool, description string, t *testing.T) {
 
 		time.Sleep(200 * time.Millisecond)
 	}
+}
+
+func createEnvironment(
+	config *rest.Config,
+	liferayEnvironment *licensingv1alpha1.LiferayEnvironment,
+	t *testing.T,
+	objects ...client.Object,
+) (client.Client, string) {
+	t.Helper()
+
+	setUpClient, error := client.New(config, client.Options{Scheme: newScheme(t)})
+
+	if error != nil {
+		t.Fatalf("Unable to build a client: %v", error)
+	}
+
+	namespace := &corev1.Namespace{
+		ObjectMeta: metav1.ObjectMeta{Name: liferayEnvironment.Namespace},
+	}
+
+	if error := setUpClient.Create(context.Background(), namespace); error != nil {
+		t.Fatalf("Unable to create the namespace: %v", error)
+	}
+
+	for _, object := range objects {
+		if error := setUpClient.Create(context.Background(), object); error != nil {
+			t.Fatalf("Unable to create %T %q: %v", object, object.GetName(), error)
+		}
+	}
+
+	if error := setUpClient.Create(context.Background(), liferayEnvironment); error != nil {
+		t.Fatalf("Unable to create the environment: %v", error)
+	}
+
+	return setUpClient, string(namespace.UID)
+}
+
+func developerLicenseXML(expirationDate string, owner string) string {
+	return fmt.Sprintf(
+		"<licenses><license>"+
+			"<owner>%s</owner>"+
+			"<expiration-date>%s</expiration-date>"+
+			"<license-type>developer</license-type>"+
+			"</license></licenses>",
+		owner, expirationDate,
+	)
 }
 
 func developmentObjects() []client.Object {
@@ -3933,6 +1118,22 @@ func installScaledObjectCustomResourceDefinition(setUpClient client.Client, t *t
 	)
 }
 
+func newDevelopmentWorkload(
+	replicas *int32,
+	workloadKind licensingv1alpha1.WorkloadKind,
+) client.Object {
+	workloadRef := licensingv1alpha1.WorkloadRef{Kind: workloadKind}
+
+	workload := workloadRef.NewObject()
+
+	workload.SetName("dev-liferay")
+	workload.SetNamespace("liferay-dev")
+
+	setReplicas(replicas, workload)
+
+	return workload
+}
+
 func newFakeClient(t *testing.T, objects ...client.Object) client.Client {
 	t.Helper()
 
@@ -4022,6 +1223,30 @@ func newHorizontalPodAutoscaler(
 				Name:       scaleTargetName,
 			},
 		},
+	}
+}
+
+func newReconciler(
+	client client.Client,
+	provisioningClient provisioning.Client,
+	t *testing.T,
+) *LiferayEnvironmentReconciler {
+	t.Helper()
+
+	return &LiferayEnvironmentReconciler{
+		Client:                  client,
+		ExpirationGracePeriod:   90 * 24 * time.Hour,
+		HeartbeatInterval:       10 * time.Minute,
+		MarketplaceMountPath:    t.TempDir(),
+		Provisioning:            provisioningClient,
+		ProvisioningGracePeriod: 7 * 24 * time.Hour,
+		Recorder:                record.NewFakeRecorder(10),
+		RetryInitialDelay:       30 * time.Second,
+		RetryMaxDelay:           30 * time.Minute,
+		Syncer: addon.NewSyncer(
+			provisioningClient, 15*time.Second, 30*time.Second, 30*time.Minute,
+			inlineRunner{},
+		),
 	}
 }
 
@@ -4150,36 +1375,11 @@ func reconcileEnvironment(
 ) (*LiferayEnvironmentReconciler, controllerruntime.Result) {
 	t.Helper()
 
-	liferayEnvironmentReconciler := &LiferayEnvironmentReconciler{
-		Client:                  newFakeClient(t, objects...),
-		ExpirationGracePeriod:   90 * 24 * time.Hour,
-		HeartbeatInterval:       10 * time.Minute,
-		MarketplaceMountPath:    t.TempDir(),
-		Provisioning:            provisioningClient,
-		ProvisioningGracePeriod: 7 * 24 * time.Hour,
-		Recorder:                record.NewFakeRecorder(10),
-		RetryInitialDelay:       30 * time.Second,
-		RetryMaxDelay:           30 * time.Minute,
-		Syncer: addon.NewSyncer(
-			provisioningClient, 15*time.Second, 30*time.Second, 30*time.Minute,
-			inlineRunner{},
-		),
-	}
-
-	result, error := liferayEnvironmentReconciler.Reconcile(
-		context.Background(), controllerruntime.Request{
-			NamespacedName: types.NamespacedName{
-				Name:      "dev",
-				Namespace: "liferay-dev",
-			},
-		},
+	liferayEnvironmentReconciler := newReconciler(
+		newFakeClient(t, objects...), provisioningClient, t,
 	)
 
-	if error != nil {
-		t.Fatalf("Unexpected reconcile error: %v", error)
-	}
-
-	return liferayEnvironmentReconciler, result
+	return liferayEnvironmentReconciler, reconcile(liferayEnvironmentReconciler, t)
 }
 
 func reconcileOfflineActivationBundle(
@@ -4221,6 +1421,38 @@ func startManager(manager controllerruntime.Manager, t *testing.T) {
 	})
 }
 
+func startTestEnvironment(t *testing.T) *rest.Config {
+	t.Helper()
+
+	assetsDir := envtestAssetsDir(t)
+
+	if assetsDir == "" {
+		t.Skip(
+			"Set KUBEBUILDER_ASSETS, or install the envtest binaries with setup-envtest, to run this test",
+		)
+	}
+
+	testEnvironment := &envtest.Environment{
+		BinaryAssetsDirectory: assetsDir,
+		CRDDirectoryPaths:     []string{filepath.Join(chartDir, "crds")},
+		ErrorIfCRDPathMissing: true,
+	}
+
+	config, error := testEnvironment.Start()
+
+	if error != nil {
+		t.Fatalf("Unable to start the test environment: %v", error)
+	}
+
+	t.Cleanup(func() {
+		if error := testEnvironment.Stop(); error != nil {
+			t.Errorf("Unable to stop the test environment: %v", error)
+		}
+	})
+
+	return config
+}
+
 func virtualClusterLicenseXML(
 	expirationDate string, maxClusterNodes int32, owner string,
 ) string {
@@ -4238,12 +1470,18 @@ func virtualClusterLicenseXML(
 type inlineRunner struct{}
 
 type stubProvisioning struct {
-	activateCalled bool
-	activateError  error
-	downloadBody   []byte
-	downloadCalled bool
-	downloadError  error
-	entitlements   *provisioning.Entitlements
-	manifestCalled bool
-	manifestError  error
+	activateCalled    bool
+	activateError     error
+	activationRequest provisioning.ActivationRequest
+	downloadBody      []byte
+	downloadCalled    bool
+	downloadError     error
+	entitlements      *provisioning.Entitlements
+	manifestCalled    bool
+	manifestError     error
+}
+
+var workloadKinds = []licensingv1alpha1.WorkloadKind{
+	licensingv1alpha1.WorkloadKindDeployment,
+	licensingv1alpha1.WorkloadKindStatefulSet,
 }

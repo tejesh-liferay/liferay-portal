@@ -104,6 +104,7 @@ public class OfflineCommercePaymentMethod implements CommercePaymentMethod {
 	}
 
 	@Activate
+	@Modified
 	protected void activate(Map<String, Object> properties) {
 		_offlineCommercePaymentMethodConfiguration =
 			ConfigurableUtil.createConfigurable(
@@ -126,22 +127,17 @@ public class OfflineCommercePaymentMethod implements CommercePaymentMethod {
 		for (CommercePaymentMethodGroupRel commercePaymentMethodGroupRel :
 				commercePaymentMethodGroupRels) {
 
-			if (key.equals(
+			if (!key.equals(
 					commercePaymentMethodGroupRel.getPaymentIntegrationKey())) {
 
-				_commercePaymentMethodGroupRelLocalService.
-					deleteCommercePaymentMethodGroupRel(
-						commercePaymentMethodGroupRel.
-							getCommercePaymentMethodGroupRelId());
+				continue;
 			}
-		}
-	}
 
-	@Modified
-	protected void modified(Map<String, Object> properties) {
-		_offlineCommercePaymentMethodConfiguration =
-			ConfigurableUtil.createConfigurable(
-				OfflineCommercePaymentMethodConfiguration.class, properties);
+			_commercePaymentMethodGroupRelLocalService.
+				deleteCommercePaymentMethodGroupRel(
+					commercePaymentMethodGroupRel.
+						getCommercePaymentMethodGroupRelId());
+		}
 	}
 
 	private ResourceBundle _getResourceBundle(Locale locale) {

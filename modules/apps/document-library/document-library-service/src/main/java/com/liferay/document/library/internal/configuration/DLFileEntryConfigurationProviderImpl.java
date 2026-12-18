@@ -9,21 +9,30 @@ import com.liferay.document.library.configuration.DLFileEntryConfiguration;
 import com.liferay.document.library.configuration.DLFileEntryConfigurationProvider;
 import com.liferay.document.library.constants.DLFileEntryConfigurationConstants;
 import com.liferay.document.library.exception.DLFileEntryConfigurationException;
-import com.liferay.document.library.internal.configuration.helper.DLFileEntryConfigurationHelper;
+import com.liferay.osgi.util.configuration.ConfigurationTrackerMap;
 import com.liferay.portal.configuration.metatype.annotations.ExtendedObjectClassDefinition;
+import com.liferay.portal.configuration.metatype.bnd.util.ConfigurableUtil;
 import com.liferay.portal.configuration.module.configuration.ConfigurationProvider;
+import com.liferay.portal.configuration.module.configuration.ScopedConfigurationTrackerMapFactory;
+import com.liferay.portal.kernel.model.CompanyConstants;
 import com.liferay.portal.kernel.model.Group;
+import com.liferay.portal.kernel.model.GroupConstants;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
 import com.liferay.portal.kernel.service.GroupLocalService;
+import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapDictionary;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 
+import java.util.Dictionary;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import org.osgi.framework.BundleContext;
+import org.osgi.service.component.annotations.Activate;
 import org.osgi.service.component.annotations.Component;
+import org.osgi.service.component.annotations.Deactivate;
 import org.osgi.service.component.annotations.Reference;
 
 /**
@@ -36,18 +45,15 @@ public class DLFileEntryConfigurationProviderImpl
 	@Override
 	public int getCompanyMaxNumberOfPages(long companyId) {
 		return _getMinimumMaxNumberOfPages(
-			_dlFileEntryConfigurationHelper.getCompanyMaxNumberOfPages(
-				companyId),
-			_dlFileEntryConfigurationHelper.getSystemMaxNumberOfPages());
+			_getCompanyMaxNumberOfPages(companyId),
+			getSystemMaxNumberOfPages());
 	}
 
 	@Override
 	public long getCompanyPreviewableProcessorMaxSize(long companyId) {
 		return _getMinimumPreviewableProcessorMaxSize(
-			_dlFileEntryConfigurationHelper.
-				getCompanyPreviewableProcessorMaxSize(companyId),
-			_dlFileEntryConfigurationHelper.
-				getSystemPreviewableProcessorMaxSize());
+			_getCompanyPreviewableProcessorMaxSize(companyId),
+			getSystemPreviewableProcessorMaxSize());
 	}
 
 	@Override
@@ -55,11 +61,9 @@ public class DLFileEntryConfigurationProviderImpl
 		long companyId = _getCompanyId(groupId);
 
 		return _getMinimumMaxNumberOfPages(
-			_dlFileEntryConfigurationHelper.getGroupMaxNumberOfPages(
-				companyId, groupId),
-			_dlFileEntryConfigurationHelper.getCompanyMaxNumberOfPages(
-				companyId),
-			_dlFileEntryConfigurationHelper.getSystemMaxNumberOfPages());
+			_getGroupMaxNumberOfPages(companyId, groupId),
+			_getCompanyMaxNumberOfPages(companyId),
+			getSystemMaxNumberOfPages());
 	}
 
 	@Override
@@ -67,31 +71,38 @@ public class DLFileEntryConfigurationProviderImpl
 		long companyId = _getCompanyId(groupId);
 
 		return _getMinimumPreviewableProcessorMaxSize(
-			_dlFileEntryConfigurationHelper.getGroupPreviewableProcessorMaxSize(
-				companyId, groupId),
-			_dlFileEntryConfigurationHelper.
-				getCompanyPreviewableProcessorMaxSize(companyId),
-			_dlFileEntryConfigurationHelper.
-				getSystemPreviewableProcessorMaxSize());
+			_getGroupPreviewableProcessorMaxSize(companyId, groupId),
+			_getCompanyPreviewableProcessorMaxSize(companyId),
+			getSystemPreviewableProcessorMaxSize());
 	}
 
 	@Override
 	public Map<Long, Long> getGroupPreviewableProcessorMaxSizeMap() {
 		Map<Long, Long> map = new HashMap<>();
 
-		for (long groupId : _dlFileEntryConfigurationHelper.getGroupIds()) {
+		for (DLConfigurationScopeKey dlConfigurationScopeKey :
+				_configurationTrackerMap.keySet()) {
+
+			long groupId = dlConfigurationScopeKey.getGroupId();
+
+			if (groupId == GroupConstants.DEFAULT_PARENT_GROUP_ID) {
+				continue;
+			}
+
 			long previewableProcessorMaxSize =
 				getGroupPreviewableProcessorMaxSize(groupId);
 
 			Group group = _groupLocalService.fetchGroup(groupId);
 
-			if ((group != null) &&
-				(previewableProcessorMaxSize !=
+			if ((group == null) ||
+				(previewableProcessorMaxSize ==
 					getCompanyPreviewableProcessorMaxSize(
 						group.getCompanyId()))) {
 
-				map.put(groupId, previewableProcessorMaxSize);
+				continue;
 			}
+
+			map.put(groupId, previewableProcessorMaxSize);
 		}
 
 		return map;
@@ -142,13 +153,18 @@ public class DLFileEntryConfigurationProviderImpl
 
 	@Override
 	public int getSystemMaxNumberOfPages() {
-		return _dlFileEntryConfigurationHelper.getSystemMaxNumberOfPages();
+		DLFileEntryConfiguration dlFileEntryConfiguration =
+			_configurationTrackerMap.getSystemService();
+
+		return dlFileEntryConfiguration.maxNumberOfPages();
 	}
 
 	@Override
 	public long getSystemPreviewableProcessorMaxSize() {
-		return _dlFileEntryConfigurationHelper.
-			getSystemPreviewableProcessorMaxSize();
+		DLFileEntryConfiguration dlFileEntryConfiguration =
+			_configurationTrackerMap.getSystemService();
+
+		return dlFileEntryConfiguration.previewableProcessorMaxSize();
 	}
 
 	@Override
@@ -176,6 +192,41 @@ public class DLFileEntryConfigurationProviderImpl
 		}
 	}
 
+	@Activate
+	protected void activate(BundleContext bundleContext) {
+		_configurationTrackerMap =
+			ScopedConfigurationTrackerMapFactory.openScopedSingleValueMap(
+				bundleContext, DLFileEntryConfiguration.class,
+				(dictionary, emitter) -> {
+					long companyId = GetterUtil.getLong(
+						dictionary.get("companyId"));
+
+					if (companyId == CompanyConstants.SYSTEM) {
+						return;
+					}
+
+					emitter.emit(
+						new DLConfigurationScopeKey(
+							companyId,
+							GetterUtil.getLong(
+								dictionary.get("groupId"),
+								GroupConstants.DEFAULT_PARENT_GROUP_ID)));
+				},
+				this::_createConfigurable);
+	}
+
+	@Deactivate
+	protected void deactivate() {
+		_configurationTrackerMap.close();
+	}
+
+	private DLFileEntryConfiguration _createConfigurable(
+		Dictionary<String, ?> dictionary) {
+
+		return ConfigurableUtil.createConfigurable(
+			DLFileEntryConfiguration.class, dictionary);
+	}
+
 	private HashMapDictionary<String, Object> _createDictionary(
 		int maxNumberOfPages, long previewableProcessorMaxSize) {
 
@@ -184,6 +235,13 @@ public class DLFileEntryConfigurationProviderImpl
 		).put(
 			"previewableProcessorMaxSize", previewableProcessorMaxSize
 		).build();
+	}
+
+	private DLFileEntryConfiguration _getCompanyDLFileEntryConfiguration(
+		long companyId) {
+
+		return _configurationTrackerMap.getService(
+			new DLConfigurationScopeKey(companyId));
 	}
 
 	private long _getCompanyId(long groupId) {
@@ -198,6 +256,35 @@ public class DLFileEntryConfigurationProviderImpl
 		return companyId;
 	}
 
+	private int _getCompanyMaxNumberOfPages(long companyId) {
+		DLFileEntryConfiguration dlFileEntryConfiguration =
+			_getCompanyDLFileEntryConfiguration(companyId);
+
+		return dlFileEntryConfiguration.maxNumberOfPages();
+	}
+
+	private long _getCompanyPreviewableProcessorMaxSize(long companyId) {
+		DLFileEntryConfiguration dlFileEntryConfiguration =
+			_getCompanyDLFileEntryConfiguration(companyId);
+
+		return dlFileEntryConfiguration.previewableProcessorMaxSize();
+	}
+
+	private DLFileEntryConfiguration _getGroupDLFileEntryConfiguration(
+		long companyId, long groupId) {
+
+		return _configurationTrackerMap.getService(
+			new DLConfigurationScopeKey(companyId, groupId),
+			new DLConfigurationScopeKey(companyId));
+	}
+
+	private int _getGroupMaxNumberOfPages(long companyId, long groupId) {
+		DLFileEntryConfiguration dlFileEntryConfiguration =
+			_getGroupDLFileEntryConfiguration(companyId, groupId);
+
+		return dlFileEntryConfiguration.maxNumberOfPages();
+	}
+
 	private int _getGroupMaxNumberOfPagesLimit(long groupId) {
 		Group group = _groupLocalService.fetchGroup(groupId);
 
@@ -206,6 +293,15 @@ public class DLFileEntryConfigurationProviderImpl
 		}
 
 		return getCompanyMaxNumberOfPages(group.getCompanyId());
+	}
+
+	private long _getGroupPreviewableProcessorMaxSize(
+		long companyId, long groupId) {
+
+		DLFileEntryConfiguration dlFileEntryConfiguration =
+			_getGroupDLFileEntryConfiguration(companyId, groupId);
+
+		return dlFileEntryConfiguration.previewableProcessorMaxSize();
 	}
 
 	private long _getGroupPreviewableProcessorMaxSizeLimit(long groupId) {
@@ -222,9 +318,11 @@ public class DLFileEntryConfigurationProviderImpl
 		long minimum = Long.MAX_VALUE;
 
 		for (long value : values) {
-			if ((value != unlimitedValue) && (value < minimum)) {
-				minimum = value;
+			if ((value == unlimitedValue) || (value >= minimum)) {
+				continue;
 			}
+
+			minimum = value;
 		}
 
 		if (minimum == Long.MAX_VALUE) {
@@ -349,8 +447,9 @@ public class DLFileEntryConfigurationProviderImpl
 	@Reference
 	private ConfigurationProvider _configurationProvider;
 
-	@Reference
-	private DLFileEntryConfigurationHelper _dlFileEntryConfigurationHelper;
+	private ConfigurationTrackerMap
+		<DLConfigurationScopeKey, DLFileEntryConfiguration>
+			_configurationTrackerMap;
 
 	@Reference
 	private GroupLocalService _groupLocalService;

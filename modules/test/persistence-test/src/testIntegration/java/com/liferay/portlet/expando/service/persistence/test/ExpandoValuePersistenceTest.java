@@ -190,14 +190,6 @@ public class ExpandoValuePersistenceTest {
 	}
 
 	@Test
-	public void testCountByT_R() throws Exception {
-		_persistence.countByT_R(
-			RandomTestUtil.nextLong(), RandomTestUtil.nextLong());
-
-		_persistence.countByT_R(0L, 0L);
-	}
-
-	@Test
 	public void testCountByT_CPK() throws Exception {
 		_persistence.countByT_CPK(
 			RandomTestUtil.nextLong(), RandomTestUtil.nextLong());
@@ -228,6 +220,14 @@ public class ExpandoValuePersistenceTest {
 			RandomTestUtil.nextLong());
 
 		_persistence.countByT_C_C(0L, 0L, 0L);
+	}
+
+	@Test
+	public void testCountByT_C_CArrayable() throws Exception {
+		_persistence.countByT_C_C(
+			RandomTestUtil.nextLong(),
+			new long[] {RandomTestUtil.nextLong(), 0L},
+			RandomTestUtil.nextLong());
 	}
 
 	@Test
@@ -589,4 +589,4 @@ public class ExpandoValuePersistenceTest {
 	private ClassLoader _dynamicQueryClassLoader;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:97490191
+// LIFERAY-SERVICE-BUILDER-HASH:1497953509

@@ -133,9 +133,6 @@ public interface CommercePriceModifierRelLocalService
 	public void deleteCommercePriceModifierRels(long commercePriceModifierId)
 		throws PortalException;
 
-	public void deleteCommercePriceModifierRels(String className, long classPK)
-		throws PortalException;
-
 	/**
 	 * @throws PortalException
 	 */
@@ -220,20 +217,7 @@ public interface CommercePriceModifierRelLocalService
 		long commercePriceModifierRelId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public CommercePriceModifierRel fetchCommercePriceModifierRel(
-		long commercePriceModifierId, String className, long classPK);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public ActionableDynamicQuery getActionableDynamicQuery();
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<CommercePriceModifierRel>
-		getCategoriesCommercePriceModifierRels(
-			long commercePriceModifierId, String name, int start, int end);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getCategoriesCommercePriceModifierRelsCount(
-		long commercePriceModifierId, String name);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public long[] getClassPKs(long commercePriceModifierId, String className);
@@ -269,11 +253,6 @@ public interface CommercePriceModifierRelLocalService
 	public List<CommercePriceModifierRel> getCommercePriceModifierRels(
 		long commercePriceModifierId, String className);
 
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<CommercePriceModifierRel> getCommercePriceModifierRels(
-		long commercePriceModifierId, String className, int start, int end,
-		OrderByComparator<CommercePriceModifierRel> orderByComparator);
-
 	/**
 	 * Returns the number of commerce price modifier rels.
 	 *
@@ -281,33 +260,6 @@ public interface CommercePriceModifierRelLocalService
 	 */
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public int getCommercePriceModifierRelsCount();
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getCommercePriceModifierRelsCount(
-		long commercePriceModifierId, String className);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<CommercePriceModifierRel> getCommercePriceModifiersRels(
-		String className, long classPK);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<CommercePriceModifierRel>
-		getCommercePricingClassesCommercePriceModifierRels(
-			long commercePriceModifierId, String title, int start, int end);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getCommercePricingClassesCommercePriceModifierRelsCount(
-		long commercePriceModifierId, String title);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public List<CommercePriceModifierRel>
-		getCPDefinitionsCommercePriceModifierRels(
-			long commercePriceModifierId, String name, String languageId,
-			int start, int end);
-
-	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
-	public int getCPDefinitionsCommercePriceModifierRelsCount(
-		long commercePriceModifierId, String name, String languageId);
 
 	@Transactional(propagation = Propagation.SUPPORTS, readOnly = true)
 	public IndexableActionableDynamicQuery getIndexableActionableDynamicQuery();
@@ -357,4 +309,4 @@ public interface CommercePriceModifierRelLocalService
 		throws E;
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:-861650351
+// LIFERAY-SERVICE-BUILDER-HASH:-663347258

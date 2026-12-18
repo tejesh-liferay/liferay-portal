@@ -36,6 +36,7 @@ import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
+import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.model.impl.ContactImpl;
 import com.liferay.portal.model.impl.LayoutImpl;
 import com.liferay.portal.service.persistence.impl.ContactPersistenceImpl;
@@ -89,7 +90,8 @@ public class CTCacheTest {
 
 		FinderPath finderPath = new FinderPath(
 			FinderPath.encodeDSLQueryCacheName(new String[] {"Layout"}),
-			"dslQuery", sb.getStrings(), new String[0], true);
+			"dslQuery", ArrayUtil.subset(sb.getStrings(), 0, sb.index()),
+			new String[0], true);
 
 		BasePersistence<?> basePersistence =
 			_layoutLocalService.getBasePersistence();
@@ -396,7 +398,8 @@ public class CTCacheTest {
 
 		FinderPath finderPath = new FinderPath(
 			FinderPath.encodeDSLQueryCacheName(new String[] {"Contact_"}),
-			"dslQuery", sb.getStrings(), new String[0], true);
+			"dslQuery", ArrayUtil.subset(sb.getStrings(), 0, sb.index()),
+			new String[0], true);
 
 		BasePersistence<?> basePersistence =
 			_contactLocalService.getBasePersistence();
@@ -405,9 +408,18 @@ public class CTCacheTest {
 			null, TestPropsValues.getCompanyId(), TestPropsValues.getUserId(),
 			0, RandomTestUtil.randomString(), RandomTestUtil.randomString());
 
-		int count = _contactLocalService.getContactsCount(
-			_classNameLocalService.getClassNameId(User.class.getName()),
-			TestPropsValues.getUserId());
+		int count = _contactLocalService.dslQueryCount(
+			DSLQueryFactoryUtil.count(
+			).from(
+				ContactTable.INSTANCE
+			).where(
+				ContactTable.INSTANCE.classNameId.eq(
+					_classNameLocalService.getClassNameId(User.class.getName())
+				).and(
+					ContactTable.INSTANCE.classPK.eq(
+						TestPropsValues.getUserId())
+				)
+			));
 
 		List<Contact> cachedContacts = null;
 
@@ -568,18 +580,15 @@ public class CTCacheTest {
 
 		FinderPath finderPath = new FinderPath(
 			ContactPersistenceImpl.FINDER_CLASS_NAME_LIST_WITHOUT_PAGINATION,
-			"findByCompanyId", new String[] {Long.class.getName()},
-			new String[] {"companyId"}, true);
+			"findAll", new String[0], new String[0], true);
 
-		Object[] finderArgs = {TestPropsValues.getCompanyId()};
+		Object[] finderArgs = new Object[0];
 
 		BasePersistence<?> basePersistence =
 			_contactLocalService.getBasePersistence();
 
-		List<Contact> productionContacts =
-			_contactLocalService.getCompanyContacts(
-				TestPropsValues.getCompanyId(), QueryUtil.ALL_POS,
-				QueryUtil.ALL_POS);
+		List<Contact> productionContacts = _contactLocalService.getContacts(
+			QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
 		List<Contact> cachedContacts = (List<Contact>)FinderCacheUtil.getResult(
 			finderPath, finderArgs, basePersistence);
@@ -610,9 +619,8 @@ public class CTCacheTest {
 				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
 				RandomTestUtil.randomString());
 
-			ctCollection1Contacts = _contactLocalService.getCompanyContacts(
-				TestPropsValues.getCompanyId(), QueryUtil.ALL_POS,
-				QueryUtil.ALL_POS);
+			ctCollection1Contacts = _contactLocalService.getContacts(
+				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
 			cachedContacts = (List<Contact>)FinderCacheUtil.getResult(
 				finderPath, finderArgs, basePersistence);
@@ -625,9 +633,8 @@ public class CTCacheTest {
 				productionContacts.size());
 		}
 
-		productionContacts = _contactLocalService.getCompanyContacts(
-			TestPropsValues.getCompanyId(), QueryUtil.ALL_POS,
-			QueryUtil.ALL_POS);
+		productionContacts = _contactLocalService.getContacts(
+			QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
 		Assert.assertEquals(
 			cachedContacts.toString(), cachedContacts.size(),
@@ -655,9 +662,8 @@ public class CTCacheTest {
 				RandomTestUtil.randomString(), RandomTestUtil.randomString(),
 				RandomTestUtil.randomString());
 
-			ctCollection2Contacts = _contactLocalService.getCompanyContacts(
-				TestPropsValues.getCompanyId(), QueryUtil.ALL_POS,
-				QueryUtil.ALL_POS);
+			ctCollection2Contacts = _contactLocalService.getContacts(
+				QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
 			cachedContacts = (List<Contact>)FinderCacheUtil.getResult(
 				finderPath, finderArgs, basePersistence);
@@ -673,9 +679,8 @@ public class CTCacheTest {
 				ctCollection1Contacts.size());
 		}
 
-		productionContacts = _contactLocalService.getCompanyContacts(
-			TestPropsValues.getCompanyId(), QueryUtil.ALL_POS,
-			QueryUtil.ALL_POS);
+		productionContacts = _contactLocalService.getContacts(
+			QueryUtil.ALL_POS, QueryUtil.ALL_POS);
 
 		Assert.assertEquals(
 			cachedContacts.toString(), cachedContacts.size(),

@@ -18,6 +18,7 @@ import com.liferay.portal.kernel.service.RoleLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
+import com.liferay.portal.kernel.test.util.FIPSModeTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.test.util.UserTestUtil;
@@ -150,7 +151,7 @@ public class CryptoOfficerAuthFailureTest {
 		String userId = String.valueOf(user.getUserId());
 
 		return ListUtil.filter(
-			FIPSTestUtil.getAuditLogJSONObjects(),
+			FIPSModeTestUtil.getAuditLogJSONObjects(),
 			jsonObject -> {
 				if (!Objects.equals(
 						jsonObject.getString("event-type"),
@@ -176,8 +177,6 @@ public class CryptoOfficerAuthFailureTest {
 
 		List<JSONObject> jsonObjects = _getAuthAttemptFailureJSONObjects(user);
 
-		Assert.assertEquals(jsonObjects.toString(), 3, jsonObjects.size());
-
 		for (int i = 0; i < jsonObjects.size(); i++) {
 			JSONObject jsonObject = jsonObjects.get(i);
 
@@ -195,6 +194,8 @@ public class CryptoOfficerAuthFailureTest {
 			Assert.assertEquals(
 				"bad-credential", fieldsJSONObject.getString("failure-reason"));
 		}
+
+		Assert.assertEquals(jsonObjects.toString(), 3, jsonObjects.size());
 	}
 
 	private void _testOnFailureByEmailAddressWhenLockedOut() throws Exception {
@@ -207,14 +208,14 @@ public class CryptoOfficerAuthFailureTest {
 
 		List<JSONObject> jsonObjects = _getAuthAttemptFailureJSONObjects(user);
 
-		Assert.assertEquals(jsonObjects.toString(), 1, jsonObjects.size());
-
 		JSONObject jsonObject = jsonObjects.get(0);
 
 		JSONObject fieldsJSONObject = jsonObject.getJSONObject("fields");
 
 		Assert.assertEquals(
 			"locked", fieldsJSONObject.getString("failure-reason"));
+
+		Assert.assertEquals(jsonObjects.toString(), 1, jsonObjects.size());
 	}
 
 	private void _testOnFailureByEmailAddressWithoutCryptoOfficerRole()

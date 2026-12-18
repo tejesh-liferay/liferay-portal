@@ -14,9 +14,7 @@ import com.liferay.headless.admin.configuration.internal.util.ConfigurationUtil;
 import com.liferay.headless.admin.configuration.resource.v1_0.SystemConfigurationResource;
 import com.liferay.osgi.service.tracker.collections.map.ServiceTrackerMap;
 import com.liferay.petra.string.StringBundler;
-import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.metatype.annotations.ExtendedObjectClassDefinition;
-import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
 import com.liferay.portal.kernel.security.auth.PrincipalException;
@@ -27,6 +25,7 @@ import com.liferay.portal.kernel.util.ArrayUtil;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.vulcan.pagination.Page;
 import com.liferay.portal.vulcan.pagination.Pagination;
 
@@ -65,8 +64,6 @@ public class SystemConfigurationResourceImpl
 			String systemConfigurationExternalReferenceCode)
 		throws Exception {
 
-		_checkFeatureFlag();
-
 		_checkPermission();
 
 		_validateDefaultCompany();
@@ -87,8 +84,6 @@ public class SystemConfigurationResourceImpl
 	public Page<SystemConfiguration> getSystemConfigurationsPage(
 			Pagination pagination)
 		throws Exception {
-
-		_checkFeatureFlag();
 
 		_checkPermission();
 
@@ -122,8 +117,6 @@ public class SystemConfigurationResourceImpl
 			String systemConfigurationExternalReferenceCode,
 			SystemConfiguration systemConfiguration)
 		throws Exception {
-
-		_checkFeatureFlag();
 
 		_checkPermission();
 
@@ -211,14 +204,6 @@ public class SystemConfigurationResourceImpl
 		}
 	}
 
-	private void _checkFeatureFlag() {
-		if (!FeatureFlagManagerUtil.isEnabled(
-				contextCompany.getCompanyId(), "LPD-65399")) {
-
-			throw new UnsupportedOperationException();
-		}
-	}
-
 	private void _checkPermission() throws Exception {
 		PermissionChecker permissionChecker =
 			PermissionThreadLocal.getPermissionChecker();
@@ -282,8 +267,7 @@ public class SystemConfigurationResourceImpl
 				StringBundler.concat(
 					systemConfigurationExternalReferenceCode,
 					" is a factory configuration. Specify one of these PIDs: ",
-					ListUtil.toString(pids, StringPool.BLANK, StringPool.COMMA),
-					"."));
+					StringUtil.merge(pids), "."));
 		}
 
 		return _toSystemConfiguration(configurations[0]);
@@ -317,16 +301,13 @@ public class SystemConfigurationResourceImpl
 			SystemConfiguration systemConfiguration)
 		throws Exception {
 
-		String filterString =
-			ConfigurationFilterStringUtil.getSystemScopedFilterString(
-				systemConfiguration.getExternalReferenceCode());
-
 		try {
 			Configuration configuration =
 				ConfigurationUtil.addOrUpdateConfiguration(
 					null, _configurationAdmin,
 					systemConfiguration.getExternalReferenceCode(),
-					filterString, systemConfiguration.getProperties(),
+					ConfigurationFilterStringUtil::getSystemScopedFilterString,
+					systemConfiguration.getProperties(),
 					ExtendedObjectClassDefinition.Scope.SYSTEM,
 					_settingsLocatorHelper);
 

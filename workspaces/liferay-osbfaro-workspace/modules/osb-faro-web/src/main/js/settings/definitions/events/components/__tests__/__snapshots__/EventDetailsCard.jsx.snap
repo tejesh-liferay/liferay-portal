@@ -138,8 +138,7 @@ exports[`EventDetailsCard should render 1`] = `
                     >
                       <a
                         class="text-truncate"
-                        data-discover="true"
-                        href="/workspace/23/settings/definitions/event-attributes/0"
+                        href="/event-attribute?attributeId=0"
                       >
                         name-0
                       </a>
@@ -155,7 +154,11 @@ exports[`EventDetailsCard should render 1`] = `
               <td
                 class="table-cell-expand text-truncate"
               >
-                -
+                <span
+                  class="text-secondary"
+                >
+                  –
+                </span>
               </td>
               <td
                 class="table-cell-expand-smaller text-truncate"
@@ -163,15 +166,15 @@ exports[`EventDetailsCard should render 1`] = `
                 samplevalue-0
               </td>
               <td>
-                <div
-                  class="label label-root label-info label-lg label-uppercase"
+                <span
+                  class="label label-sm label-inverse-info"
                 >
                   <span
-                    class="label-item"
+                    class="label-item label-item-expand"
                   >
-                    STRING
+                    String
                   </span>
-                </div>
+                </span>
               </td>
             </tr>
             <tr
@@ -208,8 +211,7 @@ exports[`EventDetailsCard should render 1`] = `
                     >
                       <a
                         class="text-truncate"
-                        data-discover="true"
-                        href="/workspace/23/settings/definitions/event-attributes/1"
+                        href="/event-attribute?attributeId=1"
                       >
                         name-1
                       </a>
@@ -225,7 +227,11 @@ exports[`EventDetailsCard should render 1`] = `
               <td
                 class="table-cell-expand text-truncate"
               >
-                -
+                <span
+                  class="text-secondary"
+                >
+                  –
+                </span>
               </td>
               <td
                 class="table-cell-expand-smaller text-truncate"
@@ -233,15 +239,15 @@ exports[`EventDetailsCard should render 1`] = `
                 samplevalue-1
               </td>
               <td>
-                <div
-                  class="label label-root label-info label-lg label-uppercase"
+                <span
+                  class="label label-sm label-inverse-info"
                 >
                   <span
-                    class="label-item"
+                    class="label-item label-item-expand"
                   >
-                    STRING
+                    String
                   </span>
-                </div>
+                </span>
               </td>
             </tr>
             <tr
@@ -278,8 +284,7 @@ exports[`EventDetailsCard should render 1`] = `
                     >
                       <a
                         class="text-truncate"
-                        data-discover="true"
-                        href="/workspace/23/settings/definitions/event-attributes/2"
+                        href="/event-attribute?attributeId=2"
                       >
                         name-2
                       </a>
@@ -295,7 +300,11 @@ exports[`EventDetailsCard should render 1`] = `
               <td
                 class="table-cell-expand text-truncate"
               >
-                -
+                <span
+                  class="text-secondary"
+                >
+                  –
+                </span>
               </td>
               <td
                 class="table-cell-expand-smaller text-truncate"
@@ -303,15 +312,15 @@ exports[`EventDetailsCard should render 1`] = `
                 samplevalue-2
               </td>
               <td>
-                <div
-                  class="label label-root label-info label-lg label-uppercase"
+                <span
+                  class="label label-sm label-inverse-info"
                 >
                   <span
-                    class="label-item"
+                    class="label-item label-item-expand"
                   >
-                    STRING
+                    String
                   </span>
-                </div>
+                </span>
               </td>
             </tr>
             <tr
@@ -348,8 +357,7 @@ exports[`EventDetailsCard should render 1`] = `
                     >
                       <a
                         class="text-truncate"
-                        data-discover="true"
-                        href="/workspace/23/settings/definitions/event-attributes/3"
+                        href="/event-attribute?attributeId=3"
                       >
                         name-3
                       </a>
@@ -365,7 +373,11 @@ exports[`EventDetailsCard should render 1`] = `
               <td
                 class="table-cell-expand text-truncate"
               >
-                -
+                <span
+                  class="text-secondary"
+                >
+                  –
+                </span>
               </td>
               <td
                 class="table-cell-expand-smaller text-truncate"
@@ -373,15 +385,15 @@ exports[`EventDetailsCard should render 1`] = `
                 samplevalue-3
               </td>
               <td>
-                <div
-                  class="label label-root label-info label-lg label-uppercase"
+                <span
+                  class="label label-sm label-inverse-info"
                 >
                   <span
-                    class="label-item"
+                    class="label-item label-item-expand"
                   >
-                    STRING
+                    String
                   </span>
-                </div>
+                </span>
               </td>
             </tr>
             <tr
@@ -418,8 +430,7 @@ exports[`EventDetailsCard should render 1`] = `
                     >
                       <a
                         class="text-truncate"
-                        data-discover="true"
-                        href="/workspace/23/settings/definitions/event-attributes/4"
+                        href="/event-attribute?attributeId=4"
                       >
                         name-4
                       </a>
@@ -435,7 +446,11 @@ exports[`EventDetailsCard should render 1`] = `
               <td
                 class="table-cell-expand text-truncate"
               >
-                -
+                <span
+                  class="text-secondary"
+                >
+                  –
+                </span>
               </td>
               <td
                 class="table-cell-expand-smaller text-truncate"
@@ -443,15 +458,15 @@ exports[`EventDetailsCard should render 1`] = `
                 samplevalue-4
               </td>
               <td>
-                <div
-                  class="label label-root label-info label-lg label-uppercase"
+                <span
+                  class="label label-sm label-inverse-info"
                 >
                   <span
-                    class="label-item"
+                    class="label-item label-item-expand"
                   >
-                    STRING
+                    String
                   </span>
-                </div>
+                </span>
               </td>
             </tr>
           </tbody>

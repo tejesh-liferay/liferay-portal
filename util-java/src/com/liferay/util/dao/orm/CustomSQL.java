@@ -36,7 +36,6 @@ import java.io.InputStream;
 
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
-import java.sql.SQLException;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -69,7 +68,7 @@ public class CustomSQL {
 
 	public static final String MYSQL_FUNCTION_IS_NULL = "IFNULL(?, '1') = '1'";
 
-	public CustomSQL() throws SQLException {
+	public CustomSQL() {
 		reloadCustomSQL();
 	}
 
@@ -335,7 +334,7 @@ public class CustomSQL {
 		return keywordsArray;
 	}
 
-	public void reloadCustomSQL() throws SQLException {
+	public void reloadCustomSQL() {
 		String functionIsNull = PortalUtil.getCustomSQLFunctionIsNull();
 		String functionIsNotNull = PortalUtil.getCustomSQLFunctionIsNotNull();
 
@@ -774,9 +773,11 @@ public class CustomSQL {
 
 				sb.append(line);
 
-				if (!line.endsWith(StringPool.OPEN_PARENTHESIS)) {
-					sb.append(StringPool.SPACE);
+				if (line.endsWith(StringPool.OPEN_PARENTHESIS)) {
+					continue;
 				}
+
+				sb.append(StringPool.SPACE);
 			}
 		}
 		catch (IOException ioException) {
@@ -806,11 +807,13 @@ public class CustomSQL {
 				continue;
 			}
 
-			if ((c == CharPool.UNDERLINE) || (c == CharPool.PERCENT)) {
-				sb.insert(i, CharPool.BACK_SLASH);
-
-				i++;
+			if ((c != CharPool.UNDERLINE) && (c != CharPool.PERCENT)) {
+				continue;
 			}
+
+			sb.insert(i, CharPool.BACK_SLASH);
+
+			i++;
 		}
 
 		return sb.toString();

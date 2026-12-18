@@ -8,6 +8,7 @@ package com.liferay.antivirus.async.store.internal;
 import com.liferay.antivirus.async.store.constants.AntivirusAsyncDestinationNames;
 import com.liferay.antivirus.async.store.internal.event.AntivirusAsyncEventListenerManager;
 import com.liferay.antivirus.async.store.util.AntivirusAsyncUtil;
+import com.liferay.document.library.kernel.antivirus.AntivirusScannerUtil;
 import com.liferay.document.library.kernel.exception.AccessDeniedException;
 import com.liferay.document.library.kernel.exception.DirectoryNameException;
 import com.liferay.document.library.kernel.store.DLStore;
@@ -31,19 +32,23 @@ import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.ConfigurationPolicy;
-import org.osgi.service.component.annotations.Reference;
-
 /**
  * @author Raymond Augé
  */
-@Component(
-	configurationPid = "com.liferay.antivirus.async.store.configuration.AntivirusAsyncConfiguration",
-	configurationPolicy = ConfigurationPolicy.REQUIRE,
-	property = "service.ranking:Integer=1000", service = DLStore.class
-)
 public class AntivirusAsyncDLStore implements DLStore {
+
+	public AntivirusAsyncDLStore(
+		AntivirusAsyncEventListenerManager antivirusAsyncEventListenerManager,
+		DLValidator dlValidator, com.liferay.portal.kernel.util.File file,
+		MessageBus messageBus, Store store) {
+
+		_antivirusAsyncEventListenerManager =
+			antivirusAsyncEventListenerManager;
+		_dlValidator = dlValidator;
+		_file = file;
+		_messageBus = messageBus;
+		_store = store;
+	}
 
 	@Override
 	public void addFile(DLStoreRequest dlStoreRequest, byte[] bytes)
@@ -360,6 +365,10 @@ public class AntivirusAsyncDLStore implements DLStore {
 	private void _registerCallback(DLStoreRequest dlStoreRequest)
 		throws PortalException {
 
+		if (!AntivirusScannerUtil.isActive()) {
+			return;
+		}
+
 		Message message = new Message();
 
 		message.put("className", dlStoreRequest.getClassName());
@@ -418,20 +427,11 @@ public class AntivirusAsyncDLStore implements DLStore {
 		_dlValidator.validateVersionLabel(versionLabel);
 	}
 
-	@Reference
-	private AntivirusAsyncEventListenerManager
+	private final AntivirusAsyncEventListenerManager
 		_antivirusAsyncEventListenerManager;
-
-	@Reference
-	private DLValidator _dlValidator;
-
-	@Reference
-	private com.liferay.portal.kernel.util.File _file;
-
-	@Reference
-	private MessageBus _messageBus;
-
-	@Reference(target = "(default=true)")
-	private Store _store;
+	private final DLValidator _dlValidator;
+	private final com.liferay.portal.kernel.util.File _file;
+	private final MessageBus _messageBus;
+	private final Store _store;
 
 }

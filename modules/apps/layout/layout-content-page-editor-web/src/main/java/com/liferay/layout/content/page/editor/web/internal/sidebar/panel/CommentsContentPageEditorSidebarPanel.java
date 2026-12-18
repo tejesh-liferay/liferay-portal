@@ -9,23 +9,27 @@ import com.liferay.layout.content.page.editor.sidebar.panel.ContentPageEditorSid
 import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
+import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.permission.LayoutPermission;
 
 import java.util.Locale;
 
-import org.osgi.service.component.annotations.Component;
-import org.osgi.service.component.annotations.Reference;
-
 /**
  * @author Eudaldo Alonso
  */
-@Component(
-	property = "service.ranking:Integer=100",
-	service = ContentPageEditorSidebarPanel.class
-)
 public class CommentsContentPageEditorSidebarPanel
 	implements ContentPageEditorSidebarPanel {
+
+	public CommentsContentPageEditorSidebarPanel(
+		Language language, LayoutLocalService layoutLocalService,
+		LayoutPermission layoutPermission) {
+
+		_language = language;
+		_layoutLocalService = layoutLocalService;
+		_layoutPermission = layoutPermission;
+	}
 
 	@Override
 	public String getIcon() {
@@ -47,8 +51,14 @@ public class CommentsContentPageEditorSidebarPanel
 		PermissionChecker permissionChecker, long plid, int layoutType) {
 
 		try {
+			Layout layout = _layoutLocalService.getLayout(plid);
+
+			if (layout.getLaunchSetId() > 0) {
+				return false;
+			}
+
 			if (_layoutPermission.containsLayoutUpdatePermission(
-					permissionChecker, plid)) {
+					permissionChecker, layout)) {
 
 				return true;
 			}
@@ -65,10 +75,8 @@ public class CommentsContentPageEditorSidebarPanel
 	private static final Log _log = LogFactoryUtil.getLog(
 		CommentsContentPageEditorSidebarPanel.class);
 
-	@Reference
-	private Language _language;
-
-	@Reference
-	private LayoutPermission _layoutPermission;
+	private final Language _language;
+	private final LayoutLocalService _layoutLocalService;
+	private final LayoutPermission _layoutPermission;
 
 }

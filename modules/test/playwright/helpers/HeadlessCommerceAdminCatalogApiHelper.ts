@@ -44,6 +44,13 @@ type TChannel = {
 
 type TCurrency = {
 	active?: boolean;
+	code?: string;
+	externalReferenceCode?: string;
+	formatPattern?: {[key: string]: string};
+	id?: number;
+	name?: {[key: string]: string};
+	rate?: number;
+	symbol?: string;
 };
 
 export type TDiagram = {
@@ -387,6 +394,12 @@ export class HeadlessCommerceAdminCatalogApiHelper {
 		);
 	}
 
+	async getProductRelatedProducts(productId: number) {
+		return this.apiHelpers.get(
+			`${this.apiHelpers.baseUrl}${this.basePath}/products/${productId}/relatedProducts`
+		);
+	}
+
 	async getProductAccountGroups(productId: number) {
 		return this.apiHelpers.get(
 			`${this.apiHelpers.baseUrl}${this.basePath}/products/${productId}/product-account-groups`
@@ -476,7 +489,10 @@ export class HeadlessCommerceAdminCatalogApiHelper {
 		);
 	}
 
-	async patchCurrency(currencyId: string, currency?: TCurrency) {
+	async patchCurrency(
+		currencyId: string,
+		currency?: TCurrency & {name?: {[key: string]: string}}
+	) {
 		return this.apiHelpers.patch(
 			`${this.apiHelpers.baseUrl}${this.basePath}/currencies/${currencyId}`,
 			{
@@ -602,6 +618,26 @@ export class HeadlessCommerceAdminCatalogApiHelper {
 		}
 
 		return catalog;
+	}
+
+	async postCurrency(currency: TCurrency): Promise<TCurrency> {
+		currency = await this.apiHelpers.post(
+			`${this.apiHelpers.baseUrl}${this.basePath}/currencies`,
+			{
+				data: {
+					active: true,
+					name: {en_US: 'Currency' + getRandomInt()},
+					rate: 1,
+					...currency,
+				},
+			}
+		);
+
+		if (this.apiHelpers instanceof DataApiHelpers) {
+			this.apiHelpers.data.push({id: currency.id, type: 'currency'});
+		}
+
+		return currency;
 	}
 
 	async postImage(

@@ -1,18 +1,21 @@
 import {
-	createDefaultStageConfigs,
 	createStageCondition,
-	DEFAULT_MAX_DAYS,
+	createStageKey,
 	IStageCondition,
 	IStageConfig,
-	LIFECYCLE_STAGE_ORDER,
 	MatchLogic,
 } from 'lifecycle/utils/stageConfiguration';
+import {
+	LIFECYCLE_NAME_MAX_LENGTH,
+	LIFECYCLE_STAGE_DEFAULT_MAX_DAYS,
+} from 'lifecycle/utils/constants';
 import {ILifecycleStage} from 'shared/api/lifecycle';
 import {
 	Operator,
 	OperatorType,
 	resolveOperatorType,
 } from 'lifecycle/utils/lifecycleOperators';
+import {sortBy} from 'lodash';
 
 export interface IStageRulePayload {
 	filterMetadata: string;
@@ -23,20 +26,23 @@ export interface IStageRulePayload {
 export interface IStagePayload {
 	accountLifecycleStageRule: IStageRulePayload;
 	description: string;
-	displayOrder: number;
 	id?: string;
 	maxDuration: number | null;
-	stageType: string;
+	name: string;
+	position: number;
 }
 
 export interface ICreateLifecyclePayload {
 	channelId: string;
+	description: string;
 	groupId: string;
 	name: string;
+	segmentId?: string;
 	stages: IStagePayload[];
 }
 
 export interface IUpdateLifecyclePayload {
+	description: string;
 	groupId: string;
 	lifecycleId: string;
 	name: string;
@@ -137,8 +143,8 @@ export const buildStageFilterMetadata = (stage: IStageConfig): string =>
 		matchLogic: stage.matchLogic,
 	});
 
-export const buildStageRuleName = (lifecycleName: string, stageType: string) =>
-	`${lifecycleName} Stage ${stageType} Criteria`;
+export const buildStageRuleName = (lifecycleName: string, stageName: string) =>
+	`${lifecycleName} Stage ${stageName} Criteria`;
 
 const buildStagePayload = (
 	stage: IStageConfig,
@@ -148,51 +154,59 @@ const buildStagePayload = (
 	accountLifecycleStageRule: {
 		filterMetadata: buildStageFilterMetadata(stage),
 		filterString: buildStageFilter(stage),
-		name: buildStageRuleName(lifecycleName, LIFECYCLE_STAGE_ORDER[index]),
+		name: buildStageRuleName(lifecycleName, stage.name),
 	},
 	description: stage.description,
-	displayOrder: index + 1,
+	...(stage.id ? {id: stage.id} : {}),
 	maxDuration: stage.maxTimeEnabled ? stage.maxTimeDays : null,
-	stageType: LIFECYCLE_STAGE_ORDER[index],
+	name: stage.name,
+	position: index + 1,
 });
+
+const buildStagePayloads = (stageConfigs: IStageConfig[], name: string) =>
+	stageConfigs.map((stage, index) => buildStagePayload(stage, index, name));
 
 export const buildCreateLifecyclePayload = ({
 	channelId,
+	description,
 	groupId,
 	name,
+	segmentId,
 	stageConfigs,
 }: {
 	channelId: string;
+	description: string;
 	groupId: string;
 	name: string;
+	segmentId?: string;
 	stageConfigs: IStageConfig[];
 }): ICreateLifecyclePayload => ({
 	channelId,
+	description,
 	groupId,
 	name,
-	stages: stageConfigs.map((stage, index) =>
-		buildStagePayload(stage, index, name)
-	),
+	...(segmentId && {segmentId}),
+	stages: buildStagePayloads(stageConfigs, name),
 });
 
 export const buildUpdateLifecyclePayload = ({
+	description,
 	groupId,
 	lifecycleId,
 	name,
 	stageConfigs,
 }: {
+	description: string;
 	groupId: string;
 	lifecycleId: string;
 	name: string;
 	stageConfigs: IStageConfig[];
 }): IUpdateLifecyclePayload => ({
+	description,
 	groupId,
 	lifecycleId,
 	name,
-	stages: stageConfigs.map((stage, index) => ({
-		...buildStagePayload(stage, index, name),
-		...(stage.id ? {id: stage.id} : {}),
-	})),
+	stages: buildStagePayloads(stageConfigs, name),
 });
 
 interface IStageConditionMetadata {
@@ -247,29 +261,88 @@ const conditionsFromMetadata = (
 const matchLogicFromMetadata = (metadata: IStageFilterMetadata): MatchLogic =>
 	metadata.matchLogic === MatchLogic.Any ? MatchLogic.Any : MatchLogic.All;
 
+export const stageRuleFromStage = (
+	stage: ILifecycleStage
+): {conditions: IStageCondition[]; matchLogic: MatchLogic} => {
+	const metadata = parseFilterMetadata(
+		stage.accountLifecycleStageRule?.filterMetadata
+	);
+
+	return {
+		conditions: conditionsFromMetadata(metadata),
+		matchLogic: matchLogicFromMetadata(metadata),
+	};
+};
+
+const stageConfigFromStage = (stage: ILifecycleStage): IStageConfig => ({
+	...stageRuleFromStage(stage),
+	description: stage.description ?? '',
+	id: stage.id,
+	key: createStageKey(),
+	maxTimeDays: stage.maxDuration ?? LIFECYCLE_STAGE_DEFAULT_MAX_DAYS,
+	maxTimeEnabled: stage.maxDuration != null,
+	name: stage.name ?? '',
+});
+
 export const stageConfigsFromLifecycle = (
 	stages: ILifecycleStage[] = []
-): IStageConfig[] => {
-	const defaults = createDefaultStageConfigs();
+): IStageConfig[] => sortBy(stages, 'position').map(stageConfigFromStage);
 
-	return LIFECYCLE_STAGE_ORDER.map((stageType, index) => {
-		const stage = stages.find((current) => current.stageType === stageType);
+const DUPLICATE_NAME_NUMBER_REGEX = /\s*\((\d+)\)$/;
 
-		if (!stage) {
-			return defaults[index];
+const normalizeDuplicateName = (name: string) => name.trim().toLowerCase();
+
+const truncateName = (name: string, maxLength: number) => {
+	let truncatedName = '';
+
+	for (const character of Array.from(name)) {
+		if (truncatedName.length + character.length > maxLength) {
+			break;
 		}
 
-		const metadata = parseFilterMetadata(
-			stage.accountLifecycleStageRule?.filterMetadata
-		);
+		truncatedName += character;
+	}
 
-		return {
-			conditions: conditionsFromMetadata(metadata),
-			description: stage.description || defaults[index].description,
-			id: stage.id,
-			matchLogic: matchLogicFromMetadata(metadata),
-			maxTimeDays: stage.maxDuration ?? DEFAULT_MAX_DAYS,
-			maxTimeEnabled: stage.maxDuration != null,
-		};
-	});
+	return truncatedName;
 };
+
+const getDuplicateLifecycleBaseName = (name: string) =>
+	name.replace(DUPLICATE_NAME_NUMBER_REGEX, '').trim();
+
+const DUPLICATE_NAME_SEARCH_SUFFIX_LENGTH = ' (999)'.length;
+
+export const getDuplicateLifecycleSearchName = (name: string) =>
+	truncateName(
+		getDuplicateLifecycleBaseName(name),
+		LIFECYCLE_NAME_MAX_LENGTH - DUPLICATE_NAME_SEARCH_SUFFIX_LENGTH
+	).trimEnd();
+
+export const buildDuplicateLifecycleName = (
+	name: string,
+	existingNames: string[] = []
+) => {
+	const baseName = getDuplicateLifecycleBaseName(name);
+
+	const usedNames = new Set(existingNames.map(normalizeDuplicateName));
+
+	for (let number = 1; ; number++) {
+		const suffix = ` (${number})`;
+
+		const duplicateName = `${truncateName(
+			baseName,
+			LIFECYCLE_NAME_MAX_LENGTH - suffix.length
+		).trimEnd()}${suffix}`;
+
+		if (!usedNames.has(normalizeDuplicateName(duplicateName))) {
+			return duplicateName;
+		}
+	}
+};
+
+export const duplicateStageConfigsFromLifecycle = (
+	stages?: ILifecycleStage[]
+): IStageConfig[] =>
+	stageConfigsFromLifecycle(stages).map((stageConfig) => ({
+		...stageConfig,
+		id: null,
+	}));

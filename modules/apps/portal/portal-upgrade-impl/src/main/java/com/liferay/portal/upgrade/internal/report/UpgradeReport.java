@@ -283,13 +283,24 @@ public class UpgradeReport {
 					return "upgrade failed to complete";
 				}
 
-				String statusMessage = releaseManager.getStatusMessage(false);
+				try {
+					String statusMessage = releaseManager.getStatusMessage(
+						false);
 
-				if (statusMessage.isEmpty()) {
-					return "there are no pending upgrades";
+					if (statusMessage.isEmpty()) {
+						return "there are no pending upgrades";
+					}
+
+					return statusMessage;
 				}
+				catch (Exception exception) {
+					if (_log.isWarnEnabled()) {
+						_log.warn(
+							"Unable to get the upgrade status", exception);
+					}
 
-				return statusMessage;
+					return "unable to determine";
+				}
 			}
 		).put(
 			"type", upgradeRecorder.getType()
@@ -698,13 +709,15 @@ public class UpgradeReport {
 
 					long duration = GetterUtil.getLong(parts[parts.length - 2]);
 
-					if (duration >=
+					if (duration <
 							PropsValues.
 								UPGRADE_REPORT_UPGRADE_PROCESS_THRESHOLD) {
 
-						upgradeProcessDurations.put(
-							upgradeProcessClassName, duration);
+						continue;
 					}
+
+					upgradeProcessDurations.put(
+						upgradeProcessClassName, duration);
 				}
 
 				List<RunningUpgradeProcess> longestRunningUpgradeProcesses =
@@ -1037,10 +1050,10 @@ public class UpgradeReport {
 				else {
 					sb.append(StringPool.NEW_LINE);
 					sb.append(
-						ListUtil.toString(
+						StringUtil.merge(
 							Collections.nCopies(
 								reportHeader.length(), StringPool.MINUS),
-							StringPool.NULL, StringPool.BLANK));
+							StringPool.BLANK));
 					sb.append(StringPool.NEW_LINE);
 
 					for (Object object : (Collection<Object>)value) {

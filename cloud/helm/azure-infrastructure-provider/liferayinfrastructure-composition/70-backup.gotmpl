@@ -1,6 +1,4 @@
-{{- if $backup.enabled }}
 {{- $anchorDates := dict "Friday" "2024-01-05" "Monday" "2024-01-01" "Saturday" "2024-01-06" "Sunday" "2024-01-07" "Thursday" "2024-01-04" "Tuesday" "2024-01-02" "Wednesday" "2024-01-03" -}}
-{{- $forceDestroy := $xr.spec.forceDestroy -}}
 {{- $isWeekly := eq $backup.frequency "Weekly" -}}
 
 {{- $anchorDate := $isWeekly | ternary (index $anchorDates $backup.dayOfWeek) "2024-01-01" -}}
@@ -25,7 +23,7 @@
 
 {{- $backupVaultPrincipalId := $backupVaultIdentity.principalId | default "" -}}
 
-{{- if $backupVaultPrincipalId }}
+{{- if and $backup.enabled $backupVaultPrincipalId }}
 {{- range $dataPlane := $dataPlanes }}
 apiVersion: authorization.azure.m.upbound.io/v1beta1
 kind: RoleAssignment
@@ -63,7 +61,7 @@ spec:
         principalId: {{ $backupRestoreIdentityPrincipalId }}
         principalType: ServicePrincipal
         roleDefinitionName: Reader
-        scope: /subscriptions/{{ $env.subscriptionId }}/resourceGroups/{{ $env.resourceGroupName }}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{{ index $databaseServerNames $dataPlane }}
+        scope: /subscriptions/{{ $env.subscriptionId }}/resourceGroups/{{ $env.resourceGroupName }}/providers/{{ $databaseEngineValues.serverType }}/{{ index $databaseServerNames $dataPlane }}
     managementPolicies: {{ $managementPolicies }}
     providerConfigRef:
         kind: ClusterProviderConfig
@@ -85,7 +83,7 @@ spec:
         principalId: {{ $backupRestoreIdentityPrincipalId }}
         principalType: ServicePrincipal
         roleDefinitionName: Reader
-        scope: /subscriptions/{{ $env.subscriptionId }}/resourceGroups/{{ $env.resourceGroupName }}/providers/Microsoft.DBforPostgreSQL/flexibleServers/{{ index $dataPlaneNames $retainedDataPlaneKey "databaseServer" }}
+        scope: /subscriptions/{{ $env.subscriptionId }}/resourceGroups/{{ $env.resourceGroupName }}/providers/{{ $databaseEngineValues.serverType }}/{{ index $dataPlaneNames $retainedDataPlaneKey "databaseServer" }}
     managementPolicies: {{ $managementPolicies }}
     providerConfigRef:
         kind: ClusterProviderConfig
@@ -168,6 +166,7 @@ spec:
         name: iam
 ---
 {{- end }}
+{{- if $backup.enabled }}
 {{- range $dataPlane := $backupInstanceDataPlanes }}
 {{- $backupRoleId := dig (printf "liferay-backup-vault-storage-%s" $dataPlane) "resource" "status" "atProvider" "id" "" $observedResources }}
 {{- if $backupRoleId }}
@@ -234,6 +233,7 @@ spec:
             name: {{ $backupVaultName }}
     managementPolicies: {{ $managementPolicies }}
 ---
+{{- end }}
 apiVersion: dataprotection.azure.m.upbound.io/v1beta1
 kind: BackupVault
 metadata:
@@ -249,7 +249,7 @@ spec:
         redundancy: LocallyRedundant
         resourceGroupName: {{ $env.resourceGroupName }}
         retentionDurationInDays: 14
-        softDelete: {{ $forceDestroy | ternary "Off" "On" | quote }}
+        softDelete: {{ $deletionProtection | ternary "On" "Off" | quote }}
         {{- with $backup.vaultTags }}
         tags:
             {{- . | toYaml | nindent 12 }}
@@ -371,6 +371,7 @@ spec:
     providerConfigRef:
         kind: ClusterProviderConfig
         name: iam
+{{- if $backup.enabled }}
 {{- range $dataPlane := $backupInstanceDataPlanes }}
 {{- if dig (printf "liferay-backup-vault-storage-%s" $dataPlane) "resource" "status" "atProvider" "id" "" $observedResources }}
 ---

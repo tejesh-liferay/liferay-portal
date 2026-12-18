@@ -35,9 +35,8 @@ import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.URLCodec;
 import com.liferay.portal.kernel.util.UnicodeProperties;
+import com.liferay.portal.kernel.util.UnicodePropertiesBuilder;
 import com.liferay.portal.kernel.util.Validator;
-
-import java.io.IOException;
 
 import java.util.Collections;
 import java.util.List;
@@ -242,14 +241,11 @@ public class LayoutSetImpl extends LayoutSetBaseImpl {
 	@Override
 	public UnicodeProperties getSettingsProperties() {
 		if (_settingsUnicodeProperties == null) {
-			_settingsUnicodeProperties = new UnicodeProperties(true);
-
-			try {
-				_settingsUnicodeProperties.load(super.getSettings());
-			}
-			catch (IOException ioException) {
-				_log.error(ioException);
-			}
+			_settingsUnicodeProperties = UnicodePropertiesBuilder.create(
+				true
+			).load(
+				super.getSettings()
+			).build();
 		}
 
 		return _settingsUnicodeProperties;
@@ -264,7 +260,15 @@ public class LayoutSetImpl extends LayoutSetBaseImpl {
 
 	@Override
 	public Theme getTheme() {
-		return ThemeLocalServiceUtil.getTheme(getCompanyId(), getThemeId());
+		String themeId = getThemeId();
+
+		if ((_theme != null) && themeId.equals(_theme.getThemeId())) {
+			return _theme;
+		}
+
+		_theme = ThemeLocalServiceUtil.getTheme(getCompanyId(), themeId);
+
+		return _theme;
 	}
 
 	@Override
@@ -418,20 +422,7 @@ public class LayoutSetImpl extends LayoutSetBaseImpl {
 	}
 
 	protected Theme getTheme(String device) {
-		boolean controlPanel = false;
-
-		try {
-			Group group = getGroup();
-
-			controlPanel = group.isControlPanel();
-		}
-		catch (Exception exception) {
-			if (_log.isDebugEnabled()) {
-				_log.debug(exception);
-			}
-		}
-
-		if (controlPanel) {
+		if (_isControlPanel()) {
 			String themeId = PrefsPropsUtil.getString(
 				getCompanyId(),
 				PropsKeys.CONTROL_PANEL_LAYOUT_REGULAR_THEME_ID);
@@ -442,13 +433,36 @@ public class LayoutSetImpl extends LayoutSetBaseImpl {
 		return getTheme();
 	}
 
+	private boolean _isControlPanel() {
+		if (_controlPanel != null) {
+			return _controlPanel;
+		}
+
+		try {
+			Group group = getGroup();
+
+			_controlPanel = group.isControlPanel();
+
+			return _controlPanel;
+		}
+		catch (Exception exception) {
+			if (_log.isDebugEnabled()) {
+				_log.debug(exception);
+			}
+		}
+
+		return false;
+	}
+
 	private static final Log _log = LogFactoryUtil.getLog(LayoutSetImpl.class);
 
 	@CacheField(propagateToInterface = true)
 	private String _companyFallbackVirtualHostname;
 
+	private Boolean _controlPanel;
 	private String _faviconURL;
 	private UnicodeProperties _settingsUnicodeProperties;
+	private Theme _theme;
 
 	@CacheField(propagateToInterface = true)
 	private NavigableMap<String, String> _virtualHostnames;

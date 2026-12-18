@@ -90,7 +90,7 @@ public class EditMenuAccessConfigurationMVCActionCommandTest {
 			mockLiferayPortletActionRequest,
 			new MockLiferayPortletActionResponse());
 
-		_assertConfiguration(new String[] {String.valueOf(role.getRoleId())});
+		_assertConfiguration(new String[] {role.getExternalReferenceCode()});
 	}
 
 	@Test
@@ -118,8 +118,8 @@ public class EditMenuAccessConfigurationMVCActionCommandTest {
 
 		_assertConfiguration(
 			new String[] {
-				String.valueOf(administratorRole.getRoleId()),
-				String.valueOf(siteAdministratorRole.getRoleId())
+				administratorRole.getExternalReferenceCode(),
+				siteAdministratorRole.getExternalReferenceCode()
 			});
 	}
 
@@ -156,22 +156,25 @@ public class EditMenuAccessConfigurationMVCActionCommandTest {
 				MenuAccessConfiguration.class.getName(), null));
 
 		Assert.assertNotNull(configurations);
-		Assert.assertEquals(
-			Arrays.toString(configurations), 1, configurations.length);
 
 		Configuration configuration = configurations[0];
 
 		Dictionary<String, Object> properties = configuration.getProperties();
 
-		String[] accessToControlMenuRoleIds = (String[])properties.get(
-			"accessToControlMenuRoleIds");
+		String[] accessToControlMenuRoleExternalReferenceCodes =
+			(String[])properties.get(
+				"accessToControlMenuRoleExternalReferenceCodes");
 
 		Assert.assertArrayEquals(
-			Arrays.toString(accessToControlMenuRoleIds),
-			expectedRolesCanSeeControlMenu, accessToControlMenuRoleIds);
+			Arrays.toString(accessToControlMenuRoleExternalReferenceCodes),
+			expectedRolesCanSeeControlMenu,
+			accessToControlMenuRoleExternalReferenceCodes);
 
 		Assert.assertTrue(
 			GetterUtil.getBoolean(properties.get("showControlMenuByRole")));
+
+		Assert.assertEquals(
+			Arrays.toString(configurations), 1, configurations.length);
 	}
 
 	private ThemeDisplay _getThemeDisplay(User user) {

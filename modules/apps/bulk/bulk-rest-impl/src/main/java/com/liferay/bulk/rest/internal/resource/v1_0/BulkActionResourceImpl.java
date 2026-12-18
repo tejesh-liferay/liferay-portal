@@ -6,6 +6,7 @@
 package com.liferay.bulk.rest.internal.resource.v1_0;
 
 import com.liferay.bulk.rest.dto.v1_0.AddObjectToProjectBulkSelectionAction;
+import com.liferay.bulk.rest.dto.v1_0.ApplyDefaultValuesObjectBulkSelectionAction;
 import com.liferay.bulk.rest.dto.v1_0.AssignStructureDefaultWorkflowBulkSelectionAction;
 import com.liferay.bulk.rest.dto.v1_0.AssignToObjectBulkSelectionAction;
 import com.liferay.bulk.rest.dto.v1_0.BulkAction;
@@ -18,6 +19,7 @@ import com.liferay.bulk.rest.dto.v1_0.DeleteObjectBulkSelectionAction;
 import com.liferay.bulk.rest.dto.v1_0.DueDateObjectBulkSelectionAction;
 import com.liferay.bulk.rest.dto.v1_0.EditObjectCategoriesBulkSelectionAction;
 import com.liferay.bulk.rest.dto.v1_0.EditObjectTagsBulkSelectionAction;
+import com.liferay.bulk.rest.dto.v1_0.GeneratePIMProductVariantsBulkSelectionAction;
 import com.liferay.bulk.rest.dto.v1_0.MoveObjectBulkSelectionAction;
 import com.liferay.bulk.rest.dto.v1_0.PermissionObjectBulkSelectionAction;
 import com.liferay.bulk.rest.dto.v1_0.SelectionScope;
@@ -56,6 +58,7 @@ import com.liferay.petra.sql.dsl.expression.Predicate;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.json.JSONUtil;
@@ -83,6 +86,7 @@ import com.liferay.portal.kernel.util.Localization;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.kernel.util.Validator;
+import com.liferay.portal.kernel.workflow.WorkflowConstants;
 import com.liferay.portal.odata.entity.EntityModel;
 import com.liferay.portal.search.rest.dto.v1_0.SearchResult;
 import com.liferay.portal.search.rest.resource.v1_0.SearchResultResource;
@@ -144,6 +148,15 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 
 		BulkSelection<Object> bulkSelection =
 			bulkActionBulkSelectionFactory.create();
+
+		if (BulkAction.Type.GENERATE_PIM_PRODUCT_VARIANTS_BULK_SELECTION_ACTION.
+				equals(bulkAction.getType()) &&
+			(bulkSelection.getSize() != 1)) {
+
+			throw new BadRequestException(
+				"Generating PIM product variants is only supported with a " +
+					"single item");
+		}
 
 		if (bulkSelection.getSize() == 0) {
 			return new BulkActionTask();
@@ -427,6 +440,12 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 			return _addObjectToProjectBulkSelectionAction;
 		}
 		else if (BulkAction.Type.
+					APPLY_DEFAULT_VALUES_OBJECT_BULK_SELECTION_ACTION.equals(
+						type)) {
+
+			return _applyDefaultValuesObjectBulkSelectionAction;
+		}
+		else if (BulkAction.Type.
 					ASSIGN_STRUCTURE_DEFAULT_WORKFLOW_BULK_SELECTION_ACTION.
 						equals(type)) {
 
@@ -496,6 +515,21 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 
 			return _expireObjectBulkSelectionAction;
 		}
+		else if (BulkAction.Type.
+					GENERATE_PIM_PRODUCT_VARIANTS_BULK_SELECTION_ACTION.equals(
+						type)) {
+
+			BulkSelectionAction<Object>
+				generatePIMProductVariantsBulkSelectionAction =
+					_generatePIMProductVariantsBulkSelectionActionSnapshot.
+						get();
+
+			if (generatePIMProductVariantsBulkSelectionAction == null) {
+				throw new UnsupportedOperationException();
+			}
+
+			return generatePIMProductVariantsBulkSelectionAction;
+		}
 		else if (BulkAction.Type.MOVE_OBJECT_BULK_SELECTION_ACTION.equals(
 					type)) {
 
@@ -542,8 +576,12 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 		throw new UnsupportedOperationException();
 	}
 
-	private String _getDeletionType(long groupId) throws PortalException {
-		if (_trashHelper.isTrashEnabled(groupId)) {
+	private String _getDeletionType(long groupId, int status)
+		throws PortalException {
+
+		if ((status != WorkflowConstants.STATUS_IN_TRASH) &&
+			_trashHelper.isTrashEnabled(groupId)) {
+
 			return "RECYCLE_BIN";
 		}
 
@@ -569,6 +607,27 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 			return hashMapWrapper.put(
 				"projectScopeKeys",
 				addObjectToProjectBulkSelectionAction.getProjectScopeKeys()
+			).build();
+		}
+		else if (BulkAction.Type.
+					APPLY_DEFAULT_VALUES_OBJECT_BULK_SELECTION_ACTION.equals(
+						type)) {
+
+			ApplyDefaultValuesObjectBulkSelectionAction
+				applyDefaultValuesObjectBulkSelectionAction =
+					(ApplyDefaultValuesObjectBulkSelectionAction)bulkAction;
+
+			return hashMapWrapper.put(
+				"overrideAll",
+				GetterUtil.getBoolean(
+					applyDefaultValuesObjectBulkSelectionAction.
+						getOverrideAll())
+			).put(
+				"previousDefaultValues",
+				GetterUtil.getString(
+					applyDefaultValuesObjectBulkSelectionAction.
+						getPreviousDefaultValues(),
+					"[]")
 			).build();
 		}
 		else if (BulkAction.Type.
@@ -701,6 +760,19 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 					type)) {
 
 			return hashMapWrapper.build();
+		}
+		else if (BulkAction.Type.
+					GENERATE_PIM_PRODUCT_VARIANTS_BULK_SELECTION_ACTION.equals(
+						type)) {
+
+			GeneratePIMProductVariantsBulkSelectionAction
+				generatePIMProductVariantsBulkAction =
+					(GeneratePIMProductVariantsBulkSelectionAction)bulkAction;
+
+			return hashMapWrapper.put(
+				"objectFieldNames",
+				generatePIMProductVariantsBulkAction.getObjectFieldNames()
+			).build();
 		}
 		else if (BulkAction.Type.MOVE_OBJECT_BULK_SELECTION_ACTION.equals(
 					type)) {
@@ -876,11 +948,12 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 	}
 
 	private Serializable _getPermissions(
-		JSONObject configurationJSONObject, Permission[] permissions) {
+			JSONObject configurationJSONObject, Permission[] permissions)
+		throws Exception {
 
 		if (ArrayUtil.isNotEmpty(permissions)) {
 			return HashMapBuilder.put(
-				DepotEntry.class.getName(), permissions
+				DepotEntry.class.getName(), _toJSON(permissions)
 			).build();
 		}
 
@@ -896,25 +969,30 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 
 		return HashMapBuilder.put(
 			ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_CONTENTS,
-			() -> _getPermissions(
-				cmsBasicWebContentObjectDefinition.getClassName(),
-				configurationJSONObject.getJSONObject(
-					ObjectEntryFolderConstants.
-						EXTERNAL_REFERENCE_CODE_CONTENTS),
-				roles)
+			() -> _toJSON(
+				_getPermissions(
+					cmsBasicWebContentObjectDefinition.getClassName(),
+					configurationJSONObject.getJSONObject(
+						ObjectEntryFolderConstants.
+							EXTERNAL_REFERENCE_CODE_CONTENTS),
+					roles))
 		).put(
 			ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_FILES,
-			() -> _getPermissions(
-				cmsBasicDocumentObjectDefinition.getClassName(),
-				configurationJSONObject.getJSONObject(
-					ObjectEntryFolderConstants.EXTERNAL_REFERENCE_CODE_FILES),
-				roles)
+			() -> _toJSON(
+				_getPermissions(
+					cmsBasicDocumentObjectDefinition.getClassName(),
+					configurationJSONObject.getJSONObject(
+						ObjectEntryFolderConstants.
+							EXTERNAL_REFERENCE_CODE_FILES),
+					roles))
 		).put(
 			ObjectEntryFolder.class.getName(),
-			() -> _getPermissions(
-				ObjectEntryFolder.class.getName(),
-				configurationJSONObject.getJSONObject("OBJECT_ENTRY_FOLDERS"),
-				roles)
+			() -> _toJSON(
+				_getPermissions(
+					ObjectEntryFolder.class.getName(),
+					configurationJSONObject.getJSONObject(
+						"OBJECT_ENTRY_FOLDERS"),
+					roles))
 		).build();
 	}
 
@@ -1103,7 +1181,9 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 
 		bulkActionItem.setAttributes(
 			() -> HashMapBuilder.<String, Object>put(
-				"deletionType", () -> _getDeletionType(objectEntry.getGroupId())
+				"deletionType",
+				() -> _getDeletionType(
+					objectEntry.getGroupId(), objectEntry.getStatus())
 			).put(
 				"mimeType", _getMimeType(objectDefinition, objectEntry)
 			).put(
@@ -1134,7 +1214,9 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 		bulkActionItem.setAttributes(
 			() -> HashMapBuilder.<String, Object>put(
 				"deletionType",
-				() -> _getDeletionType(objectEntryFolder.getGroupId())
+				() -> _getDeletionType(
+					objectEntryFolder.getGroupId(),
+					objectEntryFolder.getStatus())
 			).put(
 				"itemsCount",
 				() -> {
@@ -1166,15 +1248,44 @@ public class BulkActionResourceImpl extends BaseBulkActionResourceImpl {
 		return bulkActionItem;
 	}
 
+	private String _toJSON(Permission[] permissions) throws Exception {
+		JSONArray jsonArray = JSONUtil.toJSONArray(
+			permissions,
+			permission -> JSONUtil.put(
+				"actionIds",
+				JSONUtil.putAll((Object[])permission.getActionIds())
+			).put(
+				"roleExternalReferenceCode",
+				permission.getRoleExternalReferenceCode()
+			).put(
+				"roleName", permission.getRoleName()
+			).put(
+				"roleType", permission.getRoleType()
+			));
+
+		return jsonArray.toString();
+	}
+
 	private static final Snapshot<BulkSelectionAction<Object>>
 		_assignToObjectBulkSelectionActionSnapshot = new Snapshot<>(
 			BulkActionResourceImpl.class,
 			Snapshot.cast(BulkSelectionAction.class),
 			"(bulk.selection.action.key=assign.to.object)", true);
 	private static final EntityModel _entityModel = new BulkActionEntityModel();
+	private static final Snapshot<BulkSelectionAction<Object>>
+		_generatePIMProductVariantsBulkSelectionActionSnapshot = new Snapshot<>(
+			BulkActionResourceImpl.class,
+			Snapshot.cast(BulkSelectionAction.class),
+			"(bulk.selection.action.key=generate.pim.product.variants)", true);
 
 	@Reference(target = "(bulk.selection.action.key=add.object.to.project)")
 	private BulkSelectionAction<Object> _addObjectToProjectBulkSelectionAction;
+
+	@Reference(
+		target = "(bulk.selection.action.key=apply.default.values.object)"
+	)
+	private BulkSelectionAction<Object>
+		_applyDefaultValuesObjectBulkSelectionAction;
 
 	@Reference(
 		target = "(bulk.selection.action.key=assign.structure.default.workflow.object.definition)"

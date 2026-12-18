@@ -9,7 +9,6 @@ import com.liferay.exportimport.kernel.staging.StagingUtil;
 import com.liferay.petra.string.CharPool;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.kernel.bean.BeanReference;
-import com.liferay.portal.kernel.exception.NoSuchWorkflowDefinitionLinkException;
 import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
@@ -114,21 +113,21 @@ public class WorkflowDefinitionLinkLocalServiceImpl
 		long companyId, long groupId, String className, long classPK,
 		long typePK, boolean strict) {
 
+		long classNameId = _classNameLocalService.getClassNameId(className);
+
 		WorkflowDefinitionLink workflowDefinitionLink = _fetchByG_C_C_C_T(
-			StagingUtil.getLiveGroupId(groupId), companyId,
-			_classNameLocalService.getClassNameId(className), classPK, typePK);
+			StagingUtil.getLiveGroupId(groupId), companyId, classNameId,
+			classPK, typePK);
 
 		if (!strict && (workflowDefinitionLink == null)) {
 			workflowDefinitionLink = _fetchByG_C_C_C_T(
-				PortalUtil.getSiteGroupId(groupId), companyId,
-				_classNameLocalService.getClassNameId(className), classPK,
-				typePK);
+				PortalUtil.getSiteGroupId(groupId), companyId, classNameId,
+				classPK, typePK);
 
 			if (workflowDefinitionLink == null) {
 				workflowDefinitionLink = _fetchByG_C_C_C_T(
-					WorkflowConstants.DEFAULT_GROUP_ID, companyId,
-					_classNameLocalService.getClassNameId(className), classPK,
-					typePK);
+					WorkflowConstants.DEFAULT_GROUP_ID, companyId, classNameId,
+					classPK, typePK);
 			}
 		}
 
@@ -145,43 +144,11 @@ public class WorkflowDefinitionLinkLocalServiceImpl
 	}
 
 	@Override
-	public WorkflowDefinitionLink getWorkflowDefinitionLink(
-			long companyId, long groupId, String className, long classPK,
-			long typePK, boolean strict)
-		throws PortalException {
-
-		WorkflowDefinitionLink workflowDefinitionLink =
-			fetchWorkflowDefinitionLink(
-				companyId, groupId, className, classPK, typePK, strict);
-
-		if (workflowDefinitionLink == null) {
-			throw new NoSuchWorkflowDefinitionLinkException(
-				StringBundler.concat(
-					"No workflow exists with the key {groupId=",
-					StagingUtil.getLiveGroupId(groupId), ", companyId=",
-					companyId, ", and className=", className, "}"));
-		}
-
-		return workflowDefinitionLink;
-	}
-
-	@Override
 	public List<WorkflowDefinitionLink> getWorkflowDefinitionLinks(
-			long companyId, long groupId, long classPK)
-		throws PortalException {
+		long companyId, long groupId, long classPK) {
 
 		return workflowDefinitionLinkPersistence.findByG_C_CPK(
 			groupId, companyId, classPK);
-	}
-
-	@Override
-	public List<WorkflowDefinitionLink> getWorkflowDefinitionLinks(
-			long companyId, long groupId, String className, long classPK)
-		throws PortalException {
-
-		return workflowDefinitionLinkPersistence.findByG_C_C_C(
-			companyId, StagingUtil.getLiveGroupId(groupId),
-			_classNameLocalService.getClassNameId(className), classPK);
 	}
 
 	@Override
@@ -194,9 +161,8 @@ public class WorkflowDefinitionLinkLocalServiceImpl
 
 	@Override
 	public List<WorkflowDefinitionLink> getWorkflowDefinitionLinks(
-			long companyId, String workflowDefinitionName,
-			int workflowDefinitionVersion)
-		throws PortalException {
+		long companyId, String workflowDefinitionName,
+		int workflowDefinitionVersion) {
 
 		return workflowDefinitionLinkPersistence.findByC_W_W(
 			companyId, workflowDefinitionName, workflowDefinitionVersion);
@@ -447,7 +413,7 @@ public class WorkflowDefinitionLinkLocalServiceImpl
 					typePK));
 		}
 
-		return workflowDefinitionLinks.get(workflowDefinitionLinks.size() - 1);
+		return workflowDefinitionLinks.getLast();
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

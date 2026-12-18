@@ -397,6 +397,12 @@ definition {
 			groupName = "Guest",
 			title = "apple");
 
+		SearchPage.openSearchPage(searchTerm = "apple");
+
+		SearchResults.viewSearchResults(
+			searchAssetTitle = "apple",
+			searchAssetType = "Web Content Article");
+
 		var portalHostname = PropsUtil.get("portal.hostname");
 
 		var curlSecondConnection = '''
@@ -440,12 +446,6 @@ definition {
 		Navigator.openSpecificURL(url = "${portalURL}/web/guest/multiple-connections-page");
 
 		SearchPage.configureSearchOptions(allowEmptySearches = "true");
-
-		Refresh();
-
-		SearchResults.viewSearchResults(
-			searchAssetTitle = "apple",
-			searchAssetType = "Web Content Article");
 
 		SearchPage.configureCustomFilter(
 			filterField = "connection2_field",
@@ -525,11 +525,11 @@ definition {
 			AssertElementNotPresent(locator1 = "Portlet#ERROR");
 		}
 
-		task ("Assert that the indexNameCurrent field is still populated in the lportal.Company database table") {
+		task ("Assert that the indexNameCurrent field is still populated in the CompanyInfo database table") {
 			var companyId = JSONCompany.getCompanyId();
 
-			SQL.assertTextInMySQLStatementResult(
-				mysqlStatement = "SELECT indexNameCurrent FROM lportal.Company WHERE companyId LIKE '%${companyId}%'",
+			SQL.assertTextInSQLStatementResult(
+				sqlStatement = "SELECT indexNameCurrent FROM CompanyInfo WHERE companyId = ${companyId}",
 				text = "liferay-${companyId}");
 		}
 	}
@@ -540,23 +540,17 @@ definition {
 		property test.liferay.virtual.instance = "false";
 		property test.run.type = "single";
 
-		ServerAdministration.openServerAdmin();
-
-		ServerAdministration.addCategoryLogLevels(
-			categoryLevel = "DEBUG",
-			categoryName = "com.liferay.portal.search.internal.background.task");
-
 		SearchAdministration.executeReindex(executionScope = "System");
 
 		var companyId = JSONCompany.getCompanyId();
 
-		AssertConsoleTextNotPresent(value1 = "phase=portalStart, companyId=${companyId}");
+		AssertConsoleTextNotPresent(value1 = "Start reindexing company ${companyId} with execution mode");
 
-		AssertConsoleTextPresent(value1 = "phase=portalStart, companyId=0");
+		AssertConsoleTextPresent(value1 = "Start reindexing company 0 with execution mode");
 
 		SearchAdministration.executeReindex(executionScope = "liferay.com");
 
-		AssertConsoleTextPresent(value1 = "phase=portalStart, companyId=${companyId}");
+		AssertConsoleTextPresent(value1 = "Start reindexing company ${companyId} with execution mode");
 
 		SearchAdministration.executeReindex(executionScope = "All Instances");
 	}
@@ -613,17 +607,16 @@ definition {
 	@description = "This is a use case for LPS-177665."
 	@priority = 4
 	test ReindexWithConcurrentExecutionMode {
-		property portal.acceptance = "quarantine";
 		property portal.release = "false";
 		property search.environment.suite.exclude = "true";
 		property test.liferay.virtual.instance = "false";
 		property test.run.type = "single";
 
-		task ("Assert that indexNameCurrent and indexNameNext fields in the database table 'Company' are empty when a Concurrent reindex has not been executed yet") {
+		task ("Assert that indexNameCurrent and indexNameNext fields in the database table 'CompanyInfo' are empty when a Concurrent reindex has not been executed yet") {
 			var companyId = JSONCompany.getCompanyId();
 
-			SQL.assertTextNotInMySQLStatementResult(
-				mysqlStatement = "SELECT indexNameCurrent,indexNameNext FROM lportal.Company WHERE companyId LIKE '%${companyId}%'",
+			SQL.assertTextNotInSQLStatementResult(
+				sqlStatement = "SELECT indexNameCurrent,indexNameNext FROM CompanyInfo WHERE companyId = ${companyId}",
 				text = "liferay-${companyId}");
 		}
 
@@ -634,12 +627,17 @@ definition {
 				waitForReindexFinished = "false");
 		}
 
-		task ("Assert that the indexNameNext field is now populated in the database table 'Company'") {
+		task ("Assert that the indexNameNext field is now populated in the database table 'CompanyInfo'") {
 			var companyId = JSONCompany.getCompanyId();
+			var sqlResults = "";
 
-			SQL.assertTextInMySQLStatementResult(
-				mysqlStatement = "SELECT indexNameNext FROM lportal.Company WHERE companyId LIKE '%${companyId}%'",
-				text = "liferay-${companyId}");
+			while ((!(contains(${sqlResults}, "liferay-${companyId}"))) && (maxIterations = "10")) {
+				var sqlResults = SQL.executeSQLStatement(sqlStatement = "SELECT indexNameNext FROM CompanyInfo WHERE companyId = ${companyId}");
+			}
+
+			if (!(contains(${sqlResults}, "liferay-${companyId}"))) {
+				fail("The SQL query result does not contain text: liferay-${companyId}");
+			}
 		}
 
 		task ("Assert that search results are still returned during a reindex") {
@@ -670,11 +668,11 @@ definition {
 			AssertElementPresent(locator1 = "//a[contains(text(),'liferay-${companyId}-2')]");
 		}
 
-		task ("Assert that the indexNameCurrent field is now populated in the database table 'Company'") {
+		task ("Assert that the indexNameCurrent field is now populated in the database table 'CompanyInfo'") {
 			var companyId = JSONCompany.getCompanyId();
 
-			SQL.assertTextInMySQLStatementResult(
-				mysqlStatement = "SELECT indexNameCurrent FROM lportal.Company WHERE companyId LIKE '%${companyId}%'",
+			SQL.assertTextInSQLStatementResult(
+				sqlStatement = "SELECT indexNameCurrent FROM CompanyInfo WHERE companyId = ${companyId}",
 				text = "liferay-${companyId}");
 		}
 	}

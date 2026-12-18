@@ -12,16 +12,35 @@ import com.liferay.asset.kernel.model.AssetVocabulary;
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
 import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
+import com.liferay.asset.list.constants.AssetListEntryTypeConstants;
 import com.liferay.asset.list.constants.AssetListPortletKeys;
+import com.liferay.asset.list.model.AssetListEntry;
+import com.liferay.asset.list.service.AssetListEntryAudienceEntryRelLocalService;
+import com.liferay.asset.list.service.AssetListEntryLocalService;
 import com.liferay.asset.publisher.constants.AssetPublisherPortletKeys;
 import com.liferay.asset.publisher.constants.AssetPublisherWebKeys;
 import com.liferay.asset.publisher.util.AssetEntryResult;
+import com.liferay.audiences.model.AudiencesEntry;
+import com.liferay.audiences.service.AudiencesEntryLocalService;
+import com.liferay.blogs.constants.BlogsPortletKeys;
+import com.liferay.blogs.model.BlogsEntry;
+import com.liferay.blogs.service.BlogsEntryLocalService;
+import com.liferay.depot.constants.DepotConstants;
+import com.liferay.depot.model.DepotEntry;
+import com.liferay.depot.service.DepotEntryGroupRelLocalService;
+import com.liferay.depot.service.DepotEntryLocalService;
+import com.liferay.exportimport.kernel.staging.StagingUtil;
 import com.liferay.journal.constants.JournalFolderConstants;
+import com.liferay.journal.constants.JournalPortletKeys;
 import com.liferay.journal.model.JournalArticle;
 import com.liferay.journal.test.util.JournalTestUtil;
 import com.liferay.layout.test.util.LayoutTestUtil;
+import com.liferay.petra.string.StringBundler;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.configuration.test.util.ConfigurationTestUtil;
+import com.liferay.portal.kernel.json.JSONArray;
+import com.liferay.portal.kernel.json.JSONObject;
+import com.liferay.portal.kernel.json.JSONUtil;
 import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
@@ -33,6 +52,7 @@ import com.liferay.portal.kernel.portlet.bridges.mvc.constants.MVCRenderConstant
 import com.liferay.portal.kernel.portlet.url.builder.PortletURLBuilder;
 import com.liferay.portal.kernel.security.permission.PermissionThreadLocal;
 import com.liferay.portal.kernel.service.CompanyLocalService;
+import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.LayoutLocalService;
 import com.liferay.portal.kernel.service.PortletLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -40,27 +60,32 @@ import com.liferay.portal.kernel.settings.LocalizedValuesMap;
 import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletRenderRequest;
 import com.liferay.portal.kernel.test.portlet.MockLiferayPortletRenderResponse;
+import com.liferay.portal.kernel.test.portlet.MockLiferayPortletURL;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
 import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
-import com.liferay.portal.kernel.test.rule.SynchronousDestinationTestRule;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.ServiceContextTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.theme.PortletDisplay;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
 import com.liferay.portal.kernel.util.JavaConstants;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Localization;
 import com.liferay.portal.kernel.util.Portal;
+import com.liferay.portal.kernel.util.URLCodec;
+import com.liferay.portal.kernel.util.UnicodeProperties;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.test.rule.FeatureFlag;
+import com.liferay.portal.test.rule.FeatureFlags;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import com.liferay.portal.test.rule.PermissionCheckerMethodTestRule;
 import com.liferay.portlet.PortletPreferencesImpl;
 import com.liferay.portlet.test.MockLiferayPortletContext;
+import com.liferay.segments.constants.SegmentsEntryConstants;
 
 import jakarta.portlet.Portlet;
 import jakarta.portlet.PortletPreferences;
@@ -68,6 +93,7 @@ import jakarta.portlet.PortletRequest;
 import jakarta.portlet.RenderRequest;
 import jakarta.portlet.RenderResponse;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 
 import java.util.Arrays;
@@ -99,8 +125,7 @@ public class AssetPublisherDisplayContextTest {
 	public static final AggregateTestRule aggregateTestRule =
 		new AggregateTestRule(
 			new LiferayIntegrationTestRule(),
-			PermissionCheckerMethodTestRule.INSTANCE,
-			SynchronousDestinationTestRule.INSTANCE);
+			PermissionCheckerMethodTestRule.INSTANCE);
 
 	@AfterClass
 	public static void tearDownClass() throws Exception {
@@ -226,6 +251,97 @@ public class AssetPublisherDisplayContextTest {
 			Arrays.asList(assetEntry2, assetEntry3, assetEntry1));
 	}
 
+	@FeatureFlag(enable = false, value = "LPD-109242")
+	@Test
+	public void testGetAssetEntryResultsWithAudienceEntryWhenFeatureFlagIsDisabled()
+		throws Exception {
+
+		AssetEntry assetEntry = _addAssetEntry();
+
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
+
+		PortletPreferences portletPreferences = _getPortletPreferences(
+			assetEntry, _addAssetEntry(), audienceEntryERC);
+
+		List<AssetEntry> assetEntries = _testGetAssetEntryResults(
+			_getAssetEntryResults(audienceEntryERC, portletPreferences), 1);
+
+		Assert.assertEquals(assetEntry, assetEntries.get(0));
+	}
+
+	@FeatureFlags(
+		featureFlags = {
+			@FeatureFlag("LPD-109242"),
+			@FeatureFlag(enable = false, value = "LPD-78863")
+		}
+	)
+	@Test
+	public void testGetAssetEntryResultsWithAudienceEntryWhenFeatureFlagIsEnabled()
+		throws Exception {
+
+		AssetEntry assetEntry1 = _addAssetEntry();
+		AssetEntry assetEntry2 = _addAssetEntry();
+
+		AudiencesEntry audiencesEntry = _addAudiencesEntry();
+
+		String audienceEntryERC = audiencesEntry.getExternalReferenceCode();
+
+		PortletPreferences portletPreferences = _getPortletPreferences(
+			assetEntry1, assetEntry2, audienceEntryERC);
+
+		List<AssetEntry> assetEntries = _testGetAssetEntryResults(
+			_getAssetEntryResults(portletPreferences), 1);
+
+		Assert.assertEquals(assetEntry1, assetEntries.get(0));
+
+		assetEntries = _testGetAssetEntryResults(
+			_getAssetEntryResults(audienceEntryERC, portletPreferences), 1);
+
+		Assert.assertEquals(assetEntry2, assetEntries.get(0));
+	}
+
+	@Test
+	public void testGetAssetEntryTypesJSONArrayWithUnstagedPortlet()
+		throws Exception {
+
+		Layout layout = LayoutTestUtil.addTypePortletLayout(_group);
+
+		GroupTestUtil.enableLocalStaging(_group);
+
+		_setStagedPortlet(BlogsPortletKeys.BLOGS, true);
+		_setStagedPortlet(JournalPortletKeys.JOURNAL, false);
+
+		_depotEntry = _depotEntryLocalService.addDepotEntry(
+			HashMapBuilder.put(
+				LocaleUtil.getDefault(), RandomTestUtil.randomString()
+			).build(),
+			null, DepotConstants.TYPE_ASSET_LIBRARY,
+			ServiceContextTestUtil.getServiceContext());
+
+		Group stagingGroup = _group.getStagingGroup();
+
+		_depotEntryGroupRelLocalService.addDepotEntryGroupRel(
+			_depotEntry.getDepotEntryId(), stagingGroup.getGroupId());
+
+		JSONArray jsonArray = ReflectionTestUtil.invoke(
+			_getAssetPublisherDisplayContext(
+				layout, new PortletPreferencesImpl()),
+			"getAssetEntryTypesJSONArray", new Class<?>[] {long.class},
+			stagingGroup.getGroupId());
+
+		Assert.assertArrayEquals(
+			new long[] {
+				stagingGroup.getGroupId(), _company.getGroupId(),
+				_depotEntry.getGroupId()
+			},
+			_getGroupIds(BlogsEntry.class.getName(), jsonArray));
+		Assert.assertArrayEquals(
+			new long[] {_group.getGroupId(), _company.getGroupId()},
+			_getGroupIds(JournalArticle.class.getName(), jsonArray));
+	}
+
 	@Test
 	public void testGetEmailAssetEntryAddedBody() throws Exception {
 		PortletPreferences portletPreferences = new PortletPreferencesImpl();
@@ -303,6 +419,8 @@ public class AssetPublisherDisplayContextTest {
 		String portletURLString = _getPortletURLString();
 
 		Assert.assertTrue(portletURLString.contains("redirect"));
+
+		_testGetPortletURLWithNestedRedirect();
 	}
 
 	@Test
@@ -348,6 +466,17 @@ public class AssetPublisherDisplayContextTest {
 				"isEnableSetAsDefaultAssetPublisher", new Class<?>[0]));
 	}
 
+	private AssetEntry _addAssetEntry() throws Exception {
+		BlogsEntry blogsEntry = _blogsEntryLocalService.addEntry(
+			TestPropsValues.getUserId(), RandomTestUtil.randomString(),
+			StringPool.BLANK, StringPool.BLANK, RandomTestUtil.randomString(),
+			1, 1, 1965, 0, 0, true, true, null, StringPool.BLANK, null, null,
+			ServiceContextTestUtil.getServiceContext(_group.getGroupId()));
+
+		return _assetEntryLocalService.getEntry(
+			BlogsEntry.class.getName(), blogsEntry.getEntryId());
+	}
+
 	private AssetEntry _addAssetEntry(
 			Date createDate, Date modifiedDate, Date publishedDate,
 			double priority)
@@ -367,6 +496,13 @@ public class AssetPublisherDisplayContextTest {
 		assetEntry.setPriority(priority);
 
 		return _assetEntryLocalService.updateAssetEntry(assetEntry);
+	}
+
+	private AudiencesEntry _addAudiencesEntry() throws Exception {
+		return _audiencesEntryLocalService.addAudiencesEntry(
+			RandomTestUtil.randomString(), TestPropsValues.getUserId(),
+			"{\"conjunction\": \"AND\", \"rules\": []}",
+			RandomTestUtil.randomString(), null);
 	}
 
 	private JournalArticle _addJournalArticle(
@@ -411,13 +547,36 @@ public class AssetPublisherDisplayContextTest {
 			"getAssetEntryResults", new Class<?>[0]);
 	}
 
+	private List<AssetEntryResult> _getAssetEntryResults(
+			String audienceEntryERC, PortletPreferences portletPreferences)
+		throws Exception {
+
+		return ReflectionTestUtil.invoke(
+			_getAssetPublisherDisplayContext(
+				LayoutTestUtil.addTypePortletLayout(_group), portletPreferences,
+				new Cookie(
+					"com.liferay.frontend.js.audiences",
+					URLCodec.encodeURL(
+						JSONUtil.putAll(
+							audienceEntryERC
+						).toString()))),
+			"getAssetEntryResults", new Class<?>[0]);
+	}
+
 	private Object _getAssetPublisherDisplayContext(
-			Layout layout, PortletPreferences portletPreferences)
+			Layout layout, PortletPreferences portletPreferences,
+			Cookie... cookies)
 		throws Exception {
 
 		_mockLiferayPortletRenderRequest =
 			new TestMockLiferayPortletRenderRequest(
 				new MockHttpServletRequest());
+
+		MockHttpServletRequest mockHttpServletRequest =
+			(MockHttpServletRequest)_portal.getHttpServletRequest(
+				_mockLiferayPortletRenderRequest);
+
+		mockHttpServletRequest.setCookies(cookies);
 
 		com.liferay.portal.kernel.model.Portlet portlet =
 			_portletLocalService.getPortletById(
@@ -457,6 +616,61 @@ public class AssetPublisherDisplayContextTest {
 
 		return _mockLiferayPortletRenderRequest.getAttribute(
 			AssetPublisherWebKeys.ASSET_PUBLISHER_DISPLAY_CONTEXT);
+	}
+
+	private long[] _getGroupIds(String className, JSONArray jsonArray) {
+		long classNameId = _portal.getClassNameId(className);
+
+		for (int i = 0; i < jsonArray.length(); i++) {
+			JSONObject jsonObject = jsonArray.getJSONObject(i);
+
+			if (jsonObject.getLong("classNameId") == classNameId) {
+				return JSONUtil.toLongArray(
+					jsonObject.getJSONArray("groupIds"));
+			}
+		}
+
+		return null;
+	}
+
+	private PortletPreferences _getPortletPreferences(
+			AssetEntry assetEntry, AssetEntry audienceAssetEntry,
+			String audienceEntryERC)
+		throws Exception {
+
+		ServiceContext serviceContext =
+			ServiceContextTestUtil.getServiceContext(
+				_group.getGroupId(), TestPropsValues.getUserId());
+
+		AssetListEntry assetListEntry =
+			_assetListEntryLocalService.addAssetListEntry(
+				null, TestPropsValues.getUserId(), _group.getGroupId(),
+				RandomTestUtil.randomString(),
+				AssetListEntryTypeConstants.TYPE_MANUAL, serviceContext);
+
+		_assetListEntryLocalService.addAssetEntrySelection(
+			assetListEntry.getAssetListEntryId(), assetEntry.getEntryId(),
+			SegmentsEntryConstants.ID_DEFAULT, serviceContext);
+
+		_assetListEntryAudienceEntryRelLocalService.
+			addAssetListEntryAudienceEntryRel(
+				TestPropsValues.getUserId(), _group.getGroupId(),
+				assetListEntry.getAssetListEntryId(), audienceEntryERC, 0, null,
+				serviceContext);
+
+		_assetListEntryLocalService.addAssetEntrySelections(
+			assetListEntry.getAssetListEntryId(),
+			new long[] {audienceAssetEntry.getEntryId()}, audienceEntryERC,
+			serviceContext);
+
+		PortletPreferences portletPreferences = new PortletPreferencesImpl();
+
+		portletPreferences.setValue(
+			"assetListEntryExternalReferenceCode",
+			assetListEntry.getExternalReferenceCode());
+		portletPreferences.setValue("selectionStyle", "asset-list");
+
+		return portletPreferences;
 	}
 
 	private String _getPortletURLString() throws Exception {
@@ -499,6 +713,21 @@ public class AssetPublisherDisplayContextTest {
 		themeDisplay.setUser(TestPropsValues.getUser());
 
 		return themeDisplay;
+	}
+
+	private void _setStagedPortlet(String portletId, boolean staged)
+		throws Exception {
+
+		_group = _groupLocalService.getGroup(_group.getGroupId());
+
+		UnicodeProperties typeSettingsUnicodeProperties =
+			_group.getTypeSettingsProperties();
+
+		typeSettingsUnicodeProperties.setProperty(
+			StagingUtil.getStagedPortletId(portletId), String.valueOf(staged));
+
+		_group = _groupLocalService.updateGroup(
+			_group.getGroupId(), typeSettingsUnicodeProperties.toString());
 	}
 
 	private List<AssetEntry> _testGetAssetEntryResults(
@@ -549,6 +778,35 @@ public class AssetPublisherDisplayContextTest {
 		}
 	}
 
+	private void _testGetPortletURLWithNestedRedirect() throws Exception {
+		PortletPreferences portletPreferences = new PortletPreferencesImpl();
+
+		portletPreferences.setValue("paginationType", "regular");
+
+		Object assetPublisherDisplayContext = _getAssetPublisherDisplayContext(
+			LayoutTestUtil.addTypePortletLayout(_group), portletPreferences);
+
+		String currentURL =
+			"/web/" + RandomTestUtil.randomString() + "?param=value";
+		String previousRedirect = URLCodec.encodeURL(
+			StringBundler.concat(
+				"/web/", RandomTestUtil.randomString(), "?redirect=",
+				URLCodec.encodeURL("/web/" + RandomTestUtil.randomString())));
+
+		_mockLiferayPortletRenderRequest.setAttribute(
+			WebKeys.CURRENT_URL,
+			StringBundler.concat(
+				currentURL, "&redirect=", previousRedirect, "&_",
+				AssetPublisherPortletKeys.ASSET_PUBLISHER, "_INSTANCE_",
+				RandomTestUtil.randomString(), "_redirect=", previousRedirect));
+
+		MockLiferayPortletURL mockLiferayPortletURL = ReflectionTestUtil.invoke(
+			assetPublisherDisplayContext, "getPortletURL", new Class<?>[0]);
+
+		Assert.assertEquals(
+			currentURL, mockLiferayPortletURL.getParameter("redirect"));
+	}
+
 	private static Configuration _assetPublisherWebConfiguration;
 
 	@Inject
@@ -558,7 +816,20 @@ public class AssetPublisherDisplayContextTest {
 	private AssetEntryLocalService _assetEntryLocalService;
 
 	@Inject
+	private AssetListEntryAudienceEntryRelLocalService
+		_assetListEntryAudienceEntryRelLocalService;
+
+	@Inject
+	private AssetListEntryLocalService _assetListEntryLocalService;
+
+	@Inject
 	private AssetVocabularyLocalService _assetVocabularyLocalService;
+
+	@Inject
+	private AudiencesEntryLocalService _audiencesEntryLocalService;
+
+	@Inject
+	private BlogsEntryLocalService _blogsEntryLocalService;
 
 	private Company _company;
 
@@ -569,7 +840,19 @@ public class AssetPublisherDisplayContextTest {
 	private ConfigurationAdmin _configurationAdmin;
 
 	@DeleteAfterTestRun
+	private DepotEntry _depotEntry;
+
+	@Inject
+	private DepotEntryGroupRelLocalService _depotEntryGroupRelLocalService;
+
+	@Inject
+	private DepotEntryLocalService _depotEntryLocalService;
+
+	@DeleteAfterTestRun
 	private Group _group;
+
+	@Inject
+	private GroupLocalService _groupLocalService;
 
 	@Inject
 	private LayoutLocalService _layoutLocalService;

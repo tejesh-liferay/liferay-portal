@@ -49,6 +49,7 @@ import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
+import com.liferay.portal.kernel.util.ContentTypes;
 import com.liferay.portal.kernel.util.LinkedHashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.MapUtil;
@@ -535,12 +536,12 @@ public class EvaluateLayoutStructureRulesStrutsActionTest {
 				fieldValues, layoutStructureRuleIds, user),
 			mockHttpServletResponse);
 
+		Assert.assertEquals(
+			ContentTypes.APPLICATION_JSON,
+			mockHttpServletResponse.getContentType());
+
 		JSONArray actualJSONArray = _jsonFactory.createJSONArray(
 			mockHttpServletResponse.getContentAsString());
-
-		Assert.assertEquals(
-			actualJSONArray.toString(), expectedJSONArray.length(),
-			actualJSONArray.length());
 
 		for (int i = 0; i < expectedJSONArray.length(); i++) {
 			JSONObject jsonObject = expectedJSONArray.getJSONObject(i);
@@ -553,6 +554,10 @@ public class EvaluateLayoutStructureRulesStrutsActionTest {
 				jsonObject.getString("itemId"),
 				actualJSONObject.getString("itemId"));
 		}
+
+		Assert.assertEquals(
+			actualJSONArray.toString(), expectedJSONArray.length(),
+			actualJSONArray.length());
 	}
 
 	private Layout _draftLayout;

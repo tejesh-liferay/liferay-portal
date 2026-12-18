@@ -16,11 +16,16 @@ portletDisplay.setShowBackIcon(true);
 portletDisplay.setURLBack(fragmentEntryLinkDisplayContext.getRedirect());
 portletDisplay.setURLBackTitle(portletDisplay.getPortletDisplayName());
 
-renderResponse.setTitle(LanguageUtil.format(request, "usages-and-propagation-x", fragmentEntry.getName()));
+String title = fragmentEntry.getName();
+
+if (fragmentEntryLinkDisplayContext.isGroupUsages()) {
+	title = StringBundler.concat(title, " - ", fragmentEntryLinkDisplayContext.getGroupName());
+}
+
+renderResponse.setTitle(LanguageUtil.format(request, "usages-and-propagation-x", title));
 %>
 
 <clay:container-fluid
-	cssClass="container-form-lg"
 	size="xxxl"
 >
 	<clay:row>
@@ -83,32 +88,71 @@ renderResponse.setTitle(LanguageUtil.format(request, "usages-and-propagation-x",
 					>
 						<liferay-ui:search-container-row
 							className="com.liferay.fragment.model.FragmentEntryLink"
-							keyProperty="fragmentEntryLinkId"
+							keyPropertyName="fragmentEntryLinkId"
 							modelVar="fragmentEntryLink"
 						>
 							<liferay-ui:search-container-column-text
+								cssClass="table-cell-expand table-cell-minw-200"
 								name="name"
 								value="<%= HtmlUtil.escape(fragmentEntryLinkDisplayContext.getFragmentEntryLinkName(fragmentEntryLink)) %>"
 							/>
 
 							<liferay-ui:search-container-column-text
+								cssClass="table-cell-expand-small table-cell-minw-150"
 								name="type"
 								translate="<%= true %>"
 								value="<%= fragmentEntryLinkDisplayContext.getFragmentEntryLinkTypeLabel(fragmentEntryLink) %>"
 							/>
 
 							<liferay-ui:search-container-column-text
+								cssClass="table-cell-expand-smallest table-cell-minw-150"
 								name="using"
 							>
-								<span class="label <%= fragmentEntryLink.isLatestVersion() ? "label-success" : "label-info" %>">
+								<span class="label <%= fragmentEntryLink.isLatestVersion() ? "label-success" : "label-info" %> text-nowrap">
 									<liferay-ui:message key='<%= fragmentEntryLink.isLatestVersion() ? "latest-version" : "a-previous-version" %>' />
 								</span>
 							</liferay-ui:search-container-column-text>
 
 							<liferay-ui:search-container-column-date
+								cssClass="table-cell-expand-smallest table-cell-minw-150"
 								name="last-propagation"
 								value="<%= fragmentEntryLink.getLastPropagationDate() %>"
 							/>
+
+							<liferay-ui:search-container-column-text
+								cssClass="table-cell-expand-smallest table-column-text-center"
+							>
+
+								<%
+								String previewURL = fragmentEntryLinkDisplayContext.getFragmentEntryLinkPreviewURL(fragmentEntryLink);
+								String viewLabel = LanguageUtil.format(request, "view-x", LanguageUtil.get(request, fragmentEntryLinkDisplayContext.getFragmentEntryLinkTypeLabel(fragmentEntryLink)), false);
+								%>
+
+								<c:choose>
+									<c:when test="<%= previewURL != null %>">
+										<clay:link
+											aria-label="<%= viewLabel %>"
+											cssClass="lfr-portal-tooltip"
+											displayType="secondary"
+											href="<%= previewURL %>"
+											icon="view"
+											monospaced="<%= true %>"
+											title="<%= viewLabel %>"
+										/>
+									</c:when>
+									<c:otherwise>
+										<span class="d-inline-block lfr-portal-tooltip" title="<%= LanguageUtil.get(request, "no-preview-available") %>">
+											<clay:button
+												aria-label='<%= LanguageUtil.get(request, "no-preview-available") %>'
+												disabled="<%= true %>"
+												displayType="unstyled"
+												icon="view"
+												monospaced="<%= true %>"
+											/>
+										</span>
+									</c:otherwise>
+								</c:choose>
+							</liferay-ui:search-container-column-text>
 						</liferay-ui:search-container-row>
 
 						<liferay-ui:search-iterator

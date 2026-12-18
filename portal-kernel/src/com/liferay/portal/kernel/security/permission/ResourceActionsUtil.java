@@ -9,7 +9,6 @@ import com.liferay.portal.kernel.exception.ResourceActionsException;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Portlet;
 import com.liferay.portal.kernel.model.Role;
-import com.liferay.portal.kernel.xml.Document;
 
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -22,10 +21,6 @@ import java.util.Locale;
  */
 public class ResourceActionsUtil {
 
-	public static void check(String portletName) {
-		_resourceActions.check(portletName);
-	}
-
 	public static String getAction(
 		HttpServletRequest httpServletRequest, String action) {
 
@@ -34,6 +29,10 @@ public class ResourceActionsUtil {
 
 	public static String getAction(Locale locale, String action) {
 		return _resourceActions.getAction(locale, action);
+	}
+
+	public static String getCompositeModelMainName(String compositeModelName) {
+		return _resourceActions.getCompositeModelMainName(compositeModelName);
 	}
 
 	public static String getCompositeModelName(String... classNames) {
@@ -188,42 +187,11 @@ public class ResourceActionsUtil {
 		_resourceActions.populateModelResources(classLoader, sources);
 	}
 
-	public static void populateModelResources(
-			ClassLoader classLoader, String[] sources,
-			boolean checkResourceActions)
-		throws ResourceActionsException {
-
-		_resourceActions.populateModelResources(
-			classLoader, sources, checkResourceActions);
-	}
-
-	public static void populateModelResources(Document document)
-		throws ResourceActionsException {
-
-		_resourceActions.populateModelResources(document);
-	}
-
 	public static void populatePortletResource(
 			Portlet portlet, ClassLoader classLoader, String... sources)
 		throws ResourceActionsException {
 
 		_resourceActions.populatePortletResource(portlet, classLoader, sources);
-	}
-
-	public static void populatePortletResources(
-			ClassLoader classLoader, String... sources)
-		throws ResourceActionsException {
-
-		_resourceActions.populatePortletResources(classLoader, sources);
-	}
-
-	public static void populatePortletResources(
-			ClassLoader classLoader, String[] sources,
-			boolean checkResourceActions)
-		throws ResourceActionsException {
-
-		_resourceActions.populatePortletResources(
-			classLoader, sources, checkResourceActions);
 	}
 
 	public void setResourceActions(ResourceActions resourceActions) {

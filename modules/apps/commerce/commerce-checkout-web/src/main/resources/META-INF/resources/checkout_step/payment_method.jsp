@@ -12,7 +12,7 @@ PaymentMethodCheckoutStepDisplayContext paymentMethodCheckoutStepDisplayContext 
 
 List<CommercePaymentMethodGroupRel> commercePaymentMethodGroupRels = paymentMethodCheckoutStepDisplayContext.getCommercePaymentMethodGroupRels();
 
-String commercePaymentMethodKey = BeanParamUtil.getString(paymentMethodCheckoutStepDisplayContext.getCommerceOrder(), request, "commercePaymentMethodKey");
+String commercePaymentMethodKey = BeanParamUtil.getString(paymentMethodCheckoutStepDisplayContext.getCommerceOrder(), request, "commercePaymentMethodKey", CommerceOrder::getCommercePaymentMethodKey);
 %>
 
 <div id="commerce-payment-methods-container">
@@ -47,7 +47,7 @@ String commercePaymentMethodKey = BeanParamUtil.getString(paymentMethodCheckoutS
 
 					<li class="commerce-payment-types list-group-item list-group-item-flex">
 						<div class="autofit-col autofit-col-expand">
-							<aui:input checked="<%= commercePaymentMethodKey.equals(commercePaymentMethodGroupRel.getPaymentIntegrationKey()) %>" label="<%= commercePaymentMethodGroupRel.getName(locale) %>" name="commercePaymentMethodKey" type="radio" value="<%= commercePaymentMethodGroupRel.getPaymentIntegrationKey() %>" />
+							<aui:input checked="<%= commercePaymentMethodKey.equals(commercePaymentMethodGroupRel.getPaymentIntegrationKey()) %>" label="<%= HtmlUtil.escape(commercePaymentMethodGroupRel.getName(locale)) %>" name="commercePaymentMethodKey" type="radio" value="<%= commercePaymentMethodGroupRel.getPaymentIntegrationKey() %>" />
 						</div>
 
 						<%

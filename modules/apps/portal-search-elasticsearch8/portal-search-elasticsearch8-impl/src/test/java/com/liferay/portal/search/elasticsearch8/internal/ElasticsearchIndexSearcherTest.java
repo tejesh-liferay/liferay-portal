@@ -20,10 +20,8 @@ import com.liferay.portal.search.engine.adapter.SearchEngineAdapter;
 import com.liferay.portal.search.engine.adapter.search.SearchSearchRequest;
 import com.liferay.portal.search.engine.adapter.search.SearchSearchResponse;
 import com.liferay.portal.search.index.IndexNameBuilder;
-import com.liferay.portal.search.internal.legacy.searcher.SearchRequestBuilderFactoryImpl;
-import com.liferay.portal.search.internal.legacy.searcher.SearchResponseBuilderFactoryImpl;
-import com.liferay.portal.search.legacy.searcher.SearchRequestBuilderFactory;
 import com.liferay.portal.search.searcher.SearchRequest;
+import com.liferay.portal.search.searcher.SearchRequestBuilder;
 import com.liferay.portal.search.test.util.indexing.DocumentFixture;
 import com.liferay.portal.test.rule.LiferayUnitTestRule;
 
@@ -53,20 +51,22 @@ public class ElasticsearchIndexSearcherTest {
 	public void setUp() {
 		_documentFixture.setUp();
 
-		SearchRequestBuilderFactory searchRequestBuilderFactory =
-			new SearchRequestBuilderFactoryImpl();
-
 		_indexNameBuilder = _createIndexNameBuilder();
 
 		_elasticsearchIndexSearcher = _createElasticsearchIndexSearcher(
-			_indexNameBuilder, searchRequestBuilderFactory);
-
-		_searchRequestBuilderFactory = searchRequestBuilderFactory;
+			_indexNameBuilder);
 	}
 
 	@After
 	public void tearDown() {
 		_documentFixture.tearDown();
+	}
+
+	@Test
+	public void testFacetSampleSize() {
+		_assertFacetSampleSize(1000, 1000);
+		_assertFacetSampleSize(50000, 50000);
+		_assertFacetSampleSize(null, null);
 	}
 
 	@Test
@@ -83,7 +83,7 @@ public class ElasticsearchIndexSearcherTest {
 		searchContext.setAttribute(
 			SearchContextAttributes.ATTRIBUTE_KEY_LUCENE_SYNTAX, Boolean.TRUE);
 
-		SearchRequest searchRequest = _searchRequestBuilderFactory.builder(
+		SearchRequest searchRequest = new SearchRequestBuilder(
 			searchContext
 		).build();
 
@@ -154,6 +154,31 @@ public class ElasticsearchIndexSearcherTest {
 	@Test
 	public void testTrackTotalHitsLimitZero() {
 		_assertTrackTotalHitsLimit(0, 0);
+	}
+
+	private void _assertFacetSampleSize(
+		Integer expectedFacetSampleSize, Integer facetSampleSize) {
+
+		Mockito.when(
+			_elasticsearchConfigurationWrapper.trackTotalHitsLimit()
+		).thenReturn(
+			11000
+		);
+
+		SearchContext searchContext = new SearchContext();
+
+		SearchRequest searchRequest = new SearchRequestBuilder(
+			searchContext
+		).facetSampleSize(
+			facetSampleSize
+		).build();
+
+		SearchSearchRequest searchSearchRequest =
+			_elasticsearchIndexSearcher.createSearchSearchRequest(
+				searchRequest, searchContext, Mockito.mock(Query.class));
+
+		Assert.assertEquals(
+			expectedFacetSampleSize, searchSearchRequest.getFacetSampleSize());
 	}
 
 	private void _assertSearchPastLastPage(
@@ -227,7 +252,7 @@ public class ElasticsearchIndexSearcherTest {
 
 		SearchContext searchContext = new SearchContext();
 
-		SearchRequest searchRequest = _searchRequestBuilderFactory.builder(
+		SearchRequest searchRequest = new SearchRequestBuilder(
 			searchContext
 		).trackTotalHitsLimit(
 			trackTotalHitsLimit
@@ -243,8 +268,7 @@ public class ElasticsearchIndexSearcherTest {
 	}
 
 	private ElasticsearchIndexSearcher _createElasticsearchIndexSearcher(
-		IndexNameBuilder indexNameBuilder,
-		SearchRequestBuilderFactory searchRequestBuilderFactory) {
+		IndexNameBuilder indexNameBuilder) {
 
 		ElasticsearchIndexSearcher elasticsearchIndexSearcher =
 			new ElasticsearchIndexSearcher();
@@ -257,12 +281,6 @@ public class ElasticsearchIndexSearcherTest {
 		ReflectionTestUtil.setFieldValue(
 			elasticsearchIndexSearcher, "_searchEngineAdapter",
 			_searchEngineAdapter);
-		ReflectionTestUtil.setFieldValue(
-			elasticsearchIndexSearcher, "_searchResponseBuilderFactory",
-			new SearchResponseBuilderFactoryImpl());
-		ReflectionTestUtil.setFieldValue(
-			elasticsearchIndexSearcher, "_searchRequestBuilderFactory",
-			searchRequestBuilderFactory);
 
 		return elasticsearchIndexSearcher;
 	}
@@ -311,6 +329,5 @@ public class ElasticsearchIndexSearcherTest {
 	private IndexNameBuilder _indexNameBuilder;
 	private final SearchEngineAdapter _searchEngineAdapter = Mockito.mock(
 		SearchEngineAdapter.class);
-	private SearchRequestBuilderFactory _searchRequestBuilderFactory;
 
 }

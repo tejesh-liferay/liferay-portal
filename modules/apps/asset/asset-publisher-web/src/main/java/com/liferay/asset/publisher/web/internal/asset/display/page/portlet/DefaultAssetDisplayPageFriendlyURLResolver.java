@@ -386,7 +386,7 @@ public class DefaultAssetDisplayPageFriendlyURLResolver
 			return StringPool.BLANK;
 		}
 
-		String ddmTemplateKey = paths.get(paths.size() - 1);
+		String ddmTemplateKey = paths.getLast();
 
 		DDMTemplate ddmTemplate = _ddmTemplateLocalService.fetchTemplate(
 			groupId, _portal.getClassNameId(DDMStructure.class), ddmTemplateKey,
@@ -412,7 +412,7 @@ public class DefaultAssetDisplayPageFriendlyURLResolver
 			return 0;
 		}
 
-		return GetterUtil.getLong(paths.get(paths.size() - 1));
+		return GetterUtil.getLong(paths.getLast());
 	}
 
 	private JournalArticle _getJournalArticle(
@@ -453,8 +453,8 @@ public class DefaultAssetDisplayPageFriendlyURLResolver
 			if ((journalArticle != null) &&
 				!GetterUtil.getBoolean(
 					WorkflowPermissionUtil.hasPermission(
-						permissionChecker, groupId,
-						"com.liferay.journal.model.JournalArticle",
+						permissionChecker, journalArticle.getCompanyId(),
+						groupId, "com.liferay.journal.model.JournalArticle",
 						journalArticle.getId(), ActionKeys.VIEW))) {
 
 				throw new PrincipalException();
@@ -502,8 +502,8 @@ public class DefaultAssetDisplayPageFriendlyURLResolver
 
 			if (!GetterUtil.getBoolean(
 					WorkflowPermissionUtil.hasPermission(
-						permissionChecker, groupId,
-						"com.liferay.journal.model.JournalArticle",
+						permissionChecker, journalArticle.getCompanyId(),
+						groupId, "com.liferay.journal.model.JournalArticle",
 						journalArticle.getId(), ActionKeys.VIEW))) {
 
 				throw new PrincipalException();
@@ -573,7 +573,7 @@ public class DefaultAssetDisplayPageFriendlyURLResolver
 			return 0;
 		}
 
-		String lastPath = paths.get(paths.size() - 1);
+		String lastPath = paths.getLast();
 
 		List<String> numbers = StringUtil.split(lastPath, CharPool.PERIOD);
 

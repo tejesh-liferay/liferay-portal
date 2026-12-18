@@ -8,9 +8,9 @@ package com.liferay.portal.workflow.metrics.internal.search.index;
 import com.liferay.portal.kernel.model.Role;
 import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.search.Field;
+import com.liferay.portal.kernel.search.IndexWriterHelperUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.ListUtil;
-import com.liferay.portal.kernel.util.PortalRunMode;
 import com.liferay.portal.kernel.util.StringUtil;
 import com.liferay.portal.search.document.Document;
 import com.liferay.portal.search.document.DocumentBuilder;
@@ -160,10 +160,9 @@ public class TaskWorkflowMetricsIndexerImpl
 
 				UpdateDocumentRequest updateDocumentRequest =
 					new UpdateDocumentRequest(
-						WorkflowMetricsIndex.getIndexName(
-							_indexNameBuilder,
-							WorkflowMetricsIndexNameConstants.SUFFIX_INSTANCE,
-							addTaskRequest.getCompanyId()),
+						WorkflowMetricsIndexUtil.getIndexName(
+							addTaskRequest.getCompanyId(), _indexNameBuilder,
+							WorkflowMetricsIndexNameConstants.SUFFIX_INSTANCE),
 						WorkflowMetricsIndexerUtil.digest(
 							WorkflowMetricsIndexTypeConstants.INSTANCE_TYPE,
 							addTaskRequest.getCompanyId(),
@@ -197,10 +196,8 @@ public class TaskWorkflowMetricsIndexerImpl
 						).build());
 
 				updateDocumentRequest.setScriptedUpsert(true);
-
-				if (PortalRunMode.isTestMode()) {
-					updateDocumentRequest.setRefresh(true);
-				}
+				updateDocumentRequest.setRefresh(
+					IndexWriterHelperUtil.isIndexCommitImmediately());
 
 				searchEngineAdapter.execute(updateDocumentRequest);
 			});
@@ -292,9 +289,9 @@ public class TaskWorkflowMetricsIndexerImpl
 
 	@Override
 	public String getIndexName(long companyId) {
-		return WorkflowMetricsIndex.getIndexName(
-			_indexNameBuilder, WorkflowMetricsIndexNameConstants.SUFFIX_TASK,
-			companyId);
+		return WorkflowMetricsIndexUtil.getIndexName(
+			companyId, _indexNameBuilder,
+			WorkflowMetricsIndexNameConstants.SUFFIX_TASK);
 	}
 
 	@Override
@@ -406,10 +403,9 @@ public class TaskWorkflowMetricsIndexerImpl
 							QueriesUtil.term(
 								"tasks.taskId", updateTaskRequest.getTaskId())),
 						scriptBuilder.build(),
-						WorkflowMetricsIndex.getIndexName(
-							_indexNameBuilder,
-							WorkflowMetricsIndexNameConstants.SUFFIX_INSTANCE,
-							updateTaskRequest.getCompanyId()));
+						WorkflowMetricsIndexUtil.getIndexName(
+							updateTaskRequest.getCompanyId(), _indexNameBuilder,
+							WorkflowMetricsIndexNameConstants.SUFFIX_INSTANCE));
 
 				updateByQueryDocumentRequest.setProceedOnConflicts(true);
 
@@ -444,10 +440,9 @@ public class TaskWorkflowMetricsIndexerImpl
 				).scriptType(
 					ScriptType.INLINE
 				).build(),
-				WorkflowMetricsIndex.getIndexName(
-					_indexNameBuilder,
-					WorkflowMetricsIndexNameConstants.SUFFIX_INSTANCE,
-					companyId));
+				WorkflowMetricsIndexUtil.getIndexName(
+					companyId, _indexNameBuilder,
+					WorkflowMetricsIndexNameConstants.SUFFIX_INSTANCE));
 
 		updateByQueryDocumentRequest.setProceedOnConflicts(true);
 

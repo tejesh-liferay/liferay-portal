@@ -10,6 +10,7 @@ import com.liferay.info.field.InfoField;
 import com.liferay.info.field.InfoFieldSet;
 import com.liferay.info.field.type.ActionInfoFieldType;
 import com.liferay.info.field.type.ImageInfoFieldType;
+import com.liferay.info.field.type.InfoFieldType;
 import com.liferay.info.field.type.RelationshipInfoFieldType;
 import com.liferay.info.field.type.TextInfoFieldType;
 import com.liferay.info.field.type.URLInfoFieldType;
@@ -37,6 +38,7 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.feature.flag.FeatureFlagManagerUtil;
 import com.liferay.portal.kernel.log.Log;
 import com.liferay.portal.kernel.log.LogFactoryUtil;
+import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.template.info.item.provider.TemplateInfoItemFieldSetProvider;
@@ -45,6 +47,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -80,6 +83,9 @@ public class ObjectEntryInfoItemFormProviderUtil {
 				objectDefinitionId, objectDefinitionLocalService);
 		}
 
+		List<ObjectRelationship> objectRelationships = _getObjectRelationships(
+			objectDefinitionId, objectRelationshipLocalService);
+
 		return InfoForm.builder(
 		).infoFieldSetEntry(
 			basicInformationInfoFieldSet
@@ -101,7 +107,8 @@ public class ObjectEntryInfoItemFormProviderUtil {
 							currentObjectDefinition,
 							objectDefinitionLocalService,
 							objectFieldInfoFieldConverter,
-							objectRelationshipLocalService, null));
+							objectRelationshipLocalService, objectRelationships,
+							null));
 				}
 			}
 		).infoFieldSetEntry(
@@ -125,81 +132,29 @@ public class ObjectEntryInfoItemFormProviderUtil {
 					unsafeConsumer.accept(
 						InfoFieldSet.builder(
 						).infoFieldSetEntry(
-							InfoField.builder(
-							).infoFieldType(
-								URLInfoFieldType.INSTANCE
-							).namespace(
-								ObjectField.class.getSimpleName()
-							).name(
-								objectField.getObjectFieldId() + "#downloadURL"
-							).labelInfoLocalizedValue(
-								InfoLocalizedValue.localize(
-									ObjectEntryInfoItemFields.class,
-									"download-url")
-							).build()
+							_getAttachmentInfoField(
+								URLInfoFieldType.INSTANCE, "download-url",
+								"downloadURL", objectField)
 						).infoFieldSetEntry(
-							InfoField.builder(
-							).infoFieldType(
-								TextInfoFieldType.INSTANCE
-							).namespace(
-								ObjectField.class.getSimpleName()
-							).name(
-								objectField.getObjectFieldId() + "#fileName"
-							).labelInfoLocalizedValue(
-								InfoLocalizedValue.localize(
-									ObjectEntryInfoItemFields.class,
-									"file-name")
-							).build()
+							_getAttachmentInfoField(
+								TextInfoFieldType.INSTANCE, "file-name",
+								"fileName", objectField)
 						).infoFieldSetEntry(
-							InfoField.builder(
-							).infoFieldType(
-								ImageInfoFieldType.INSTANCE
-							).namespace(
-								ObjectField.class.getSimpleName()
-							).name(
-								objectField.getObjectFieldId() + "#fileURL"
-							).labelInfoLocalizedValue(
-								InfoLocalizedValue.localize(
-									ObjectEntryInfoItemFields.class, "file-url")
-							).build()
+							_getAttachmentInfoField(
+								ImageInfoFieldType.INSTANCE, "file-url",
+								"fileURL", objectField)
 						).infoFieldSetEntry(
-							InfoField.builder(
-							).infoFieldType(
-								TextInfoFieldType.INSTANCE
-							).namespace(
-								ObjectField.class.getSimpleName()
-							).name(
-								objectField.getObjectFieldId() + "#mimeType"
-							).labelInfoLocalizedValue(
-								InfoLocalizedValue.localize(
-									ObjectEntryInfoItemFields.class,
-									"mime-type")
-							).build()
+							_getAttachmentInfoField(
+								TextInfoFieldType.INSTANCE, "mime-type",
+								"mimeType", objectField)
 						).infoFieldSetEntry(
-							InfoField.builder(
-							).infoFieldType(
-								ImageInfoFieldType.INSTANCE
-							).namespace(
-								ObjectField.class.getSimpleName()
-							).name(
-								objectField.getObjectFieldId() + "#previewURL"
-							).labelInfoLocalizedValue(
-								InfoLocalizedValue.localize(
-									ObjectEntryInfoItemFields.class,
-									"preview-url")
-							).build()
+							_getAttachmentInfoField(
+								ImageInfoFieldType.INSTANCE, "preview-url",
+								"previewURL", objectField)
 						).infoFieldSetEntry(
-							InfoField.builder(
-							).infoFieldType(
-								TextInfoFieldType.INSTANCE
-							).namespace(
-								ObjectField.class.getSimpleName()
-							).name(
-								objectField.getObjectFieldId() + "#size"
-							).labelInfoLocalizedValue(
-								InfoLocalizedValue.localize(
-									ObjectEntryInfoItemFields.class, "size")
-							).build()
+							_getAttachmentInfoField(
+								TextInfoFieldType.INSTANCE, "size", "size",
+								objectField)
 						).labelInfoLocalizedValue(
 							InfoLocalizedValue.<String>builder(
 							).defaultLocale(
@@ -216,9 +171,7 @@ public class ObjectEntryInfoItemFormProviderUtil {
 		).infoFieldSetEntry(
 			unsafeConsumer -> {
 				for (ObjectRelationship objectRelationship :
-						objectRelationshipLocalService.getObjectRelationships(
-							objectDefinitionId,
-							ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+						objectRelationships) {
 
 					if (!FeatureFlagManagerUtil.isEnabled(
 							objectDefinition.getCompanyId(), "LPD-60546")) {
@@ -273,7 +226,11 @@ public class ObjectEntryInfoItemFormProviderUtil {
 							relatedObjectDefinition,
 							objectDefinitionLocalService,
 							objectFieldInfoFieldConverter,
-							objectRelationshipLocalService, objectDefinition));
+							objectRelationshipLocalService,
+							_getObjectRelationships(
+								relatedObjectDefinition.getObjectDefinitionId(),
+								objectRelationshipLocalService),
+							objectDefinition));
 				}
 			}
 		).infoFieldSetEntry(
@@ -331,6 +288,24 @@ public class ObjectEntryInfoItemFormProviderUtil {
 		).build();
 	}
 
+	private static <T extends InfoFieldType> InfoField<T>
+		_getAttachmentInfoField(
+			T infoFieldType, String labelKey, String name,
+			ObjectField objectField) {
+
+		return InfoField.builder(
+		).infoFieldType(
+			infoFieldType
+		).namespace(
+			ObjectField.class.getSimpleName()
+		).name(
+			objectField.getObjectFieldId() + StringPool.POUND + name
+		).labelInfoLocalizedValue(
+			InfoLocalizedValue.localize(
+				ObjectEntryInfoItemFields.class, labelKey)
+		).build();
+	}
+
 	private static InfoFieldSet _getInfoFieldSet(
 		Set<Long> ancestorObjectDefinitionIds, boolean editable,
 		boolean friendlyURL, Map<Locale, String> labelMap, String name,
@@ -338,6 +313,7 @@ public class ObjectEntryInfoItemFormProviderUtil {
 		ObjectDefinitionLocalService objectDefinitionLocalService,
 		ObjectFieldInfoFieldConverter objectFieldInfoFieldConverter,
 		ObjectRelationshipLocalService objectRelationshipLocalService,
+		List<ObjectRelationship> oneToManyObjectRelationships,
 		ObjectDefinition parentObjectDefinition) {
 
 		return InfoFieldSet.builder(
@@ -357,9 +333,8 @@ public class ObjectEntryInfoItemFormProviderUtil {
 							objectField.getRelationshipType())) {
 
 						ObjectRelationship objectRelationship =
-							objectRelationshipLocalService.
-								fetchObjectRelationshipByObjectFieldId2(
-									objectField.getObjectFieldId());
+							objectFieldBag.getObjectRelationship(
+								objectField.getObjectFieldId());
 
 						if (objectRelationship.isEdge() ||
 							((parentObjectDefinition != null) &&
@@ -409,11 +384,13 @@ public class ObjectEntryInfoItemFormProviderUtil {
 									DELETION_TYPE_DISASSOCIATE,
 								false)) {
 
-					if (objectRelationship.compareType(
+					if (!objectRelationship.compareType(
 							ObjectRelationshipConstants.TYPE_MANY_TO_MANY)) {
 
-						objectRelationships.add(objectRelationship);
+						continue;
 					}
+
+					objectRelationships.add(objectRelationship);
 				}
 
 				for (ObjectRelationship objectRelationship :
@@ -456,9 +433,7 @@ public class ObjectEntryInfoItemFormProviderUtil {
 					objectDefinition.getObjectDefinitionId());
 
 				for (ObjectRelationship objectRelationship :
-						objectRelationshipLocalService.getObjectRelationships(
-							objectDefinition.getObjectDefinitionId(),
-							ObjectRelationshipConstants.TYPE_ONE_TO_MANY)) {
+						oneToManyObjectRelationships) {
 
 					if (objectRelationship.isSelf() ||
 						objectDefinitionIds.contains(
@@ -525,7 +500,11 @@ public class ObjectEntryInfoItemFormProviderUtil {
 							relatedObjectDefinition,
 							objectDefinitionLocalService,
 							objectFieldInfoFieldConverter,
-							objectRelationshipLocalService, objectDefinition));
+							objectRelationshipLocalService,
+							_getObjectRelationships(
+								relatedObjectDefinition.getObjectDefinitionId(),
+								objectRelationshipLocalService),
+							objectDefinition));
 				}
 			}
 		).labelInfoLocalizedValue(
@@ -559,6 +538,19 @@ public class ObjectEntryInfoItemFormProviderUtil {
 		}
 
 		return objectDefinition;
+	}
+
+	private static List<ObjectRelationship> _getObjectRelationships(
+		long objectDefinitionId,
+		ObjectRelationshipLocalService objectRelationshipLocalService) {
+
+		return ListUtil.concat(
+			objectRelationshipLocalService.getObjectRelationships(
+				objectDefinitionId,
+				ObjectRelationshipConstants.TYPE_ONE_TO_MANY),
+			objectRelationshipLocalService.getObjectRelationships(
+				objectDefinitionId,
+				ObjectRelationshipConstants.TYPE_ONE_TO_ONE));
 	}
 
 	private static final Log _log = LogFactoryUtil.getLog(

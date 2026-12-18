@@ -7,23 +7,19 @@ package com.liferay.portal.security.audit.wiring.internal.servlet.filter.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.petra.lang.SafeCloseable;
-import com.liferay.portal.configuration.test.util.CompanyConfigurationTemporarySwapper;
+import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.audit.AuditRequestContext;
 import com.liferay.portal.kernel.audit.AuditRequestContextThreadLocal;
-import com.liferay.portal.kernel.model.Company;
 import com.liferay.portal.kernel.security.auth.CompanyThreadLocal;
-import com.liferay.portal.kernel.service.CompanyLocalServiceUtil;
 import com.liferay.portal.kernel.servlet.HttpHeaders;
-import com.liferay.portal.kernel.servlet.LiferayFilter;
 import com.liferay.portal.kernel.servlet.filters.invoker.InvokerFilterChain;
+import com.liferay.portal.kernel.test.ReflectionTestUtil;
 import com.liferay.portal.kernel.test.rule.AggregateTestRule;
-import com.liferay.portal.kernel.test.util.CompanyTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
-import com.liferay.portal.kernel.util.HashMapDictionaryBuilder;
+import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.kernel.uuid.PortalUUIDUtil;
-import com.liferay.portal.security.audit.configuration.AuditConfiguration;
 import com.liferay.portal.test.rule.FeatureFlag;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
@@ -31,10 +27,12 @@ import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpSession;
 
+import java.lang.reflect.Field;
+
+import java.util.Objects;
+
 import org.junit.After;
-import org.junit.AfterClass;
 import org.junit.Assert;
-import org.junit.BeforeClass;
 import org.junit.ClassRule;
 import org.junit.Rule;
 import org.junit.Test;
@@ -55,160 +53,72 @@ public class AuditFilterTest {
 	public static final AggregateTestRule aggregateTestRule =
 		new LiferayIntegrationTestRule();
 
-	@BeforeClass
-	public static void setUpClass() throws Exception {
-		_company = CompanyTestUtil.addCompany();
-	}
-
-	@AfterClass
-	public static void tearDownClass() throws Exception {
-		CompanyLocalServiceUtil.deleteCompany(_company.getCompanyId());
-	}
-
 	@After
 	public void tearDown() throws Exception {
 		AuditRequestContextThreadLocal.removeAuditRequestContext();
 	}
 
-	@Test
-	public void testDoFilterCapturesAuditSessionIdWhenAuthenticated()
-		throws Exception {
-
-		MockHttpServletRequest mockHttpServletRequest =
-			new MockHttpServletRequest();
-
-		HttpSession httpSession = mockHttpServletRequest.getSession();
-
-		String auditSessionId = RandomTestUtil.randomString();
-
-		httpSession.setAttribute(WebKeys.AUDIT_SESSION_ID, auditSessionId);
-
-		httpSession.setAttribute(WebKeys.USER_ID, TestPropsValues.getUserId());
-
-		AuditRequestContext auditRequestContext = _testDoFilter(
-			mockHttpServletRequest);
-
-		Assert.assertEquals(auditSessionId, auditRequestContext.getSessionID());
-		Assert.assertNotEquals(
-			httpSession.getId(), auditRequestContext.getSessionID());
-	}
-
-	@Test
-	public void testDoFilterCapturesNoAuditSessionIdBeforeAuthentication()
-		throws Exception {
-
-		AuditRequestContext auditRequestContext = _testDoFilter(
-			new MockHttpServletRequest());
-
-		Assert.assertNotNull(auditRequestContext.getRequestURL());
-		Assert.assertNull(auditRequestContext.getSessionID());
-	}
-
-	@FeatureFlag(enable = false, value = "LPD-6417")
-	@Test
-	public void testDoFilterDoesNotResolveRequestIdWhenFeatureFlagIsDisabled()
-		throws Exception {
-
-		AuditRequestContext auditRequestContext = _testDoFilter(
-			PortalUUIDUtil.generate());
-
-		Assert.assertNull(auditRequestContext.getRequestId());
-		Assert.assertFalse(auditRequestContext.isRequestIdGenerated());
-	}
-
 	@FeatureFlag("LPD-6417")
 	@Test
-	public void testDoFilterResolvesRequestId() throws Exception {
-		AuditRequestContext auditRequestContext = _testDoFilter(
-			new MockHttpServletRequest());
-
-		Assert.assertNotNull(auditRequestContext.getRequestId());
-		Assert.assertTrue(auditRequestContext.isRequestIdGenerated());
-
-		auditRequestContext = _testDoFilter("invalid");
-
-		Assert.assertNotEquals("invalid", auditRequestContext.getRequestId());
-		Assert.assertNotNull(auditRequestContext.getRequestId());
-		Assert.assertTrue(auditRequestContext.isRequestIdGenerated());
-
-		String xRequestId = PortalUUIDUtil.generate();
-
-		auditRequestContext = _testDoFilter(xRequestId);
-
-		Assert.assertEquals(xRequestId, auditRequestContext.getRequestId());
-		Assert.assertFalse(auditRequestContext.isRequestIdGenerated());
+	public void testDoFilter() throws Exception {
+		_testDoFilterCapturesAuditSessionId();
+		_testDoFilterCapturesHttpMethod();
+		_testDoFilterCapturesUserAgent();
+		_testDoFilterResolvesRequestId();
+		_testDoFilterWhenAuditLogContextIsEnabled();
 	}
 
-	@FeatureFlag("LPD-6417")
-	@Test
-	public void testIsFilterEnabled() throws Exception {
-		try (CompanyConfigurationTemporarySwapper
-				companyConfigurationTemporarySwapper =
-					new CompanyConfigurationTemporarySwapper(
-						_company.getCompanyId(),
-						AuditConfiguration.class.getName(),
-						HashMapDictionaryBuilder.<String, Object>put(
-							"enabled", false
-						).build())) {
-
-			Assert.assertTrue(_isFilterEnabled(TestPropsValues.getCompanyId()));
-			Assert.assertFalse(_isFilterEnabled(_company.getCompanyId()));
-		}
-
-		try (CompanyConfigurationTemporarySwapper
-				companyConfigurationTemporarySwapper1 =
-					new CompanyConfigurationTemporarySwapper(
-						_company.getCompanyId(),
-						AuditConfiguration.class.getName(),
-						HashMapDictionaryBuilder.<String, Object>put(
-							"enabled", true
-						).build());
-			CompanyConfigurationTemporarySwapper
-				companyConfigurationTemporarySwapper2 =
-					new CompanyConfigurationTemporarySwapper(
-						TestPropsValues.getCompanyId(),
-						AuditConfiguration.class.getName(),
-						HashMapDictionaryBuilder.<String, Object>put(
-							"enabled", false
-						).build())) {
-
-			Assert.assertFalse(
-				_isFilterEnabled(TestPropsValues.getCompanyId()));
-			Assert.assertTrue(_isFilterEnabled(_company.getCompanyId()));
-		}
-	}
-
-	@FeatureFlag(enable = false, value = "LPD-6417")
-	@Test
-	public void testIsFilterEnabledWhenFeatureFlagIsDisabled()
+	private MockHttpServletResponse _testDoFilter(
+			boolean useIncomingXRequestId, String xRequestId)
 		throws Exception {
 
-		try (CompanyConfigurationTemporarySwapper
-				companyConfigurationTemporarySwapper =
-					new CompanyConfigurationTemporarySwapper(
-						_company.getCompanyId(),
-						AuditConfiguration.class.getName(),
-						HashMapDictionaryBuilder.<String, Object>put(
-							"enabled", false
-						).build())) {
+		MockHttpServletResponse mockHttpServletResponse =
+			new MockHttpServletResponse();
 
-			Assert.assertTrue(_isFilterEnabled(_company.getCompanyId()));
+		Field field = ReflectionTestUtil.getField(
+			_filter.getClass(), "_auditLogContextConfiguration");
+
+		Class<?> clazz = field.getType();
+
+		try (AutoCloseable autoCloseable =
+				ReflectionTestUtil.setFieldValueWithAutoCloseable(
+					_filter, "_auditLogContextConfiguration",
+					ProxyUtil.newProxyInstance(
+						clazz.getClassLoader(), new Class<?>[] {clazz},
+						(proxy, method, args) -> {
+							if (Objects.equals(
+									method.getName(),
+									"useIncomingXRequestId")) {
+
+								return useIncomingXRequestId;
+							}
+
+							return true;
+						}))) {
+
+			MockHttpServletRequest mockHttpServletRequest =
+				new MockHttpServletRequest();
+
+			mockHttpServletRequest.addHeader(
+				HttpHeaders.X_REQUEST_ID, xRequestId);
+
+			_testDoFilter(mockHttpServletRequest, mockHttpServletResponse);
 		}
-	}
 
-	private boolean _isFilterEnabled(long companyId) {
-		LiferayFilter liferayFilter = (LiferayFilter)_filter;
-
-		try (SafeCloseable safeCloseable =
-				CompanyThreadLocal.setCompanyIdWithSafeCloseable(companyId)) {
-
-			return liferayFilter.isFilterEnabled(
-				new MockHttpServletRequest(), new MockHttpServletResponse());
-		}
+		return mockHttpServletResponse;
 	}
 
 	private AuditRequestContext _testDoFilter(
 			MockHttpServletRequest mockHttpServletRequest)
+		throws Exception {
+
+		return _testDoFilter(
+			mockHttpServletRequest, new MockHttpServletResponse());
+	}
+
+	private AuditRequestContext _testDoFilter(
+			MockHttpServletRequest mockHttpServletRequest,
+			MockHttpServletResponse mockHttpServletResponse)
 		throws Exception {
 
 		try (SafeCloseable safeCloseable =
@@ -222,7 +132,7 @@ public class AuditFilterTest {
 			invokerFilterChain.addFilter(_filter);
 
 			invokerFilterChain.doFilter(
-				mockHttpServletRequest, new MockHttpServletResponse());
+				mockHttpServletRequest, mockHttpServletResponse);
 		}
 
 		AuditRequestContext auditRequestContext =
@@ -244,7 +154,122 @@ public class AuditFilterTest {
 		return _testDoFilter(mockHttpServletRequest);
 	}
 
-	private static Company _company;
+	private void _testDoFilterCapturesAuditSessionId() throws Exception {
+		AuditRequestContext auditRequestContext = _testDoFilter(
+			new MockHttpServletRequest());
+
+		Assert.assertNotNull(auditRequestContext.getRequestURL());
+		Assert.assertNull(auditRequestContext.getSessionID());
+
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		HttpSession httpSession = mockHttpServletRequest.getSession();
+
+		String auditSessionId = RandomTestUtil.randomString();
+
+		httpSession.setAttribute(WebKeys.AUDIT_SESSION_ID, auditSessionId);
+
+		httpSession.setAttribute(WebKeys.USER_ID, TestPropsValues.getUserId());
+
+		auditRequestContext = _testDoFilter(mockHttpServletRequest);
+
+		Assert.assertEquals(auditSessionId, auditRequestContext.getSessionID());
+		Assert.assertNotEquals(
+			httpSession.getId(), auditRequestContext.getSessionID());
+	}
+
+	private void _testDoFilterCapturesHttpMethod() throws Exception {
+		String httpMethod = RandomTestUtil.randomString();
+
+		AuditRequestContext auditRequestContext = _testDoFilter(
+			new MockHttpServletRequest(
+				httpMethod, RandomTestUtil.randomString()));
+
+		Assert.assertEquals(httpMethod, auditRequestContext.getHttpMethod());
+
+		httpMethod = RandomTestUtil.randomString(76);
+
+		auditRequestContext = _testDoFilter(
+			new MockHttpServletRequest(
+				httpMethod, RandomTestUtil.randomString()));
+
+		Assert.assertEquals(
+			httpMethod.substring(0, 75), auditRequestContext.getHttpMethod());
+	}
+
+	private void _testDoFilterCapturesUserAgent() throws Exception {
+		AuditRequestContext auditRequestContext = _testDoFilter(
+			new MockHttpServletRequest());
+
+		Assert.assertNull(auditRequestContext.getUserAgent());
+
+		MockHttpServletRequest mockHttpServletRequest =
+			new MockHttpServletRequest();
+
+		String userAgent = RandomTestUtil.randomString();
+
+		mockHttpServletRequest.addHeader(HttpHeaders.USER_AGENT, userAgent);
+
+		auditRequestContext = _testDoFilter(mockHttpServletRequest);
+
+		Assert.assertEquals(userAgent, auditRequestContext.getUserAgent());
+
+		mockHttpServletRequest = new MockHttpServletRequest();
+
+		userAgent =
+			RandomTestUtil.randomString(128) + StringPool.SPACE +
+				RandomTestUtil.randomString(127);
+
+		mockHttpServletRequest.addHeader(HttpHeaders.USER_AGENT, userAgent);
+
+		auditRequestContext = _testDoFilter(mockHttpServletRequest);
+
+		Assert.assertEquals(
+			userAgent.substring(0, 255), auditRequestContext.getUserAgent());
+	}
+
+	private void _testDoFilterResolvesRequestId() throws Exception {
+		AuditRequestContext auditRequestContext = _testDoFilter(
+			new MockHttpServletRequest());
+
+		Assert.assertNotNull(auditRequestContext.getRequestId());
+		Assert.assertTrue(auditRequestContext.isRequestIdGenerated());
+
+		String xRequestId = RandomTestUtil.randomString();
+
+		auditRequestContext = _testDoFilter(xRequestId);
+
+		Assert.assertNotEquals(xRequestId, auditRequestContext.getRequestId());
+		Assert.assertNotNull(auditRequestContext.getRequestId());
+		Assert.assertTrue(auditRequestContext.isRequestIdGenerated());
+
+		xRequestId = PortalUUIDUtil.generate();
+
+		auditRequestContext = _testDoFilter(xRequestId);
+
+		Assert.assertEquals(xRequestId, auditRequestContext.getRequestId());
+		Assert.assertFalse(auditRequestContext.isRequestIdGenerated());
+	}
+
+	private void _testDoFilterWhenAuditLogContextIsEnabled() throws Exception {
+		String xRequestId = PortalUUIDUtil.generate();
+
+		MockHttpServletResponse mockHttpServletResponse = _testDoFilter(
+			false, xRequestId);
+
+		Assert.assertNotEquals(
+			xRequestId,
+			mockHttpServletResponse.getHeader(HttpHeaders.X_REQUEST_ID));
+		Assert.assertNotNull(
+			mockHttpServletResponse.getHeader(HttpHeaders.X_REQUEST_ID));
+
+		mockHttpServletResponse = _testDoFilter(true, xRequestId);
+
+		Assert.assertEquals(
+			xRequestId,
+			mockHttpServletResponse.getHeader(HttpHeaders.X_REQUEST_ID));
+	}
 
 	@Inject(filter = "servlet-filter-name=Audit Filter")
 	private Filter _filter;

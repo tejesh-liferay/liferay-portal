@@ -6,7 +6,7 @@
 import {
 	ObjectDefinition,
 	ObjectDefinitionAPI,
-} from '@liferay/object-admin-rest-client-js';
+} from '@liferay/object-admin-rest-client-js/v1_0';
 import {expect, mergeTests} from '@playwright/test';
 
 import {dataApiHelpersTest} from '../../../fixtures/dataApiHelpersTest';
@@ -366,6 +366,7 @@ test(
 			{label: 'Long Text', nth: 1, value: 'Esto es una fruta'},
 			{label: 'Date', nth: 1, type: 'Date', value: '08/15/2026'},
 			{label: 'Boolean', nth: 1, type: 'Checkbox', value: false},
+			{label: 'Friendly URL', nth: 1, value: `spanish-${contentTitle}`},
 			{label: 'Picklist', nth: 1, type: 'Picklist', value: 'Apple'},
 		]);
 

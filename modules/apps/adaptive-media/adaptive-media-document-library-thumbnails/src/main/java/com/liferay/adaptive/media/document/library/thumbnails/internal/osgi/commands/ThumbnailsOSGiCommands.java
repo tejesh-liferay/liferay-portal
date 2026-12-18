@@ -63,9 +63,10 @@ public class ThumbnailsOSGiCommands implements OSGiCommands {
 		AtomicInteger count = new AtomicInteger();
 
 		_companyLocalService.forEachCompanyId(
-			companyId -> _countPendingThumbnails(companyId, count));
+			companyId -> _countPendingThumbnails(companyId, count),
+			_getCompanyIds(companyIds));
 
-		System.out.printf("%nTOTAL: %d%n", count.get());
+		System.out.printf("%nTotal: %d%n", count.get());
 	}
 
 	public void cleanUp(String... companyIds) {
@@ -96,11 +97,13 @@ public class ThumbnailsOSGiCommands implements OSGiCommands {
 				FileVersion fileVersion = _getFileVersion(
 					thumbnailConfiguration.getFileVersionId(actualFileName));
 
-				if (fileVersion != null) {
-					_store.deleteDirectory(
-						companyId, BasePreviewableDLProcessor.REPOSITORY_ID,
-						actualFileName);
+				if (fileVersion == null) {
+					continue;
 				}
+
+				_store.deleteDirectory(
+					companyId, BasePreviewableDLProcessor.REPOSITORY_ID,
+					actualFileName);
 			}
 		}
 	}
@@ -125,9 +128,11 @@ public class ThumbnailsOSGiCommands implements OSGiCommands {
 				FileVersion fileVersion = _getFileVersion(
 					thumbnailConfiguration.getFileVersionId(actualFileName));
 
-				if (fileVersion != null) {
-					companyTotal = +1;
+				if (fileVersion == null) {
+					continue;
 				}
+
+				companyTotal++;
 			}
 		}
 
@@ -227,8 +232,8 @@ public class ThumbnailsOSGiCommands implements OSGiCommands {
 
 		if (!_isValidConfigurationEntries(amImageConfigurationEntries)) {
 			throw new PortalException(
-				"No valid Adaptive Media configuration found. Please refer " +
-					"to the upgrade documentation for the details.");
+				"No valid Adaptive Media configuration was found. Refer to " +
+					"the upgrade documentation for details.");
 		}
 
 		String[] fileNames = _store.getFileNames(
@@ -249,11 +254,13 @@ public class ThumbnailsOSGiCommands implements OSGiCommands {
 					thumbnailConfiguration.selectMatchingConfigurationEntry(
 						amImageConfigurationEntries);
 
-				if (amImageConfigurationEntry != null) {
-					_migrate(
-						actualFileName, amImageConfigurationEntry,
-						thumbnailConfiguration);
+				if (amImageConfigurationEntry == null) {
+					continue;
 				}
+
+				_migrate(
+					actualFileName, amImageConfigurationEntry,
+					thumbnailConfiguration);
 			}
 		}
 	}

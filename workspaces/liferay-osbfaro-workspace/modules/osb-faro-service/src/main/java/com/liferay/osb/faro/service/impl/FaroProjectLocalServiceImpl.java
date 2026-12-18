@@ -7,6 +7,7 @@ package com.liferay.osb.faro.service.impl;
 
 import com.liferay.mail.kernel.service.MailService;
 import com.liferay.osb.faro.constants.FaroProjectConstants;
+import com.liferay.osb.faro.internal.helper.WorkspaceSiteHelper;
 import com.liferay.osb.faro.model.FaroProject;
 import com.liferay.osb.faro.model.FaroUser;
 import com.liferay.osb.faro.service.FaroChannelLocalService;
@@ -16,6 +17,7 @@ import com.liferay.osb.faro.service.FaroUserLocalService;
 import com.liferay.osb.faro.service.base.FaroProjectLocalServiceBaseImpl;
 import com.liferay.osb.faro.util.EmailUtil;
 import com.liferay.osb.faro.util.FaroEmailSender;
+import com.liferay.osb.faro.util.FaroProjectUtil;
 import com.liferay.osb.faro.util.FaroPropsValues;
 import com.liferay.petra.function.transform.TransformUtil;
 import com.liferay.petra.sql.dsl.query.DSLQuery;
@@ -24,6 +26,7 @@ import com.liferay.petra.string.StringPool;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.dao.orm.QueryUtil;
 import com.liferay.portal.kernel.exception.PortalException;
+import com.liferay.portal.kernel.exception.SystemException;
 import com.liferay.portal.kernel.json.JSONFactory;
 import com.liferay.portal.kernel.json.JSONObject;
 import com.liferay.portal.kernel.language.Language;
@@ -68,9 +71,9 @@ public class FaroProjectLocalServiceImpl
 			long userId, String name, String accountKey, String accountName,
 			String corpProjectName, String corpProjectUuid,
 			List<String> emailAddressDomains, String friendlyURL,
-			String incidentReportEmailAddresses, String serverLocation,
-			String services, String state, String subscription,
-			String timeZoneId, String weDeployKey)
+			String incidentReportEmailAddresses, String salesforceAccountId,
+			String serverLocation, String services, String state,
+			String subscription, String timeZoneId, String weDeployKey)
 		throws PortalException {
 
 		long faroProjectId = counterLocalService.increment();
@@ -84,12 +87,12 @@ public class FaroProjectLocalServiceImpl
 			false, true, null);
 
 		// friendlyURL will be derived from the group name if empty, so it has
-		// to be removed after creation
+		// to be replaced after creation
 
 		if ((friendlyURL == null) || Validator.isBlank(friendlyURL.trim())) {
-			group.setFriendlyURL(null);
-
-			group = _groupLocalService.updateGroup(group);
+			group = _groupLocalService.updateFriendlyURL(
+				group.getGroupId(),
+				FaroProjectUtil.getDefaultFriendlyURL(group.getGroupId()));
 		}
 
 		long groupId = group.getGroupId();
@@ -111,6 +114,7 @@ public class FaroProjectLocalServiceImpl
 		faroProject.setCorpProjectUuid(corpProjectUuid);
 		faroProject.setIncidentReportEmailAddresses(
 			incidentReportEmailAddresses);
+		faroProject.setSalesforceAccountId(salesforceAccountId);
 		faroProject.setServerLocation(serverLocation);
 		faroProject.setServices(services);
 		faroProject.setState(state);
@@ -122,7 +126,11 @@ public class FaroProjectLocalServiceImpl
 		_faroProjectEmailDomainLocalService.addFaroProjectEmailDomains(
 			groupId, faroProjectId, emailAddressDomains);
 
-		return faroProjectPersistence.update(faroProject);
+		faroProject = faroProjectPersistence.update(faroProject);
+
+		_workspaceSiteHelper.initialize(faroProject);
+
+		return faroProject;
 	}
 
 	@Indexable(type = IndexableType.DELETE)
@@ -162,6 +170,14 @@ public class FaroProjectLocalServiceImpl
 	}
 
 	@Override
+	public FaroProject fetchFaroProjectBySalesforceAccountId(
+		String salesforceAccountId) {
+
+		return faroProjectPersistence.fetchBySalesforceAccountId_First(
+			salesforceAccountId, null);
+	}
+
+	@Override
 	public FaroProject fetchFaroProjectByWeDeployKey(String weDeployKey) {
 		return faroProjectPersistence.fetchByWeDeployKey(weDeployKey);
 	}
@@ -186,10 +202,15 @@ public class FaroProjectLocalServiceImpl
 	}
 
 	@Override
-	public List<FaroProject> getFaroProjectsByEmailAddressDomain(
-		String emailAddressDomains) {
+	public List<FaroProject> getFaroProjectsByCompanyId(long companyId) {
+		return faroProjectPersistence.findByCompanyId(companyId);
+	}
 
-		return faroProjectFinder.findByEmailAddressDomain(emailAddressDomains);
+	@Override
+	public List<FaroProject> getFaroProjectsByEmailAddressDomain(
+		String emailAddressDomain) {
+
+		return faroProjectFinder.findByEmailAddressDomain(emailAddressDomain);
 	}
 
 	@Override
@@ -274,6 +295,50 @@ public class FaroProjectLocalServiceImpl
 
 	@Indexable(type = IndexableType.REINDEX)
 	@Override
+	public FaroProject updateFaroProject(FaroProject faroProject) {
+		FaroProject originalFaroProject = faroProject.cloneWithOriginalValues();
+
+		faroProject = super.updateFaroProject(faroProject);
+
+		try {
+			if (originalFaroProject.isDataPlatform() !=
+					faroProject.isDataPlatform()) {
+
+				_workspaceSiteHelper.updateLayoutPermissions(faroProject);
+				_workspaceSiteHelper.updateMasterLayouts(faroProject);
+			}
+			else if (originalFaroProject.isRecommendationsEnabled() !=
+						faroProject.isRecommendationsEnabled()) {
+
+				_workspaceSiteHelper.updateLayoutPermissions(faroProject);
+			}
+		}
+		catch (PortalException portalException) {
+			throw new SystemException(portalException);
+		}
+
+		return faroProject;
+	}
+
+	@Indexable(type = IndexableType.REINDEX)
+	@Override
+	public FaroProject updateSalesforceAccountId(
+		long faroProjectId, String salesforceAccountId) {
+
+		FaroProject faroProject = faroProjectPersistence.fetchByPrimaryKey(
+			faroProjectId);
+
+		if (faroProject == null) {
+			return null;
+		}
+
+		faroProject.setSalesforceAccountId(salesforceAccountId);
+
+		return faroProjectPersistence.update(faroProject);
+	}
+
+	@Indexable(type = IndexableType.REINDEX)
+	@Override
 	public FaroProject updateState(long faroProjectId, String state) {
 		FaroProject faroProject = faroProjectPersistence.fetchByPrimaryKey(
 			faroProjectId);
@@ -329,7 +394,7 @@ public class FaroProjectLocalServiceImpl
 			_log.error(exception);
 		}
 
-		return faroProjectPersistence.update(faroProject);
+		return updateFaroProject(faroProject);
 	}
 
 	private String _getBody(
@@ -439,5 +504,8 @@ public class FaroProjectLocalServiceImpl
 
 	@Reference
 	private UserLocalService _userLocalService;
+
+	@Reference
+	private WorkspaceSiteHelper _workspaceSiteHelper;
 
 }

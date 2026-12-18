@@ -43,7 +43,6 @@ import com.liferay.portal.kernel.model.User;
 import com.liferay.portal.kernel.search.Indexer;
 import com.liferay.portal.kernel.security.permission.PermissionChecker;
 import com.liferay.portal.kernel.security.permission.PermissionCheckerFactoryUtil;
-import com.liferay.portal.kernel.service.GroupLocalService;
 import com.liferay.portal.kernel.service.ListTypeLocalService;
 import com.liferay.portal.kernel.service.OrganizationLocalService;
 import com.liferay.portal.kernel.service.ServiceContext;
@@ -973,11 +972,10 @@ public class AssetCategoryLocalServiceTest {
 
 		Assert.assertNotNull(assetCategories);
 
-		Assert.assertEquals(
-			assetCategories.toString(), 2, assetCategories.size());
-
 		Assert.assertTrue(assetCategories.contains(assetCategory1));
 		Assert.assertTrue(assetCategories.contains(assetCategory2));
+		Assert.assertEquals(
+			assetCategories.toString(), 2, assetCategories.size());
 	}
 
 	@Test
@@ -1014,10 +1012,9 @@ public class AssetCategoryLocalServiceTest {
 
 		Assert.assertNotNull(assetCategories);
 
+		Assert.assertTrue(assetCategories.contains(assetCategory1));
 		Assert.assertEquals(
 			assetCategories.toString(), 1, assetCategories.size());
-
-		Assert.assertTrue(assetCategories.contains(assetCategory1));
 	}
 
 	@Test
@@ -1042,10 +1039,9 @@ public class AssetCategoryLocalServiceTest {
 
 		Assert.assertNotNull(assetCategories);
 
+		Assert.assertTrue(assetCategories.contains(assetCategory1));
 		Assert.assertEquals(
 			assetCategories.toString(), 1, assetCategories.size());
-
-		Assert.assertTrue(assetCategories.contains(assetCategory1));
 	}
 
 	@Test
@@ -1084,10 +1080,9 @@ public class AssetCategoryLocalServiceTest {
 
 		Assert.assertNotNull(assetCategories);
 
+		Assert.assertTrue(assetCategories.contains(assetCategory));
 		Assert.assertEquals(
 			assetCategories.toString(), 1, assetCategories.size());
-
-		Assert.assertTrue(assetCategories.contains(assetCategory));
 	}
 
 	@Test
@@ -1131,11 +1126,10 @@ public class AssetCategoryLocalServiceTest {
 
 		Assert.assertNotNull(assetCategories);
 
-		Assert.assertEquals(
-			assetCategories.toString(), 2, assetCategories.size());
-
 		Assert.assertTrue(assetCategories.contains(assetCategory1));
 		Assert.assertTrue(assetCategories.contains(assetCategory2));
+		Assert.assertEquals(
+			assetCategories.toString(), 2, assetCategories.size());
 	}
 
 	@Test
@@ -1167,11 +1161,10 @@ public class AssetCategoryLocalServiceTest {
 
 		Assert.assertNotNull(assetCategories);
 
-		Assert.assertEquals(
-			assetCategories.toString(), 2, assetCategories.size());
-
 		Assert.assertTrue(assetCategories.contains(assetCategory1));
 		Assert.assertTrue(assetCategories.contains(assetCategory2));
+		Assert.assertEquals(
+			assetCategories.toString(), 2, assetCategories.size());
 	}
 
 	@Test
@@ -1564,9 +1557,6 @@ public class AssetCategoryLocalServiceTest {
 
 	@DeleteAfterTestRun
 	private Group _group;
-
-	@Inject
-	private GroupLocalService _groupLocalService;
 
 	@Inject
 	private ListTypeLocalService _listTypeLocalService;

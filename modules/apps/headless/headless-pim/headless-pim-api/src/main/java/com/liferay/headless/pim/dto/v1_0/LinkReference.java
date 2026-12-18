@@ -141,45 +141,6 @@ public class LinkReference implements Serializable {
 	private Supplier<String> _classNameSupplier;
 
 	@io.swagger.v3.oas.annotations.media.Schema
-	public String getCode() {
-		if (_codeSupplier != null) {
-			code = _codeSupplier.get();
-
-			_codeSupplier = null;
-		}
-
-		return code;
-	}
-
-	public void setCode(String code) {
-		this.code = code;
-
-		_codeSupplier = null;
-	}
-
-	@JsonIgnore
-	public void setCode(UnsafeSupplier<String, Exception> codeUnsafeSupplier) {
-		_codeSupplier = () -> {
-			try {
-				return codeUnsafeSupplier.get();
-			}
-			catch (RuntimeException runtimeException) {
-				throw runtimeException;
-			}
-			catch (Exception exception) {
-				throw new RuntimeException(exception);
-			}
-		};
-	}
-
-	@GraphQLField
-	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
-	protected String code;
-
-	@JsonIgnore
-	private Supplier<String> _codeSupplier;
-
-	@io.swagger.v3.oas.annotations.media.Schema
 	public String getExternalReferenceCode() {
 		if (_externalReferenceCodeSupplier != null) {
 			externalReferenceCode = _externalReferenceCodeSupplier.get();
@@ -261,27 +222,29 @@ public class LinkReference implements Serializable {
 	private Supplier<Long> _idSupplier;
 
 	@io.swagger.v3.oas.annotations.media.Schema
-	public String getName() {
-		if (_nameSupplier != null) {
-			name = _nameSupplier.get();
+	public String getImageURL() {
+		if (_imageURLSupplier != null) {
+			imageURL = _imageURLSupplier.get();
 
-			_nameSupplier = null;
+			_imageURLSupplier = null;
 		}
 
-		return name;
+		return imageURL;
 	}
 
-	public void setName(String name) {
-		this.name = name;
+	public void setImageURL(String imageURL) {
+		this.imageURL = imageURL;
 
-		_nameSupplier = null;
+		_imageURLSupplier = null;
 	}
 
 	@JsonIgnore
-	public void setName(UnsafeSupplier<String, Exception> nameUnsafeSupplier) {
-		_nameSupplier = () -> {
+	public void setImageURL(
+		UnsafeSupplier<String, Exception> imageURLUnsafeSupplier) {
+
+		_imageURLSupplier = () -> {
 			try {
-				return nameUnsafeSupplier.get();
+				return imageURLUnsafeSupplier.get();
 			}
 			catch (RuntimeException runtimeException) {
 				throw runtimeException;
@@ -294,10 +257,90 @@ public class LinkReference implements Serializable {
 
 	@GraphQLField
 	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
-	protected String name;
+	protected String imageURL;
 
 	@JsonIgnore
-	private Supplier<String> _nameSupplier;
+	private Supplier<String> _imageURLSupplier;
+
+	@io.swagger.v3.oas.annotations.media.Schema
+	public Boolean getPrimary() {
+		if (_primarySupplier != null) {
+			primary = _primarySupplier.get();
+
+			_primarySupplier = null;
+		}
+
+		return primary;
+	}
+
+	public void setPrimary(Boolean primary) {
+		this.primary = primary;
+
+		_primarySupplier = null;
+	}
+
+	@JsonIgnore
+	public void setPrimary(
+		UnsafeSupplier<Boolean, Exception> primaryUnsafeSupplier) {
+
+		_primarySupplier = () -> {
+			try {
+				return primaryUnsafeSupplier.get();
+			}
+			catch (RuntimeException runtimeException) {
+				throw runtimeException;
+			}
+			catch (Exception exception) {
+				throw new RuntimeException(exception);
+			}
+		};
+	}
+
+	@GraphQLField
+	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
+	protected Boolean primary;
+
+	@JsonIgnore
+	private Supplier<Boolean> _primarySupplier;
+
+	@io.swagger.v3.oas.annotations.media.Schema
+	public String getSku() {
+		if (_skuSupplier != null) {
+			sku = _skuSupplier.get();
+
+			_skuSupplier = null;
+		}
+
+		return sku;
+	}
+
+	public void setSku(String sku) {
+		this.sku = sku;
+
+		_skuSupplier = null;
+	}
+
+	@JsonIgnore
+	public void setSku(UnsafeSupplier<String, Exception> skuUnsafeSupplier) {
+		_skuSupplier = () -> {
+			try {
+				return skuUnsafeSupplier.get();
+			}
+			catch (RuntimeException runtimeException) {
+				throw runtimeException;
+			}
+			catch (Exception exception) {
+				throw new RuntimeException(exception);
+			}
+		};
+	}
+
+	@GraphQLField
+	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
+	protected String sku;
+
+	@JsonIgnore
+	private Supplier<String> _skuSupplier;
 
 	@io.swagger.v3.oas.annotations.media.Schema
 	@Valid
@@ -340,6 +383,47 @@ public class LinkReference implements Serializable {
 
 	@JsonIgnore
 	private Supplier<Status> _statusSupplier;
+
+	@io.swagger.v3.oas.annotations.media.Schema
+	public String getTitle() {
+		if (_titleSupplier != null) {
+			title = _titleSupplier.get();
+
+			_titleSupplier = null;
+		}
+
+		return title;
+	}
+
+	public void setTitle(String title) {
+		this.title = title;
+
+		_titleSupplier = null;
+	}
+
+	@JsonIgnore
+	public void setTitle(
+		UnsafeSupplier<String, Exception> titleUnsafeSupplier) {
+
+		_titleSupplier = () -> {
+			try {
+				return titleUnsafeSupplier.get();
+			}
+			catch (RuntimeException runtimeException) {
+				throw runtimeException;
+			}
+			catch (Exception exception) {
+				throw new RuntimeException(exception);
+			}
+		};
+	}
+
+	@GraphQLField
+	@JsonProperty(access = JsonProperty.Access.READ_ONLY)
+	protected String title;
+
+	@JsonIgnore
+	private Supplier<String> _titleSupplier;
 
 	@io.swagger.v3.oas.annotations.media.Schema
 	public String getType() {
@@ -435,22 +519,6 @@ public class LinkReference implements Serializable {
 			sb.append("\"");
 		}
 
-		String code = getCode();
-
-		if (code != null) {
-			if (sb.length() > 1) {
-				sb.append(", ");
-			}
-
-			sb.append("\"code\": ");
-
-			sb.append("\"");
-
-			sb.append(_escape(code));
-
-			sb.append("\"");
-		}
-
 		String externalReferenceCode = getExternalReferenceCode();
 
 		if (externalReferenceCode != null) {
@@ -479,18 +547,46 @@ public class LinkReference implements Serializable {
 			sb.append(id);
 		}
 
-		String name = getName();
+		String imageURL = getImageURL();
 
-		if (name != null) {
+		if (imageURL != null) {
 			if (sb.length() > 1) {
 				sb.append(", ");
 			}
 
-			sb.append("\"name\": ");
+			sb.append("\"imageURL\": ");
 
 			sb.append("\"");
 
-			sb.append(_escape(name));
+			sb.append(_escape(imageURL));
+
+			sb.append("\"");
+		}
+
+		Boolean primary = getPrimary();
+
+		if (primary != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"primary\": ");
+
+			sb.append(primary);
+		}
+
+		String sku = getSku();
+
+		if (sku != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"sku\": ");
+
+			sb.append("\"");
+
+			sb.append(_escape(sku));
 
 			sb.append("\"");
 		}
@@ -505,6 +601,22 @@ public class LinkReference implements Serializable {
 			sb.append("\"status\": ");
 
 			sb.append(String.valueOf(status));
+		}
+
+		String title = getTitle();
+
+		if (title != null) {
+			if (sb.length() > 1) {
+				sb.append(", ");
+			}
+
+			sb.append("\"title\": ");
+
+			sb.append("\"");
+
+			sb.append(_escape(title));
+
+			sb.append("\"");
 		}
 
 		String type = getType();
@@ -645,4 +757,4 @@ public class LinkReference implements Serializable {
 	private Map<String, Serializable> _extendedProperties;
 
 }
-// LIFERAY-REST-BUILDER-HASH:1938806165
+// LIFERAY-REST-BUILDER-HASH:168049243

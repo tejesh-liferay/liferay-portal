@@ -114,6 +114,10 @@ public class DataListViewResourceImpl extends BaseDataListViewResourceImpl {
 		DDMStructure ddmStructure = _ddmStructureLocalService.getStructure(
 			dataDefinitionId);
 
+		DataDefinitionPermissionUtil.check(
+			PermissionThreadLocal.getPermissionChecker(), ddmStructure,
+			ActionKeys.VIEW);
+
 		if (Validator.isNull(keywords)) {
 			return Page.of(
 				transform(
@@ -293,14 +297,14 @@ public class DataListViewResourceImpl extends BaseDataListViewResourceImpl {
 							ddmFormField.getProperties(), "ddmStructureId"),
 						ddmFormField.getName());
 
-			if (fieldSetDEDataDefinitionFieldLink == null) {
-				_deDataDefinitionFieldLinkLocalService.
-					addDEDataDefinitionFieldLink(
-						groupId, _getClassNameId(), dataListViewId,
-						MapUtil.getLong(
-							ddmFormField.getProperties(), "ddmStructureId"),
-						ddmFormField.getName());
+			if (fieldSetDEDataDefinitionFieldLink != null) {
+				continue;
 			}
+
+			_deDataDefinitionFieldLinkLocalService.addDEDataDefinitionFieldLink(
+				groupId, _getClassNameId(), dataListViewId,
+				MapUtil.getLong(ddmFormField.getProperties(), "ddmStructureId"),
+				ddmFormField.getName());
 		}
 	}
 

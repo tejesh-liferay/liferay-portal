@@ -16,6 +16,7 @@ import com.liferay.portal.kernel.service.ServiceContext;
 import com.liferay.portal.kernel.servlet.SessionErrors;
 import com.liferay.portal.kernel.theme.ThemeDisplay;
 import com.liferay.portal.kernel.util.ParamUtil;
+import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.wiki.configuration.WikiGroupServiceConfiguration;
@@ -30,8 +31,7 @@ import com.liferay.wiki.exception.PageTitleException;
 import com.liferay.wiki.model.WikiNode;
 import com.liferay.wiki.model.WikiPage;
 import com.liferay.wiki.service.WikiPageService;
-import com.liferay.wiki.validator.WikiPageTitleValidator;
-import com.liferay.wiki.web.internal.util.WikiWebComponentProvider;
+import com.liferay.wiki.web.internal.display.context.helper.WikiRequestHelper;
 
 import jakarta.portlet.PortletException;
 import jakarta.portlet.RenderRequest;
@@ -63,9 +63,6 @@ public class EditPageMVCRenderCommand implements MVCRenderCommand {
 		try {
 			renderRequest.setAttribute(
 				WikiWebKeys.WIKI_ENGINE_RENDERER, _wikiEngineRenderer);
-
-			renderRequest.setAttribute(
-				WikiWebKeys.WIKI_PAGE_TITLE_VALIDATOR, _wikiPageTitleValidator);
 
 			renderRequest.setAttribute(
 				WikiWebKeys.WIKI_NODE, ActionUtil.getNode(renderRequest));
@@ -145,11 +142,11 @@ public class EditPageMVCRenderCommand implements MVCRenderCommand {
 					_log.debug(noSuchPageException2);
 				}
 
-				WikiWebComponentProvider wikiWebComponentProvider =
-					WikiWebComponentProvider.getWikiWebComponentProvider();
+				WikiRequestHelper wikiRequestHelper = new WikiRequestHelper(
+					_portal.getHttpServletRequest(renderRequest));
 
 				WikiGroupServiceConfiguration wikiGroupServiceConfiguration =
-					wikiWebComponentProvider.getWikiGroupServiceConfiguration();
+					wikiRequestHelper.getWikiGroupServiceConfiguration();
 
 				if (title.equals(
 						wikiGroupServiceConfiguration.frontPageName()) &&
@@ -183,6 +180,9 @@ public class EditPageMVCRenderCommand implements MVCRenderCommand {
 		EditPageMVCRenderCommand.class);
 
 	@Reference
+	private Portal _portal;
+
+	@Reference
 	private WikiEngineRenderer _wikiEngineRenderer;
 
 	@Reference(target = "(model.class.name=com.liferay.wiki.model.WikiPage)")
@@ -191,8 +191,5 @@ public class EditPageMVCRenderCommand implements MVCRenderCommand {
 
 	@Reference
 	private WikiPageService _wikiPageService;
-
-	@Reference
-	private WikiPageTitleValidator _wikiPageTitleValidator;
 
 }

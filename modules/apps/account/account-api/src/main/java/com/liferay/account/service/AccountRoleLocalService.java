@@ -129,9 +129,6 @@ public interface AccountRoleLocalService
 	public AccountRole deleteAccountRole(long accountRoleId)
 		throws PortalException;
 
-	public void deleteAccountRolesByCompanyId(long companyId)
-		throws PortalException;
-
 	/**
 	 * @throws PortalException
 	 */
@@ -334,5 +331,10 @@ public interface AccountRoleLocalService
 	@Indexable(type = IndexableType.REINDEX)
 	public AccountRole updateAccountRole(AccountRole accountRole);
 
+	public AccountRole updateAccountRole(
+			long accountRoleId, String name, Map<Locale, String> titleMap,
+			Map<Locale, String> descriptionMap)
+		throws PortalException;
+
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1418454245
+// LIFERAY-SERVICE-BUILDER-HASH:352743412

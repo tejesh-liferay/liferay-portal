@@ -347,6 +347,38 @@ public class FragmentEntryLocalServiceUtil {
 		return getService().getExportActionableDynamicQuery(portletDataContext);
 	}
 
+	public static List<Object> getFragmentCompositionsAndFragmentEntries(
+		long groupId, long fragmentCollectionId, int status, int start, int end,
+		OrderByComparator<?> orderByComparator) {
+
+		return getService().getFragmentCompositionsAndFragmentEntries(
+			groupId, fragmentCollectionId, status, start, end,
+			orderByComparator);
+	}
+
+	public static List<Object> getFragmentCompositionsAndFragmentEntries(
+		long groupId, long fragmentCollectionId, String name, int status,
+		int start, int end, OrderByComparator<?> orderByComparator) {
+
+		return getService().getFragmentCompositionsAndFragmentEntries(
+			groupId, fragmentCollectionId, name, status, start, end,
+			orderByComparator);
+	}
+
+	public static int getFragmentCompositionsAndFragmentEntriesCount(
+		long groupId, long fragmentCollectionId, int status) {
+
+		return getService().getFragmentCompositionsAndFragmentEntriesCount(
+			groupId, fragmentCollectionId, status);
+	}
+
+	public static int getFragmentCompositionsAndFragmentEntriesCount(
+		long groupId, long fragmentCollectionId, String name, int status) {
+
+		return getService().getFragmentCompositionsAndFragmentEntriesCount(
+			groupId, fragmentCollectionId, name, status);
+	}
+
 	/**
 	 * Returns a range of all the fragment entries.
 	 *
@@ -392,14 +424,6 @@ public class FragmentEntryLocalServiceUtil {
 	}
 
 	public static List<FragmentEntry> getFragmentEntries(
-		long groupId, long fragmentCollectionId, int start, int end,
-		OrderByComparator<FragmentEntry> orderByComparator) {
-
-		return getService().getFragmentEntries(
-			groupId, fragmentCollectionId, start, end, orderByComparator);
-	}
-
-	public static List<FragmentEntry> getFragmentEntries(
 		long groupId, long fragmentCollectionId, String name, int status,
 		int start, int end,
 		OrderByComparator<FragmentEntry> orderByComparator) {
@@ -418,13 +442,6 @@ public class FragmentEntryLocalServiceUtil {
 	}
 
 	public static List<FragmentEntry> getFragmentEntriesByUuidAndCompanyId(
-		String uuid, long companyId) {
-
-		return getService().getFragmentEntriesByUuidAndCompanyId(
-			uuid, companyId);
-	}
-
-	public static List<FragmentEntry> getFragmentEntriesByUuidAndCompanyId(
 		String uuid, long companyId, int start, int end,
 		OrderByComparator<FragmentEntry> orderByComparator) {
 
@@ -439,10 +456,6 @@ public class FragmentEntryLocalServiceUtil {
 	 */
 	public static int getFragmentEntriesCount() {
 		return getService().getFragmentEntriesCount();
-	}
-
-	public static int getFragmentEntriesCount(long fragmentCollectionId) {
-		return getService().getFragmentEntriesCount(fragmentCollectionId);
 	}
 
 	/**
@@ -472,13 +485,6 @@ public class FragmentEntryLocalServiceUtil {
 
 		return getService().getFragmentEntryByExternalReferenceCode(
 			externalReferenceCode, groupId, head);
-	}
-
-	public static FragmentEntry getFragmentEntryByUuidAndGroupId(
-			String uuid, long groupId)
-		throws PortalException {
-
-		return getService().getFragmentEntryByUuidAndGroupId(uuid, groupId);
 	}
 
 	public static
@@ -632,4 +638,4 @@ public class FragmentEntryLocalServiceUtil {
 			FragmentEntryLocalService.class);
 
 }
-// LIFERAY-SERVICE-BUILDER-HASH:1358558076
+// LIFERAY-SERVICE-BUILDER-HASH:-1901975202

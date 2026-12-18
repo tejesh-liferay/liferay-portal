@@ -6,6 +6,7 @@
 package com.liferay.commerce.discount.service.impl;
 
 import com.liferay.commerce.discount.constants.CommerceDiscountConstants;
+import com.liferay.commerce.discount.exception.CommerceDiscountLimitationTimesException;
 import com.liferay.commerce.discount.model.CommerceDiscount;
 import com.liferay.commerce.discount.model.CommerceDiscountUsageEntry;
 import com.liferay.commerce.discount.service.base.CommerceDiscountUsageEntryLocalServiceBaseImpl;
@@ -37,6 +38,29 @@ public class CommerceDiscountUsageEntryLocalServiceImpl
 			long commerceDiscountId, ServiceContext serviceContext)
 		throws PortalException {
 
+		// Commerce discount
+
+		CommerceDiscount commerceDiscount =
+			_commerceDiscountPersistence.findByPrimaryKey(commerceDiscountId);
+
+		if (!Objects.equals(
+				commerceDiscount.getLimitationType(),
+				CommerceDiscountConstants.LIMITATION_TYPE_UNLIMITED)) {
+
+			if (!validateDiscountLimitationUsage(
+					commerceAccountId, commerceDiscountId)) {
+
+				throw new CommerceDiscountLimitationTimesException();
+			}
+
+			commerceDiscount.setNumberOfUse(
+				commerceDiscount.getNumberOfUse() + 1);
+
+			_commerceDiscountPersistence.update(commerceDiscount);
+		}
+
+		// Commerce discount usage entry
+
 		long userId = serviceContext.getUserId();
 
 		User user = _userLocalService.getUser(userId);
@@ -63,20 +87,6 @@ public class CommerceDiscountUsageEntryLocalServiceImpl
 	}
 
 	@Override
-	public void deleteCommerceUsageEntry(
-		long commerceAccountId, long commerceOrderId, long commerceDiscountId) {
-
-		CommerceDiscountUsageEntry commerceDiscountUsageEntry =
-			commerceDiscountUsageEntryPersistence.fetchByCAI_COI_CDI_First(
-				commerceAccountId, commerceOrderId, commerceDiscountId, null);
-
-		if (commerceDiscountUsageEntry != null) {
-			commerceDiscountUsageEntryPersistence.remove(
-				commerceDiscountUsageEntry);
-		}
-	}
-
-	@Override
 	public void deleteCommerceUsageEntryByDiscountId(long commerceDiscountId) {
 		commerceDiscountUsageEntryPersistence.removeByCommerceDiscountId(
 			commerceDiscountId);
@@ -89,27 +99,11 @@ public class CommerceDiscountUsageEntryLocalServiceImpl
 	}
 
 	@Override
-	public int getCommerceDiscountUsageEntriesCount(
-		long commerceAccountId, long commerceOrderId, long commerceDiscountId) {
-
-		return commerceDiscountUsageEntryPersistence.countByCAI_COI_CDI(
-			commerceAccountId, commerceOrderId, commerceDiscountId);
-	}
-
-	@Override
 	public int getCommerceDiscountUsageEntriesCountByAccountId(
 		long commerceAccountId, long commerceDiscountId) {
 
 		return commerceDiscountUsageEntryPersistence.countByCAI_CDI(
 			commerceAccountId, commerceDiscountId);
-	}
-
-	@Override
-	public int getCommerceDiscountUsageEntriesCountByOrderId(
-		long commerceOrderId, long commerceDiscountId) {
-
-		return commerceDiscountUsageEntryPersistence.countByCOI_CDI(
-			commerceOrderId, commerceDiscountId);
 	}
 
 	@Override

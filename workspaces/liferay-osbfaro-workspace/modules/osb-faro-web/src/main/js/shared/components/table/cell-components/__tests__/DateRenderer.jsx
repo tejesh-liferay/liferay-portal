@@ -4,8 +4,6 @@ import React from 'react';
 import {getTimestamp} from 'test/data';
 import {render} from '@testing-library/react';
 
-jest.unmock('react-dom');
-
 describe('DateRenderer', () => {
 	it('should render', () => {
 		const {container} = render(
@@ -61,4 +59,13 @@ describe('DateRenderer', () => {
 
 		expect(container).toMatchSnapshot();
 	});
+
+	it.each([null, undefined, ''])(
+		'should render a %p date as no data',
+		dateCreated => {
+			const {getByText} = render(<DateRenderer data={{dateCreated}} />);
+
+			expect(getByText('–')).toBeInTheDocument();
+		}
+	);
 });

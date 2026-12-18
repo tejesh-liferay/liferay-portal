@@ -1,5 +1,6 @@
 import * as API from 'shared/api';
 import * as breadcrumbs from 'shared/util/breadcrumbs';
+import AccountDropdown from 'shared/components/AccountDropdown';
 import BasePage from 'shared/components/base-page';
 import CampaignsDataSet from '../components/CampaignsDataSet';
 import DataSourceEmptyState from 'shared/components/DataSourceEmptyState';
@@ -7,27 +8,39 @@ import Loading from 'shared/components/Loading';
 import OverviewSection from '../components/OverviewSection';
 import React, {useContext} from 'react';
 import {ChannelContext} from 'shared/context/channel';
+import {DropdownRangeKey} from 'shared/components/dropdown-range-key/DropdownRangeKey';
 import {SectionHeader} from 'shared/components/SectionHeader';
-import {Text} from '@clayui/core';
-import {useCurrentUser} from 'shared/hooks/useCurrentUser';
+import {useAccountFilter} from 'shared/hooks/useAccountFilter';
 import {useDataSources} from 'shared/context/dataSources';
-import {useParams} from 'react-router-dom';
+import {useRangeQueryValues} from 'shared/hooks/useRangeQueryValues';
+import {useRangeSelectorChange} from 'shared/hooks/useRangeSelectorChange';
 import {useRequest} from 'shared/hooks/useRequest';
+import {usePageConfig} from 'shared/context/pageConfig';
 
 const Campaigns: React.FC = () => {
-	const currentUser = useCurrentUser();
-	const {selectedChannel} = useContext(ChannelContext);
+	const config = usePageConfig();
 
-	const {channelId, groupId} = useParams();
+	const {accountId, accountName, setAccount} = useAccountFilter();
+	const {channelId, currentUser, groupId} = config;
+	const {selectedChannel} = useContext(ChannelContext);
 
 	const {empty: noDataSources, loading: dataSourcesLoading} =
 		useDataSources();
 
+	const {apiRangeParams, rangeSelectors} = useRangeQueryValues();
+
 	const {data: metrics, loading} = useRequest({
 		dataSourceFn: API.campaigns.fetchCampaignMetrics,
 		skipRequest: noDataSources,
-		variables: {channelId: channelId!, groupId: groupId!},
+		variables: {
+			accountId,
+			channelId: channelId!,
+			groupId: groupId!,
+			rangeQueryValues: apiRangeParams,
+		},
 	});
+
+	const {handleRangeSelectorChange} = useRangeSelectorChange();
 
 	const authorized = currentUser.isAdmin();
 
@@ -51,7 +64,6 @@ const Campaigns: React.FC = () => {
 									'please-contact-an-administrator-to-connect-a-data-source-containing-campaign-data'
 								)
 					}
-					groupId={groupId!}
 					title={Liferay.Language.get('no-campaign-data-available')}
 				/>
 			);
@@ -59,24 +71,13 @@ const Campaigns: React.FC = () => {
 
 		return (
 			<>
-				<OverviewSection loading={loading} metrics={metrics} />
-
-				<SectionHeader
-					icon="megaphone"
-					rightContent={
-
-						// Matches `TrailingNinetyDayRange`, which the section
-						// above renders in the same slot. The design gives both
-						// the same 16px secondary text.
-
-						<span className="mr-2">
-							<Text color="secondary" size={4}>
-								{Liferay.Language.get('all-time')}
-							</Text>
-						</span>
-					}
-					title={title}
+				<OverviewSection
+					loading={loading}
+					metrics={metrics}
+					rangeSelectors={rangeSelectors}
 				/>
+
+				<SectionHeader icon="megaphone" title={title} />
 
 				<CampaignsDataSet channelId={channelId!} groupId={groupId!} />
 			</>
@@ -87,11 +88,14 @@ const Campaigns: React.FC = () => {
 		<BasePage documentTitle={title}>
 			<BasePage.Header
 				breadcrumbs={[
-					breadcrumbs.getHome({
-						channelId: channelId!,
-						groupId: groupId!,
-						label: selectedChannel?.name,
-					}),
+					breadcrumbs.getHome(
+						{
+							channelId: channelId!,
+							groupId: groupId!,
+							label: selectedChannel?.name,
+						},
+						config
+					),
 				]}
 				groupId={groupId!}
 			>
@@ -99,6 +103,28 @@ const Campaigns: React.FC = () => {
 					<BasePage.Header.TitleSection title={title} />
 				</BasePage.Row>
 			</BasePage.Header>
+
+			{!dataSourcesLoading && !noDataSources && (
+				<BasePage.SubHeader>
+					<AccountDropdown
+						campaignTouched
+						className="mr-2"
+						initialAccountId={accountId}
+						initialAccountName={accountName}
+						onFilterChange={setAccount}
+						rangeQueryValues={apiRangeParams}
+					/>
+
+					<div className="d-flex justify-content-end w-100">
+						<DropdownRangeKey
+							bordered
+							legacy={false}
+							onRangeSelectorChange={handleRangeSelectorChange}
+							rangeSelectors={rangeSelectors}
+						/>
+					</div>
+				</BasePage.SubHeader>
+			)}
 
 			<BasePage.Body>{renderBody()}</BasePage.Body>
 		</BasePage>

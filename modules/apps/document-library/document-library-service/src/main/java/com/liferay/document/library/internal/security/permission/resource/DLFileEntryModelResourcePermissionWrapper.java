@@ -166,8 +166,10 @@ public class DLFileEntryModelResourcePermissionWrapper
 				return null;
 			}
 
-			if (fileEntry.isInTrash()) {
-				return _dlFolderLocalService.fetchDLFolder(folderId);
+			DLFolder dlFolder = _dlFolderLocalService.fetchDLFolder(folderId);
+
+			if ((dlFolder != null) || fileEntry.isInTrash()) {
+				return dlFolder;
 			}
 
 			return _dlFolderLocalService.getFolder(folderId);
@@ -232,7 +234,8 @@ public class DLFileEntryModelResourcePermissionWrapper
 			}
 			else if (fileVersion.isPending()) {
 				Boolean hasPermission = WorkflowPermissionUtil.hasPermission(
-					permissionChecker, fileVersion.getGroupId(), name,
+					permissionChecker, fileVersion.getCompanyId(),
+					fileVersion.getGroupId(), name,
 					fileVersion.getFileVersionId(), actionId);
 
 				if (hasPermission != null) {

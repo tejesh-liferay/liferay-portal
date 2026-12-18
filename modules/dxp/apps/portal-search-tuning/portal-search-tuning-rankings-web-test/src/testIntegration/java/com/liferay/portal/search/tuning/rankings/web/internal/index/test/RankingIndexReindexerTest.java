@@ -54,16 +54,14 @@ public class RankingIndexReindexerTest {
 	}
 
 	@Inject(
-		filter = "(component.name=com.liferay.portal.search.tuning.rankings.web.internal.index.RankingIndexReindexer)"
+		filter = "component.name=com.liferay.portal.search.tuning.rankings.web.internal.index.RankingIndexReindexer"
 	)
 	private IndexReindexer _indexReindexer;
 
 	@Inject
 	private RankingIndexNameBuilder _rankingIndexNameBuilder;
 
-	@Inject(
-		filter = "|(search.engine.impl=Elasticsearch)(search.engine.impl=OpenSearch)"
-	)
+	@Inject
 	private SearchEngineAdapter _searchEngineAdapter;
 
 }

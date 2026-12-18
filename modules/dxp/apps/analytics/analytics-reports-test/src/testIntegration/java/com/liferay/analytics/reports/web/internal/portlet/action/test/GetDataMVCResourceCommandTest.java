@@ -21,7 +21,6 @@ import com.liferay.portal.kernel.exception.PortalException;
 import com.liferay.portal.kernel.json.JSONArray;
 import com.liferay.portal.kernel.json.JSONFactoryUtil;
 import com.liferay.portal.kernel.json.JSONObject;
-import com.liferay.portal.kernel.language.Language;
 import com.liferay.portal.kernel.model.Group;
 import com.liferay.portal.kernel.model.Layout;
 import com.liferay.portal.kernel.portlet.bridges.mvc.MVCResourceCommand;
@@ -35,9 +34,7 @@ import com.liferay.portal.kernel.test.rule.DeleteAfterTestRun;
 import com.liferay.portal.kernel.test.util.GroupTestUtil;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.test.util.TestPropsValues;
-import com.liferay.portal.kernel.util.Http;
 import com.liferay.portal.kernel.util.LocaleUtil;
-import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.WebKeys;
 import com.liferay.portal.test.rule.Inject;
 import com.liferay.portal.test.rule.LiferayIntegrationTestRule;
@@ -193,13 +190,13 @@ public class GetDataMVCResourceCommandTest {
 				JSONArray jsonArray = contextJSONObject.getJSONArray(
 					"viewURLs");
 
-				Assert.assertEquals(
-					String.valueOf(jsonArray), 1, jsonArray.length());
-
 				JSONObject viewURLJSONObject = jsonArray.getJSONObject(0);
 
 				Assert.assertEquals(
 					Boolean.TRUE, viewURLJSONObject.getBoolean("default"));
+
+				Assert.assertEquals(
+					String.valueOf(jsonArray), 1, jsonArray.length());
 
 				Locale locale = LocaleUtil.getDefault();
 
@@ -312,9 +309,6 @@ public class GetDataMVCResourceCommandTest {
 				JSONArray jsonArray = contextJSONObject.getJSONArray(
 					"viewURLs");
 
-				Assert.assertEquals(
-					String.valueOf(jsonArray), 1, jsonArray.length());
-
 				JSONObject viewURLJSONObject = jsonArray.getJSONObject(0);
 
 				Assert.assertEquals(
@@ -329,6 +323,9 @@ public class GetDataMVCResourceCommandTest {
 					viewURL.contains(
 						"param_languageId=" +
 							LocaleUtil.toLanguageId(LocaleUtil.getDefault())));
+
+				Assert.assertEquals(
+					String.valueOf(jsonArray), 1, jsonArray.length());
 			});
 	}
 
@@ -524,12 +521,6 @@ public class GetDataMVCResourceCommandTest {
 	@DeleteAfterTestRun
 	private Group _group;
 
-	@Inject
-	private Http _http;
-
-	@Inject
-	private Language _language;
-
 	private Layout _layout;
 
 	@Inject
@@ -539,8 +530,5 @@ public class GetDataMVCResourceCommandTest {
 
 	@Inject(filter = "mvc.command.name=/analytics_reports/get_data")
 	private MVCResourceCommand _mvcResourceCommand;
-
-	@Inject
-	private Portal _portal;
 
 }

@@ -66,9 +66,8 @@ public class DLFileEntryMetadataLocalServiceImpl
 		throws PortalException {
 
 		deleteFileEntryMetadata(
-			dlFileEntryMetadataLocalService.
-				getDLFileEntryMetadataByExternalReferenceCode(
-					externalReferenceCode, companyId));
+			dlFileEntryMetadataPersistence.findByERC_C(
+				externalReferenceCode, companyId));
 	}
 
 	@Override
@@ -85,26 +84,10 @@ public class DLFileEntryMetadataLocalServiceImpl
 
 	@Override
 	public DLFileEntryMetadata fetchFileEntryMetadata(
-		long fileEntryMetadataId) {
-
-		return dlFileEntryMetadataPersistence.fetchByPrimaryKey(
-			fileEntryMetadataId);
-	}
-
-	@Override
-	public DLFileEntryMetadata fetchFileEntryMetadata(
 		long ddmStructureId, long fileVersionId) {
 
 		return dlFileEntryMetadataPersistence.fetchByD_F(
 			ddmStructureId, fileVersionId);
-	}
-
-	@Override
-	public DLFileEntryMetadata getFileEntryMetadata(long fileEntryMetadataId)
-		throws PortalException {
-
-		return dlFileEntryMetadataPersistence.findByPrimaryKey(
-			fileEntryMetadataId);
 	}
 
 	@Override
@@ -154,11 +137,13 @@ public class DLFileEntryMetadataLocalServiceImpl
 			DDMFormValues ddmFormValues = ddmFormValuesMap.get(
 				ddmStructure.getStructureKey());
 
-			if (ddmFormValues != null) {
-				updateFileEntryMetadata(
-					externalReferenceCode, companyId, ddmStructure, fileEntryId,
-					fileVersionId, ddmFormValues, serviceContext);
+			if (ddmFormValues == null) {
+				continue;
 			}
+
+			updateFileEntryMetadata(
+				externalReferenceCode, companyId, ddmStructure, fileEntryId,
+				fileVersionId, ddmFormValues, serviceContext);
 		}
 	}
 

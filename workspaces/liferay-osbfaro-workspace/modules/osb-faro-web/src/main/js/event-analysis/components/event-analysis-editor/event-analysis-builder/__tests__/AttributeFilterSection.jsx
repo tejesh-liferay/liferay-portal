@@ -4,50 +4,40 @@ import React from 'react';
 import {AttributesContext} from '../../context/attributes';
 import {DndProvider} from 'react-dnd';
 import {HTML5Backend} from 'react-dnd-html5-backend';
-import {MemoryRouter, Route, Routes as RouterRoutes} from 'react-router-dom';
 import {MockedProvider} from '@apollo/client/testing';
 import {Provider} from 'react-redux';
 import {fireEvent, render, screen} from '@testing-library/react';
-import {Routes} from 'shared/util/router';
-
-jest.unmock('react-dom');
 
 const WrappedComponent = ({eventId, ...attributes}) => (
 	<Provider store={mockStore()}>
-		<MemoryRouter initialEntries={['/workspace/23/event-analysis']}>
-			<RouterRoutes>
-				<Route
-					element={
-						<MockedProvider freezeResults={false}>
-							<DndProvider backend={HTML5Backend}>
-								<AttributesContext.Provider
-									value={{
-										attributes: {},
-										filterOrder: [],
-										filters: {},
-										...attributes
-									}}
-								>
-									<AttributeFilterSection eventId={eventId} />
-								</AttributesContext.Provider>
-							</DndProvider>
-						</MockedProvider>
-					}
-					path={`${Routes.EVENT_ANALYSIS}/*`}
-				/>
-			</RouterRoutes>
-		</MemoryRouter>
+		<MockedProvider freezeResults={false}>
+			<DndProvider backend={HTML5Backend}>
+				<AttributesContext.Provider
+					value={{
+						attributes: {},
+						filterOrder: [],
+						filters: {},
+						...attributes
+					}}
+				>
+					<AttributeFilterSection eventId={eventId} />
+				</AttributesContext.Provider>
+			</DndProvider>
+		</MockedProvider>
 	</Provider>
 );
 
 describe('AttributeFilterSection', () => {
 	jest.useFakeTimers();
 
-	it('does not render without an event', () => {
-		const {container} = render(<WrappedComponent />);
+	it('renders only the title without an event', () => {
+		render(<WrappedComponent />);
 
 		expect(
-			container.querySelector('.attribute-filter-section-root')
+			screen.getByRole('heading', {name: /filter.by/i})
+		).toBeInTheDocument();
+		expect(
+			screen.queryByRole('button', {name: /add.filter/i})
 		).toBeNull();
 	});
 

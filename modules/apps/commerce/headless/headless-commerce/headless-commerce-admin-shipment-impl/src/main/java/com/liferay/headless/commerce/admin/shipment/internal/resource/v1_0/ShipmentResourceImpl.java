@@ -5,20 +5,26 @@
 
 package com.liferay.headless.commerce.admin.shipment.internal.resource.v1_0;
 
+import com.liferay.commerce.constants.CommercePortletKeys;
 import com.liferay.commerce.constants.CommerceShipmentConstants;
 import com.liferay.commerce.exception.NoSuchOrderException;
 import com.liferay.commerce.exception.NoSuchShipmentException;
+import com.liferay.commerce.exception.NoSuchShippingMethodException;
 import com.liferay.commerce.inventory.service.CommerceInventoryWarehouseService;
 import com.liferay.commerce.model.CommerceOrder;
 import com.liferay.commerce.model.CommerceShipment;
+import com.liferay.commerce.model.CommerceShippingMethod;
 import com.liferay.commerce.service.CommerceAddressService;
 import com.liferay.commerce.service.CommerceOrderItemService;
 import com.liferay.commerce.service.CommerceOrderService;
 import com.liferay.commerce.service.CommerceShipmentItemService;
 import com.liferay.commerce.service.CommerceShipmentService;
+import com.liferay.commerce.service.CommerceShippingMethodService;
+import com.liferay.exportimport.vulcan.batch.engine.ExportImportVulcanBatchEngineTaskItemDelegate;
 import com.liferay.headless.commerce.admin.shipment.dto.v1_0.Shipment;
 import com.liferay.headless.commerce.admin.shipment.dto.v1_0.ShipmentItem;
 import com.liferay.headless.commerce.admin.shipment.dto.v1_0.ShippingAddress;
+import com.liferay.headless.commerce.admin.shipment.internal.odata.entity.v1_0.ShipmentEntityModel;
 import com.liferay.headless.commerce.admin.shipment.internal.util.v1_0.ShipmentItemUtil;
 import com.liferay.headless.commerce.admin.shipment.internal.util.v1_0.ShippingAddressUtil;
 import com.liferay.headless.commerce.admin.shipment.resource.v1_0.ShipmentResource;
@@ -34,6 +40,7 @@ import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.HashMapBuilder;
 import com.liferay.portal.kernel.util.Validator;
 import com.liferay.portal.kernel.workflow.WorkflowConstants;
+import com.liferay.portal.odata.entity.EntityModel;
 import com.liferay.portal.vulcan.custom.field.CustomFieldsUtil;
 import com.liferay.portal.vulcan.dto.converter.DTOConverter;
 import com.liferay.portal.vulcan.dto.converter.DTOConverterRegistry;
@@ -42,11 +49,14 @@ import com.liferay.portal.vulcan.pagination.Page;
 import com.liferay.portal.vulcan.pagination.Pagination;
 import com.liferay.portal.vulcan.util.SearchUtil;
 
+import jakarta.ws.rs.core.MultivaluedMap;
+
 import java.io.Serializable;
 
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.osgi.service.component.annotations.Component;
@@ -59,9 +69,12 @@ import org.osgi.service.component.annotations.ServiceScope;
  */
 @Component(
 	properties = "OSGI-INF/liferay/rest/v1_0/shipment.properties",
+	property = "export.import.vulcan.batch.engine.task.item.delegate=true",
 	scope = ServiceScope.PROTOTYPE, service = ShipmentResource.class
 )
-public class ShipmentResourceImpl extends BaseShipmentResourceImpl {
+public class ShipmentResourceImpl
+	extends BaseShipmentResourceImpl
+	implements ExportImportVulcanBatchEngineTaskItemDelegate<Shipment> {
 
 	@Override
 	public void deleteShipment(Long shipmentId) throws Exception {
@@ -90,47 +103,54 @@ public class ShipmentResourceImpl extends BaseShipmentResourceImpl {
 	}
 
 	@Override
-	public Shipment getShipment(Long shipmentId) throws Exception {
-		return _toShipment(shipmentId);
+	public EntityModel getEntityModel(MultivaluedMap multivaluedMap)
+		throws Exception {
+
+		return _entityModel;
 	}
 
 	@Override
-	public Shipment getShipmentByExternalReferenceCode(
-			String externalReferenceCode)
-		throws Exception {
+	public ExportImportDescriptor<CommerceShipment>
+		getExportImportDescriptor() {
 
-		CommerceShipment commerceShipment =
-			_commerceShipmentService.
-				fetchCommerceShipmentByExternalReferenceCode(
-					contextCompany.getCompanyId(), externalReferenceCode);
+		return new ExportImportDescriptor<>() {
 
-		if (commerceShipment == null) {
-			throw new NoSuchShipmentException(
-				"Unable to find shipment with external reference code " +
-					externalReferenceCode);
-		}
+			@Override
+			public String getKey() {
+				return ShipmentResourceImpl.class.getName();
+			}
 
-		return _toShipment(commerceShipment);
-	}
+			@Override
+			public String getLabelLanguageKey() {
+				return "shipments";
+			}
 
-	@Override
-	public Page<Shipment> getShipmentsPage(
-			String search, Filter filter, Pagination pagination, Sort[] sorts)
-		throws Exception {
+			@Override
+			public Class<CommerceShipment> getModelClass() {
+				return CommerceShipment.class;
+			}
 
-		return SearchUtil.search(
-			null, booleanQuery -> booleanQuery.getPreBooleanFilter(), filter,
-			CommerceShipment.class.getName(), search, pagination,
-			queryConfig -> queryConfig.setSelectedFieldNames(
-				Field.ENTRY_CLASS_PK),
-			searchContext -> {
-				searchContext.setAttribute(
-					"status", WorkflowConstants.STATUS_ANY);
-				searchContext.setCompanyId(contextCompany.getCompanyId());
-			},
-			sorts,
-			document -> _toShipment(
-				GetterUtil.getLong(document.get(Field.ENTRY_CLASS_PK))));
+			@Override
+			public List<String> getNestedFields() {
+				return List.of("creator", "shipmentItems", "shippingAddress");
+			}
+
+			@Override
+			public String getPortletId() {
+				return CommercePortletKeys.COMMERCE_SHIPMENT;
+			}
+
+			@Override
+			public Scope getScope() {
+				return Scope.COMPANY;
+			}
+
+			@Override
+			public String getSectionKey() {
+				return "category.commerce.order_management";
+			}
+
+		};
 	}
 
 	@Override
@@ -173,45 +193,6 @@ public class ShipmentResourceImpl extends BaseShipmentResourceImpl {
 		_updateNestedResources(commerceShipment, shipment);
 
 		return _toShipment(commerceShipment);
-	}
-
-	@Override
-	public Shipment postShipment(Shipment shipment) throws Exception {
-		CommerceOrder commerceOrder;
-
-		long orderId = GetterUtil.getLong(shipment.getOrderId());
-
-		if (orderId > 0) {
-			commerceOrder = _commerceOrderService.getCommerceOrder(
-				shipment.getOrderId());
-		}
-		else {
-			commerceOrder =
-				_commerceOrderService.fetchCommerceOrderByExternalReferenceCode(
-					shipment.getOrderExternalReferenceCode(),
-					contextCompany.getCompanyId());
-
-			if (commerceOrder == null) {
-				throw new NoSuchOrderException(
-					"Unable to find order with external reference code " +
-						shipment.getOrderExternalReferenceCode());
-			}
-		}
-
-		CommerceShipment commerceShipment =
-			_commerceShipmentService.addCommerceShipment(
-				shipment.getExternalReferenceCode(), commerceOrder.getGroupId(),
-				commerceOrder.getCommerceAccountId(),
-				commerceOrder.getShippingAddressId(),
-				commerceOrder.getCommerceShippingMethodId(),
-				commerceOrder.getShippingOptionName(),
-				_serviceContextHelper.getServiceContext(contextUser));
-
-		_updateCommerceShipment(commerceShipment, shipment);
-
-		_updateNestedResources(commerceShipment, shipment);
-
-		return _toShipment(commerceShipment.getCommerceShipmentId());
 	}
 
 	@Override
@@ -310,7 +291,73 @@ public class ShipmentResourceImpl extends BaseShipmentResourceImpl {
 	}
 
 	@Override
-	public Shipment putShipmentByExternalReferenceCode(
+	protected Shipment doGetShipment(Long shipmentId) throws Exception {
+		return _toShipment(shipmentId);
+	}
+
+	@Override
+	protected Shipment doGetShipmentByExternalReferenceCode(
+			String externalReferenceCode)
+		throws Exception {
+
+		CommerceShipment commerceShipment =
+			_commerceShipmentService.
+				fetchCommerceShipmentByExternalReferenceCode(
+					contextCompany.getCompanyId(), externalReferenceCode);
+
+		if (commerceShipment == null) {
+			throw new NoSuchShipmentException(
+				"Unable to find shipment with external reference code " +
+					externalReferenceCode);
+		}
+
+		return _toShipment(commerceShipment);
+	}
+
+	@Override
+	protected Page<Shipment> doGetShipmentsPage(
+			String search, Filter filter, Pagination pagination, Sort[] sorts)
+		throws Exception {
+
+		return SearchUtil.search(
+			null, booleanQuery -> booleanQuery.getPreBooleanFilter(), filter,
+			CommerceShipment.class.getName(), search, pagination,
+			queryConfig -> queryConfig.setSelectedFieldNames(
+				Field.ENTRY_CLASS_PK),
+			searchContext -> {
+				searchContext.setAttribute(
+					"status", WorkflowConstants.STATUS_ANY);
+				searchContext.setCompanyId(contextCompany.getCompanyId());
+			},
+			sorts,
+			document -> _toShipment(
+				GetterUtil.getLong(document.get(Field.ENTRY_CLASS_PK))));
+	}
+
+	@Override
+	protected Shipment doPostShipment(Shipment shipment) throws Exception {
+		CommerceOrder commerceOrder = _getCommerceOrder(shipment);
+
+		CommerceShipment commerceShipment =
+			_commerceShipmentService.addCommerceShipment(
+				shipment.getExternalReferenceCode(), commerceOrder.getGroupId(),
+				commerceOrder.getCommerceAccountId(),
+				commerceOrder.getShippingAddressId(),
+				_getCommerceShippingMethodId(
+					commerceOrder.getCommerceShippingMethodId(),
+					commerceOrder.getGroupId(), shipment),
+				commerceOrder.getShippingOptionName(),
+				_serviceContextHelper.getServiceContext(contextUser));
+
+		_updateCommerceShipment(commerceShipment, shipment);
+
+		_updateNestedResources(commerceShipment, shipment);
+
+		return _toShipment(commerceShipment.getCommerceShipmentId());
+	}
+
+	@Override
+	protected Shipment doPutShipmentByExternalReferenceCode(
 			String externalReferenceCode, Shipment shipment)
 		throws Exception {
 
@@ -320,14 +367,15 @@ public class ShipmentResourceImpl extends BaseShipmentResourceImpl {
 					contextCompany.getCompanyId(), externalReferenceCode);
 
 		if (commerceShipment == null) {
-			CommerceOrder commerceOrder =
-				_commerceOrderService.getCommerceOrder(shipment.getOrderId());
+			CommerceOrder commerceOrder = _getCommerceOrder(shipment);
 
 			commerceShipment = _commerceShipmentService.addCommerceShipment(
-				shipment.getExternalReferenceCode(), commerceOrder.getGroupId(),
+				externalReferenceCode, commerceOrder.getGroupId(),
 				commerceOrder.getCommerceAccountId(),
 				commerceOrder.getShippingAddressId(),
-				commerceOrder.getCommerceShippingMethodId(),
+				_getCommerceShippingMethodId(
+					commerceOrder.getCommerceShippingMethodId(),
+					commerceOrder.getGroupId(), shipment),
 				commerceOrder.getShippingOptionName(),
 				_serviceContextHelper.getServiceContext(contextUser));
 		}
@@ -337,6 +385,19 @@ public class ShipmentResourceImpl extends BaseShipmentResourceImpl {
 		_updateNestedResources(commerceShipment, shipment);
 
 		return _toShipment(commerceShipment);
+	}
+
+	@Override
+	protected Long getPermissionCheckerGroupId(Object id) throws Exception {
+		CommerceShipment commerceShipment =
+			_commerceShipmentService.getCommerceShipment((Long)id);
+
+		return commerceShipment.getGroupId();
+	}
+
+	@Override
+	protected String getPermissionCheckerResourceName(Object id) {
+		return CommerceShipment.class.getName();
 	}
 
 	private Map<String, Map<String, String>> _getActions(
@@ -364,6 +425,58 @@ public class ShipmentResourceImpl extends BaseShipmentResourceImpl {
 				"com.liferay.commerce.model.CommerceShipment",
 				commerceShipment.getGroupId())
 		).build();
+	}
+
+	private CommerceOrder _getCommerceOrder(Shipment shipment)
+		throws Exception {
+
+		long orderId = GetterUtil.getLong(shipment.getOrderId());
+
+		if (orderId > 0) {
+			return _commerceOrderService.getCommerceOrder(orderId);
+		}
+
+		CommerceOrder commerceOrder =
+			_commerceOrderService.fetchCommerceOrderByExternalReferenceCode(
+				shipment.getOrderExternalReferenceCode(),
+				contextCompany.getCompanyId());
+
+		if (commerceOrder == null) {
+			throw new NoSuchOrderException(
+				"Unable to find order with external reference code " +
+					shipment.getOrderExternalReferenceCode());
+		}
+
+		return commerceOrder;
+	}
+
+	private long _getCommerceShippingMethodId(
+			long defaultCommerceShippingMethodId, long groupId,
+			Shipment shipment)
+		throws Exception {
+
+		String shippingMethodExternalReferenceCode =
+			shipment.getShippingMethodExternalReferenceCode();
+
+		if (Validator.isNull(shippingMethodExternalReferenceCode)) {
+			return GetterUtil.get(
+				shipment.getShippingMethodId(),
+				defaultCommerceShippingMethodId);
+		}
+
+		CommerceShippingMethod commerceShippingMethod =
+			_commerceShippingMethodService.
+				fetchCommerceShippingMethodByExternalReferenceCode(
+					shippingMethodExternalReferenceCode,
+					contextCompany.getCompanyId());
+
+		if ((commerceShippingMethod == null) ||
+			(commerceShippingMethod.getGroupId() != groupId)) {
+
+			throw new NoSuchShippingMethodException();
+		}
+
+		return commerceShippingMethod.getCommerceShippingMethodId();
 	}
 
 	private Shipment _toShipment(CommerceShipment commerceShipment)
@@ -443,9 +556,9 @@ public class ShipmentResourceImpl extends BaseShipmentResourceImpl {
 
 		_commerceShipmentService.updateCommerceShipment(
 			commerceShipment.getCommerceShipmentId(),
-			GetterUtil.get(
-				shipment.getShippingMethodId(),
-				commerceShipment.getCommerceShippingMethodId()),
+			_getCommerceShippingMethodId(
+				commerceShipment.getCommerceShippingMethodId(),
+				commerceShipment.getGroupId(), shipment),
 			GetterUtil.get(
 				shipment.getCarrier(), commerceShipment.getCarrier()),
 			expectedMonth, expectedDay, expectedYear, expectedHour,
@@ -495,6 +608,8 @@ public class ShipmentResourceImpl extends BaseShipmentResourceImpl {
 		return commerceShipment;
 	}
 
+	private static final EntityModel _entityModel = new ShipmentEntityModel();
+
 	@Reference
 	private CommerceAddressService _commerceAddressService;
 
@@ -513,6 +628,9 @@ public class ShipmentResourceImpl extends BaseShipmentResourceImpl {
 
 	@Reference
 	private CommerceShipmentService _commerceShipmentService;
+
+	@Reference
+	private CommerceShippingMethodService _commerceShippingMethodService;
 
 	@Reference
 	private CountryService _countryService;

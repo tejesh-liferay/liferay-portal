@@ -97,6 +97,10 @@ public class LiferayPortlet extends GenericPortlet {
 		catch (PortletException portletException) {
 			Throwable throwable = portletException.getCause();
 
+			if (throwable == null) {
+				throw portletException;
+			}
+
 			if (throwable.getCause() instanceof CTRequiredModelException) {
 				throwable = throwable.getCause();
 
@@ -443,11 +447,13 @@ public class LiferayPortlet extends GenericPortlet {
 		int sessionMessagesSize = SessionMessages.size(actionRequest);
 
 		for (String suffix : _IGNORED_SESSION_MESSAGE_SUFFIXES) {
-			if (SessionMessages.contains(
+			if (!SessionMessages.contains(
 					actionRequest, portletId.concat(suffix))) {
 
-				sessionMessagesSize--;
+				continue;
 			}
+
+			sessionMessagesSize--;
 		}
 
 		if (sessionMessagesSize == 0) {
@@ -471,11 +477,13 @@ public class LiferayPortlet extends GenericPortlet {
 		String portletId = PortalUtil.getPortletId(actionRequest);
 
 		for (String suffix : _IGNORED_SESSION_MESSAGE_SUFFIXES) {
-			if (SessionMessages.contains(
+			if (!SessionMessages.contains(
 					actionRequest, portletId.concat(suffix))) {
 
-				sessionMessagesSize--;
+				continue;
 			}
+
+			sessionMessagesSize--;
 		}
 
 		if (sessionMessagesSize == 0) {

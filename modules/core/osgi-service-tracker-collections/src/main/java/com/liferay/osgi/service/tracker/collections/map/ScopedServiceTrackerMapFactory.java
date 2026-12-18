@@ -5,15 +5,38 @@
 
 package com.liferay.osgi.service.tracker.collections.map;
 
+import com.liferay.osgi.service.tracker.collections.ActivationScope;
+import com.liferay.osgi.service.tracker.collections.internal.map.MultiValueServiceTrackerBucketFactory;
+import com.liferay.osgi.service.tracker.collections.internal.map.ServiceTrackerMapImpl;
+import com.liferay.osgi.service.tracker.collections.internal.osgi.util.tracker.DefaultServiceTrackerCustomizer;
+
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 import org.osgi.framework.BundleContext;
+import org.osgi.util.tracker.ServiceTrackerCustomizer;
 
 /**
  * @author Carlos Sierra Andrés
  */
 public class ScopedServiceTrackerMapFactory<T> {
+
+	public static <S, T> ScopedServiceTrackerMap<T> create(
+		BundleContext bundleContext, Class<? super S> clazz, String property,
+		String filterString,
+		ServiceTrackerCustomizer<S, T> serviceTrackerCustomizer,
+		Supplier<T> defaultServiceSupplier) {
+
+		return new ScopedServiceTrackerMapImpl<>(
+			bundleContext, clazz, property, filterString,
+			serviceTrackerCustomizer, defaultServiceSupplier,
+			key -> {
+			});
+	}
 
 	public static <T> ScopedServiceTrackerMap<T> create(
 		BundleContext bundleContext, Class<T> clazz, String property,
@@ -29,11 +52,22 @@ public class ScopedServiceTrackerMapFactory<T> {
 	public static <T> ScopedServiceTrackerMap<T> create(
 		BundleContext bundleContext, Class<T> clazz, String property,
 		String filterString, Supplier<T> defaultServiceSupplier,
-		Runnable onChangeRunnable) {
+		Consumer<String> onChangeConsumer) {
 
 		return new ScopedServiceTrackerMapImpl<>(
 			bundleContext, clazz, property, filterString,
-			defaultServiceSupplier, onChangeRunnable);
+			new DefaultServiceTrackerCustomizer<T>(bundleContext),
+			defaultServiceSupplier, onChangeConsumer);
+	}
+
+	public static <T> ScopedServiceTrackerMap<T> create(
+		BundleContext bundleContext, Class<T> clazz, String property,
+		String filterString, Supplier<T> defaultServiceSupplier,
+		Runnable onChangeRunnable) {
+
+		return create(
+			bundleContext, clazz, property, filterString,
+			defaultServiceSupplier, key -> onChangeRunnable.run());
 	}
 
 	public static <T> ScopedServiceTrackerMap<T> create(
@@ -46,14 +80,12 @@ public class ScopedServiceTrackerMapFactory<T> {
 			});
 	}
 
-	private static class ScopedServiceTrackerMapImpl<T>
+	private static class ScopedServiceTrackerMapImpl<S, T>
 		implements ScopedServiceTrackerMap<T> {
 
 		@Override
 		public void close() {
-			_servicesByCompany.close();
-			_servicesByCompanyAndKey.close();
-			_servicesByKey.close();
+			_activationScope.close();
 		}
 
 		@Override
@@ -82,27 +114,50 @@ public class ScopedServiceTrackerMapFactory<T> {
 			return _defaultServiceSupplier.get();
 		}
 
+		@Override
+		public Set<String> keySet(long companyId) {
+			Set<String> keys = new HashSet<>(_servicesByKey.keySet());
+
+			String prefix = companyId + "-";
+
+			for (String key : _servicesByCompanyAndKey.keySet()) {
+				if (!key.startsWith(prefix)) {
+					continue;
+				}
+
+				keys.add(key.substring(prefix.length()));
+			}
+
+			return keys;
+		}
+
 		private ScopedServiceTrackerMapImpl(
-			BundleContext bundleContext, Class<T> clazz, String property,
-			String filterString, Supplier<T> defaultServiceSupplier,
-			Runnable onChangeRunnable) {
+			BundleContext bundleContext, Class<?> clazz, String property,
+			String filterString,
+			ServiceTrackerCustomizer<S, T> serviceTrackerCustomizer,
+			Supplier<T> defaultServiceSupplier,
+			Consumer<String> onChangeConsumer) {
 
 			_defaultServiceSupplier = defaultServiceSupplier;
-			_onChangeRunnable = onChangeRunnable;
+			_onChangeConsumer = onChangeConsumer;
 
-			_servicesByCompany = ServiceTrackerMapFactory.openMultiValueMap(
-				bundleContext, clazz,
-				"(&(companyId=*)(!(" + property + "=*))" + filterString + ")",
-				new PropertyServiceReferenceMapper<>("companyId"),
-				new ServiceTrackerMapListenerImpl());
-			_servicesByCompanyAndKey =
-				ServiceTrackerMapFactory.openMultiValueMap(
+			_servicesByCompany = _activationScope.add(
+				new ServiceTrackerMapImpl<>(
+					bundleContext, clazz,
+					"(&(companyId=*)(!(" + property + "=*))" + filterString +
+						")",
+					new PropertyServiceReferenceMapper<>("companyId"),
+					serviceTrackerCustomizer,
+					new MultiValueServiceTrackerBucketFactory<S, T>(),
+					new ServiceTrackerMapListenerImpl(key -> null)));
+			_servicesByCompanyAndKey = _activationScope.add(
+				new ServiceTrackerMapImpl<>(
 					bundleContext, clazz,
 					"(&(companyId=*)(" + property + "=*)" + filterString + ")",
 					(serviceReference, emitter) -> {
-						ServiceReferenceMapper<String, T> companyMapper =
+						ServiceReferenceMapper<String, S> companyMapper =
 							new PropertyServiceReferenceMapper<>("companyId");
-						ServiceReferenceMapper<String, T> nameMapper =
+						ServiceReferenceMapper<String, S> nameMapper =
 							new PropertyServiceReferenceMapper<>(property);
 
 						companyMapper.map(
@@ -111,17 +166,24 @@ public class ScopedServiceTrackerMapFactory<T> {
 								serviceReference,
 								key2 -> emitter.emit(key1 + "-" + key2)));
 					},
-					new ServiceTrackerMapListenerImpl());
-			_servicesByKey = ServiceTrackerMapFactory.openMultiValueMap(
-				bundleContext, clazz,
-				"(&(" + property + "=*)(|(!(companyId=*))(companyId=0))" +
-					filterString + ")",
-				new PropertyServiceReferenceMapper<>(property),
-				new ServiceTrackerMapListenerImpl());
+					serviceTrackerCustomizer,
+					new MultiValueServiceTrackerBucketFactory<S, T>(),
+					new ServiceTrackerMapListenerImpl(
+						key -> key.substring(key.indexOf('-') + 1))));
+			_servicesByKey = _activationScope.add(
+				new ServiceTrackerMapImpl<>(
+					bundleContext, clazz,
+					"(&(" + property + "=*)(|(!(companyId=*))(companyId=0))" +
+						filterString + ")",
+					new PropertyServiceReferenceMapper<>(property),
+					serviceTrackerCustomizer,
+					new MultiValueServiceTrackerBucketFactory<S, T>(),
+					new ServiceTrackerMapListenerImpl(key -> key)));
 		}
 
+		private final ActivationScope _activationScope = new ActivationScope();
 		private final Supplier<T> _defaultServiceSupplier;
-		private final Runnable _onChangeRunnable;
+		private final Consumer<String> _onChangeConsumer;
 		private final ServiceTrackerMap<String, List<T>> _servicesByCompany;
 		private final ServiceTrackerMap<String, List<T>>
 			_servicesByCompanyAndKey;
@@ -135,7 +197,7 @@ public class ScopedServiceTrackerMapFactory<T> {
 				ServiceTrackerMap<String, List<T>> serviceTrackerMap,
 				String key, T service, List<T> content) {
 
-				_onChangeRunnable.run();
+				_onChangeConsumer.accept(_keyFunction.apply(key));
 			}
 
 			@Override
@@ -143,8 +205,16 @@ public class ScopedServiceTrackerMapFactory<T> {
 				ServiceTrackerMap<String, List<T>> serviceTrackerMap,
 				String key, T service, List<T> content) {
 
-				_onChangeRunnable.run();
+				_onChangeConsumer.accept(_keyFunction.apply(key));
 			}
+
+			private ServiceTrackerMapListenerImpl(
+				Function<String, String> keyFunction) {
+
+				_keyFunction = keyFunction;
+			}
+
+			private final Function<String, String> _keyFunction;
 
 		}
 

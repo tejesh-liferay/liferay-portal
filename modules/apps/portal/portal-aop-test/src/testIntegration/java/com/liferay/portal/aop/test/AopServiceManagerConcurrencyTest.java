@@ -7,6 +7,7 @@ package com.liferay.portal.aop.test;
 
 import com.liferay.arquillian.extension.junit.bridge.junit.Arquillian;
 import com.liferay.petra.function.UnsafeSupplier;
+import com.liferay.petra.reflect.ReflectionUtil;
 import com.liferay.petra.string.StringBundler;
 import com.liferay.portal.aop.AopService;
 import com.liferay.portal.kernel.module.util.BundleUtil;
@@ -45,6 +46,7 @@ import org.osgi.framework.ServiceReference;
 import org.osgi.framework.ServiceRegistration;
 
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 /**
  * @author Preston Crary
@@ -93,14 +95,15 @@ public class AopServiceManagerConcurrencyTest {
 			Class<?> aopServiceClass = classLoader.loadClass(
 				TestService.class.getName() + nameSuffix);
 
-			AopService aopService = (AopService)aopServiceClass.newInstance();
+			AopService aopService = (AopService)ReflectionUtil.newInstance(
+				aopServiceClass);
 
 			Class<?> testTransactionExecutorClass = classLoader.loadClass(
 				TestTransactionExecutor.class.getName() + nameSuffix);
 
 			TestTransactionExecutor testTransactionExecutor =
-				(TestTransactionExecutor)
-					testTransactionExecutorClass.newInstance();
+				(TestTransactionExecutor)ReflectionUtil.newInstance(
+					testTransactionExecutorClass);
 
 			int index = i;
 
@@ -308,9 +311,10 @@ public class AopServiceManagerConcurrencyTest {
 		Bundle[] usingBundles = serviceReference.getUsingBundles();
 
 		Assert.assertNotNull(usingBundles);
+		Assert.assertSame(_aopImplBundle, usingBundles[0]);
+
 		Assert.assertEquals(
 			Arrays.toString(usingBundles), 1, usingBundles.length);
-		Assert.assertSame(_aopImplBundle, usingBundles[0]);
 	}
 
 	private Bundle _aopImplBundle;
@@ -381,7 +385,7 @@ public class AopServiceManagerConcurrencyTest {
 		}
 
 		private final TransactionStatusAdapter _transactionStatusAdapter =
-			new TransactionStatusAdapter(null);
+			new TransactionStatusAdapter(new SimpleTransactionStatus());
 
 	}
 

@@ -12,6 +12,7 @@ import com.liferay.account.service.AccountGroupRelService;
 import com.liferay.account.service.AccountRoleLocalService;
 import com.liferay.asset.kernel.service.AssetCategoryLocalService;
 import com.liferay.asset.kernel.service.AssetEntryLocalService;
+import com.liferay.asset.kernel.service.AssetVocabularyLocalService;
 import com.liferay.asset.link.service.AssetLinkLocalService;
 import com.liferay.asset.list.service.AssetListEntryLocalService;
 import com.liferay.batch.engine.language.LanguageKeyResolver;
@@ -79,13 +80,11 @@ import com.liferay.portal.kernel.service.ThemeLocalService;
 import com.liferay.portal.kernel.service.UserGroupLocalService;
 import com.liferay.portal.kernel.service.UserLocalService;
 import com.liferay.portal.kernel.service.WorkflowDefinitionLinkLocalService;
-import com.liferay.portal.kernel.settings.ArchivedSettingsFactory;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.kernel.util.Portal;
 import com.liferay.portal.kernel.util.PropsValues;
 import com.liferay.portal.kernel.util.ProxyUtil;
 import com.liferay.portal.kernel.util.StringUtil;
-import com.liferay.portal.kernel.zip.ZipWriterFactory;
 import com.liferay.portal.language.override.service.PLOEntryLocalService;
 import com.liferay.portal.security.service.access.policy.service.SAPEntryLocalService;
 import com.liferay.segments.service.SegmentsEntryLocalService;
@@ -148,9 +147,9 @@ public class SiteInitializerExtender
 				_accountEntryOrganizationRelLocalService,
 				_accountGroupLocalService, _accountGroupRelService,
 				_accountResourceFactory, _accountRoleLocalService,
-				_accountRoleResourceFactory, _archivedSettingsFactory,
-				_assetCategoryLocalService, _assetEntryLocalService,
-				_assetLinkLocalService, _assetListEntryLocalService,
+				_accountRoleResourceFactory, _assetCategoryLocalService,
+				_assetEntryLocalService, _assetLinkLocalService,
+				_assetListEntryLocalService, _assetVocabularyLocalService,
 				_blogPostingResourceFactory, _cetManager,
 				_clientExtensionEntryLocalService, _companyLocalService,
 				_configurationProvider, _dataDefinitionResourceFactory,
@@ -195,7 +194,7 @@ public class SiteInitializerExtender
 				_themeLocalService, _userAccountResourceFactory,
 				_userGroupLocalService, _userLocalService,
 				_workflowDefinitionLinkLocalService,
-				_workflowDefinitionResourceFactory, _zipWriterFactory);
+				_workflowDefinitionResourceFactory);
 
 		siteInitializerExtension.start();
 
@@ -273,9 +272,9 @@ public class SiteInitializerExtender
 				_accountEntryOrganizationRelLocalService,
 				_accountGroupLocalService, _accountGroupRelService,
 				_accountResourceFactory, _accountRoleLocalService,
-				_accountRoleResourceFactory, _archivedSettingsFactory,
-				_assetCategoryLocalService, _assetEntryLocalService,
-				_assetLinkLocalService, _assetListEntryLocalService,
+				_accountRoleResourceFactory, _assetCategoryLocalService,
+				_assetEntryLocalService, _assetLinkLocalService,
+				_assetListEntryLocalService, _assetVocabularyLocalService,
 				_blogPostingResourceFactory, _cetManager,
 				_clientExtensionEntryLocalService, _companyLocalService,
 				_configurationProvider, _dataDefinitionResourceFactory,
@@ -329,7 +328,7 @@ public class SiteInitializerExtender
 				_themeLocalService, _userAccountResourceFactory,
 				_userGroupLocalService, _userLocalService,
 				_workflowDefinitionLinkLocalService,
-				_workflowDefinitionResourceFactory, _zipWriterFactory);
+				_workflowDefinitionResourceFactory);
 
 		siteInitializerExtension.start();
 
@@ -359,9 +358,6 @@ public class SiteInitializerExtender
 	private AccountRoleResource.Factory _accountRoleResourceFactory;
 
 	@Reference
-	private ArchivedSettingsFactory _archivedSettingsFactory;
-
-	@Reference
 	private AssetCategoryLocalService _assetCategoryLocalService;
 
 	@Reference
@@ -372,6 +368,9 @@ public class SiteInitializerExtender
 
 	@Reference
 	private AssetListEntryLocalService _assetListEntryLocalService;
+
+	@Reference
+	private AssetVocabularyLocalService _assetVocabularyLocalService;
 
 	@Reference
 	private BlogPostingResource.Factory _blogPostingResourceFactory;
@@ -625,8 +624,5 @@ public class SiteInitializerExtender
 	@Reference
 	private WorkflowDefinitionResource.Factory
 		_workflowDefinitionResourceFactory;
-
-	@Reference
-	private ZipWriterFactory _zipWriterFactory;
 
 }

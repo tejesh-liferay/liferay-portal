@@ -9,8 +9,7 @@ import com.liferay.portal.kernel.search.BooleanClauseOccur;
 import com.liferay.portal.kernel.test.util.RandomTestUtil;
 import com.liferay.portal.kernel.util.ListUtil;
 import com.liferay.portal.search.engine.adapter.search.SearchSearchRequest;
-import com.liferay.portal.search.internal.highlight.FieldConfigImpl;
-import com.liferay.portal.search.internal.highlight.HighlightImpl;
+import com.liferay.portal.search.highlight.FieldConfig;
 import com.liferay.portal.search.query.BooleanQuery;
 import com.liferay.portal.search.query.MatchQuery;
 import com.liferay.portal.search.query.QueriesUtil;
@@ -29,6 +28,8 @@ import org.opensearch.client.opensearch._types.query_dsl.MatchPhraseQuery;
 import org.opensearch.client.opensearch._types.query_dsl.Query;
 import org.opensearch.client.opensearch.core.SearchRequest;
 import org.opensearch.client.opensearch.core.search.Highlight;
+import org.opensearch.client.opensearch.core.search.SourceConfig;
+import org.opensearch.client.opensearch.core.search.SourceFilter;
 
 /**
  * @author Olivia Yu
@@ -39,6 +40,99 @@ public class SearchSearchRequestAssemblerTest {
 	@Rule
 	public static final LiferayUnitTestRule liferayUnitTestRule =
 		LiferayUnitTestRule.INSTANCE;
+
+	@Test
+	public void testFetchSource() {
+
+		// Fetch source false
+
+		SearchSearchRequest searchSearchRequest = _createSearchSearchRequest();
+
+		searchSearchRequest.setFetchSource(false);
+
+		_assertFetchSourceFalse(_assemble(searchSearchRequest));
+
+		// Fetch source false with excludes and includes
+
+		searchSearchRequest = _createSearchSearchRequest();
+
+		searchSearchRequest.setFetchSource(false);
+		searchSearchRequest.setFetchSourceExcludes(
+			new String[] {RandomTestUtil.randomString()});
+		searchSearchRequest.setFetchSourceIncludes(
+			new String[] {RandomTestUtil.randomString()});
+
+		_assertFetchSourceFalse(_assemble(searchSearchRequest));
+
+		// Fetch source true
+
+		searchSearchRequest = _createSearchSearchRequest();
+
+		searchSearchRequest.setFetchSource(true);
+
+		_assertSourceFilter(
+			Collections.emptyList(), Collections.emptyList(),
+			_assemble(searchSearchRequest));
+
+		// Fetch source true with excludes and includes
+
+		searchSearchRequest = _createSearchSearchRequest();
+
+		searchSearchRequest.setFetchSource(true);
+
+		String fetchSourceExclude = RandomTestUtil.randomString();
+
+		searchSearchRequest.setFetchSourceExcludes(
+			new String[] {fetchSourceExclude});
+
+		String fetchSourceInclude = RandomTestUtil.randomString();
+
+		searchSearchRequest.setFetchSourceIncludes(
+			new String[] {fetchSourceInclude});
+
+		_assertSourceFilter(
+			Collections.singletonList(fetchSourceExclude),
+			Collections.singletonList(fetchSourceInclude),
+			_assemble(searchSearchRequest));
+
+		// Fetch source unset
+
+		_assertFetchSourceFalse(_assemble(_createSearchSearchRequest()));
+
+		// Fetch source unset with empty excludes and includes
+
+		searchSearchRequest = _createSearchSearchRequest();
+
+		searchSearchRequest.setFetchSourceExcludes(new String[0]);
+		searchSearchRequest.setFetchSourceIncludes(new String[0]);
+
+		_assertSourceFilter(
+			Collections.emptyList(), Collections.emptyList(),
+			_assemble(searchSearchRequest));
+
+		// Fetch source unset with excludes only
+
+		searchSearchRequest = _createSearchSearchRequest();
+
+		searchSearchRequest.setFetchSourceExcludes(
+			new String[] {fetchSourceExclude});
+
+		_assertSourceFilter(
+			Collections.singletonList(fetchSourceExclude),
+			Collections.emptyList(), _assemble(searchSearchRequest));
+
+		// Fetch source unset with includes only
+
+		searchSearchRequest = _createSearchSearchRequest();
+
+		searchSearchRequest.setFetchSourceIncludes(
+			new String[] {fetchSourceInclude});
+
+		_assertSourceFilter(
+			Collections.emptyList(),
+			Collections.singletonList(fetchSourceInclude),
+			_assemble(searchSearchRequest));
+	}
 
 	@Test
 	public void testHighlightEnabledCarriesHighlightQuery() {
@@ -66,15 +160,15 @@ public class SearchSearchRequestAssemblerTest {
 	public void testHighlightObjectCarriesHighlightQuery() {
 		SearchSearchRequest searchSearchRequest = _createSearchSearchRequest();
 
-		HighlightImpl.HighlightBuilderImpl highlightBuilderImpl =
-			new HighlightImpl.HighlightBuilderImpl();
-
-		FieldConfigImpl.FieldConfigBuilderImpl fieldConfigBuilderImpl =
-			new FieldConfigImpl.FieldConfigBuilderImpl(_FIELD_NAME);
+		com.liferay.portal.search.highlight.Highlight.Builder builder =
+			new com.liferay.portal.search.highlight.Highlight.Builder();
 
 		searchSearchRequest.setHighlight(
-			highlightBuilderImpl.fieldConfigs(
-				Collections.singletonList(fieldConfigBuilderImpl.build())
+			builder.fieldConfigs(
+				Collections.singletonList(
+					new FieldConfig.Builder(
+						_FIELD_NAME
+					).build())
 			).build());
 
 		searchSearchRequest.setQuery(_createLegacyBooleanQuery());
@@ -90,6 +184,13 @@ public class SearchSearchRequestAssemblerTest {
 			searchRequestBuilder, searchSearchRequest);
 
 		return searchRequestBuilder.build();
+	}
+
+	private void _assertFetchSourceFalse(SearchRequest searchRequest) {
+		SourceConfig sourceConfig = searchRequest.source();
+
+		Assert.assertEquals(SourceConfig.Kind.Fetch, sourceConfig._kind());
+		Assert.assertFalse(sourceConfig.fetch());
 	}
 
 	private void _assertHighlightQuery(SearchRequest searchRequest) {
@@ -112,6 +213,20 @@ public class SearchSearchRequestAssemblerTest {
 		Assert.assertTrue(
 			String.valueOf(highlightQuery),
 			_countMatchQueries(highlightQuery) > 0);
+	}
+
+	private void _assertSourceFilter(
+		List<String> expectedExcludes, List<String> expectedIncludes,
+		SearchRequest searchRequest) {
+
+		SourceConfig sourceConfig = searchRequest.source();
+
+		Assert.assertEquals(SourceConfig.Kind.Filter, sourceConfig._kind());
+
+		SourceFilter sourceFilter = sourceConfig.filter();
+
+		Assert.assertEquals(expectedExcludes, sourceFilter.excludes());
+		Assert.assertEquals(expectedIncludes, sourceFilter.includes());
 	}
 
 	private int _countMatchQueries(Query query) {

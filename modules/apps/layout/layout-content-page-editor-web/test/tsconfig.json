@@ -1,5 +1,5 @@
 {
-	"@generated": "b731f36b8d570b013bbfd5a6062cfba9c9df2f89",
+	"@generated": "a115a9b947dba2f19d9e7b6ab81ff15b0a9759ea",
 	"@readonly": "** AUTO-GENERATED: DO NOT EDIT **",
 	"compilerOptions": {
 		"allowSyntheticDefaultImports": true,
@@ -11,6 +11,12 @@
 		"module": "es2022",
 		"moduleResolution": "node",
 		"paths": {
+			"@liferay/ai-hub-cell-js-components-web": [
+				"../../../ai-hub-cell/ai-hub-cell-js-components-web/src/main/resources/META-INF/resources/js/index.ts"
+			],
+			"@liferay/ai-hub-cell-js-components-web/renderAIAssistantTrigger": [
+				"../../../ai-hub-cell/ai-hub-cell-js-components-web/src/main/resources/META-INF/resources/js/renderAIAssistantTrigger.ts"
+			],
 			"@liferay/cookies-banner-web": [
 				"../../../cookies/cookies-banner-web/src/main/resources/META-INF/resources/js/index.d.ts"
 			],
@@ -28,6 +34,9 @@
 			],
 			"@liferay/frontend-js-state-web/react": [
 				"../../../frontend-js/frontend-js-state-web/src/main/resources/META-INF/resources/react/index.ts"
+			],
+			"@liferay/launch-web": [
+				"../../../launch/launch-web/src/main/resources/META-INF/resources/js/index.ts"
 			],
 			"@liferay/layout-js-components-web": [
 				"../../layout-js-components-web/src/main/resources/META-INF/resources/js/index.ts"
@@ -79,6 +88,9 @@
 	],
 	"references": [
 		{
+			"path": "../../../ai-hub-cell/ai-hub-cell-js-components-web/src/main/resources/META-INF/resources/tsconfig.json"
+		},
+		{
 			"path": "../../../cookies/cookies-banner-web/src/main/resources/META-INF/resources/tsconfig.json"
 		},
 		{
@@ -92,6 +104,9 @@
 		},
 		{
 			"path": "../../../frontend-js/frontend-js-state-web/src/main/resources/META-INF/resources/tsconfig.json"
+		},
+		{
+			"path": "../../../launch/launch-web/src/main/resources/META-INF/resources/tsconfig.json"
 		},
 		{
 			"path": "../../layout-js-components-web/src/main/resources/META-INF/resources/tsconfig.json"

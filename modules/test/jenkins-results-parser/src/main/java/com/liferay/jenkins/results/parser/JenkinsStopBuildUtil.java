@@ -14,6 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.commons.codec.binary.Base64;
+import org.apache.http.client.utils.URIBuilder;
 
 import org.json.JSONObject;
 
@@ -23,7 +24,7 @@ import org.json.JSONObject;
 public class JenkinsStopBuildUtil {
 
 	public static AbortResult abortBuild(String buildURL) throws Exception {
-		String normalizedBuildURL = JenkinsResultsParserUtil.fixURL(
+		String normalizedBuildURL = JenkinsResultsParserUtil.normalizeURL(
 			JenkinsResultsParserUtil.getLocalURL(buildURL));
 
 		if (!_isBuilding(normalizedBuildURL)) {
@@ -64,10 +65,15 @@ public class JenkinsStopBuildUtil {
 			JenkinsMaster jenkinsMaster, long queueId)
 		throws Exception {
 
-		String normalizedURL = JenkinsResultsParserUtil.fixURL(
+		String normalizedURL = JenkinsResultsParserUtil.normalizeURL(
 			JenkinsResultsParserUtil.getLocalURL(jenkinsMaster.getURL()));
 
-		_post(normalizedURL + "/queue/cancelItem?id=" + queueId);
+		URIBuilder uriBuilder = JenkinsResultsParserUtil.newURIBuilder(
+			normalizedURL + "/queue/cancelItem");
+
+		uriBuilder.addParameter("id", String.valueOf(queueId));
+
+		_post(uriBuilder.toString());
 	}
 
 	public static void stopBuild(String buildURL) throws Exception {
@@ -131,9 +137,11 @@ public class JenkinsStopBuildUtil {
 
 			Matcher buildURLMatcher = _buildURLPattern.matcher(urlString);
 
-			if (buildURLMatcher.find()) {
-				downstreamURLs.add(urlString);
+			if (!buildURLMatcher.find()) {
+				continue;
 			}
+
+			downstreamURLs.add(urlString);
 		}
 
 		return downstreamURLs;
@@ -142,8 +150,13 @@ public class JenkinsStopBuildUtil {
 	private static boolean _isBuilding(String normalizedBuildURL)
 		throws Exception {
 
+		URIBuilder uriBuilder = JenkinsResultsParserUtil.newURIBuilder(
+			normalizedBuildURL + "/api/json");
+
+		uriBuilder.addParameter("tree", "result");
+
 		JSONObject jsonObject = JenkinsResultsParserUtil.toJSONObject(
-			normalizedBuildURL + "/api/json?tree=result", false);
+			uriBuilder.toString(), false);
 
 		if (!jsonObject.has("result")) {
 			throw new RuntimeException(
@@ -204,7 +217,7 @@ public class JenkinsStopBuildUtil {
 	}
 
 	private static void _stopBuild(String buildURL) throws Exception {
-		String normalizedBuildURL = JenkinsResultsParserUtil.fixURL(
+		String normalizedBuildURL = JenkinsResultsParserUtil.normalizeURL(
 			JenkinsResultsParserUtil.getLocalURL(buildURL));
 
 		if (!_isBuilding(normalizedBuildURL)) {

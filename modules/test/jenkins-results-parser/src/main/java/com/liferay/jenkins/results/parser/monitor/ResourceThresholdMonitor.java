@@ -5,6 +5,7 @@
 
 package com.liferay.jenkins.results.parser.monitor;
 
+import com.liferay.jenkins.results.parser.JenkinsMaster;
 import com.liferay.jenkins.results.parser.JenkinsResultsParserUtil;
 
 import java.io.IOException;
@@ -37,6 +38,10 @@ public class ResourceThresholdMonitor extends BaseMonitor {
 
 		_masterName = getRequiredParameter("master.name", parameters);
 
+		_jenkinsMaster = JenkinsMaster.getInstance(_masterName);
+
+		_masterRemoteURL = _jenkinsMaster.getRemoteURL();
+
 		if (_metric.equals("disk")) {
 			_device = getRequiredParameter("device", parameters);
 			_selector = getRequiredParameter("mount", parameters);
@@ -68,10 +73,17 @@ public class ResourceThresholdMonitor extends BaseMonitor {
 
 	@Override
 	public MonitorResult execute() {
-		Double value = null;
-
 		long currentTimeMillis =
 			JenkinsResultsParserUtil.getCurrentTimeMillis();
+
+		if (_jenkinsMaster.isBlacklisted() && _jenkinsMaster.isWhitelisted()) {
+			return new MonitorResult(
+				JenkinsResultsParserUtil.combine(
+					_masterName, " is blacklisted"),
+				null, MonitorResult.Status.OK, currentTimeMillis);
+		}
+
+		Double value = null;
 
 		try {
 			MonitorResult monitorResult = _getFileStoreMonitorResult(
@@ -94,7 +106,7 @@ public class ResourceThresholdMonitor extends BaseMonitor {
 
 		if (value == null) {
 			return new MonitorResult(
-				_getIndeterminateMessage(), null, MonitorResult.Status.UNKNOWN,
+				_getIndeterminateMessage(), null, MonitorResult.Status.WARN,
 				currentTimeMillis);
 		}
 
@@ -124,6 +136,11 @@ public class ResourceThresholdMonitor extends BaseMonitor {
 	@Override
 	public void prepareCycle() {
 		MasterResourceReader.clearInstances();
+	}
+
+	@Override
+	protected String getDefaultLinkURL() {
+		return _masterRemoteURL;
 	}
 
 	private Double _getDiskUsedPercentage() throws IOException {
@@ -366,7 +383,9 @@ public class ResourceThresholdMonitor extends BaseMonitor {
 
 	private final long _criticalThreshold;
 	private final String _device;
+	private final JenkinsMaster _jenkinsMaster;
 	private final String _masterName;
+	private final String _masterRemoteURL;
 	private final String _metric;
 	private final String _selector;
 	private final long _warnThreshold;
